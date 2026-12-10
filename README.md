@@ -1,169 +1,164 @@
 # Crewfloor
 
-> Formerly **Agent Manager**. Upgrading an existing install? Run `pnpm setup` once: it keeps your current database and Docker volume by adding `DB_NAME=agent_manager` and `DB_VOLUME=agent-manager_postgres-data` to `.env`. New installs use `crewfloor`. Before the first start after upgrading, stop the old containers once with `docker compose -p agent-manager down` (no `-v`: that keeps the data volume).
+**An office for your AI coding agents.** Hire Claude and Codex agents into departments, hand them tasks from your trackers, let them pass work to each other, and watch the whole team work live, in a 3D office or a plain list. Every run, tool call, diff, approval and cent of cost is recorded.
 
-A local command center for Codex and Claude agents: live activity, nested sessions, tasks, approvals, Git diffs, versioned skills, and scheduled work.
+Crewfloor runs on your own machine first: your code and your API keys never leave it. When you want a team setup, the same app runs on your own domain with runners on the machines that hold the code.
 
-The interface runs at **http://127.0.0.1:4311**. Docker runs Next.js, Express, the job worker, and PostgreSQL. A native Node runner accesses your Mac’s repositories and provider credentials. Cursor and DeepSeek are explicitly marked as planned integrations.
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-For step-by-step instructions, read the [Crewfloor user guide](docs/USER_GUIDE.md).
+![The Crewfloor office: agents at their desks, live activity on the right](docs/images/office.png)
 
-## Start locally
+## What you get
 
-Requirements: Docker Desktop running, Node.js 22.12+, pnpm 11.10, Git, and the installed provider CLIs for managed runs. Codex and Claude can use their existing CLI login or host API-key configuration.
+- **A live office.** Agents sit at desks grouped by department, with a CEO at the head. You can see who is working, who is using a tool, who is waiting for your approval and who is over budget. There are 3D and list views, day and night modes, and light and dark themes.
+- **Agents you configure once.** Each agent has a role, instructions, a runtime, a model, permissions, skills, MCP servers, subagents and a budget. You can hire agents from templates and arrange them in an org chart with reporting lines.
+- **Real runtimes, not a simulation.** Agents run on the **Claude Agent SDK** (API key), the **Claude Code CLI** (your own local sign-in), the **Codex CLI**, or an **OpenRouter** loop for agents that don't write code.
+- **Tasks from where they already are.** Tasks can live in Crewfloor itself or be imported from **GitHub Issues, Linear, Jira, Asana and Notion**. Inbound webhooks keep them in sync, and goals group tasks into outcomes.
+- **Workflows and hand-offs.** A task can move through a workflow such as Developer → QA → review → merge. Steps can loop back on failure, require approvals, and use a merge gate. You can run a whole backlog through a workflow in one go.
+- **Guarded autonomy.** Anything irreversible or outward-facing waits in an **approval inbox**. A kill switch pauses or stops everything, or a single agent or department.
+- **Safe isolation.** Every run gets its own **git worktree**, and a folder that isn't a Git repository gets one writer at a time. A run whose outcome is uncertain is never replayed automatically.
+- **Costs you can trust.** Token usage and cost appear only when the provider reports them. Budgets can be set per agent, department, project or workspace. A run that would go over a budget waits for your approval.
+- **Schedules and a calendar.** You can create one-time jobs and cron schedules, and see past runs and upcoming work in one calendar.
+- **Chat with the CEO or with any agent.** Give the CEO a goal and it plans the tasks, or @mention one agent directly. Voice input and spoken replies are both available.
+- **Observation of sessions started elsewhere.** Claude Code, Codex and Cursor sessions that you start in your own terminal or editor show up as guests in the office.
+- **Team ready.** Members get one of four roles (viewer, member, admin, owner) and join through invite links. Every change is written to an audit log. Remote runners let a team share one control plane.
 
-```sh
-pnpm install
-pnpm setup
-```
+| Tasks                                                   | Agents                                                      |
+| ------------------------------------------------------- | ----------------------------------------------------------- |
+| ![Task board with goals](docs/images/tasks.png)         | ![Org chart with reporting lines](docs/images/agents.png)   |
+| **Runs**                                                | **Calendar**                                                |
+| ![Runs with status and approvals](docs/images/runs.png) | ![Calendar of runs and schedules](docs/images/calendar.png) |
 
-Edit `.env` locally:
+![The office in dark mode](docs/images/office-dark.png)
 
-- `APP_TOKEN`: generated one-time setup token; the app asks for it once, when you create your account.
-- `RUNNER_TOKEN`: generated machine credential; keep it private.
-- `PROJECT_ROOTS`: comma-separated allowed directories, default `~/Projects`.
-- `CODEX_BIN`: defaults to `codex`. An absolute executable path also works.
-- `CLAUDE_BIN`: defaults to `claude`. An absolute executable path also works.
-- `ANTHROPIC_API_KEY`: optional; when set, the Claude CLI receives it on the host.
-
-```sh
-pnpm start:local
-```
-
-Open **http://127.0.0.1:4311**, create your account (the setup screen asks for `APP_TOKEN` once), and add a project in Settings. Start a run from **Launch agent**. A Git project needs at least one commit; the default base is committed `HEAD`. Non-Git projects run in place with one writer per directory.
-
-Provider credentials remain on the host. Compose passes only the database and application control credentials to the service containers. The runner removes application control credentials from provider subprocess environments. No API keys belong in task prompts, Git, or screenshots.
-
-```sh
-pnpm doctor             # Docker, API and CLI readiness
-pnpm stop:local         # Stop runner and services; preserve data
-pnpm runner             # Run the host runner in your terminal
-```
-
-After changing host credentials, stop the existing runner and start it again. `.local/runner.log` contains background-runner diagnostics. API and worker logs are available through `docker compose logs api worker`.
-
-## Daily workflow
-
-1. **Projects:** register an absolute path covered by `PROJECT_ROOTS`.
-2. **Tasks:** create an outcome with context, then launch a linked agent. Successful execution moves a linked task to _Ready for review_. Only you mark it _Done_.
-3. **Runs:** inspect streamed responses, execution events, approval requests, provider-reported usage, and the final diff. Cancel active work, continue a finished session in its worktree, or retry in a fresh worktree.
-4. **Approvals:** allow once or deny provider permission requests in the approval inbox. No automatic merge, push, or permission bypass is enabled.
-5. **Skills:** discover local `SKILL.md` files, import independent copies, edit them, view revisions, and assign them to agents or runs. A conflicting project skill fails explicitly; rename the copy or resolve the project file before retrying.
-6. **Schedules:** create one-time jobs or cron schedules. The timezone defaults to your browser's time zone (the API falls back to UTC). The browser date input uses your browser timezone for one-time jobs. Jobs requiring approval wait in the inbox.
-
-The command palette is available with **⌘K / Ctrl+K**. Dark/light theme and page selection survive reloads. Layouts support both desktop and narrow screens.
-
-### External observation
-
-In Settings, **Discover Codex history** registers that project for periodic history refresh. Stored history is labelled _unknown_; listing a stored thread does not establish that it is currently running elsewhere.
-
-**Connect Claude hooks** adds project-scoped hooks while retaining existing settings and writing a backup. New Claude Code sessions report lifecycle events through a local spool helper with no API credentials. Existing sessions may need to restart to load hooks. Notifications become stale after one minute without new evidence.
-
-External sessions are observation-only. Subagent parentage comes from explicit provider IDs, never from text matching. A completed spawn-tool call is not treated as a completed child agent.
-
-## Architecture
+## How it works
 
 ```text
-Browser → Next.js :4311 → Express :4310 → PostgreSQL :54329
-                                  ↑             ↑
-                  authenticated host runner   pg-boss worker
-                         ↙          ↘
-                   Codex CLI       Claude CLI
+Browser ──▶ web (Next.js) :4311 ──▶ api (Express) :4310 ──▶ PostgreSQL
+                                        ▲                      ▲
+                                        │ runner protocol      │ worker (pg-boss):
+                                        │ (outbound only)      │ dispatch, schedules, sync
+                                  host runner  ── your project folders, git worktrees
+                                        │
+                     Claude Agent SDK · Claude Code CLI · Codex CLI · OpenRouter
 ```
 
-- `apps/web`: Next.js, React, Tailwind, shadcn-style Radix components, Geist fonts, REST and SSE client.
-- `apps/api`: Express routes, Drizzle schema/queries, transactional versioned SQL migrations (`apps/api/migrations`), scheduling and dispatch.
-- `apps/runner`: host-only execution, durable journal/outbox, worktree locks, provider adapters, skill materialization and external observation.
-- `packages/shared`: validated contracts, statuses, scheduling helpers, redaction and output bounds.
-- `TASKS.md`, `CLAUDE.md`, `AGENTS.md`: development history and agent working rules. Product tasks are stored in PostgreSQL separately.
+- The **control plane** (web, API, worker, PostgreSQL) runs in Docker. It never holds a provider key.
+- The **runner** is a native Node process on the machine that has your code. It starts the agents, keeps a durable journal, and connects out to the API. On a single machine, one runner is started for you. A team can add more runners on other machines.
+- Provider keys stay on the runner host, either as environment variables or as keys you paste in Settings. A pasted key is encrypted in your browser to the runner's own key, so the API and database only ever see ciphertext.
 
-Codex's stdio protocol is tested against CLI **0.153.4** and Claude's stream-json protocol against CLI **2.1.272**. Provider adapters use installed CLIs first; an SDK may be added only for a capability an installed CLI cannot safely perform. Review protocol fixtures before upgrading either integration. Models default to provider configuration; a run or preset can specify a model explicitly.
+More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-### API contracts
+## Quick start (your own machine)
 
-Browser requests use an HttpOnly, SameSite cookie holding an opaque session id that the server can end; runner endpoints require a separate bearer credential. State-changing requests validate browser origins. Services bind to loopback on the Mac; this release does not implement remote access or team accounts.
+Crewfloor runs the control plane in Docker and the runner natively on your machine. It is developed and tested on macOS. Linux should work the same way.
 
-| Interface                                             | Responsibility                                                       |
-| ----------------------------------------------------- | -------------------------------------------------------------------- |
-| `POST /api/v1/auth/setup`, `/auth/login`              | Create the one account with `APP_TOKEN`; sign in for a session       |
-| `GET /api/v1/state`                                   | Dashboard snapshot; latest 200 runs / 300 sessions                   |
-| `/api/v1/projects`, `/tasks`, `/skills`, `/schedules` | Management records                                                   |
-| `/api/v1/agents`, `/departments`, `/connections`      | Agent configuration; `DELETE /agents/:id` archives                   |
-| `POST /api/v1/runs`                                   | Create a run with a UUID `Idempotency-Key`                           |
-| `/api/v1/runs/:id/{cancel,continue,retry}`            | Managed execution controls                                           |
-| `POST /api/v1/approvals/:id`                          | An immutable allow/deny decision                                     |
-| `GET /api/v1/events`                                  | SSE replay using `Last-Event-ID` or `after`                          |
-| `/api/v1/runner/*`                                    | Protocol-v1 heartbeat, command acknowledgments, events and discovery |
+**Requirements:**
 
-The browser preserves an uncertain launch's idempotency key across retry/reload. Run events are unique by event ID and source sequence. Dispatch uses PostgreSQL locks and two global execution slots. The host records intent before acknowledgment or effects. A restart never automatically replays an uncertain coding run.
-
-## Recovery and backups
-
-- **API disconnect:** events accumulate in the host outbox and are delivered with the same IDs when connectivity returns.
-- **Runner crash:** previously started runs become _Interrupted_. Inspect the worktree before retrying. Uncertain folder locks are intentionally retained because a provider subprocess may have survived. Stop any surviving provider process, inspect the matching JSON lock under `.local/runner/locks`, then remove only that lock if safe. A new Git retry uses a different worktree.
-- **Missed schedules:** stale recurring occurrences are skipped, including while the runner is unavailable. One-time jobs remain queued until the runner returns. A schedule never overlaps its own queued or active run.
-- **Retention:** defaults to 30 days for events belonging to terminal runs and external observations. Active-run events are retained. This does not automatically delete worktrees, provider histories, or run metadata.
+- [Docker](https://docs.docker.com/get-docker/) (Docker Desktop on macOS), running.
+- Node.js 22.12 or newer.
+- pnpm 11.10 (`corepack enable` installs it).
+- Git.
+- At least one way to run agents:
+  - an Anthropic API key, or
+  - the [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI signed in with your own account, or
+  - the [Codex](https://github.com/openai/codex) CLI, or
+  - an OpenRouter key.
 
 ```sh
-pnpm backup
-node scripts/verify-backup.mjs /absolute/path/to/backup.sql
+git clone https://github.com/oguzalp/crewfloor && cd crewfloor
+pnpm install
+pnpm setup          # creates .env with fresh APP_TOKEN, RUNNER_TOKEN and CREWFLOOR_SECRET_KEY
+pnpm start:local    # starts PostgreSQL, API, worker and web in Docker, plus the host runner
 ```
 
-The verification command restores into a new scratch database, checks its schema and record counts, and removes that scratch database. It never replaces the application database.
+Open **http://127.0.0.1:4311**. Then:
 
-**Settings → Backup & restore** runs the same backup and restore through the host runner, using files in `backups/`. A restore there needs the Docker stack and no unfinished runs; the runner delivers its pending events, stops api, worker and web, restores, and always starts them again.
+1. **Create your account.** The setup screen asks once for `APP_TOKEN` from `.env`, then a username and a password. That account is the owner.
+2. **Check the runner.** In **Settings → Runtimes**, confirm the runner is online and see which runtimes it found.
+3. **Add a connection.** In **Settings → Connections**, add an API key (pasted, or the name of a variable in `.env`) or choose your local Claude Code / Codex sign-in.
+4. **Connect a project.** Use a folder under `PROJECT_ROOTS` (default `~/Projects`). A Git project needs at least one commit.
+5. **Hire an agent.** Go to **Agents → Hire from a template**, or create one from scratch.
+6. **Create a task and launch it.** Then follow the run in the office or on the run page, and answer approval requests as they come.
 
-For a real restore from the command line, first stop the runner and application services, then leave only PostgreSQL running:
+The [user guide](docs/USER_GUIDE.md) covers every screen step by step.
+
+### Everyday commands
 
 ```sh
-pnpm stop:local
-docker compose up -d db
-pnpm restore /absolute/path/to/backup.sql --confirm
-pnpm start:local
+pnpm start:local    # start (or restart after an update); data is kept
+pnpm stop:local     # stop the runner and services; data is kept
+pnpm doctor         # check Docker, API, runner and CLIs
+pnpm runner         # run the host runner in the foreground (after changing .env)
+pnpm backup         # back up the database to backups/
+pnpm seed:demo      # add a small demo team to an empty install
 ```
 
-Restoration pauses schedules and marks uncertain runs interrupted. It replaces the pg-boss queue schema before loading the backup so existing partition constraints do not block replacement. The restore and recovery updates run in one transaction; SQL errors roll back to the previous database state. Back up `.local/runner` separately while stopped to preserve journals, worktrees, and observation configuration. `.env` contains secrets and should be backed up separately with appropriate access controls. So does the runner key, `~/.crewfloor/runner-key` (or `CREWFLOOR_RUNNER_KEY`): keys pasted in Settings › Connections are stored in the database sealed to it and cannot be read without it. A restored database on a runner with another key shows those connections as **re-enter key**.
+Logs: `.local/runner.log` for the runner, and `docker compose logs api worker web` for the services.
+
+## Run it on a server (Docker Compose)
+
+For a team, put the control plane on a domain behind HTTPS and keep runners on the machines that hold the code and keys. Everything you need is in [`deploy/`](deploy):
+
+```sh
+git clone https://github.com/oguzalp/crewfloor && cd crewfloor/deploy
+cp prod.env.example .env          # DOMAIN, SITE_ADDRESS, DATABASE_URL, APP_TOKEN, CREWFLOOR_VERSION
+docker compose -f compose.prod.yaml -f compose.vm.yaml up -d
+```
+
+- `compose.prod.yaml` runs Caddy, the API, the worker and the web app. PostgreSQL is your own, managed or self-hosted. Caddy gets a TLS certificate for your domain.
+- On Coolify, Easypanel or another panel with its own proxy, use `compose.coolify.yaml` or `compose.prod.yaml` with `SITE_ADDRESS=:80`.
+- After the first sign-in, add runners in **Settings → Runners**. Each runner gets its own token and connects out over HTTPS.
+
+The full guide, covering TLS, backups, upgrades, rollback and releasing images, is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). [`compose.demo.yaml`](deploy/compose.demo.yaml) runs a read-only public demo with simulated agents.
+
+## Configuration
+
+`pnpm setup` writes `.env` from [`.env.example`](.env.example). The settings you are most likely to change:
+
+| Setting                                                                                      | What it does                                                                                                      |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `APP_TOKEN`                                                                                  | One-time setup token. The app asks for it once, when you create the owner account.                                |
+| `RUNNER_TOKEN`                                                                               | Connects the local runner to the API. Keep it private and different from `APP_TOKEN`.                             |
+| `CREWFLOOR_SECRET_KEY`                                                                       | Seals tracker webhook secrets (`openssl rand -base64 32`). Without it, trackers are polled only.                  |
+| `PROJECT_ROOTS`                                                                              | Comma-separated folders agents may work in. Default `~/Projects`.                                                 |
+| `ANTHROPIC_API_KEY`                                                                          | Optional. Host only, never passed into Docker. An agent's API-key connection can name this or any other variable. |
+| `GITHUB_TOKEN`, `LINEAR_API_KEY`, `JIRA_API_TOKEN`, `ASANA_ACCESS_TOKEN`, `NOTION_API_TOKEN` | Optional tracker credentials, named by a connection in Settings. You can also paste them in the UI instead.       |
+| `CLAUDE_BIN`, `CODEX_BIN`                                                                    | CLI executables. Defaults are `claude` and `codex`. An absolute path also works.                                  |
+| `DATABASE_URL`, `API_URL`, `WEB_ORIGIN`                                                      | Where the services live. The defaults fit the local setup.                                                        |
+
+After changing `.env`, restart with `pnpm stop:local && pnpm start:local`. Wait for active runs to finish first.
+
+Back up `.env` and the runner key (`~/.crewfloor/runner-key`) safely. Keys pasted in Settings are sealed to that key and cannot be opened without it. Backups, restore and recovery after a crash are covered in [docs/OPERATIONS.md](docs/OPERATIONS.md).
+
+## Documentation
+
+- [User guide](docs/USER_GUIDE.md): every screen and task, step by step.
+- [Product](docs/PRODUCT.md), [Architecture](docs/ARCHITECTURE.md), [Design](docs/DESIGN.md), [Decisions](docs/DECISIONS.md), [Glossary](docs/GLOSSARY.md).
+- [Operations](docs/OPERATIONS.md): backups, restore, recovery, API contracts, known boundaries.
+- [Deployment](docs/DEPLOYMENT.md): running on a domain, runners, backups, upgrades.
+- [Roadmap](docs/ROADMAP.md) and [open issues](https://github.com/oguzalp/crewfloor/issues).
 
 ## Development
-
-Contributions are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Crewfloor is licensed under [Apache-2.0](LICENSE).
-
-### Checks
 
 ```sh
 docker compose up -d db
 pnpm db:migrate
-pnpm dev
+pnpm dev            # API, worker, runner and Next.js dev server together
 ```
 
-Stop the Docker API/worker/web services before starting the native development stack to avoid conflicting ports. `pnpm dev` starts the API, worker, runner, and Next.js development server together.
+Stop the Docker api, worker and web services first, so their ports don't conflict. Before opening a pull request, run the gate:
 
 ```sh
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm build
-pnpm format:check
-
-docker compose exec -T db createdb -U agent crewfloor_test
-TEST_DATABASE_URL=postgres://agent:agent@127.0.0.1:54329/crewfloor_test pnpm test:integration
-
-pnpm exec playwright install chromium
-pnpm test:e2e
-pnpm seed:demo
-pnpm test:live --provider=codex --write
-pnpm test:live --provider=claude --write
-node --import tsx scripts/verify-runtime.ts --continue
+pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build
 ```
 
-Unit/protocol tests use clearly labelled fixtures and no paid model calls. Integration tests require a dedicated database ending in `_test`. Browser tests start their own stack (API on 4320, web on 4321, no host runner) against a separate `<db>_e2e` database in the same PostgreSQL, dropped, created and migrated each time that stack starts (`scripts/e2e-stack.mjs`); the specs run one at a time, so fixtures never reach the data you use; a stack already on 4321 is reused, and `WEB_URL=…` points the suite at another running stack instead. The test web builds into `apps/web/.next-e2e`, so it runs beside `pnpm dev`. After a browser run, the teardown archives agents whose names match what the specs generate (`tests/browser/fixture-agents.ts`), so do not give real agents names of that shape; add a pattern there when a spec creates a new name. `pnpm seed:demo` adds a small demo team to the running app (six agents with reporting lines, a goal with seven tasks across the board, two budgets) through the API; it does nothing when the demo goal already exists and starts no runs. For a public, read-only showcase with simulated live runs, see [Public demo](docs/DEPLOYMENT.md#public-demo). Live checks use a separate verification repository under `.local`, consume actual provider usage, and never auto-approve requested tools.
+Add `pnpm test:integration` for database changes and `pnpm test:e2e` for screen changes. Both are described in [CONTRIBUTING.md](CONTRIBUTING.md). Unit and protocol tests use fixtures and never call a paid model.
 
-### Known boundaries
+## Contributing
 
-- Claude live execution uses the installed CLI's existing login or an optional host API key. Runner readiness confirms the binary; the CLI validates authentication when a run starts.
-- Codex command/file approvals and Claude CLI `can_use_tool` approvals are supported. Unsupported interactive request types return an explicit error instead of being guessed or auto-approved.
-- Cached-token and cost data are displayed only when reported by the provider. The app uses stable instructions and skill snapshots; it does not promise cache hits or add artificial prompt padding.
-- Worktrees isolate code changes; they are not a security sandbox. Provider permission controls remain in force.
-- Cursor, a specific DeepSeek harness, Linear product integration, multi-machine access, and team accounts are outside this release. Linear remains an optional development backlog connection.
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Commits need a DCO sign-off (`git commit -s`). Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems privately as described in [SECURITY.md](SECURITY.md).
 
-See [docs/VERIFICATION.md](docs/VERIFICATION.md) for past verification evidence.
+## License
+
+Crewfloor is licensed under [Apache-2.0](LICENSE). "Crewfloor" and its logo identify this project; please don't use them for a fork in a way that suggests it is the official project.
