@@ -1,0 +1,15 @@
+node_modules
+dist
+build
+.next
+.next-e2e
+next-env.d.ts
+coverage
+pnpm-lock.yaml
+.local
+.remember
+.pnpm-store
+test-results
+playwright-report
+backups
+docs/design/prototype

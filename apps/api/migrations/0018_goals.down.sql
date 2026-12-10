@@ -1,0 +1,2 @@
+ALTER TABLE tasks DROP COLUMN goal_id;
+DROP TABLE goals;

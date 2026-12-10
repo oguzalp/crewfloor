@@ -1,0 +1,133 @@
+import { eq, sql as dsql } from 'drizzle-orm';
+import { githubSourceConfigSchema, handoffSchema, handoffText, redact } from '@crewfloor/shared';
+import type { Tx } from './db.js';
+import * as s from './schema.js';
+import { enqueueOutbox } from './task-sources.js';
+
+const ANSWER_TAIL = 3000;
+const BODY_MAX = 4000;
+const REPLY_MAX = 20_000;
+
+/** Source id of a run's one recorded platform hand-off (a `message` event of kind `handoff`). */
+export const handoffSource = (runId: string) => `platform:handoff:${runId}`;
+
+/** The hand-off the run recorded with the platform `handoff` tool, or null. */
+export async function recordedHandoff(tx: Pick<Tx, 'execute'>, runId: string) {
+  const rows = await tx.execute<{ data: Record<string, unknown> }>(dsql`
+    SELECT data FROM events WHERE source_id = ${handoffSource(runId)} AND sequence = 0`);
+  if (!rows[0]) return null;
+  const { kind: _, text: summary, ...rest } = rows[0].data;
+  return handoffSchema.parse({ ...rest, summary });
+}
+
+/** What the next step gets as `{{handoff}}`: the recorded hand-off, else the final answer. */
+export async function handoffFor(tx: Pick<Tx, 'execute'>, runId: string) {
+  const recorded = await recordedHandoff(tx, runId);
+  return recorded ? handoffText(recorded) : finalAnswer(tx, runId);
+}
+
+/**
+ * The root agent's text after its last tool call, in event order, bounded to its last `max`
+ * characters. Platform messages (progress, comment, hand-off) carry a `kind` and are left out.
+ */
+export async function finalAnswer(tx: Pick<Tx, 'execute'>, runId: string, max = ANSWER_TAIL) {
+  const rows = await tx.execute<{ answer: string | null }>(dsql`
+    WITH last_tool AS (SELECT at, sequence FROM events WHERE run_id = ${runId} AND type = 'tool'
+      ORDER BY at DESC, sequence DESC LIMIT 1)
+    SELECT string_agg(e.data->>'text', '' ORDER BY e.at, e.sequence) AS answer FROM events e
+    WHERE e.run_id = ${runId} AND e.type = 'message' AND e.data->>'parentToolUseId' IS NULL
+      AND e.data->>'kind' IS NULL
+      AND NOT EXISTS (SELECT 1 FROM last_tool t WHERE (e.at, e.sequence) <= (t.at, t.sequence))`);
+  const answer = rows[0]?.answer?.trim() ?? '';
+  return answer.length > max ? '…' + answer.slice(-max) : answer;
+}
+
+/** Stores the final answer on the run at its terminal status, so a chat outlives event retention. */
+export async function storeReply(tx: Tx, runId: string) {
+  // Redaction can lengthen a line, so the bound applies after it.
+  const reply = (redact(await finalAnswer(tx, runId, REPLY_MAX)) as string).slice(-REPLY_MAX);
+  await tx
+    .update(s.runs)
+    .set({ reply: reply || null })
+    .where(eq(s.runs.id, runId));
+}
+
+/** `owner`/`repo` the runner read from the run's Git origin at start, or null. */
+async function runRepo(tx: Pick<Tx, 'execute'>, runId: string) {
+  const rows = await tx.execute<{ repo: string }>(dsql`
+    SELECT data->>'repo' AS repo FROM events
+    WHERE run_id = ${runId} AND type = 'status' AND data->>'repo' IS NOT NULL
+    ORDER BY at, sequence LIMIT 1`);
+  const found = rows[0]?.repo.match(/^([\w.-]+)\/([\w.-]+)$/);
+  return found ? { owner: found[1]!, repo: found[2]! } : null;
+}
+
+/** The last pull request URL of the given repository that the run printed. */
+export async function pullRequestUrl(
+  tx: Pick<Tx, 'execute'>,
+  runId: string,
+  owner: string,
+  repo: string,
+) {
+  const escape = (x: string) => x.replace(/[.\\]/g, '\\$&');
+  const pattern = `https://github\\.com/${escape(owner)}/${escape(repo)}/pull/[0-9]+`;
+  const rows = await tx.execute<{ text: string }>(dsql`
+    SELECT data::text AS text FROM events
+    WHERE run_id = ${runId} AND type IN ('message', 'tool') AND data::text ~* ${pattern}
+    ORDER BY at DESC, sequence DESC LIMIT 1`);
+  if (!rows[0]) return null;
+  return [...rows[0].text.matchAll(new RegExp(pattern, 'gi'))].at(-1)?.[0] ?? null;
+}
+
+/**
+ * Queues one result comment for a run on a tracker task that ended `completed` or `failed`.
+ * Interrupted runs can continue under the same id, so they post nothing. The key makes a
+ * replayed terminal event a no-op.
+ */
+export async function enqueueRunResult(tx: Tx, runId: string, status: string) {
+  if (status !== 'completed' && status !== 'failed') return;
+  const [row] = await tx
+    .select({
+      taskId: s.runs.taskId,
+      error: s.runs.error,
+      agent: s.agents.name,
+      kind: s.taskSources.kind,
+      config: s.taskSources.config,
+    })
+    .from(s.runs)
+    .innerJoin(s.tasks, eq(s.tasks.id, s.runs.taskId))
+    .innerJoin(s.taskSources, eq(s.taskSources.id, s.tasks.sourceId))
+    .leftJoin(s.agents, eq(s.agents.id, s.runs.agentId))
+    .where(eq(s.runs.id, runId));
+  if (!row?.taskId || row.kind === 'local') return;
+  const answer = await finalAnswer(tx, runId);
+  const github = row.kind === 'github' ? githubSourceConfigSchema.safeParse(row.config) : null;
+  // A GitHub source names its repository; the other trackers rely on the run's Git origin.
+  const repository = github?.success ? github.data : await runRepo(tx, runId);
+  const pr = repository ? await pullRequestUrl(tx, runId, repository.owner, repository.repo) : null;
+  const body = [
+    `**Crewfloor run ${status}**${row.agent ? ` by ${row.agent}` : ''}`,
+    // Ahead of the answer, so the length bound cannot cut it off.
+    pr ? `Pull request: ${pr}` : '',
+    answer,
+    status === 'failed' && row.error ? `Error: ${row.error.slice(0, 1000)}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  await enqueueOutbox(
+    tx,
+    row.taskId,
+    'comment',
+    { body: redact(body).slice(0, BODY_MAX) },
+    `run:${runId}:result`,
+  );
+  // These trackers have a link of their own; on the others the comment line above is the link.
+  if (pr && (row.kind === 'linear' || row.kind === 'jira'))
+    await enqueueOutbox(
+      tx,
+      row.taskId,
+      'link',
+      { url: pr, title: `Pull request #${pr.split('/').at(-1)}` },
+      `run:${runId}:link`,
+    );
+}

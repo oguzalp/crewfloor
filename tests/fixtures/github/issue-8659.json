@@ -1,0 +1,10 @@
+{
+  "body": "### Describe the bug\r\n\r\nCurrently it is very combersome when working with newly cloned repositories as you need to always set the default after you clone in order to use commands like `gh pr checkout nnn` \r\n\r\ngh version -\u003e 2.42.0\r\n\r\nThe default should only need to be set if it is something unusual -",
+  "comments": 9,
+  "html_url": "https://github.com/cli/cli/issues/8659",
+  "labels": [{ "name": "bug" }, { "name": "enhancement" }],
+  "number": 8659,
+  "state": "open",
+  "title": "default repo should be inferred ",
+  "updated_at": "2026-09-03T14:29:07Z"
+}

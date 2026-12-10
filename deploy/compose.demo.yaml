@@ -1,0 +1,101 @@
+# Public demo (docs/DEPLOYMENT.md, "Public demo"): the Coolify stack plus its own PostgreSQL and the
+# demo simulator. Visitors are signed in as a read-only guest; every agent, task and run is fictional
+# and played by a fake runner, so no provider key is set and nothing is billed. The simulator wipes
+# and rebuilds the database on start and daily, so never point DATABASE_URL at a real workspace
+# (it refuses a database whose name lacks "demo"). Give the domain to the caddy service only.
+name: crewfloor-demo
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?Set DEMO_DB_PASSWORD}
+      POSTGRES_DB: crewfloor_demo
+    volumes:
+      - demo-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U demo -d crewfloor_demo']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  caddy:
+    # Image names differ from the production stack's, so two builds on one server never collide.
+    image: crewfloor-demo-caddy:${CREWFLOOR_VERSION:-main}
+    build: { context: ., dockerfile: deploy/caddy.Dockerfile }
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api: { condition: service_healthy }
+      web: { condition: service_healthy }
+    restart: unless-stopped
+  api:
+    image: crewfloor-demo-api:${CREWFLOOR_VERSION:-main}
+    build: { context: ., dockerfile: Dockerfile, target: api }
+    environment: &server-env
+      NODE_ENV: production
+      CREWFLOOR_DEMO: 'true'
+      DATABASE_URL: postgres://demo:${DEMO_DB_PASSWORD}@db:5432/crewfloor_demo
+      APP_TOKEN: ${APP_TOKEN:?Set APP_TOKEN (24+ random characters)}
+      # The fake runner's bearer; no real runner ever connects to the demo.
+      RUNNER_TOKEN: ${RUNNER_TOKEN:?Set RUNNER_TOKEN (24+ random characters, not APP_TOKEN)}
+      WEB_ORIGIN: https://${DOMAIN:?Set DOMAIN}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4310/api/v1/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+  worker:
+    image: crewfloor-demo-worker:${CREWFLOOR_VERSION:-main}
+    build: { context: ., dockerfile: Dockerfile, target: worker }
+    environment: *server-env
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+  demo:
+    # The simulator: resets the database, seeds the fictional team and keeps it working.
+    # The API image (same build, so the layers are shared), with the simulator as its command.
+    image: crewfloor-demo-api:${CREWFLOOR_VERSION:-main}
+    build: { context: ., dockerfile: Dockerfile, target: api }
+    command: ['pnpm', '--filter', '@crewfloor/api', 'demo']
+    environment:
+      <<: *server-env
+      DEMO_API_URL: http://api:4310
+      # Hour (UTC) of the daily reset; speed 1 plays runs in real time (about 1–2 minutes each).
+      DEMO_RESET_HOUR: ${DEMO_RESET_HOUR:-3}
+      DEMO_SPEED: ${DEMO_SPEED:-1}
+      DEMO_MAX_ACTIVE: ${DEMO_MAX_ACTIVE:-3}
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+  web:
+    image: crewfloor-demo-web:${CREWFLOOR_VERSION:-main}
+    build: { context: ., dockerfile: Dockerfile, target: web }
+    environment:
+      NEXT_TELEMETRY_DISABLED: '1'
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.status < 500 ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+volumes:
+  demo-postgres:
+  caddy-data:
+  caddy-config:

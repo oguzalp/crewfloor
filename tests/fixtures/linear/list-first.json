@@ -1,0 +1,103 @@
+{
+  "_synthetic": "SYNTHETIC, not recorded: hand-written from Linear's documented GraphQL schema (#36); replace with a scrubbed recording.",
+  "data": {
+    "teams": {
+      "nodes": [
+        {
+          "id": "7ea70000-0000-4000-8000-000000000001"
+        }
+      ]
+    },
+    "project": {
+      "id": "9c0e0000-0000-4000-8000-000000000001"
+    },
+    "issues": {
+      "nodes": [
+        {
+          "id": "1e5e0000-0000-4000-8000-000000000001",
+          "identifier": "ENG-1",
+          "title": "Synthetic todo issue",
+          "description": "Synthetic description.",
+          "url": "https://linear.app/example/issue/eng-1/synthetic-issue-1",
+          "updatedAt": "2026-11-25T12:00:00.000Z",
+          "state": {
+            "id": "5a7e0000-0000-4000-8000-000000000002",
+            "name": "Todo",
+            "type": "unstarted",
+            "position": 1,
+            "color": "#888888"
+          },
+          "priority": 2
+        },
+        {
+          "id": "1e5e0000-0000-4000-8000-000000000002",
+          "identifier": "ENG-2",
+          "title": "Synthetic started issue",
+          "description": "Synthetic description.",
+          "url": "https://linear.app/example/issue/eng-2/synthetic-issue-2",
+          "updatedAt": "2026-11-25T12:00:00.000Z",
+          "state": {
+            "id": "5a7e0000-0000-4000-8000-000000000003",
+            "name": "In Progress",
+            "type": "started",
+            "position": 1,
+            "color": "#888888"
+          },
+          "priority": 2
+        },
+        {
+          "id": "1e5e0000-0000-4000-8000-000000000003",
+          "identifier": "ENG-3",
+          "title": "Synthetic review issue",
+          "description": "Synthetic description.",
+          "url": "https://linear.app/example/issue/eng-3/synthetic-issue-3",
+          "updatedAt": "2026-11-25T12:00:00.000Z",
+          "state": {
+            "id": "5a7e0000-0000-4000-8000-000000000004",
+            "name": "In Review",
+            "type": "started",
+            "position": 2,
+            "color": "#888888"
+          },
+          "priority": 2
+        },
+        {
+          "id": "1e5e0000-0000-4000-8000-000000000004",
+          "identifier": "ENG-4",
+          "title": "Synthetic backlog issue",
+          "description": "Synthetic description.",
+          "url": "https://linear.app/example/issue/eng-4/synthetic-issue-4",
+          "updatedAt": "2026-11-25T12:00:00.000Z",
+          "state": {
+            "id": "5a7e0000-0000-4000-8000-000000000001",
+            "name": "Backlog",
+            "type": "backlog",
+            "position": 0,
+            "color": "#888888"
+          },
+          "priority": 2
+        },
+        {
+          "id": "1e5e0000-0000-4000-8000-000000000005",
+          "identifier": "ENG-5",
+          "title": "   ",
+          "description": null,
+          "url": "https://linear.app/example/issue/eng-5/synthetic-issue-5",
+          "updatedAt": "2026-11-25T12:00:00.000Z",
+          "state": {
+            "id": "5a7e0000-0000-4000-8000-000000000010",
+            "name": "Triage",
+            "type": "triage",
+            "position": 0,
+            "color": "#888888"
+          },
+          "priority": 2
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": "c3ludGhldGljLWN1cnNvci01"
+      }
+    }
+  }
+}

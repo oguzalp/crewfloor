@@ -1,0 +1,38 @@
+{
+  "_synthetic": "Hand-written 2026-12-06 from the Notion API reference (developers.notion.com/reference); not a recording.",
+  "object": "list",
+  "results": [
+    {
+      "object": "page",
+      "id": "b55c9c91-384d-452b-81db-d1ef79372b75",
+      "archived": false,
+      "url": "https://www.notion.so/Write-the-release-notes-b55c9c91384d452b81dbd1ef79372b75",
+      "properties": {
+        "Name": {
+          "id": "title",
+          "type": "title",
+          "title": [{ "type": "text", "plain_text": "Write the release notes", "href": null }]
+        },
+        "Status": { "id": "a1", "type": "status", "status": { "id": "s1", "name": "In review" } },
+        "Owner": { "id": "o1", "type": "select", "select": { "name": "Agents" } }
+      }
+    },
+    {
+      "object": "page",
+      "id": "0e6f3a52-7c1b-4d0e-9a55-33c1f0b7e0aa",
+      "archived": false,
+      "url": "https://www.notion.so/Human-only-task-0e6f3a527c1b4d0e9a5533c1f0b7e0aa",
+      "properties": {
+        "Name": {
+          "id": "title",
+          "type": "title",
+          "title": [{ "type": "text", "plain_text": "Human only task", "href": null }]
+        },
+        "Status": { "id": "a1", "type": "status", "status": { "id": "s2", "name": "Not started" } },
+        "Owner": { "id": "o1", "type": "select", "select": { "name": "Oguz" } }
+      }
+    }
+  ],
+  "has_more": true,
+  "next_cursor": "cursor-2"
+}

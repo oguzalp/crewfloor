@@ -1,0 +1,268 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { and, asc, eq, inArray, isNull, notInArray, sql as dsql } from 'drizzle-orm';
+import { workflowSchema, type WorkflowInput } from '@crewfloor/shared';
+import { db, type Tx } from './db.js';
+import * as s from './schema.js';
+import { NotFoundError } from './agents.js';
+import { ConflictError } from './errors.js';
+import { assertProjectActive } from './project-archive.js';
+import { cancelInstance, countMatching, startInstance } from './workflows.js';
+import { cancelRun } from './service.js';
+
+const OPEN = ['running', 'waiting', 'escalated'];
+
+async function getWorkflow(id: string) {
+  const [workflow] = await db.select().from(s.workflows).where(eq(s.workflows.id, id));
+  if (!workflow) throw new NotFoundError('Workflow not found');
+  const steps = await db
+    .select()
+    .from(s.workflowSteps)
+    .where(eq(s.workflowSteps.workflowId, id))
+    .orderBy(asc(s.workflowSteps.position));
+  return { ...workflow, steps };
+}
+
+/** Plain 400s instead of foreign-key 500s; a fixed agent must be active when the workflow is saved. */
+async function assertReferences(tx: Tx, input: WorkflowInput) {
+  const [project] = await tx
+    .select({ id: s.projects.id })
+    .from(s.projects)
+    .where(eq(s.projects.id, input.projectId));
+  if (!project) throw new Error('Project not found');
+  const sourceId = input.trigger?.sourceId;
+  if (sourceId) {
+    const [source] = await tx
+      .select({ id: s.taskSources.id })
+      .from(s.taskSources)
+      .where(eq(s.taskSources.id, sourceId));
+    if (!source) throw new Error('Task source not found');
+  }
+  for (const step of input.steps.filter((x) => x.targetKind === 'agent')) {
+    const [agent] = await tx.select().from(s.agents).where(eq(s.agents.id, step.target));
+    if (!agent || agent.archivedAt) throw new Error(`Step "${step.name}": agent not found`);
+  }
+}
+
+/**
+ * Steps keep their id by name, so history (instances, hand-offs) keeps pointing at them. Positions
+ * are moved out of the way first so a reorder never trips UNIQUE (workflow_id, position).
+ */
+async function saveSteps(tx: Tx, workflowId: string, steps: WorkflowInput['steps']) {
+  const names = steps.map((x) => x.name);
+  const removed = await tx
+    .select({ id: s.workflowSteps.id, name: s.workflowSteps.name })
+    .from(s.workflowSteps)
+    .where(
+      and(eq(s.workflowSteps.workflowId, workflowId), notInArray(s.workflowSteps.name, names)),
+    );
+  if (removed.length) {
+    const ids = removed.map((x) => x.id);
+    const used =
+      await tx.execute(dsql`SELECT 1 FROM workflow_instances WHERE current_step_id IN ${ids}
+      UNION ALL SELECT 1 FROM handoffs WHERE to_step_id IN ${ids} LIMIT 1`);
+    if (used.length)
+      throw new ConflictError(
+        `Step ${removed.map((x) => `"${x.name}"`).join(', ')} has history; keep it or create a new workflow`,
+      );
+    await tx.delete(s.workflowSteps).where(inArray(s.workflowSteps.id, ids));
+  }
+  await tx
+    .update(s.workflowSteps)
+    .set({ position: dsql`-${s.workflowSteps.position} - 1` })
+    .where(eq(s.workflowSteps.workflowId, workflowId));
+  const rows = steps.map((step, position) => ({ ...step, workflowId, position }));
+  await tx
+    .insert(s.workflowSteps)
+    .values(rows)
+    .onConflictDoUpdate({
+      target: [s.workflowSteps.workflowId, s.workflowSteps.name],
+      set: Object.fromEntries(
+        [
+          'position',
+          'target_kind',
+          'target',
+          'prompt_template',
+          'transition',
+          'approval_before',
+        ].map((c) => [c, dsql.raw(`excluded.${c}`)]),
+      ),
+    });
+}
+
+async function openInstances(tx: Tx, workflowId: string) {
+  return tx
+    .select({ id: s.workflowInstances.id })
+    .from(s.workflowInstances)
+    .where(
+      and(
+        eq(s.workflowInstances.workflowId, workflowId),
+        inArray(s.workflowInstances.status, OPEN),
+      ),
+    )
+    .limit(1);
+}
+
+export async function createWorkflow(raw: unknown) {
+  const { steps, ...fields } = workflowSchema.parse(raw);
+  const id = await db.transaction(async (tx) => {
+    await assertReferences(tx, { ...fields, steps });
+    const [row] = await tx.insert(s.workflows).values(fields).returning({ id: s.workflows.id });
+    await saveSteps(tx, row.id, steps);
+    return row.id;
+  });
+  return getWorkflow(id);
+}
+
+/** Full replace; refused while an instance is open so a running task never sees its steps change. */
+export async function updateWorkflow(id: string, raw: unknown) {
+  const { steps, ...fields } = workflowSchema.parse(raw);
+  await db.transaction(async (tx) => {
+    const [row] = await tx.select().from(s.workflows).where(eq(s.workflows.id, id)).for('update');
+    if (!row) throw new NotFoundError('Workflow not found');
+    if ((await openInstances(tx, id)).length)
+      throw new ConflictError('A task is running this workflow; wait for it or stop it first');
+    if (row.archivedAt && fields.enabled)
+      throw new ConflictError('Restore this workflow before enabling it');
+    await assertReferences(tx, { ...fields, steps });
+    await tx
+      .update(s.workflows)
+      .set({ ...fields, updatedAt: new Date() })
+      .where(eq(s.workflows.id, id));
+    await saveSteps(tx, id, steps);
+  });
+  return getWorkflow(id);
+}
+
+/** Hand-offs are history (Activity, metrics): a workflow that ever ran is disabled, not deleted. */
+export async function deleteWorkflow(id: string) {
+  await db.transaction(async (tx) => {
+    const [row] = await tx.select().from(s.workflows).where(eq(s.workflows.id, id)).for('update');
+    if (!row) throw new NotFoundError('Workflow not found');
+    const [ran] = await tx
+      .select({ status: s.workflowInstances.status })
+      .from(s.workflowInstances)
+      .where(eq(s.workflowInstances.workflowId, id))
+      .orderBy(dsql`${s.workflowInstances.status} IN ('running','waiting','escalated') DESC`)
+      .limit(1);
+    if (ran)
+      throw new ConflictError(
+        OPEN.includes(ran.status)
+          ? 'A task is running this workflow; wait for it or stop it first'
+          : 'This workflow has run before and keeps its history; archive it instead',
+      );
+    await tx.delete(s.workflows).where(eq(s.workflows.id, id));
+  });
+}
+
+async function setEnabled(id: string, enabled: boolean) {
+  if (enabled) {
+    const [project] = await db
+      .select({ archivedAt: s.projects.archivedAt })
+      .from(s.workflows)
+      .innerJoin(s.projects, eq(s.projects.id, s.workflows.projectId))
+      .where(eq(s.workflows.id, id));
+    assertProjectActive(project);
+  }
+  const [row] = await db
+    .update(s.workflows)
+    .set({ enabled, updatedAt: new Date() })
+    .where(and(eq(s.workflows.id, id), enabled ? isNull(s.workflows.archivedAt) : undefined))
+    .returning({ id: s.workflows.id });
+  if (row) return;
+  await getWorkflow(id);
+  throw new ConflictError('Restore this workflow before enabling it');
+}
+
+/**
+ * Archive (#285): a workflow with history is turned off and listed apart, so it never picks up a
+ * task; its instances stay. Refused while an instance is open. Restoring leaves it off.
+ */
+export async function setArchived(id: string, archived: boolean) {
+  await db.transaction(async (tx) => {
+    const [row] = await tx.select().from(s.workflows).where(eq(s.workflows.id, id)).for('update');
+    if (!row) throw new NotFoundError('Workflow not found');
+    if (archived && (await openInstances(tx, id)).length)
+      throw new ConflictError('A task is running this workflow; wait for it or stop it first');
+    await tx
+      .update(s.workflows)
+      .set({
+        archivedAt: archived ? (row.archivedAt ?? new Date()) : null,
+        ...(archived ? { enabled: false } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(s.workflows.id, id));
+  });
+}
+
+export const workflowRoutes = Router();
+const uuid = (raw: string) => z.guid().parse(raw);
+
+workflowRoutes.get('/workflows', async (_req, res) => {
+  const rows = await db.select({ id: s.workflows.id }).from(s.workflows).orderBy(s.workflows.name);
+  res.json(await Promise.all(rows.map((x) => getWorkflow(x.id))));
+});
+workflowRoutes.post('/workflows', async (req, res) => {
+  res.status(201).json(await createWorkflow(req.body));
+});
+workflowRoutes.get('/workflows/:id', async (req, res) => {
+  res.json(await getWorkflow(uuid(req.params.id)));
+});
+workflowRoutes.put('/workflows/:id', async (req, res) => {
+  res.json(await updateWorkflow(uuid(req.params.id), req.body));
+});
+workflowRoutes.delete('/workflows/:id', async (req, res) => {
+  await deleteWorkflow(uuid(req.params.id));
+  res.json({ ok: true });
+});
+workflowRoutes.post('/workflows/:id/archive', async (req, res) => {
+  await setArchived(uuid(req.params.id), true);
+  res.json({ ok: true });
+});
+workflowRoutes.post('/workflows/:id/unarchive', async (req, res) => {
+  await setArchived(uuid(req.params.id), false);
+  res.json({ ok: true });
+});
+// `matching` = tasks the trigger picks up now, existing ones included (decision 5).
+workflowRoutes.post('/workflows/:id/enable', async (req, res) => {
+  const id = uuid(req.params.id);
+  await setEnabled(id, true);
+  res.json({ ok: true, matching: await countMatching(id) });
+});
+workflowRoutes.post('/workflows/:id/disable', async (req, res) => {
+  await setEnabled(uuid(req.params.id), false);
+  res.json({ ok: true });
+});
+workflowRoutes.get('/workflows/:id/instances', async (req, res) => {
+  const id = uuid(req.params.id);
+  await getWorkflow(id);
+  const instances = await db
+    .select()
+    .from(s.workflowInstances)
+    .where(eq(s.workflowInstances.workflowId, id))
+    .orderBy(asc(s.workflowInstances.createdAt));
+  const handoffs = instances.length
+    ? await db
+        .select()
+        .from(s.handoffs)
+        .where(
+          inArray(
+            s.handoffs.instanceId,
+            instances.map((x) => x.id),
+          ),
+        )
+        .orderBy(asc(s.handoffs.createdAt))
+    : [];
+  res.json(
+    instances.map((x) => ({ ...x, handoffs: handoffs.filter((h) => h.instanceId === x.id) })),
+  );
+});
+workflowRoutes.post('/workflows/:id/instances', async (req, res) => {
+  const { taskId } = z.object({ taskId: z.guid() }).parse(req.body);
+  res.status(201).json(await startInstance(uuid(req.params.id), taskId));
+});
+// The step run is cancelled after the instance, so its end can never advance the workflow.
+workflowRoutes.post('/workflows/:id/instances/:iid/cancel', async (req, res) => {
+  const runId = await cancelInstance(uuid(req.params.id), uuid(req.params.iid));
+  res.json({ ok: true, run: runId ? await cancelRun(runId) : null });
+});

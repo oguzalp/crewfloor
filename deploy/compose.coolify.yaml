@@ -1,0 +1,67 @@
+# Coolify (docs/DEPLOYMENT.md, "Coolify"): the same stack as compose.prod.yaml, with paths
+# relative to the repository root, because Coolify runs Compose from its Base Directory (/)
+# and refuses a build context outside it. Images are built on the server from the deployed
+# commit; give the domain to the caddy service only. Never publish the API (see compose.prod.yaml).
+name: crewfloor
+services:
+  caddy:
+    image: crewfloor-caddy:${CREWFLOOR_VERSION:-main}
+    build: { context: ., dockerfile: deploy/caddy.Dockerfile }
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api: { condition: service_healthy }
+      web: { condition: service_healthy }
+    restart: unless-stopped
+  api:
+    image: crewfloor-api:${CREWFLOOR_VERSION:-main}
+    build: { context: ., dockerfile: Dockerfile, target: api }
+    environment: &server-env
+      NODE_ENV: production
+      CREWFLOOR_HOSTED: 'true'
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+      APP_TOKEN: ${APP_TOKEN:?Set APP_TOKEN (24+ random characters)}
+      # Optional: unset = no tracker webhooks, polling only (#68).
+      CREWFLOOR_SECRET_KEY: ${CREWFLOOR_SECRET_KEY:-}
+      WEB_ORIGIN: https://${DOMAIN:?Set DOMAIN}
+    # Migrations run here at boot, in one transaction under an advisory lock.
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4310/api/v1/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+  worker:
+    image: crewfloor-worker:${CREWFLOOR_VERSION:-main}
+    build: { context: ., dockerfile: Dockerfile, target: worker }
+    environment: *server-env
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+  web:
+    image: crewfloor-web:${CREWFLOOR_VERSION:-main}
+    build: { context: ., dockerfile: Dockerfile, target: web }
+    environment:
+      NEXT_TELEMETRY_DISABLED: '1'
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.status < 500 ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+volumes:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,856 @@
+# Crewfloor user guide
+
+Crewfloor helps you run Codex and Claude against local projects, follow their progress, handle permission requests, and review their work. It runs on your Mac and is designed for one user.
+
+**Already installed?** Open [Crewfloor](http://127.0.0.1:4311), sign in, and follow [Your first task](#your-first-task).
+
+This guide describes the interface implemented as of September 14, 2026. The application is still in development. See [current verification status](VERIFICATION.md) for tested workflows and remaining checks.
+
+## Contents
+
+- [Start and sign in](#start-and-sign-in)
+- [Find your way around](#find-your-way-around)
+- [Your first task](#your-first-task)
+- [Follow a run and handle approvals](#follow-a-run-and-handle-approvals)
+- [Review results and continue working](#review-results-and-continue-working)
+- [Reuse instructions with agents and skills](#reuse-instructions-with-agents-and-skills)
+- [Give agents MCP servers](#give-agents-mcp-servers)
+- [OpenRouter agents](#openrouter-agents)
+- [Schedule work](#schedule-work)
+- [Run tasks through a workflow](#run-tasks-through-a-workflow)
+- [Talk to the CEO](#talk-to-the-ceo)
+- [Chat with an agent](#chat-with-an-agent)
+- [Let agents act in Crewfloor](#let-agents-act-in-crewfloor)
+- [Connect other agents](#connect-other-agents)
+- [Observe sessions started elsewhere](#observe-sessions-started-elsewhere)
+- [Usage and cost](#usage-and-cost)
+- [Set budgets](#set-budgets)
+- [Measure agent quality](#measure-agent-quality)
+- [Import GitHub issues](#import-github-issues)
+- [Import Linear issues](#import-linear-issues)
+- [Import Jira issues](#import-jira-issues)
+- [Import Asana tasks](#import-asana-tasks)
+- [Import Notion pages](#import-notion-pages)
+- [Get tracker changes in seconds](#get-tracker-changes-in-seconds)
+- [Hear your agents](#hear-your-agents)
+- [Settings and everyday maintenance](#settings-and-everyday-maintenance)
+- [Members and roles](#members-and-roles)
+- [Run agents on other machines](#run-agents-on-other-machines)
+- [Troubleshooting](#troubleshooting)
+
+## Start and sign in
+
+### First-time setup
+
+You need Docker Desktop running, Node.js 22.12 or newer, pnpm 11.10, Git, and the provider CLI configured on your Mac. Codex and Claude managed runs use the installed CLIs and can use their existing CLI login or host API-key configuration.
+
+Run these commands in the Crewfloor application folder:
+
+```sh
+pnpm install
+pnpm setup
+```
+
+Open the generated `.env` file locally and check these settings:
+
+| Setting             | What to do                                                                                                                                                                                      |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_TOKEN`         | One-time setup token: the app asks for it once, when you create your account.                                                                                                                   |
+| `PROJECT_ROOTS`     | Set the parent directories where agents may work, separated by commas. The default is `~/Projects`.                                                                                             |
+| `ANTHROPIC_API_KEY` | Optional host API key passed only to Claude. An agent's API-key connection names its own variable; the runner reads it at run start and fails the run, naming the connection, when it is unset. |
+| `CODEX_BIN`         | Leave as `codex` unless your CLI needs an absolute executable path.                                                                                                                             |
+| `CLAUDE_BIN`        | Leave as `claude` unless your CLI needs an absolute executable path.                                                                                                                            |
+| `RUNNER_TOKEN`      | Keep the generated value private; it connects the host runner to the application.                                                                                                               |
+
+Keep credentials in local configuration, out of prompts and Git. Provider calls use your configured provider account and can incur usage charges.
+
+Start the application:
+
+```sh
+pnpm start:local
+```
+
+Open [http://127.0.0.1:4311](http://127.0.0.1:4311). The first time, the setup screen asks for `APP_TOKEN` from `.env`, a username and a password of at least 12 characters; after that you sign in with your username and password. An installation upgraded from a version that signed in with `APP_TOKEN` shows the setup screen once; your data stays as it was. Sessions end after 7 days without use and at the latest after 30 days. In **Settings → Account** you change your password and sign out other browsers; **Sign out** is in the top bar. The **host runner** is the background process that accesses your project folders and runs the providers. Look for **Host runner connected** on the radio icon at the bottom of the left rail (hover it).
+
+In **Settings → Runtimes**, check that the runner is online and which runtimes it found: Claude Code CLI and Codex CLI (installed and tested versions), the pinned Claude Agent SDK version, and the project roots the runner accepts. Codex and Claude Code sign-in is checked when a run starts; a ready indicator alone does not verify login.
+
+In **Settings → Connections**, add the connections your agents use. For an API key or token, choose a **Key source**:
+
+- **Paste key** (default): paste the key into **Secret**. Your browser encrypts it to the host runner's own key before sending it, so Crewfloor's API and database only ever hold ciphertext. The key is never shown again; the row shows its last four characters. To change it, select **Edit** and paste a new one. The runner must be running when you paste.
+- **Environment variable**: the connection holds only the **name** of a variable. Put `NAME=<key>` in the host `.env`, then restart the runner with `pnpm runner`.
+
+Each row shows the runner's last report: **configured**, **missing** (launches with it are refused until you fix `.env` and restart the runner), **re-enter key** (the runner's key changed, see below) or **not checked yet**. Local sign-in connections are your own CLI on this machine only. A connection cannot be removed while an active agent uses it; move those agents to another connection first.
+
+Select **Test** on an API-key connection to check it: the host runner asks the provider who the key belongs to and the row shows the account name (GitHub also lists the token's scopes when GitHub sends them), **Key accepted** for Anthropic and OpenRouter, which name no account, or a one-line error. A Jira connection needs a Jira task source that uses it first, because the site and email live there. Editing a connection clears the result; test again after a change.
+
+### Return to the app later
+
+If the services are stopped, run `pnpm start:local` from the application folder, then open the same address. After you update the code, `pnpm start:local` also restarts the host runner on the new version when it is idle; if runs are in progress it keeps the old one and tells you to restart after they finish. To stop the runner and services while preserving stored data:
+
+```sh
+pnpm stop:local
+```
+
+After changing host credentials or `PROJECT_ROOTS`, stop and restart the application so the runner loads the changes. Let active work finish before a routine restart.
+
+## Find your way around
+
+The left **rail** has one icon per section; hover an icon for its name. The **top bar** holds the project switcher, search (**⌘K**), the count of agents working, today's spend (recorded cost since local midnight; a `~` and amber text mean some usage is unpriced or unknown, so hover for details), the approvals bell, the theme button and **Stop all**. The right **side panel** has four tabs: **Activity** (live events), **Agent**, **Approvals** and **CEO** (plans from the command bar). Below 1100 px wide, open the side panel from the top-bar panel button.
+
+| Section               | Use it to…                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Office**            | Tell the CEO what you want through the command bar (see [Talk to the CEO](#talk-to-the-ceo)); start with `@Name` for one agent. Switch between the **3D** office and an accessible **List** view with the toggle above the stage; the List opens by default when your browser asks for reduced motion or has no WebGL. When a workflow hands work to the next agent, the sender walks to that agent's desk and a task card flies over. A failed run makes the agent's monitor flicker red and the agent shake, then leaves a red ring around the desk until the agent starts a newer run or you open the agent (this browser remembers it). A finished run makes the agent sway, a merged pull request sends up a green ring and confetti, and a new agent's desk pops in with a burst in its department colour. When three or more agents of one workflow run hand work to each other within 10 minutes, they fade over to the Meeting table and return to their desks once the run goes quiet. The office lights follow the clock in Europe/Berlin: day from 07:00 to 19:00, night otherwise; **Auto / Day / Night** above the stage overrides it in this browser. With reduced motion the desks just show the new state, red ring and team table included, and the lights switch without a blend. The 3D office draws only when something changes or moves: idle, paused and failed figures and guests stand still, and drawing stops while the office is off screen or the tab is hidden. To check speed, open `/office?bench=60`: it shows a built-in test floor (nothing is saved) with fps, median and p95 frame time and draw calls; the floor draws at most 25 of its 60 agents and 4 of its 10 guests. |
+| **Tasks**             | Track outcomes from New through Ready for review to Done.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| **Runs**              | Launch agents, filter and search runs, and open a run's workspace.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| **Agents**            | Create and edit agents in the org chart and inspect managed sessions and subagents.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **Workflows**         | Build step-by-step workflows, turn them on or off, and watch and cancel the tasks running them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| **Calendar**          | Create one-time or recurring runs, pause or delete them, and see scheduled runs. The week view arrives in F2.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| **Skills & Plugins**  | Create, import, and revise reusable Markdown instructions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| **MCP**               | Register MCP servers and choose which departments and agents may use each one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Budget**            | Set spending limits per agent, department, project or workspace, and the default per-run cap.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| **External sessions** | Follow agents started in your terminal or editor, and turn local monitoring on or off.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| **Settings**          | Add projects, check providers, manage prices, policies and retention, and lock the workspace.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+
+Press **⌘K** on Mac or **Ctrl+K** to open the command palette: jump to any section or launch an agent. Use the theme button to switch between dark and light modes. Your theme survives a reload, and each section has its own address, so reload and browser back and forward keep your place.
+
+The **project switcher** filters the Runs list to one project and preselects that project in **Launch an agent**. Its **Add project** entry opens the same dialog as Settings. Tasks are not filtered, because tasks are not tied to a project.
+
+**Stop all** opens a confirmation with two choices:
+
+- **Pause queue** holds the queue: queued runs wait and due schedules do not start runs. Runs already running keep going, and a run already handed to the runner still starts; use Stop all to cancel those.
+- **Stop all** pauses the queue and cancels every run that has not finished, including runs older than the ones shown. The message counts the runs cancelled, the runs signalled to stop, and any that failed. Cancelled runs are not restarted. A run the runner was no longer executing ends **interrupted**; review its worktree before you retry.
+
+While the queue is paused, the top bar shows **Queue paused** and **Resume**. Resume releases only the global pause; agents and departments you paused yourself stay paused. Launches you make while paused are queued and wait.
+
+To hold one agent, open it on **Agents** and use **Pause**, **Stop** or **Resume** in the editor footer. To hold a department, use the same controls on its column heading in the org chart. Stop asks for confirmation first. A held agent's card shows **Paused**; when its department or the whole queue holds it, its own Resume is disabled until you resume that broader pause.
+
+Three terms help distinguish what you see:
+
+- A **project** is a local folder where an agent works.
+- A **task** describes an outcome you want. It can have several linked runs.
+- A **run** is one execution attempt. A **session** is a provider conversation that may support follow-up runs.
+
+## Your first task
+
+### 1. Add a project
+
+1. Open **Settings** and select **Add project**.
+2. Enter a **Project name** you will recognize.
+3. Enter the existing folder's **Absolute path**, such as `/Users/you/Projects/my-app`.
+4. Select **Save**.
+
+The runner validates the folder against `PROJECT_ROOTS` before execution. Adding a project registers its location; it does not create or clone a repository.
+
+For a Git project, ensure the repository has at least one commit. Each new run starts in a separate **worktree**, a working copy attached to the same repository. The default starting point is committed `HEAD`; uncommitted changes in your original checkout are not included. For a non-Git folder, work happens directly in that folder, with one writing run at a time.
+
+To retire a project, open it in **Settings → Projects** and select **Archive project**: its runs, chats and workflows stay as history, its workflows and schedules are switched off, it leaves every project picker and new runs in it are refused. It is refused while a run or a workflow is still active there. **Show archived** lists archived projects with **Restore** (workflows and schedules stay off). **Delete** works only for a project that was never used.
+
+### 2. Describe the outcome
+
+1. Open **Tasks → New task**.
+2. Enter a **Task title**, such as “Explain how this project starts.”
+3. Fill in **Context and acceptance criteria** with the desired result.
+4. Select **Save**. The task appears in **New**.
+
+Open a task to **Edit** its title and context (local tasks; a tracker owns its own), **Archive** it (it leaves the board, workflow triggers and batches; its runs and comments stay), or **Delete** a local task that never ran. The archive button on the **Done** column archives every done task that nothing is still working on. **Archived** in the header lists archived tasks with **Restore**. Archiving is refused while a run or workflow is still working on the task, and a tracker sync never brings an archived task back.
+
+Example context:
+
+> Identify the commands needed to start this project, the required configuration, and where its main entry points are. Give me a short explanation with file references. Do not change files.
+
+### 3. Launch a linked agent
+
+On the task card, select **Start linked run**.
+
+If you have agents, choose one under **Agent** or keep **Custom agent**. An agent brings its runtime, instructions, skills and permissions, so **Provider** is hidden; **Model** is an optional override of the agent's model.
+
+With **Custom agent**, select the **Project** and **Provider**: Codex or Claude. Leave **Model** empty to use the provider default, or enter a model supported by your provider.
+
+1. Fill in **What should the agent do?** Copy or adapt the task context here: the linked task's description is not automatically inserted into this prompt.
+2. Leave **Git base ref** as `HEAD`, or enter the committed branch, tag, or commit you want to start from.
+3. Select any library **Skills** you want the run to use.
+4. Select **Launch agent**.
+
+The app reports **Agent queued**. Open the run from its task card or from **Runs** to follow progress. By default up to two runs execute at once and each agent runs one at a time, so additional work may wait in the queue (see **Parallel runs** below).
+
+For a standalone request, use **Launch agent** on **Runs**, the command bar on **Office** (type `@Name your task` to create a task for that agent; see [Talk to the CEO](#talk-to-the-ceo)), or **Launch an agent** in the command palette. That run will not be linked to a task card.
+
+### Link tasks to a goal
+
+1. On **Tasks**, select **New goal** in the Goals strip above the board. Enter a **Goal title**, optionally **Why it matters** and a **Target date**, and select **Save**.
+2. On each task card, choose the goal in the goal select. The goal card counts done tasks over linked tasks, such as 1/3, and updates as tasks move to **Done**.
+3. A run on a linked task starts with one line naming the goal and why it matters, so the agent sees the reason for its work. The agent panel shows the goal under **Works on**.
+
+Change a goal's status (active, done, dropped) on its card. Deleting a goal keeps its tasks; they only lose the link.
+
+## Follow a run and handle approvals
+
+Opening a run shows its workspace at `/runs/<id>`, next to the run list:
+
+| Area                    | What you will find                                                                                                                                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Conversation**        | Streamed agent responses.                                                                                                                                                                                     |
+| **Execution timeline**  | Status changes, tool events, session details, and errors. Expand an entry for details.                                                                                                                        |
+| **Usage**               | Tokens per model (input, output, cache read, cache write 5m and 1h) and the recorded cost; the provider's estimate shows beside it when it differs. "No usage reported" and a dash mean unreported, not zero. |
+| **Changes & artifacts** | The reported changes, including a Git diff when available. Large output may be truncated.                                                                                                                     |
+| Worktree path           | The folder containing this run's work. Open it in your editor for a full review.                                                                                                                              |
+
+### Understand run status
+
+| Status             | Meaning and next step                                                                                |
+| ------------------ | ---------------------------------------------------------------------------------------------------- |
+| **queued**         | Waiting for dispatch. The run's page says why: no host runner, both slots busy, or a budget.         |
+| **Starting**       | The app is dispatching the run to the host.                                                          |
+| **running**        | The provider is executing the request.                                                               |
+| **Needs approval** | Review the pending permission request.                                                               |
+| **completed**      | Execution finished successfully. Review the result yourself.                                         |
+| **failed**         | Open the error and timeline before deciding how to recover.                                          |
+| **cancelled**      | The run was cancelled; inspect any work already produced.                                            |
+| **interrupted**    | Execution ended without a confirmed successful result. Inspect the workspace before another attempt. |
+
+### Respond to a permission request
+
+1. Open the request from the approvals bell in the top bar (side panel → **Approvals**), **Open approvals** in the ⌘K palette, or **Review approvals** inside its run.
+2. Read the card: the agent, the permission categories it needs (for example **Run commands**), and a preview of the command or the file change. **Request details** shows the full request.
+3. Choose **Approve** to authorize that request or **Reject** to deny it. Your decision appears in **Activity**.
+4. Return to the run to see how the provider proceeds.
+
+To stop being asked, choose **Always allow <category> for <agent>** and confirm. This approves the request and sets those categories from Ask to Allow in the agent's editor. It applies to runs started afterwards; runs already queued or running keep their rules and may ask again. Push and merge are never remembered this way, and the button does not appear for launches without an agent. Change it back in the agent's editor.
+
+Keyboard: click or Tab to a card, then press **A** to approve, **R** to reject, **Shift+A** for always allow, and **↑**/**↓** to move between cards. On a budget card, **A** allows the run and **R** keeps it waiting. On a workflow card, **A** starts or tries the step again and **R** skips it or stops the workflow.
+
+An approval decision cannot be changed after submission. Scheduled runs use the same approval process, so they may pause until you respond. Worktree isolation does not replace provider permission controls.
+
+To stop an active run, select **Cancel run** and wait for its status to update. Cancellation does not undo changes already made.
+
+## Review results and continue working
+
+1. Read the final response and inspect **Changes & artifacts**.
+2. Open the displayed worktree folder in your editor. Review the actual files and perform the checks appropriate for your project, especially if the displayed diff is incomplete.
+3. If you need changes, enter a follow-up under **Continue this session** and select **Continue in this worktree**.
+4. Once the result meets the task's acceptance criteria, use the task card's status dropdown to mark it **done**.
+
+The continuation form is available for a finished run with a recorded provider session; continuation also requires its workspace to remain available.
+
+| Action                        | When to use it                                                                                                                                                                                                                                                                                                                                                          |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Continue in this worktree** | Keep working with the recorded session and its existing files.                                                                                                                                                                                                                                                                                                          |
+| **Retry in a new worktree**   | Start a fresh attempt with the original launch request. Git projects receive a new worktree; non-Git projects still use the original folder. A chat run shows **Send again in the chat** instead: the prompt is sent again as a message in its conversation. A workflow step run has no retry here; retry it from its inbox item or with **Run again** on the workflow. |
+| **Start linked run**          | Make a new request associated with the same task, choosing its configuration again.                                                                                                                                                                                                                                                                                     |
+
+**Runs** and a task's run list start with the newest runs; **Load older runs** at the bottom loads earlier ones page by page, also for one project, one conversation or the **Archived** filter.
+
+Successful linked execution moves an unfinished task to **Ready for review**. Failed or interrupted execution moves it to **blocked**. You control the final **done** decision. Changing a task's status is a tracking action; it does not cancel a run.
+
+The app does not automatically merge or push completed work and has no merge button. Use your editor or normal Git workflow to commit and integrate reviewed changes. Marking a task done does not apply those changes to your original checkout.
+
+## Reuse instructions with agents and skills
+
+### Reuse an agent
+
+1. Open **Agents → New agent**, or select an agent card to edit it.
+2. Set the runtime, optional model, **Instructions** and skills, then save.
+3. Choose the agent under **Agent** in a future launch or schedule form.
+
+Use instructions for repeated preferences, such as “Explain findings with file references and prioritize correctness.” Put the particular job in **What should the agent do?** Agent presets are gone: each former preset is an agent with the same name, and schedules saved with a preset keep running through that agent.
+
+### Hire from a template
+
+1. Open **Agents → Hire from a template**.
+2. Pick a template (Developer, QA, Senior reviewer, Content writer, Editor, Support, Support lead, Sales), a department pack (Engineering, Content or Support team) or one of your saved templates.
+3. Check the proposed names. A name already in use gets a number, such as "Developer 2".
+4. If the dialog says a template has no connection yet, add one in **Settings**; until then the agent uses its runtime's default.
+5. Select **Hire agent** (**Hire 2 agents** for a pack of two). A pack creates its department when it does not exist yet, and either every agent is hired or none is.
+
+To reuse an agent you tuned, select its card and choose **Save as template** in the agent panel. The template keeps every setting except the name.
+
+### Import an existing skill
+
+1. Open **Skills & Plugins → Discover local skills**.
+2. Wait for the runner to populate **Discovered on this Mac**.
+3. Select **Import copy** beside a skill.
+4. Open the imported library card to inspect or edit it.
+
+Imported skills are independent copies. Editing a library copy does not change the source skill. Select the skill's checkbox when launching a run or editing an agent; simply adding it to the library does not apply it to every run, unless you make it available to all agents (below).
+
+### Make a skill available to all agents
+
+Open the skill's card and turn on **Available to all agents**. The card then says **All agents**, and every Claude and Codex run installs the skill, including launches without an agent. Only the skill's description costs tokens until an agent uses it. OpenRouter agents never get global skills, because their runs include every skill's full text. A run can load at most 30 skills, global ones included.
+
+To turn a global skill off for one agent, open the agent editor and deselect it under **Skills and MCP** (global skills are labelled **· all agents**). Other agents keep it.
+
+### Create or revise a skill
+
+Select **Skills & Plugins → Create skill** and enter Markdown beginning with a name and description:
+
+```markdown
+---
+name: focused-review
+description: Review a change for correctness and explain actionable findings.
+---
+
+Read the relevant project instructions.
+Review the requested change for correctness and missing edge cases.
+Report actionable findings with file references.
+```
+
+The name must start with a lowercase letter or digit and contain only lowercase letters, digits, and hyphens, up to 64 characters. Select **Save skill**.
+
+To revise a skill, open its card, edit the text, and save. **Version history** lists every revision with its date. **Compare with previous** shows the lines added (`+`) and removed (`-`) since the revision before it; **Restore** loads a revision into the editor, and **Save skill** saves that content as a new revision. Existing queued or running work keeps the skill snapshot already captured for it, and **Continue** on a finished run reuses that run's snapshot.
+
+The dialog also lists the agents that use the skill, each marked **latest** or **pinned vN**. The card shows how many agents use it.
+
+If someone saved the skill while you had it open, saving shows "Skill changed since it was opened" with the latest revision number. Your draft stays in the editor. **Compare with vN** shows how your draft differs from the latest revision; **Save as vN+1** saves your draft on top of it. The other edit stays in the history either way.
+
+### Lean defaults for every run
+
+- **Denied tools are removed.** An agent with **Run commands** set to **Block** runs without `Bash`; **External action** blocked removes `WebFetch` and `WebSearch`; **Write files** blocked removes `Edit`, `Write` and `NotebookEdit`. Templates can remove more tools. This applies to Claude agents.
+- **MCP tool search.** Claude agents with MCP servers load tool descriptions on demand. Change it in **Settings → Policies → MCP tool search**: **Auto** (default) loads them on demand when there are many, **On** always does, **Off** loads every tool up front.
+- **Effort.** New agents think at **medium** effort. Built-in templates set it explicitly (the senior reviewer uses **high**), and the Developer, QA and Senior reviewer templates add a read-only `explorer` subagent on Haiku for broad searches.
+- **Same configuration, same hash.** Each run records a configuration hash in its session event and its input. Two runs of an unchanged agent share it; changing the instructions, a skill revision, a grant, the model or the effort changes it.
+- **Measured context cost.** In the agent editor, under **Skills and MCP**, **Context per run** shows the median number of tokens the agent's setup sent with its first reply (instructions, tools, skills, plugins) and the cache hit share, both over its last 20 runs. It reads "No runs yet" until a Claude run has reported. **Budget → By agent** shows the same next to each agent's cost. Numbers come from the provider, never an estimate; Codex and OpenRouter runs do not report a first-reply figure yet.
+
+### Pin a skill on an agent
+
+In the agent editor, under **Skills and MCP**, each chosen skill has a revision select. **Latest (vN)** always uses the newest revision; choosing a version pins the agent to it, so later edits to the skill do not change that agent's runs. A **Retry** is a fresh launch and uses the agent's current pins.
+
+If a selected skill conflicts with an existing project skill, the run fails with a collision message. Rename the library copy or resolve the project file before retrying.
+
+## Give agents MCP servers
+
+Open **MCP** in the rail. Each row shows a health dot (grey: not checked, green: healthy, red: check failed, with the error below the name), the server name, how it connects (`stdio · <command>` or `HTTP · <host>`, plus "token ref" or "headers" when set), who may use it, an on/off switch and **Access**.
+
+1. Select **+ MCP server**. Enter a lowercase name such as `github` and choose the transport.
+2. For **stdio**, enter the command and one argument per line. Add environment variables as rows: the name the server expects, then the name of the host environment variable that holds the value.
+3. For **HTTP**, enter the URL, optional header rows and an optional bearer token variable.
+4. Select **Add server**.
+
+Crewfloor stores only variable names. Put the values in the host `.env`, never in the browser, and restart the runner.
+
+Select **Check** to have the host runner start the server (or call its URL), run the MCP handshake and list its tools, with a 15-second limit. Env and header refs are resolved on the runner host only; a ref that is not set fails the check and names the variable. When the runner reports a ref as unset, the row says "Env var missing on this host" without a check.
+
+Select **Discover from this machine** to list servers found in Claude Code (`~/.claude.json` user and local scope, `.mcp.json` in each folder under `PROJECT_ROOTS` and its direct subfolders) and Codex (`~/.codex/config.toml`). **Import** creates an editable copy in the registry; a name that already exists is refused. Secret values are never copied: `${VAR}` becomes the ref `VAR`, and a literal value becomes a ref named after its key (for example `GITHUB_TOKEN`) with a **review refs** tag, so export that variable on the runner host or point the ref elsewhere. SSE servers are skipped.
+
+Select **Access** to check the departments and agents that may use the server. An agent gets a server when it or its department is checked. Leave the tools box empty for all tools, or list tool names separated by commas; after a successful check, the server's tools appear as chips you can toggle. The agent editor's **MCP access** chips offer the same servers.
+
+Select a server's name to edit or delete it. A server cannot be deleted while a department or an active agent has access; the drawer names them. Servers carried over from older agent settings show an amber **needs setup** tag until you add a command or URL. Runs of an agent get only the servers and tools it is granted, on every runtime. A granted server still marked **needs setup** is left out of the run, and the run shows "MCP server X is not configured". A ref that is not set on the runner host fails the run before the provider starts and names the server and the variable.
+
+**Changed:** Claude Agent SDK agents (API-key connections) no longer read MCP servers from the project's `.mcp.json`. They lose those servers until you import them with **Discover from this machine** or add them by hand, and grant them on **Access**. Codex agent runs switch off every server in `~/.codex/config.toml` that the agent is not granted; a server Codex still loads from elsewhere (for example a project or managed config) fails the run with its name, so disable it there. Launches without an agent keep Claude Code's and Codex's own MCP settings.
+
+## OpenRouter agents
+
+For work that needs no files or shell (marketing, sales, support) or a non-Claude model, choose the **OpenRouter** runtime in the agent editor, an OpenRouter connection and any model id from the OpenRouter catalog. Put the key in the host `.env` under the connection's variable name and restart the runner.
+
+- Launch such an agent from its schedule or with `POST /api/v1/runs` and its `agentId`. A run without an agent cannot use OpenRouter.
+- The agent sees its instructions and the full text of its skills, the Crewfloor platform tools and only the MCP tools it is granted. Every granted tool call goes through the approval inbox as an **external** action; the platform tools do not (see [Let agents act in Crewfloor](#let-agents-act-in-crewfloor)).
+- Replies appear per turn, not per token. The run has no worktree and no diff, and it cannot be continued; start a new run instead.
+- Subagents are not used on this runtime; the run records one error and goes on without them.
+- A run stops at its budget cap when OpenRouter reports cost, and after 50 model turns. Free models report no cost, so only the turn limit bounds them.
+- Nothing is retried. A failed tool call fails the run, because the tool may already have acted.
+- Recorded cost is what OpenRouter reports. A request cancelled or timed out mid-call may still be billed without being recorded, so the real spend can be higher.
+
+## Schedule work
+
+1. Open **Calendar → New schedule**.
+2. Enter a **Schedule name**.
+3. Choose **Recurring cron** or **One-time**.
+4. For recurring work, set **Timezone** and **Cron expression**. For one-time work, fill in **One-time date**.
+5. Fill in the project, provider, prompt, and other launch fields as for a manual run.
+6. Select **Save**, then check **Next execution** in the schedule list.
+
+Recurring examples:
+
+| Cron expression | Runs at…             |
+| --------------- | -------------------- |
+| `0 9 * * 1-5`   | 09:00 every weekday. |
+| `0 10 * * 1`    | 10:00 every Monday.  |
+| `0 18 * * *`    | 18:00 every day.     |
+
+Recurring expressions use the **Timezone** field, which defaults to your browser's time zone (UTC when a request omits it). The **One-time date** input uses your browser's local timezone instead. Displayed execution dates use your browser's locale and timezone.
+
+Your Mac, application services, and host runner need to be available to execute work. After downtime only the latest missed recurring occurrence runs; the others are skipped and shown in Activity. One-time jobs wait until the runner returns. A schedule does not overlap its own queued or active run.
+
+For recurring work owned by an agent, choose **Type → Routine for an agent**, pick the agent and give a **Task title**; the prompt becomes the task's brief. Each occurrence files that task and queues a run for the agent. With **Ask me before each run**, the occurrence waits in Approvals as "Run <name> now?" (**Run now** or **Skip**); an unanswered one expires when the next occurrence comes due or when you pause or delete the routine. A skipped or expired occurrence removes its task. A one-time routine's question waits until you answer it.
+
+The calendar above the list shows a week (default) or month in your browser's time zone: solid cards for runs and one-time schedules, dashed cards for recurring schedules over the next 30 days, tinted by the agent's department. Select a run card to open the run, or a schedule card to jump to its row.
+
+Select **Pause** to stop future scheduling or **Enable** to resume it. While the queue, the schedule's agent or that agent's department is paused, the row shows **Held** in place of the next execution: a recurring schedule skips those occurrences, and a one-time schedule starts after you resume. Use the row's delete control to remove the schedule. Pausing or deleting a schedule does not cancel a run already created; open that run and use **Cancel run** if needed. To change the timing or prompt, replace the schedule using the current UI.
+
+## Run tasks through a workflow
+
+A workflow sends a task through ordered steps, such as Developer then QA, with one run per step. Build them on **Workflows**: **New workflow** (or a workflow's name) opens the editor with the name, project, trigger (a task status and, optionally, a task source), loop limit, hand-off limit and the steps. Add, remove and reorder steps with the arrows; for a role step the editor shows which agent it would pick now. A transition that goes back to a later step or has no target is refused under its step before anything is saved. The same definitions work through `POST /api/v1/workflows`. Each step names a fixed agent or a role, a prompt (`{{task.title}}`, `{{task.description}}`, `{{task.url}}` and `{{handoff}}` are filled in) and where to go next.
+
+- A new workflow is disabled. `POST /api/v1/workflows/<id>/enable` turns it on and answers `matching`: the number of tasks its trigger picks up now, including tasks that were already in that status. Check it before enabling a workflow on a busy board.
+- With a trigger (`{"status": "review"}`, optionally with a task source), every task in that status that has not run this workflow starts it within a few seconds. Without a trigger, open the task and pick the workflow under **Workflow → Start workflow**, or call `POST /api/v1/workflows/<id>/instances` with `{"taskId": "…"}`.
+- A role step goes to an idle agent with that role first, then to the least busy one. Activity shows each hand-off, for example "Workflow → Ada: Develop (idle)". Paused agents are never picked, and the usual parallel run limits and budgets apply.
+- A task with a run already in progress waits until that run ends; a role with no available agent waits until one is free or hired. A step that cannot start, for example because its fixed agent was archived, stops the workflow for that task and records the error.
+- When a step's run ends, the next step starts about 10 seconds later on the same task, in the same working folder as the first step, with the previous step's hand-off (or else its final answer) in its prompt (`{{handoff}}`). When the last step ends, the task is marked done (and the tracker issue follows).
+- A step with a pass/fail transition is asked to end its reply with `VERDICT: pass` or `VERDICT: fail`. `fail` can send the task back to an earlier step, for example from QA to Developer. A reply without a verdict stops the workflow instead of guessing.
+- A workflow stops and puts a **workflow** card in Approvals when a step goes back more often than its loop limit (default 3), when it passes more hand-offs than its maximum depth (default 8), or when a step run fails, is interrupted or is stopped by its budget. The task shows as blocked. **Try again** starts that step again with a new run in the same folder; **Stop workflow** ends the workflow for the task. An interrupted step is never restarted by itself.
+- A step with `approvalBefore` waits for a card: **Start** releases its run, **Skip** cancels the run and the workflow but keeps the task. Stopping a step run yourself also ends the workflow for that task.
+- A task waits to start its workflow until every task it depends on is done; the workflow then starts within a few seconds. A GitHub issue lists them in its description as `Depends on #12, #13`; a Linear issue uses its "blocked by" relations. Set a local task's dependencies under **Depends on** in its drawer (add a task it waits for, remove one with ×), or with `PUT /api/v1/tasks/<id>/dependencies` and `{"refs": ["<task id>", …]}`; a tracker task's list shows there read-only. The waiting instance names what it waits for, for example `#12` for an issue that is not imported yet. A dependency cycle is refused; in a tracker sync the edge that closes it is skipped and shown as the source's last error.
+- Each workflow card shows its steps, with the current step of every running task highlighted within a couple of seconds of a hand-off, and a table of the tasks it ran: current step, loops used, status and a link to the current run. **Cancel instance** ends the workflow for that task and cancels its current step run; the task keeps its status (`POST /api/v1/workflows/<id>/instances/<instance id>/cancel`). **Run again** on a task's latest ended instance (done, failed or cancelled) starts the workflow on that task once more as a new instance; the old one stays as history. A trigger still starts a workflow only once per task, and a task is never in two open workflows at a time.
+- A task runs a given workflow once. A workflow that has run keeps its history: disable it instead of deleting it.
+
+### Merge the pull request at the end of a workflow
+
+Add a step with **Runs on → Merge the pull request (no agent)** after the step that opens the pull request (the task must come from a GitHub source, and the previous step must print the pull request URL). Choose the project's merge policy and method in **Settings → Projects**:
+
+- **Merge after a passing review** (default): when the previous step ends with `VERDICT: pass`, the host runner merges the pull request with the project's method (squash by default).
+- **Ask me before merging**: an Approvals card "Merge PR #n?" waits; **Allow** merges, **Deny** stops the workflow.
+
+In the same dialog, **Required checks** takes check names separated by commas (for example `sf-validate, tests`). The merge is refused with "Check sf-validate has not run" until every named check has run on the pull request head and succeeded; a missing check counts as failed. Empty (the default) keeps today's rule: every check that exists must be green. Only GitHub check runs count, not older commit statuses.
+
+The runner refuses and the workflow waits with a "Merge failed" card when the pull request head is not the commit the reviewer worked on, when a check is not green, or when GitHub rejects the merge. **Try again** merges the pull request's current head (checks must still be green). To check it works: run a task to a passing review and watch the pull request merge once, then the task turn done.
+
+### Run a backlog through a workflow
+
+On **Tasks**, **Run backlog** opens a dialog: pick the task source, a milestone number and/or a label (empty means any), the project, one of its enabled workflows and how many tasks may run at once (default 2). **Preview** shows the issues already imported that match: the order they will start in (dependencies first, then by issue number) and the skipped ones with the reason (already done, labelled `manual` or `gate`, in another batch, already ran this workflow). **Start** starts the batch; **Back** discards the preview.
+
+A strip above the board shows each running or paused batch, and for a day each finished one: done out of the tasks it runs, how many are running, waiting (for a free agent or a task's earlier run) and escalated, the pause reason, and **Pause**, **Resume** and **Cancel batch**. To check a batch, compare the strip's counts with the workflow cards in Approvals and the batch events in Activity; a cancelled or done batch keeps its final counts on the strip.
+
+The same works through the API: `POST /api/v1/batches` with `{"sourceId", "projectId", "workflowId", "filter": {"milestone": 3}}` (or `labels`, or issue `numbers`) returns the preview, `POST /api/v1/batches/<id>/start` starts it (or add `"start": true`), and `GET /api/v1/batches` lists the latest batches with their counts.
+
+- At most two tasks of the batch run at a time (`maxParallel`); the next starts when one ends. A task starts only after the tasks it depends on are done.
+- The batch pauses after two escalations (`maxEscalations`), when the kill switch holds its agents, when one of its runs hits a budget, or when every remaining task waits on a dependency that is not done. A **Batch paused** card in Approvals offers Resume (allow) and Cancel (reject); `POST /api/v1/batches/<id>/pause`, `/resume` and `/cancel` do the same. Cancel starts nothing new; tasks already running finish unless you stop them.
+- An issue labelled after the batch was created keeps its place; new issues do not join a running batch.
+
+## Talk to the CEO
+
+Type what you want in plain language in the command bar at the bottom of **Office** and press **Send**, for example "ship dark mode for the settings page and write a release note". Pick a project in the project switcher first when you have more than one. The **CEO** tab opens and shows **CEO is thinking…** while the CEO agent splits your message into tasks for your agents, roles and workflows. The CEO sees agent names, roles, workflow names and open task titles, never transcripts, connections or credentials. The CEO is an ordinary agent named **CEO** on **Agents** (OpenRouter by default); choose its model and connection there.
+
+The plan arrives as a card. Nothing is created yet: edit a task's title or brief, **Remove** tasks you do not want, then select **Create N tasks** (the tasks are created and their agents or workflows start) or **Dismiss**. A line on the card says why it waits for you, for example "plan has 8 tasks, limit 5".
+
+To speak instead of typing, hold the microphone button next to **Send** (or hold **Alt+V**, or hold **Space** while the command bar is empty) and talk; **Listening…** shows while it records. When you let go, the words appear in the command bar. Nothing is sent until you press **Send** or Enter, so you can fix the text first. The browser asks for the microphone the first time. Speech is turned into text by your browser (Chrome, Edge or Safari; some browsers use their own online speech service for this). Firefox has no speech recognition, so the button stays off there.
+
+Start the message with `@Name` (for example `@Ada fix the login form`) to skip the CEO: a task for that agent is created and starts at once, and the app reports **Task created for Ada**. Names match case-insensitively; the longest name wins.
+
+To let plans start without the card, open **Settings → Projects** and tick **Create CEO plans without asking**, with a limit of 1–20 tasks (default 5). A plan is then created at once only when every task's project allows it, the plan fits the smallest limit, every target exists and is enabled, and no target is paused. Such a card says **Created automatically**. **Undo** on a created plan cancels the tasks whose run has not started yet and lists the ones that already started; those keep running.
+
+The **CEO** tab keeps every plan, grouped by day. To check it works: send `@Name check the build` to an agent and see the task on **Tasks** and its run on **Runs**; then send a goal without `@` and watch a card appear in the CEO tab. If the tab says **The CEO finished without a plan**, open the CEO's run on **Runs** to see why (often a missing OpenRouter key).
+
+## Chat with an agent
+
+Open **Chat** in the rail (or **Chat** in an agent's panel) to talk to one agent in a thread. Pick the agent and the project, type a message and press **Send** (⌘↵). Each message is an ordinary run: it waits for one of the two run slots, reserves its budget, asks for approvals and shows on **Runs**. Claude and Codex agents keep working in the same session and worktree; OpenRouter agents get the earlier replies as context (no files, shell or worktree).
+
+- **Model** and **Think** (Default, Low, Medium, High) apply to the next message and stay until you change them. Default uses the agent's own level. Each reply's footer shows what the provider actually got, for example "Think High → Medium (model maximum)" or "Think not supported".
+- While a reply is under way, Send is off; **Stop** cancels the run. An approval appears in the thread and in **Approvals**; decide in either place.
+- If the runner stopped during a reply, the thread shows an interrupted box and Send stays off: nothing is replayed. Open the run to inspect the worktree, then continue or retry there.
+- **Runs** in the thread header lists the conversation's runs. **Archive** hides a conversation under the **Archived** filter; **Unarchive** to continue it.
+- Replies stay readable after event retention removes the run's events; tool chips then disappear.
+
+## Let agents act in Crewfloor
+
+Every agent run, on every runtime, gets a built-in MCP server named `crewfloor`. You do not grant it on **MCP**; it acts only on the run's own task and only while the run is active. Its tools:
+
+| Tool               | What the agent does with it                                                                                                                                                                         |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read_task`        | Reads the task's title, brief, status, link, its newest 20 tracker comments (quoted, marked as untrusted data the agent must not obey) and the previous workflow step's hand-off.                   |
+| `report_progress`  | Posts a progress note (text, optional percent) on the run.                                                                                                                                          |
+| `comment`          | Posts a note on the run; on a GitHub or Linear task it is also sent to the issue as a comment.                                                                                                      |
+| `handoff`          | Hands the work to the next workflow step with a summary, an optional `pass`/`fail` verdict, a target step and data. Once per run; the run ends after that turn and the workflow moves on.           |
+| `assign_task`      | Creates a sub-task under the run's task and queues a run for an agent or a role. It follows the agent's **external** permission: allowed, refused, or a card in Approvals that the agent waits for. |
+| `request_approval` | Asks you a question (with optional choices) as a card in Approvals. The agent waits until you answer; the run shows as waiting meanwhile.                                                           |
+
+To check it, open a run of an agent and look at its events: the tool calls show as `mcp__crewfloor__…`, progress notes and comments appear as messages, and a hand-off appears before the run ends. The provider never sees the runner's token or the run's token in its environment; they reach only the `crewfloor` server. A run started before this feature, or a call after the run ended, is refused.
+
+## Connect other agents
+
+Agents you run outside Crewfloor, such as Claude Code, Codex or Cursor in your own terminal, can create, read and start Crewfloor tasks through its MCP endpoint at `http://localhost:4310/mcp`. Each agent signs in with a personal API token. The endpoint is reachable from this computer only.
+
+### Create a token
+
+1. Open **Settings → API tokens** and select **Create token**.
+2. Give it a name that says where you use it, for example "Claude Code on my laptop".
+3. Pick its scopes and when it expires (30 days, 90 days or never; 90 days is the default).
+4. Select **Create token**, then **Copy** the token. Crewfloor stores only a hash of it and cannot show it again. If you lose it, revoke it and create a new one.
+5. Put the token in your shell profile, for example `export CREWFLOOR_TOKEN=cf_pat_…` in `~/.zshrc`, and open a new terminal. The setup below reads it from that variable, so the token never sits in a config file.
+
+| Scope              | Lets the agent                                                          |
+| ------------------ | ----------------------------------------------------------------------- |
+| `read`             | List projects, agents, tasks, workflows, goals and approvals; read runs |
+| `tasks:write`      | Create and update tasks and comment on them                             |
+| `runs:write`       | Start a task or a workflow and cancel a run                             |
+| `approvals:decide` | Allow or deny an approval request (never "always allow")                |
+
+New tokens get `read`, `tasks:write` and `runs:write`. `approvals:decide` is off unless you tick it: an agent with it can approve its own work. Budgets, caps and the kill switch apply to runs an outside agent starts, as to any other run. Every change an outside agent makes shows in **Activity** under the token's name.
+
+### Claude Code
+
+```bash
+claude mcp add --transport http crewfloor http://localhost:4310/mcp --header "Authorization: Bearer $CREWFLOOR_TOKEN"
+claude mcp list
+```
+
+`claude mcp list` shows `crewfloor` as connected.
+
+### Codex
+
+Add to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.crewfloor]
+url = "http://localhost:4310/mcp"
+bearer_token_env_var = "CREWFLOOR_TOKEN"
+```
+
+### Cursor
+
+Add to `~/.cursor/mcp.json` (or `.cursor/mcp.json` in a project):
+
+```json
+{
+  "mcpServers": {
+    "crewfloor": {
+      "url": "http://localhost:4310/mcp",
+      "headers": { "Authorization": "Bearer ${env:CREWFLOOR_TOKEN}" }
+    }
+  }
+}
+```
+
+Cursor reads `${env:CREWFLOOR_TOKEN}` from the environment it was started in. If Crewfloor shows as not connected, quit Cursor and start it from a terminal where the variable is set (`cursor .`). See [Cursor's MCP docs](https://cursor.com/docs/mcp).
+
+### Revoke a token
+
+In **Settings → API tokens**, select **Revoke** on the token's row. The next call with it is refused. Expired tokens are refused the same way. Crewfloor's own agent runs never get your token; they use the built-in server described in [Let agents act in Crewfloor](#let-agents-act-in-crewfloor).
+
+## Observe sessions started elsewhere
+
+**External sessions → Local agent monitoring** enables Claude Code, Codex, and Cursor monitoring across all local projects on this Mac. You do not need to register each project: its path appears with the observed session. These discovered folders are not automatically authorized for managed execution.
+
+Select **Enable Claude**, **Enable Codex**, or **Enable Cursor** while the native host runner is online. The runner merges observation hooks into the provider's global settings and backs up existing files. The UI reports installation once the runner acknowledges it. Restart existing sessions to load the hooks; Codex may ask you to review and trust the new hooks. Provider policy or disabled hooks can prevent reporting even when hooks are installed.
+
+For terminal setup, run `pnpm observe:local --enable` to enable all three providers, or `pnpm observe:local --disable` to remove this application's global hooks. External sessions also supports disabling each provider. Disabling stops cached global hooks from reporting immediately. Existing provider hooks and permission rules are preserved.
+
+Find sessions in **External sessions → Local agents**. Each row shows the provider, project path, latest activity, evidence age, and observed status. Expand a row to see its most recent 30 activity events, Claude's rendered assistant response at each response boundary, and any explicitly identified subagents. Activity includes prompts submitted, tools started/finished, approval requests where supported, response boundaries, and interruptions/errors where reported. Claude Code hooks expose a completed assistant response, not token-by-token deltas. A finished response means **idle**, not that the user's task is complete. After one minute without evidence, status becomes **unknown**; a long tool call or reasoning interval can therefore appear stale while work continues.
+
+Monitoring collects activity metadata and Claude's rendered assistant responses, but not prompts, tool arguments/results, or transcripts. Assistant responses are redacted using the application's credential filters and retained with observation events. It does not estimate completion percentages or token usage. Cursor can only show subagent relationships when its hook payload includes their identifiers. Restarting or connecting hooks does not reconstruct earlier tool activity. With Codex monitoring enabled, the runner also refreshes the most recent 100 stored threads across projects every minute; these remain history with unknown status and cannot replace hook evidence.
+
+Fresh local sessions also appear as read-only cards on **Tasks**. Running agents map to **In progress**, approval/error/interruption states map to **Blocked**, and an idle response maps to **Ready for review**. These cards disappear after the one-minute freshness window and never create or update product task records. Select **View agent details** to jump to the session on **External sessions**.
+
+The implementation follows the official [Claude Code hooks reference](https://code.claude.com/docs/en/hooks), [Codex hooks reference](https://developers.openai.com/codex/hooks), and [Cursor hooks reference](https://cursor.com/docs/hooks). Hook availability depends on the installed provider version and policy.
+
+In **Settings → Projects**, you can connect activity from provider sessions started outside Crewfloor:
+
+- **Discover Codex history** registers that project for periodic history refresh. Stored threads appear with unknown status because history alone does not prove current activity.
+- **Connect Claude hooks** opens an explanation of project observation. Select **Enable project observation** to add lifecycle hooks to the project's Claude local settings. Existing settings are preserved and backed up. Start a new Claude Code session or restart an existing one so it loads the hooks.
+
+View these entries in **External sessions → Local agents**. Expand an entry to see children when the provider reports their parent relationship. External observations become stale after one minute without new evidence.
+
+External sessions are observation-only. Continue or cancel them in the original provider application. An unknown or stale session is not evidence that its work is complete.
+
+## Usage and cost
+
+Crewfloor records the token counts each provider reports at the end of a run (Claude) or as it goes (Codex), per model, and prices them with a local price book (seeded from `apps/api/price-book.json`, list prices copied from the providers' pricing pages on 2026-11-24).
+
+**Settings → Price book** lists every price, newest first per model, and marks the one in force now as **current**. **Add price** takes a model id, the five USD per million token rates (cache writes have a 5-minute and a 1-hour rate), an optional start time (empty means now; past times are rejected) and an optional source URL. Prices are never edited or deleted: a change is a new row, and it applies only to runs created after it starts. The seed on API start never overwrites a price you added.
+
+- **Cost is fixed when recorded.** A run is priced with the prices valid when it was created; later price changes do not change past runs.
+- **API or estimated.** Runs on an Anthropic or OpenRouter API-key connection are marked `api`. Runs on a local sign-in, or without an agent, are marked `estimated`: your subscription, not this number, is what you pay.
+- **Unknown is not zero.** A run with no reported usage (for example a cancelled Claude run) shows usage as unknown. A model without a price keeps its token counts and is counted as unpriced instead of costing 0. Codex subagent threads do not report their model, so they are unpriced.
+- **Approximate for long prompts.** The price book holds one input rate per model, so prompts above a provider's long-context threshold (Haiku 5.5 over 100,000 tokens, OpenAI models over 272K input tokens) are undercounted. Claude's 1-hour cache writes are priced at the 1-hour rate. For Claude runs, the provider's own estimate is kept next to the computed cost for comparison.
+
+Read totals with `GET /api/v1/usage?groupBy=agent|model|runtime|day&from=YYYY-MM-DD&to=YYYY-MM-DD&tz=Europe/Istanbul` (defaults: by day, the last 30 days, UTC; at most 366 days). A run's own summary is in `usage` on `GET /api/v1/runs/<id>`.
+
+To check how well each agent works, read `GET /api/v1/metrics/agents?from=YYYY-MM-DD&to=YYYY-MM-DD` (default: the last 30 days). It gives runs and success rate, review pass rate, QA returns, merged tasks, cost per merged task and median time to done, each with the run ids it came from. An empty value (`null`) means there is no data yet, not zero. Review numbers start with runs reviewed after this version; older runs count as no data.
+
+## Set budgets
+
+**Budget** shows three tiles and one row per budget.
+
+- **This month** is the recorded cost of runs created since 00:00 on the 1st (Europe/Berlin), with the estimated (local sign-in) share and the number of finished runs with unknown usage. With a workspace monthly budget it adds "of $limit".
+- **By runtime** splits this month's recorded cost by the runtime each run started on (Claude Agent SDK, Codex CLI, …). Editing an agent's runtime later does not move its past runs.
+- **Policy**: each budget warns at its threshold (default 80 %) and stops at 100 %, asking in Approvals. **Default per-run cap** is what a run reserves when its agent sets no per-run cap.
+- Each row shows the budget's target, scope, period and reset date, a bar of spent (solid) and held (faded) with a marker at the warning threshold, and "$spent spent · $held held / $limit". The bar is teal while fine, amber past the threshold and red when blocked.
+
+**Add budget** takes a scope (agent, department, project or workspace), a target for all but the workspace, a period (day, week or month; periods start at midnight Europe/Berlin, weeks on Monday), a limit in USD and a warning percentage. A target has at most one budget per period. **Edit** changes only the limit and the warning; delete and add a budget again to change its scope or period. **Delete** asks first and is refused while a running run holds part of the budget. An agent's monthly budget is the same row as the one in the agent editor.
+
+Each run reserves its cap against every budget that applies when it starts. **Held** is that reserved cap; when the run finishes it becomes the recorded cost. A finished run with **unknown usage** keeps its cap held, so the row shows "N runs with unknown usage". Local sign-in runs count at estimated cost; your subscription is what you pay.
+
+When a run does not fit, it stays queued and the bell gets a red **budget** card with the amounts at that moment: committed + this run's cap > limit. **Allow this run** lets it start once past the limit. **Wait** keeps it queued; it starts by itself when the period resets or you raise the limit (**Raise the limit** opens Budget). The run's page shows "Waiting on a budget". A run stopped because it reached its own cap shows "Stopped: budget cap reached".
+
+## Measure agent quality
+
+Crewfloor counts how well each agent does from its finished runs. Nothing is graded by a model.
+
+- **Agent panel → Quality · last 30 days:** a small bar chart of runs per day (teal finished, red failed or interrupted) and four numbers: **success rate**, **review pass rate**, **merged tasks** and **cost per merged task**.
+- **Budget → Metrics:** every agent in one table for the last 7, 30 or 90 days. Click a column header to sort by it; click again to reverse. Agents without data always sort to the bottom.
+
+Click any number to list the runs it came from, and click a run to open it. Lists show the newest 50 runs at most and say so when they stop there. "no data" means there was nothing to count (for example, no review judged the agent's work), which is not the same as 0.
+
+To check a number, open its runs. Success rate counts completed runs out of completed, failed and interrupted ones (cancelled runs are left out). Cost per merged task shows "no data" when any run behind it has no recorded price. Days follow Europe/Berlin. Reverted merges still count.
+
+## Import GitHub issues
+
+Crewfloor can import the issues of one GitHub repository as tasks and keep them in step.
+
+1. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens) for the repository with **Issues: Read and write**. Add `GITHUB_TOKEN=<token>` to the host `.env` and restart the runner (`pnpm runner`).
+2. In **Settings → Connections**, add a connection of kind **GitHub token (Issues read/write)** with the environment variable name `GITHUB_TOKEN`.
+3. In **Settings → Trackers**, select **Add tracker**. The wizard has five steps:
+   - **Connection**: the tracker, a name, the connection from step 2 and how often to sync (every 5 minutes unless changed, 1 to 1440).
+   - **Source**: the repository, team, project or database, picked from what the token can see.
+   - **Filters**: what to import.
+   - **Status mapping**: what the tracker's statuses or labels mean on the board.
+   - **Preview**: the first 20 matching items, read with the same settings that **Save** stores. Nothing is imported yet.
+
+For GitHub, pick the repository, then at least one label (an issue needs all of them) or a milestone, and optionally a label for **In progress**, **Review** and **Blocked**.
+
+The lists and the preview come from the runner, so it must be online; otherwise the wizard says so and offers **Try again**. **Edit** on a saved source opens the same wizard, and **Save** is available on every step. A changed filter or mapping starts a fresh import; tasks imported earlier stay.
+
+**Sync now** (on a source in **Settings → Trackers**, or above the comments in an imported task's drawer) starts a sync without waiting for the interval. If one is already running, another follows it, so the two never overlap. It needs the runner online. **Check it works:** change an issue in the tracker, press **Sync now**, and the task shows the change within a few seconds; the source row shows **Syncing…** and then **Synced just now**, or the error in red. The "every 5 minutes" in the sections below is the default interval.
+
+The next sync (within about a minute while the runner is online, then every 5 minutes) imports the open issues carrying all the listed labels; pull requests are skipped. Closing an issue marks its task done; adding a status label moves it. Moving a task on the board closes or reopens the issue and swaps the status labels; the filter labels stay. When a run on such a task finishes or fails, Crewfloor posts one comment with the run's final answer, the error, and the pull request link when the run opened one in that repository. Linear, Jira, Asana and Notion tasks get the same comment. There Crewfloor counts a pull request only in the repository your project's Git `origin` points to on GitHub; Linear and Jira also show it as a link on the issue. A completed run moves the task to **Review**, which reaches the tracker when a Review label, state, status or section is mapped. **Check it works:** run a task whose agent opens a pull request, then press **Sync now** and open the issue.
+
+If the tracker refuses a change (status, comment or link) five times, Crewfloor stops trying. The source row in **Settings → Trackers** then shows how many were not sent and the latest error, and the task's drawer lists each one under **Not sent to the tracker**. Fix the cause (for example the token's permissions), then press **Retry** in either place: the changes get five new attempts and a sync starts. A retried status is the one named in the list, even if the issue has moved since. **Check it works:** give a source a read-only token, move a task, press **Sync now** five times, restore the token and press **Retry**.
+
+**Archive** on a source in **Settings → Trackers** stops its sync, its webhook deliveries and status write-back, and hides it behind **Show archived**; the tasks it imported stay on the board. **Restore** brings it back and syncs at once to catch up. **Delete** removes a tracker for good, but only one that imported no tasks and that no workflow trigger or batch uses; otherwise archive it.
+
+**Check it works:** **Settings → Trackers** shows each source's last sync and, in red, the last error (for example a rejected token, a missing repository or a rate limit).
+
+### Import single items
+
+**Tasks → Import** brings in items one by one, from any tracker:
+
+- **Paste a link:** an issue or page URL, or a key such as `ENG-123`. Crewfloor finds the tracker that holds it. Pasting the same link again changes nothing.
+- **Search:** pick a tracker, search its repository, project or database (the filters are not applied; Asana matches titles only), tick up to 100 results and press **Import**. **Load more** shows the next page.
+
+Imported items stay in sync. A tracker set to **Only items I pick** (the **Import** field on the first step of the tracker wizard) syncs nothing else; a GitHub tracker then needs no label or milestone. A tracker set to **Everything that matches the filters** keeps its picked items up to date on top of the filter.
+
+From a terminal, `pnpm tasks import <link or key>` does the same as pasting a link. It asks for your Crewfloor username and password each time and stores neither. It talks to `API_URL` from `.env`.
+
+A tracker holds at most 200 picked items, and a pick cannot be removed yet. Both searching and pasting need the runner online. **Check it works:** paste an issue link and press **Sync now**; that issue appears under **Tasks**.
+
+## Import Linear issues
+
+Crewfloor can import the issues of one Linear project in one team as tasks and keep them in step.
+
+1. In Linear's account settings, create a personal API key. Add `LINEAR_API_KEY=<key>` to the host `.env` and restart the runner (`pnpm runner`).
+2. In **Settings → Connections**, add a connection of kind **Linear API key (issues read/write)** with the environment variable name `LINEAR_API_KEY`.
+3. In **Settings → Trackers**, select **Add tracker** ([the five steps](#import-github-issues)). Pick the team and project, optionally labels (an issue needs all of them), and the states for **In progress**, **Review** and **Blocked**. A new source pre-fills them from the team's started states.
+
+The next sync imports the project's open issues (not completed, canceled or duplicate). Completed and canceled issues mark their task done; a started issue is in progress, and an issue in a state picked in the mapping gets that status. Moving a task on the board moves the issue: done goes to the team's first completed state, a named status to its state, and the rest to the first started or unstarted state. Pick a state for **Review** and **Blocked**: Linear has no state type for them, so without one the next sync turns them back into in progress. When a run on such a task finishes or fails, Crewfloor posts one comment with the run's final answer and the error.
+
+**Check it works:** **Settings → Trackers** shows the last sync and, in red, a rejected key, a rate limit, or an unknown team or project.
+
+## Import Jira issues
+
+Crewfloor can import the issues of one Jira Cloud project as tasks and keep them in step.
+
+1. At id.atlassian.com → **Security → API tokens**, create an API token for the account Crewfloor should act as. Add `JIRA_API_TOKEN=<token>` to the host `.env` and restart the runner (`pnpm runner`).
+2. In **Settings → Connections**, add a connection of kind **Jira API token (issues read/write)** with the environment variable name `JIRA_API_TOKEN`.
+3. In **Settings → Trackers**, select **Add tracker** ([the five steps](#import-github-issues)) and choose Jira:
+   - **Jira site**: `acme.atlassian.net` (only `*.atlassian.net` sites are accepted, because the runner sends the token there).
+   - **Account email**: the Atlassian account the token belongs to.
+   - **Project**: picked from the list.
+   - **Labels** (optional, comma-separated) and **Statuses** (optional): an issue needs every label; with statuses, only issues in one of them are imported.
+   - **Status mapping** (optional): each Jira status starts at its category default (To Do → new, In Progress → in progress, Done → done); change the ones that mean something else, such as **In Review** to **Review**.
+
+The next sync (within about a minute while the runner is online, then every 5 minutes) imports the project's open issues (not in a Done category). Later syncs pick up every change since the last one, including closed issues. Moving a task on the board moves the issue through a workflow transition: to a status mapped to the new task status, otherwise to the first status of the matching category; a task moved to review or blocked without a mapped status stays where it is in Jira. When a run on such a task finishes or fails, Crewfloor posts one comment with the run's final answer and the error, formatted for Jira.
+
+**Check it works:** **Settings → Trackers** shows each source's last sync (**Synced 2m ago**) and, in red, the last error: a rejected email or token, a missing permission, an unknown project (`Jira 400 for search: The value 'X' does not exist…`), a transition that needs a field, or a rate limit with the time to retry. The imported issues appear on the **Tasks** board. To test the token on its own: `curl -s -u "you@example.com:$JIRA_API_TOKEN" https://acme.atlassian.net/rest/api/3/myself`.
+
+Editing a source's site, project, labels, statuses or mapping starts a fresh import; tasks imported earlier stay.
+
+## Import Asana tasks
+
+Crewfloor can import the tasks of one Asana project and keep them in step.
+
+1. In Asana → **Settings → Apps → Developer apps** (developer console), create a personal access token for the account Crewfloor should act as. Add `ASANA_ACCESS_TOKEN=<token>` to the host `.env` and restart the runner (`pnpm runner`).
+2. In **Settings → Connections**, add a connection of kind **Asana personal access token (tasks read/write)** with the environment variable name `ASANA_ACCESS_TOKEN`.
+3. In **Settings → Trackers**, select **Add tracker** ([the five steps](#import-github-issues)) and choose Asana:
+   - **Project**: picked from the list.
+   - **Section** and **Tag** (optional): only tasks in that section and/or with that tag are imported. A task moved out of the section stops syncing.
+   - **Status mapping** (optional): a status per section. A completed task is always done; a task in an unmapped section is new.
+
+The next sync imports the project's incomplete tasks; later syncs pick up every change since the last one, including completed tasks. Moving a task on the board moves the Asana task to the section mapped to the new status and marks it complete or incomplete for done and reopen; with no mapped section, the section stays as it is. When a run on such a task finishes or fails, Crewfloor posts one plain-text comment ending in a short `Crewfloor ref …` line, which keeps it from posting twice.
+
+**Check it works:** **Settings → Trackers** shows each source's last sync and, in red, the last error: a rejected token, a missing permission, an unknown project (`Asana 400 for list tasks: project: Not a recognized ID…`), a missing section, or a rate limit with the time to retry. To test the token on its own: `curl -s -H "Authorization: Bearer $ASANA_ACCESS_TOKEN" https://app.asana.com/api/1.0/users/me`.
+
+Editing a source's project, section, tag or mapping starts a fresh import; tasks imported earlier stay.
+
+## Import Notion pages
+
+Crewfloor can import the pages of one Notion database and keep them in step.
+
+1. In Notion → **Settings → Connections → Develop or manage integrations**, create an internal integration with the read, update and comment capabilities. Add `NOTION_API_TOKEN=<token>` to the host `.env` and restart the runner (`pnpm runner`).
+2. Open the database, then **••• → Connections** and add your integration. Without this Notion answers 404.
+3. In **Settings → Connections**, add a connection of kind **Notion integration token (pages read/update/comment)** with the environment variable name `NOTION_API_TOKEN`.
+4. In **Settings → Trackers**, select **Add tracker** ([the five steps](#import-github-issues)) and choose Notion:
+   - **Database**: picked from the databases shared with the integration.
+   - **Status property**: a Status or Select property (default `Status`).
+   - **Filter property** and **Filter value** (optional): only pages whose Select, Status or Multi-select property has that option are imported.
+   - **Status mapping** (optional): a status per option of the status property. A page with an unmapped option is new.
+
+The next sync imports every page of the database; later syncs pick up pages edited since the last one. The task brief is the page text (headings, paragraphs, lists, to-dos, quotes and code; images and nested blocks are left out). Moving a task on the board sets the first Notion option mapped to the new status; with no mapped option, the page stays as it is. When a run on such a task finishes or fails, Crewfloor adds one plain-text comment to the page ending in a short `Crewfloor ref …` line, which keeps it from posting twice. The page itself is never rewritten.
+
+**Check it works:** **Settings → Trackers** shows each source's last sync and, in red, the last error: a rejected token, a database not shared with the integration, a missing capability, an unknown property, or a rate limit with the time to retry. To test the token on its own: `curl -s -H "Authorization: Bearer $NOTION_API_TOKEN" -H "Notion-Version: 2022-06-28" https://api.notion.com/v1/users/me`.
+
+Editing a source's database, property, filter or mapping starts a fresh import; pages imported earlier stay.
+
+## Get tracker changes in seconds
+
+On a hosted control plane (`CREWFLOOR_HOSTED=true`, see [DEPLOYMENT.md](DEPLOYMENT.md)) a tracker can tell Crewfloor about a change instead of waiting for the next sync. Each source row in **Settings → Trackers** then shows its webhook URL with a **Copy** button, whether a signing secret is set and when, and the last delivery's time and status (**ok**, **bad signature**, **stale**, **no signing secret set**). Locally the row says that webhooks need a hosted control plane, and the tracker is polled as before. The control plane also needs `CREWFLOOR_SECRET_KEY`; without it **Set secret** answers `Set CREWFLOOR_SECRET_KEY`.
+
+A delivery only names the items that changed. Crewfloor then re-reads those items and their comments from the tracker with the source's token, and only items it already imported: new items still come in through the filter on the next sync. While deliveries keep arriving (one in the last 24 hours), the regular sync slows to every 30 minutes as a backstop.
+
+The secret is entered with **Set secret** on the source row. It is sealed on the control plane and never shown again; **Clear secret** in the same dialog removes it. Set it the same in the tracker and in Crewfloor:
+
+- **GitHub:** in the repository, **Settings → Webhooks → Add webhook**. **Payload URL**: the webhook URL; **Content type**: `application/json`; **Secret**: a long random string (`openssl rand -hex 32`); events: **Issues** and **Issue comments**. Set the same string with **Set secret**. GitHub's first delivery is a ping, which shows as **ok**.
+- **Linear:** **Settings → API → Webhooks → New webhook** (workspace admin). Paste the webhook URL, pick the team and the **Issues** and **Comments** data types, and save. Copy the **signing secret** from the webhook's page into **Set secret**.
+- **Jira:** a Jira admin opens **Settings → System → WebHooks → Create a WebHook**. Paste the webhook URL, press **Generate secret** (or enter one), optionally narrow it with JQL such as `project = ENG`, and tick the issue **created**, **updated** and comment **created**, **updated** events. Set the same secret in Crewfloor.
+- **Asana:** Asana has no screen for webhooks, so create one from a terminal with the source's token (project gid as in the tracker wizard):
+
+  ```sh
+  curl -s -X POST https://app.asana.com/api/1.0/webhooks \
+    -H "Authorization: Bearer $ASANA_ACCESS_TOKEN" -H "Content-Type: application/json" \
+    -d '{"data":{"resource":"<project gid>","target":"<webhook URL>"}}'
+  ```
+
+  Asana checks the URL first (Crewfloor answers it) and replies `201` with an `X-Hook-Secret` value in the body. Set that value with **Set secret**. Asana also sends a heartbeat about every 8 hours, which keeps the row **ok**.
+
+- **Notion:** in the integration's settings (the one from [Import Notion pages](#import-notion-pages)), open **Webhooks → Create a subscription**, paste the webhook URL and pick the page and comment events. Notion sends a verification token to Crewfloor: open **Set secret** on the source row (reload **Settings → Trackers** if the dialog was already open), copy the **Notion verification token**, and paste it into Notion's **Verify** dialog. Then set the same token as the secret and press **Set secret**. The token never becomes the secret on its own; a new one replaces the old one each time Notion resends it.
+
+**Check it works:** change an item that Crewfloor already imported. Within seconds the source row shows **Last delivery Just now: ok** and the task shows the change after the next sync starts (usually within a few seconds while the runner is online). **bad signature** means the secret differs between the tracker and Crewfloor: set it again in both. **no signing secret set** means **Set secret** was not done yet. **stale** (Linear only) means the delivery was more than 60 seconds old, usually a wrong server clock. On GitHub, the webhook's **Recent Deliveries** tab shows the same delivery with `401` on refusal and `200` on success, and can redeliver it.
+
+## See tracker comments
+
+Comments on an imported issue, task or page appear in the task's drawer under **Comments** (open the task on the **Tasks** board). To reply, write in **Add a comment** below the thread and press **Comment**. It shows as **waiting for the next sync** (up to about 5 minutes with the runner online), then is posted to the tracker under the account of the source's token. If the tracker refuses it five times, it shows **not sent** with the reason; write it again once the cause is fixed. To check it, comment on an imported task and look at the item in the tracker after the next sync. Every sync reads the newest 100 comments of each item that changed and of every task in **In progress** or **Review**, so a new, edited or deleted comment shows within one sync (about 5 minutes) for those tasks. On a task in **New** or **Blocked**, a comment shows when the tracker also marks the item as updated. Comments Crewfloor posted itself (run results, agent comments) are marked **Crewfloor** and never shown twice. When an agent runs on the task, `read_task` gives it the newest 20 comments as quoted text that it is told not to follow as instructions. If a thread cannot be read, the comments already shown stay and **Settings → Trackers** shows the error.
+
+## Hear your agents
+
+Crewfloor can speak short updates aloud, so you can follow the office without watching it. Voice is off until you turn it on.
+
+- **Turn it on:** Select the microphone button in the top bar, or **Turn voice on** in **Settings → Voice**. The choice is saved in this browser.
+- **What you hear:** "Sage is waiting for your approval.", hand-offs ("Sage handed off to Ada."), finished and failed runs, budget stops and merged pull requests. Only events that happen after the page opens are spoken.
+- **How it sounds:** Each agent's **Voice** (Calm, Energetic or Formal, in the agent editor) sets the speed, pitch and, when your system has it, a matching system voice. Agents set to **Silent** are never spoken.
+- **Not too chatty:** Each agent speaks at most once every 10 seconds. Approval requests are always spoken.
+- **Check it works:** In **Settings → Voice**, select **Test voice**. If you hear nothing, check your system volume and that your browser may play sound for this page.
+
+Speech uses your browser's built-in voices; nothing is sent to a speech service.
+
+## Settings and everyday maintenance
+
+- **Lock workspace:** In **Settings → This workspace**, select this to sign out of the browser. It does not stop services or active runs.
+- **Default permissions:** In **Settings → Policies**, pick a runtime, set its permissions and select **Save defaults**. New agents (from a template or after switching runtime in the editor) start with them; existing agents keep theirs. **Reset to built-in** restores Crewfloor's defaults.
+- **Parallel runs:** Under **Policies**, enter 1–16 and select **Save parallel runs**. The default is 2 active runs across all agents. Each agent also has **Max parallel runs** (1–8, default 1) in its editor under **Runtime and model**; a run for an agent at its limit waits as agent busy while runs of other agents start.
+- **Retention:** Under **Policies**, enter 7–3650 days and select **Save retention**. The default is 30 days. Retention cleans old terminal-run events and external observations; it does not automatically remove worktrees or provider history.
+- **Backup from Settings:** In **Settings → Backup & restore**, select **Back up now** (the host runner must be connected). The host runner writes the same file `pnpm backup` writes, in the `backups/` folder; it appears in the panel within a few seconds.
+- **Restore from Settings:** Works only on the Docker stack (`pnpm start:local`), with no unfinished runs. Pick a file from `backups/` (drop a `pnpm backup` file there to restore it), type `RESTORE` and select **Restore…**. The api, worker and web services restart; Crewfloor reloads in about a minute. Schedules are paused and unfinished runs are marked interrupted. A failed restore leaves the database unchanged and shows the error in the panel. If the host runner stops mid-restore, only the database is left running: run `pnpm start:local`.
+- **Backup:** From the application folder, run `pnpm backup`. The command reports the SQL backup location. Back up `.local/runner` separately while stopped to retain journals and worktrees. Keep a private backup of `.env` as well, and of `~/.crewfloor/runner-key` (or `CREWFLOOR_RUNNER_KEY`): pasted keys can only be read with it. If it is lost or replaced, every pasted-key connection shows **re-enter key** until you paste its key again. See the [backup and restore procedure](../README.md#recovery-and-backups) before restoring data.
+
+Managed execution for Cursor and DeepSeek remains planned. Cursor local observation is available through hooks. Remote access is not supported in this release; see [Members and roles](#members-and-roles) for more people on one Crewfloor.
+
+## Members and roles
+
+The account created at first setup is the workspace's **owner**. More people can join with their own username and password; each has one role:
+
+| Role       | Can                                                                                                                              |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| **viewer** | see the office, tasks, runs and settings (not members or the audit log); change their own password and sessions                  |
+| **member** | also create and edit tasks, start and cancel runs, decide approvals, chat, use the CEO and their own API tokens                  |
+| **admin**  | also configure agents, connections, MCP servers, skills, projects, schedules, budgets, trackers and policies; read the audit log |
+| **owner**  | also manage members and invites, back up and restore                                                                             |
+
+The server checks the role on every request. A button the role may not use still shows, and selecting it shows **Your role (…) cannot do this**.
+
+- **Invite someone:** In **Settings → Members**, select **Invite member**, pick the role (viewer, member or admin) and select **Create link**. Copy the link and send it yourself; Crewfloor sends no email and shows the link only once. It works once and expires after 7 days. **Open invites** lists unused links; **Revoke** ends one.
+- **Join:** Open the link, choose a username and a password (at least 12 characters) and select **Join workspace**. You land signed in with the invited role.
+- **Change a role:** Pick a new role in the member's row. Make someone else owner first if you want to step down: the last owner cannot be demoted or removed.
+- **Remove a member:** **Remove** deletes the member's account, signs out every browser of it and deletes its API tokens. You cannot remove yourself.
+- **Audit log:** Admins and owners see **Settings → Audit log**: every successful change a member made (who, when, the request and its status), newest first; **Load older** pages back. Request contents are never stored. Changes made by the host runner and by API tokens through `/mcp` are not listed here (MCP calls show in Activity).
+- **Your role:** **Settings → Account** shows your username and role.
+
+## Run agents on other machines
+
+A **runner** is the process that works in your project folders and starts the providers. **This machine** is the runner from `.env` (`RUNNER_TOKEN`); it is the default. You can add runners on other machines, each with its own token. Admins and owners add, change and revoke runners.
+
+- **Add a runner:** In **Settings → Runners**, select **Add runner**, enter a name and select **Add runner**. Copy the token now: it is shown once. On the other machine, from a Crewfloor checkout, run the command the dialog shows with your API address and project folders filled in. `API_URL` must use `https://` unless it is the same machine.
+- **Bind a project:** With more than one runner, **Connect a project** shows a **Runner** select; it starts on the default runner. **Settings → Projects** shows each project's runner.
+- **Make default:** The default runner also does host-level work: tracker sync, connection tests, backups and pasted keys. Pasted keys work only on the runner they were sealed to; other runners use environment-variable connections.
+- **Revoke:** Select **Revoke** on the runner's row. Its next request is refused, and every active run of its projects ends **interrupted** and is not retried; the message names how many. Review those worktrees before you retry. The default runner cannot be revoked; make another one the default first.
+
+**Check it works:** start the runner with the copied command. Within a few seconds its row shows **online**, a recent **Last seen** and its providers. Bind a project to it and start a task; the run happens on that machine.
+
+**Crewfloor on a domain:** when the control plane runs hosted (`CREWFLOOR_HOSTED=true`), every run needs an agent with an API-key connection. A launch on a local sign-in connection, or without an agent, is refused with "Hosted Crewfloor needs an API-key connection; pick one in the agent's settings" and no run is created. Chat, schedules, workflows, CEO plans and agent assignments refuse the same way; a schedule whose agent has no API-key connection is turned off. **Back up now** and **Restore…** answer "Use your database provider's backups": back up the database with your database provider instead.
+
+Known limit: agents run as the same operating system user as the runner, so an agent with shell access can read the runner's token from that machine ([#270](https://github.com/oguzalp/crewfloor/issues/270)). Run only agents you trust on a runner.
+
+## Check agents for costly settings
+
+`pnpm doctor` ends with an **Agents** section. It lists active agents whose settings use more tokens than they need, with the numbers behind each finding and a suggested fix. It needs the API running and `RUNNER_TOKEN` in `.env`; it never calls a provider.
+
+| Rule                     | Flags when                                                                          | Suggested fix                                  |
+| ------------------------ | ----------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `mcp-tool-load`          | more than 40 MCP tools load and tool search is off (Codex and OpenRouter have none) | turn tool search to auto, or grant fewer tools |
+| `mcp-grant-all`          | all tools of a server with more than 20 tools are granted                           | pick the tools the agent uses                  |
+| `instructions-long`      | instructions are longer than 8,000 characters (about 2k tokens)                     | move detail into a skill                       |
+| `skill-description-long` | a skill the agent loads has a description longer than 300 characters                | shorten it                                     |
+| `effort-max-default`     | effort is `xhigh`, `max` or `ultra`                                                 | set `high`                                     |
+| `heavy-subagent`         | a Claude subagent with only read tools inherits an Opus or Fable model              | set the subagent's model to `haiku`            |
+| `no-run-cap`             | the agent has no run cap and no monthly budget                                      | set one                                        |
+| `heavy-plugin-wide`      | a heavy plugin granted to a department loads for more than 5 Claude agents          | grant it per agent                             |
+| `claude-md-long`         | a project's `CLAUDE.md` plus its `@` imports is over 300 lines or 20,000 characters | move sections into skills or reference files   |
+
+Measured rules look at an agent's last 20 completed runs on its current runtime and stay silent until at least 10 of them have the data:
+
+| Rule                     | Flags when                                                                         | Suggested fix                        |
+| ------------------------ | ---------------------------------------------------------------------------------- | ------------------------------------ |
+| `unused-mcp-server`      | no tool of a granted server was called                                             | remove the grant                     |
+| `unused-skill`           | an assigned (not global) skill was never invoked (Claude only)                     | unassign it                          |
+| `context-heavy`          | the median context at the first reply is over 40,000 tokens                        | trim MCP tools, instructions, skills |
+| `cache-misses`           | under 50% of input came from cache across runs with the same configuration         | look for content that differs by run |
+| `heavy-model-light-work` | an Opus or Fable agent's median run has under 5 tool calls and 2,000 output tokens | set the model to `sonnet`            |
+
+Runs older than the event retention period do not count for `unused-mcp-server`, `unused-skill` and `heavy-model-light-work`, because their tool calls are no longer stored. A skill typed as `/name` in a prompt is not seen as an invocation.
+
+`claude-md-long` is measured by the host runner every 10 minutes: it counts lines and characters of each project's `CLAUDE.md` and the files it imports with `@` (one level), never the content. Imports outside the project folder are not counted. The finding names the project, not an agent, so it has no Dismiss and does not show for one agent.
+
+`unused-mcp-server`, `context-heavy`, `cache-misses`, `mcp-tool-load`, `instructions-long`, `effort-max-default` and `claude-md-long` are warnings. The others are information only. MCP servers whose tool list is unknown are not counted. An agent that cannot start (for example an OpenRouter agent without a connection) is shown as `skip` with the reason. `pnpm doctor` only reports; fixes are in Settings → Doctor.
+
+- `pnpm doctor --agents` runs only the Agents section.
+- `pnpm -s doctor --json` prints only the findings as JSON, for scripts.
+- `pnpm doctor --strict` exits with status 1 when there is a warning or the agents could not be checked. Without `--strict`, findings never change the exit status.
+
+### Doctor in Settings
+
+**Settings → Doctor** shows the same findings grouped by agent, with the numbers behind each one, and the agents that could not be checked with the reason. The agent editor shows a one-line summary ("2 suggestions") that opens this panel for that agent only.
+
+- **Fix** is offered for `effort-max-default`, `heavy-model-light-work`, `heavy-subagent`, `unused-mcp-server` (on a grant the agent has itself) and `unused-skill`. It shows the setting before and after; **Apply fix** saves it like an editor save, with the same checks, and writes an entry to Activity.
+- **Undo** in the message after a fix restores the previous values. Undo is refused when the agent was changed after the fix, so it never overwrites a later edit.
+- **Dismiss** hides a finding until the agent's settings change; then it shows again if it still applies. Dismissed findings are also left out of `pnpm doctor`. Findings about a department have no Dismiss.
+- Other findings have **How to fix** with the steps to take yourself.
+
+## Reset a forgotten password
+
+There is no reset by email or from the login screen. On the computer that runs Crewfloor, from the application folder:
+
+```sh
+pnpm auth:reset-password <username>
+```
+
+It reads `DATABASE_URL` from `.env`, asks for the new password twice without showing it, and signs out every browser of that account. Then sign in with the new password.
+
+## Troubleshooting
+
+Run `pnpm doctor` from the application folder for local service and CLI diagnostics. Background host-runner messages are in `.local/runner.log`; API and worker logs are available with `docker compose logs api worker`.
+
+| What you see                              | What to do                                                                                                                                                                                                                                                                                                                                        |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The page will not open                    | Start Docker Desktop, run `pnpm start:local`, and use `http://127.0.0.1:4311`.                                                                                                                                                                                                                                                                    |
+| Login is rejected                         | Use your username and password. The setup screen asks for `APP_TOKEN` from this installation's `.env`, not a provider key or `RUNNER_TOKEN`. Forgot the password: see [Reset a forgotten password](#reset-a-forgotten-password).                                                                                                                  |
+| **Host runner offline**                   | Check diagnostics. Start the local stack; if services are already running and no runner is active, use `pnpm runner` in a terminal and keep it open.                                                                                                                                                                                              |
+| **Reconnecting**                          | The browser's live-update connection is unavailable. Check API health; this indicator is separate from host-runner availability. Inspect the run list before submitting the same work again.                                                                                                                                                      |
+| A run stays **queued**                    | Check the runner and worker, then whether the parallel run limit or the agent's own limit is reached (the run shows why), including runs awaiting approval, and whether a budget card in Approvals is holding it.                                                                                                                                 |
+| Codex fails authentication                | Check the configured Codex CLI's local authentication and the run error. The ready badge only establishes CLI availability.                                                                                                                                                                                                                       |
+| Claude is unavailable                     | Run `claude auth status`, sign in or configure a host API key, and restart the runner after changing it.                                                                                                                                                                                                                                          |
+| “Project is outside PROJECT_ROOTS”        | Add the project's parent directory to `PROJECT_ROOTS` in `.env`, then restart the runner.                                                                                                                                                                                                                                                         |
+| Git base ref fails                        | Check that the project has a commit and that the selected ref resolves to a commit.                                                                                                                                                                                                                                                               |
+| A run needs approval                      | Open its pending request, inspect the action, and choose **Approve** or **Reject**.                                                                                                                                                                                                                                                               |
+| “Active or unreconciled run”              | Another run or a retained recovery lock owns that folder. Inspect the prior run and follow the [recovery procedure](../README.md#recovery-and-backups) before clearing any lock.                                                                                                                                                                  |
+| A run is **interrupted** after a crash    | Inspect its files and any surviving provider process before continuing or retrying. Uncertain work is not automatically replayed.                                                                                                                                                                                                                 |
+| Events stop arriving from the runner      | The API rejected an event for good (for example its run no longer exists after a restore). The runner moves that file to `outbox-rejected/` in its state folder with a `.reason` file, skips it, and lists it in its errors; later events keep flowing. Rejected files are never re-sent. Network and server errors are retried, not quarantined. |
+| Usage or a diff is absent                 | The provider may not have reported usage; non-Git folders have no Git diff. Review actual files and timeline errors.                                                                                                                                                                                                                              |
+| A one-time job runs at an unexpected hour | Check the browser's timezone used when entering its date, and the displayed next execution time.                                                                                                                                                                                                                                                  |
+
+For installation details and recovery commands, see the [README](../README.md).

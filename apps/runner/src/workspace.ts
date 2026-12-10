@@ -1,0 +1,164 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { parseSkill, type RunInput } from '@crewfloor/shared';
+import { runnerConfig } from './config.js';
+export const exec = promisify(execFile);
+export const within = (root: string, p: string) => p === root || p.startsWith(root + path.sep);
+export async function validateProject(input: string, roots = runnerConfig.roots) {
+  const real = await fs.realpath(input);
+  let allowed = false;
+  for (const root of roots) {
+    try {
+      if (within(await fs.realpath(root), real)) allowed = true;
+    } catch {
+      /* Best-effort discovery or cleanup: unavailable sources are skipped. */
+    }
+  }
+  if (!allowed)
+    throw new Error('Project is outside PROJECT_ROOTS; add its parent in the host .env');
+  if (!(await fs.stat(real)).isDirectory()) throw new Error('Project must be a directory');
+  return real;
+}
+/**
+ * `owner/name` of a GitHub `origin`, so the control plane knows which pull request URLs belong to
+ * a run. Only that pair is returned: a remote URL can carry a token.
+ */
+export async function githubRepo(cwd: string) {
+  try {
+    const { stdout } = await exec('git', ['-C', cwd, 'remote', 'get-url', 'origin']);
+    const found = stdout
+      .trim()
+      .match(
+        /^(?:https:\/\/(?:[^/@]+@)?|ssh:\/\/git@|git@)github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/,
+      );
+    return found?.[1];
+  } catch {
+    return undefined; // Not a Git folder, or no origin: the run goes ahead without it.
+  }
+}
+export async function prepareWorkspace(input: RunInput) {
+  const project = await validateProject(input.path);
+  await fs.mkdir(path.join(runnerConfig.state, 'locks'), { recursive: true });
+  let cwd = project;
+  let isGit = false;
+  try {
+    await exec('git', ['-C', project, 'rev-parse', '--show-toplevel']);
+    isGit = true;
+  } catch {
+    /* Best-effort discovery or cleanup: unavailable sources are skipped. */
+  }
+  if (input.worktree) {
+    const target = await fs.realpath(input.worktree);
+    if (
+      target !== project &&
+      !within(await fs.realpath(path.join(runnerConfig.state, 'worktrees')), target)
+    )
+      throw new Error('Invalid continuation worktree');
+    cwd = target;
+  } else if (isGit) {
+    const ref = input.baseRef || 'HEAD';
+    if (ref.startsWith('-')) throw new Error('Invalid Git ref');
+    const { stdout } = await exec('git', [
+      '-C',
+      project,
+      'rev-parse',
+      '--verify',
+      '--end-of-options',
+      `${ref}^{commit}`,
+    ]);
+    cwd = path.join(runnerConfig.state, 'worktrees', input.id);
+    await fs.mkdir(path.dirname(cwd), { recursive: true });
+    await exec('git', [
+      '-C',
+      project,
+      'worktree',
+      'add',
+      '-b',
+      `crewfloor/${input.id}`,
+      cwd,
+      stdout.trim(),
+    ]);
+  }
+  const lock = path.join(
+    runnerConfig.state,
+    'locks',
+    Buffer.from(cwd).toString('base64url') + '.lock',
+  );
+  try {
+    await fs.writeFile(lock, JSON.stringify({ pid: process.pid, runId: input.id }), {
+      flag: 'wx',
+      mode: 0o600,
+    });
+  } catch {
+    throw new Error('This working folder has an active or unreconciled run');
+  }
+  try {
+    for (const skill of input.skills || []) {
+      const { slug } = parseSkill(skill.content);
+      const base = path.join(cwd, input.provider === 'codex' ? '.agents' : '.claude', 'skills');
+      const target = path.join(base, slug, 'SKILL.md');
+      // Resolve every existing ancestor before writing: prevent symlink escapes.
+      let ancestor = path.dirname(target);
+      while (true) {
+        try {
+          const real = await fs.realpath(ancestor);
+          if (!within(cwd, real)) throw new Error('Skill directory escapes the working folder');
+          break;
+        } catch (e: any) {
+          if (e.code !== 'ENOENT') throw e;
+          ancestor = path.dirname(ancestor);
+        }
+      }
+      try {
+        if ((await fs.lstat(target)).isSymbolicLink())
+          throw new Error(`Skill collision: ${slug} is a symlink. Import a separate library copy.`);
+        const old = await fs.readFile(target, 'utf8');
+        if (old !== skill.content)
+          throw new Error(
+            `Skill collision: ${slug}. Rename the library copy or resolve the project skill before retrying.`,
+          );
+      } catch (e: any) {
+        if (e.code !== 'ENOENT') throw e;
+        await fs.mkdir(path.dirname(target), { recursive: true });
+        await fs.writeFile(target, skill.content, { flag: 'wx' });
+      }
+    }
+  } catch (e) {
+    await fs.unlink(lock);
+    throw e;
+  }
+  return {
+    cwd,
+    release: () => fs.unlink(lock).catch(() => {}),
+    diff: async () => {
+      if (!isGit) return { text: 'Non-Git workspace: no Git diff available', files: [] };
+      const { stdout } = await exec('git', ['-C', cwd, 'diff', 'HEAD', '--no-ext-diff'], {
+        maxBuffer: 2 * 1024 * 1024,
+      });
+      const untracked = await exec('git', [
+        '-C',
+        cwd,
+        'ls-files',
+        '--others',
+        '--exclude-standard',
+      ]);
+      const files = untracked.stdout.trim().split('\n').filter(Boolean);
+      let text = stdout;
+      for (const file of files.slice(0, 30)) {
+        const full = path.join(cwd, file);
+        const stat = await fs.lstat(full);
+        if (stat.isFile() && stat.size < 100000) {
+          const content = await fs.readFile(full, 'utf8');
+          if (!content.includes('\0'))
+            text += `\n--- /dev/null\n+++ b/${file}\n${content
+              .split('\n')
+              .map((x) => '+' + x)
+              .join('\n')}\n`;
+        }
+      }
+      return { text: text.slice(0, 500000), files, truncated: text.length > 500000 };
+    },
+  };
+}

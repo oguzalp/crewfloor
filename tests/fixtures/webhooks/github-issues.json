@@ -1,0 +1,5 @@
+{
+  "action": "edited",
+  "issue": { "number": 42, "title": "Ignored", "state": "open" },
+  "repository": { "full_name": "acme/app" }
+}

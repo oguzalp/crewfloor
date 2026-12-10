@@ -1,0 +1,10 @@
+{
+  "action": "create",
+  "type": "Comment",
+  "data": {
+    "id": "0d5c4a7a-3a0e-4c7e-9c0b-111111111111",
+    "issueId": "9cfb482a-81e3-4154-b5b9-2c805e70a02d",
+    "body": "Ignored"
+  },
+  "webhookTimestamp": 0
+}

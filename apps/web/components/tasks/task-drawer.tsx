@@ -1,0 +1,135 @@
+'use client';
+import Link from 'next/link';
+import { ArrowUpRight, Play, RefreshCw } from 'lucide-react';
+import { Button } from '../ui/button';
+import { Drawer } from '../ui/drawer';
+import { EmptyState } from '../ui/empty-state';
+import { Markdown } from '../ui/markdown';
+import { SelectField } from '../ui/select-field';
+import { label, short } from '../shell/lib/format';
+import { useWorkspace } from '../shell/workspace';
+import { taskStatuses } from './task-card';
+import { TaskComments } from './task-comments';
+import { TaskPushes } from './task-pushes';
+import { mergeRuns, useRunsPage } from '../runs/use-runs-page';
+import { TaskActions } from './task-actions';
+import { TaskDependencies } from './task-dependencies';
+import { TaskWorkflow } from './task-workflow';
+
+type Row = Record<string, any>;
+
+/** Task detail (#189): description, status, goal, the tracker thread (#220) and the task's runs. */
+export function TaskDrawer({ task, onClose }: { task: Row | null; onClose: () => void }) {
+  const { snapshot, act, request, openLaunch } = useWorkspace();
+  const patch = (body: Row) => void act(() => request(`/tasks/${task!.id}`, body, 'PATCH'));
+  // The snapshot holds the newest 200 runs; older runs of this task come from the server.
+  const older = useRunsPage({ taskId: task?.id }, !!task);
+  const runs = task
+    ? mergeRuns(
+        snapshot.runs.filter((r) => r.taskId === task.id),
+        older.runs,
+      )
+    : [];
+  return (
+    <Drawer
+      open={!!task}
+      onOpenChange={(v) => !v && onClose()}
+      title={task?.title ?? 'Task'}
+      description={task ? `TASK · ${short(task.id)}` : undefined}
+    >
+      {task && (
+        <div className="flex flex-col gap-6 p-6">
+          <TaskActions task={task} onClose={onClose} />
+          <div className="grid grid-cols-2 gap-4">
+            <label className="field">
+              Status
+              <SelectField
+                aria-label={`Status of ${task.title}`}
+                value={task.status}
+                onChange={(e) => patch({ status: e.target.value })}
+              >
+                {taskStatuses.map((s) => (
+                  <option key={s} value={s}>
+                    {label(s)}
+                  </option>
+                ))}
+              </SelectField>
+            </label>
+            <label className="field">
+              Goal
+              <SelectField
+                aria-label={`Goal of ${task.title}`}
+                value={task.goalId ?? ''}
+                onChange={(e) => patch({ goalId: e.target.value || null })}
+              >
+                <option value="">No goal</option>
+                {snapshot.goals.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.title}
+                  </option>
+                ))}
+              </SelectField>
+            </label>
+          </div>
+          <section className="flex flex-col gap-2">
+            <h3 className="text-sm font-semibold">Description</h3>
+            {task.description ? (
+              <Markdown text={task.description} />
+            ) : (
+              <p className="subtle">No additional context</p>
+            )}
+          </section>
+          {task.externalId && (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="self-start"
+                onClick={() =>
+                  void act(
+                    () => request(`/task-sources/${task.sourceId}/sync-now`, {}),
+                    'Sync requested',
+                  )
+                }
+              >
+                <RefreshCw size={12} /> Sync now
+              </Button>
+              <TaskPushes key={task.id} taskId={task.id} />
+              <TaskComments taskId={task.id} />
+            </>
+          )}
+          <TaskDependencies key={`deps-${task.id}`} task={task} />
+          <TaskWorkflow task={task} />
+          <section className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold">Runs</h3>
+              <Button
+                size="sm"
+                onClick={() => {
+                  onClose();
+                  openLaunch({ taskId: task.id });
+                }}
+              >
+                <Play size={12} /> Start linked run
+              </Button>
+            </div>
+            {runs.length ? (
+              runs.map((r) => (
+                <Link className="task-run-link" key={r.id} href={`/runs/${r.id}`}>
+                  {r.provider} · {label(r.status)} <ArrowUpRight size={12} />
+                </Link>
+              ))
+            ) : (
+              <EmptyState icon={Play} title="No runs yet." className="py-6" />
+            )}
+            {older.hasMore && (
+              <Button size="sm" variant="ghost" disabled={older.busy} onClick={older.more}>
+                Load older runs
+              </Button>
+            )}
+          </section>
+        </div>
+      )}
+    </Drawer>
+  );
+}

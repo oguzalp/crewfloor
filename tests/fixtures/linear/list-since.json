@@ -1,0 +1,87 @@
+{
+  "_synthetic": "SYNTHETIC, not recorded: hand-written from Linear's documented GraphQL schema (#36); replace with a scrubbed recording.",
+  "data": {
+    "teams": {
+      "nodes": [
+        {
+          "id": "7ea70000-0000-4000-8000-000000000001"
+        }
+      ]
+    },
+    "project": {
+      "id": "9c0e0000-0000-4000-8000-000000000001"
+    },
+    "issues": {
+      "nodes": [
+        {
+          "id": "1e5e0000-0000-4000-8000-000000000006",
+          "identifier": "ENG-6",
+          "title": "Synthetic done issue",
+          "description": "Synthetic description.",
+          "url": "https://linear.app/example/issue/eng-6/synthetic-issue-6",
+          "updatedAt": "2026-11-25T12:00:00.000Z",
+          "state": {
+            "id": "5a7e0000-0000-4000-8000-000000000007",
+            "name": "Done",
+            "type": "completed",
+            "position": 1,
+            "color": "#888888"
+          },
+          "priority": 2
+        },
+        {
+          "id": "1e5e0000-0000-4000-8000-000000000007",
+          "identifier": "ENG-7",
+          "title": "Synthetic canceled issue",
+          "description": "Synthetic description.",
+          "url": "https://linear.app/example/issue/eng-7/synthetic-issue-7",
+          "updatedAt": "2026-11-25T12:00:00.000Z",
+          "state": {
+            "id": "5a7e0000-0000-4000-8000-000000000008",
+            "name": "Canceled",
+            "type": "canceled",
+            "position": 1,
+            "color": "#888888"
+          },
+          "priority": 2
+        },
+        {
+          "id": "1e5e0000-0000-4000-8000-000000000008",
+          "identifier": "ENG-8",
+          "title": "Synthetic duplicate issue",
+          "description": "Synthetic description.",
+          "url": "https://linear.app/example/issue/eng-8/synthetic-issue-8",
+          "updatedAt": "2026-11-25T12:00:00.000Z",
+          "state": {
+            "id": "5a7e0000-0000-4000-8000-000000000009",
+            "name": "Duplicate",
+            "type": "duplicate",
+            "position": 2,
+            "color": "#888888"
+          },
+          "priority": 2
+        },
+        {
+          "id": "1e5e0000-0000-4000-8000-000000000009",
+          "identifier": "ENG-9",
+          "title": "Synthetic blocked issue",
+          "description": "Synthetic description.",
+          "url": "https://linear.app/example/issue/eng-9/synthetic-issue-9",
+          "updatedAt": "2026-11-25T12:00:00.000Z",
+          "state": {
+            "id": "5a7e0000-0000-4000-8000-000000000005",
+            "name": "Blocked",
+            "type": "started",
+            "position": 3,
+            "color": "#888888"
+          },
+          "priority": 2
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": "c3ludGhldGljLWN1cnNvci05"
+      }
+    }
+  }
+}

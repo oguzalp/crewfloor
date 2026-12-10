@@ -1,0 +1,7 @@
+{
+  "_synthetic": "Hand-written 2026-12-06 from the Notion API reference (developers.notion.com/reference); not a recording.",
+  "object": "error",
+  "status": 400,
+  "code": "validation_error",
+  "message": "Could not find property with name or id: Owner"
+}

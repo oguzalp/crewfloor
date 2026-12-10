@@ -1,0 +1,19 @@
+{
+  "name": "@crewfloor/shared",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./external-mcp": "./src/external-mcp.ts",
+    "./uuid-from": "./src/uuid-from.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "cron-parser": "^5.4.0",
+    "yaml": "^2.8.0",
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,129 @@
+import { describe, it, expect } from 'vitest';
+import {
+  batchCreateSchema,
+  itemStatusOf,
+  nextItems,
+  orderBatch,
+  type BatchItemState,
+  type BatchState,
+} from '../packages/shared/src/batches';
+
+const running: BatchState = {
+  status: 'running',
+  maxParallel: 2,
+  maxEscalations: 2,
+  escalations: 0,
+  hold: null,
+};
+const items = (...statuses: BatchItemState['status'][]): BatchItemState[] =>
+  statuses.map((status, position) => ({ taskId: `t${position}`, position, status }));
+
+describe('batchCreateSchema', () => {
+  it('defaults to two parallel, two escalations and excludes manual and gate', () => {
+    const parsed = batchCreateSchema.parse({
+      sourceId: '00000000-0000-4000-8000-000000000001',
+      projectId: '00000000-0000-4000-8000-000000000002',
+      workflowId: '00000000-0000-4000-8000-000000000003',
+    });
+    expect(parsed).toMatchObject({
+      maxParallel: 2,
+      maxEscalations: 2,
+      excludeLabels: ['manual', 'gate'],
+      filter: {},
+      start: false,
+    });
+    expect(batchCreateSchema.safeParse({ ...parsed, maxParallel: 0 }).success).toBe(false);
+    expect(batchCreateSchema.safeParse({ ...parsed, filter: { owner: 'x' } }).success).toBe(false);
+  });
+});
+
+describe('orderBatch', () => {
+  it('orders by dependencies, ties by issue number, and reports the widest level', () => {
+    const result = orderBatch([
+      { taskId: 'c', number: 3, dependsOn: [] },
+      { taskId: 'a', number: 1, dependsOn: ['d'] },
+      { taskId: 'd', number: 4, dependsOn: ['outside'] },
+      { taskId: 'b', number: 2, dependsOn: [] },
+    ]);
+    expect(result).toEqual({ order: ['b', 'c', 'd', 'a'], parallelism: 3 });
+  });
+
+  it('puts tasks without a number after numbered ones, in input order', () => {
+    const result = orderBatch([
+      { taskId: 'x', number: null, dependsOn: [] },
+      { taskId: 'y', number: null, dependsOn: [] },
+      { taskId: 'z', number: 9, dependsOn: [] },
+    ]);
+    expect(result).toMatchObject({ order: ['z', 'x', 'y'] });
+  });
+
+  it('returns a cycle instead of an order', () => {
+    const result = orderBatch([
+      { taskId: 'a', number: 1, dependsOn: ['b'] },
+      { taskId: 'b', number: 2, dependsOn: ['a'] },
+      { taskId: 'c', number: 3, dependsOn: ['a'] },
+    ]);
+    expect('cycle' in result && [...result.cycle].sort()).toEqual(['a', 'b']);
+  });
+});
+
+describe('nextItems', () => {
+  it('fills free slots with ready items in position order', () => {
+    expect(nextItems(running, items('pending', 'pending', 'pending'), {})).toEqual({
+      start: ['t0', 't1'],
+      pause: null,
+      done: false,
+    });
+    expect(nextItems(running, items('running', 'waiting', 'pending'), {}).start).toEqual([]);
+    expect(nextItems(running, items('running', 'done', 'pending'), {}).start).toEqual(['t2']);
+  });
+
+  it('skips items whose dependencies are not done', () => {
+    expect(nextItems(running, items('pending', 'pending'), { t0: 1 }).start).toEqual(['t1']);
+  });
+
+  it('does not count escalated items against the parallel limit', () => {
+    expect(nextItems(running, items('escalated', 'pending'), {}).start).toEqual(['t1']);
+  });
+
+  it('pauses at the escalation limit, on a hold, and when nothing can start', () => {
+    const pending = items('pending');
+    expect(nextItems({ ...running, escalations: 2 }, pending, {}).pause).toBe('escalations');
+    expect(nextItems({ ...running, hold: 'kill_switch' }, pending, {}).pause).toBe('kill_switch');
+    expect(nextItems({ ...running, hold: 'budget' }, pending, {}).pause).toBe('budget');
+    expect(nextItems(running, pending, { t0: 1 }).pause).toBe('blocked');
+    // A running item may finish the dependency: no pause yet.
+    expect(nextItems(running, items('running', 'pending'), { t1: 1 }).pause).toBeNull();
+  });
+
+  it('is done when nothing is pending, waiting or running', () => {
+    expect(nextItems(running, items('done', 'escalated', 'skipped'), {}).done).toBe(true);
+    expect(nextItems({ ...running, escalations: 5 }, items('done'), {}).done).toBe(true);
+  });
+
+  it('does nothing unless running', () => {
+    for (const status of ['draft', 'paused', 'done', 'cancelled'] as const)
+      expect(nextItems({ ...running, status }, items('pending'), {})).toEqual({
+        start: [],
+        pause: null,
+        done: false,
+      });
+  });
+});
+
+describe('itemStatusOf', () => {
+  it('maps instance states; a wait for a human is an escalation', () => {
+    expect(itemStatusOf({ status: 'running', reason: null }).status).toBe('running');
+    expect(itemStatusOf({ status: 'waiting', reason: 'no_agent' }).status).toBe('waiting');
+    expect(itemStatusOf({ status: 'waiting', reason: 'budget' })).toEqual({
+      status: 'escalated',
+      reason: 'budget',
+    });
+    expect(itemStatusOf({ status: 'escalated', reason: 'loop_limit' }).status).toBe('escalated');
+    expect(itemStatusOf({ status: 'done', reason: null }).status).toBe('done');
+    expect(itemStatusOf({ status: 'cancelled', reason: null })).toEqual({
+      status: 'skipped',
+      reason: 'stopped',
+    });
+  });
+});

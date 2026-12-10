@@ -1,0 +1,7 @@
+{
+  "id": "367cba44-b6f3-4c92-81e7-6a2e9659efd4",
+  "timestamp": "2026-12-09T10:00:00.000Z",
+  "type": "page.properties_updated",
+  "entity": { "id": "153104cd-477e-809d-8dc4-ff2d96ae3090", "type": "page" },
+  "data": { "parent": { "id": "13950b26-c203-4f3b-b97d-93ec06319565", "type": "database" } }
+}

@@ -1,0 +1,10 @@
+{
+  "_synthetic": "Hand-written 2026-12-06 from the Asana REST API reference (developers.asana.com/reference); not a recording.",
+  "data": {
+    "gid": "1205000000000003",
+    "resource_type": "story",
+    "resource_subtype": "comment_added",
+    "type": "comment",
+    "text": "Done"
+  }
+}

@@ -1,0 +1,132 @@
+import { z } from 'zod';
+import { findCycle } from './workflows';
+
+const label = z.string().trim().min(1).max(50);
+
+/** Narrows the source's imported tasks; every given field must match. */
+export const batchFilterSchema = z
+  .object({
+    milestone: z.number().int().positive().optional(),
+    labels: z.array(label).max(10).optional(),
+    numbers: z.array(z.number().int().positive()).max(500).optional(),
+  })
+  .strict();
+export type BatchFilter = z.infer<typeof batchFilterSchema>;
+
+export const batchCreateSchema = z.object({
+  name: z.string().trim().min(1).max(100).default('Backlog'),
+  sourceId: z.guid(),
+  filter: batchFilterSchema.default({}),
+  projectId: z.guid(),
+  workflowId: z.guid(),
+  maxParallel: z.number().int().min(1).max(10).default(2),
+  maxEscalations: z.number().int().min(1).max(20).default(2),
+  excludeLabels: z.array(label).max(20).default(['manual', 'gate']),
+  start: z.boolean().default(false),
+});
+export type BatchCreate = z.input<typeof batchCreateSchema>;
+
+export type BatchStatus = 'draft' | 'running' | 'paused' | 'done' | 'cancelled';
+export type BatchItemStatus = 'pending' | 'waiting' | 'running' | 'done' | 'escalated' | 'skipped';
+export type BatchPauseReason = 'escalations' | 'kill_switch' | 'budget' | 'blocked' | 'user';
+
+export const batchPauseTitles: Record<BatchPauseReason, string> = {
+  escalations: 'Batch paused: escalation limit reached',
+  kill_switch: 'Batch paused: the kill switch holds its agents',
+  budget: 'Batch paused: a run hit its budget',
+  blocked: 'Batch paused: the remaining items wait on dependencies that are not done',
+  user: 'Batch paused',
+};
+
+/** The inbox item of a paused batch: allow = Resume, deny = Cancel. */
+export const batchApprovalSchema = z.object({
+  kind: z.literal('batch'),
+  batchId: z.guid(),
+  reason: z.enum(['escalations', 'kill_switch', 'budget', 'blocked', 'user']),
+  title: z.string(),
+});
+export type BatchApproval = z.infer<typeof batchApprovalSchema>;
+
+export type BatchCandidate = { taskId: string; number: number | null; dependsOn: string[] };
+
+/**
+ * Dependency order (Kahn), ties by issue number, then input order. Edges to tasks outside the
+ * candidates do not order anything. `parallelism` = the widest dependency level. A cycle
+ * returns its task ids instead of an order.
+ */
+export function orderBatch(
+  candidates: BatchCandidate[],
+): { order: string[]; parallelism: number } | { cycle: string[] } {
+  const ids = new Set(candidates.map((c) => c.taskId));
+  const deps = new Map(candidates.map((c) => [c.taskId, c.dependsOn.filter((d) => ids.has(d))]));
+  const rank = (c: BatchCandidate, i: number) => [c.number ?? Number.MAX_SAFE_INTEGER, i];
+  const ranked = candidates
+    .map((c, i) => ({ id: c.taskId, key: rank(c, i) }))
+    .sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1])
+    .map((x) => x.id);
+  const level = new Map<string, number>();
+  const order: string[] = [];
+  while (order.length < ranked.length) {
+    const next = ranked.find((id) => !level.has(id) && deps.get(id)!.every((d) => level.has(d)));
+    if (!next) {
+      const edges = [...deps].flatMap(([from, to]) => to.map((t) => [from, t] as const));
+      const [from, to] = edges.find(([a, b]) => !level.has(a) && findCycle(edges, a, b))!;
+      return { cycle: findCycle(edges, from, to)!.slice(0, -1) };
+    }
+    level.set(next, 1 + Math.max(0, ...deps.get(next)!.map((d) => level.get(d)!)));
+    order.push(next);
+  }
+  const widths = new Map<number, number>();
+  for (const l of level.values()) widths.set(l, (widths.get(l) ?? 0) + 1);
+  return { order, parallelism: Math.max(0, ...widths.values()) };
+}
+
+export type BatchState = {
+  status: BatchStatus;
+  maxParallel: number;
+  maxEscalations: number;
+  escalations: number;
+  /** A pause the caller found outside the items (kill switch, budget stop). */
+  hold: 'kill_switch' | 'budget' | null;
+};
+export type BatchItemState = { taskId: string; position: number; status: BatchItemStatus };
+
+/**
+ * Which pending items start now. Pure: the caller loads, locks and writes. `openDeps` counts
+ * each task's dependencies that are not done. Escalated items wait for a human and hold no slot.
+ */
+export function nextItems(
+  batch: BatchState,
+  items: BatchItemState[],
+  openDeps: Record<string, number>,
+): { start: string[]; pause: BatchPauseReason | null; done: boolean } {
+  const idle = { start: [], pause: null, done: false };
+  if (batch.status !== 'running') return idle;
+  const active = items.filter((x) => x.status === 'running' || x.status === 'waiting').length;
+  const pending = items
+    .filter((x) => x.status === 'pending')
+    .sort((a, b) => a.position - b.position);
+  if (!active && !pending.length) return { ...idle, done: true };
+  if (batch.escalations >= batch.maxEscalations) return { ...idle, pause: 'escalations' };
+  if (batch.hold) return { ...idle, pause: batch.hold };
+  const ready = pending.filter((x) => !openDeps[x.taskId]).map((x) => x.taskId);
+  const start = ready.slice(0, Math.max(0, batch.maxParallel - active));
+  if (!active && !start.length) return { ...idle, pause: 'blocked' };
+  return { ...idle, start };
+}
+
+const automaticWaits = ['task_busy', 'no_agent', 'dependencies'];
+
+/** The batch item's status for its workflow instance; a wait for a human counts as escalated. */
+export function itemStatusOf(instance: { status: string; reason: string | null }): {
+  status: BatchItemStatus;
+  reason: string | null;
+} {
+  const { status, reason } = instance;
+  if (status === 'running') return { status: 'running', reason: null };
+  if (status === 'done') return { status: 'done', reason: null };
+  if (status === 'cancelled') return { status: 'skipped', reason: 'stopped' };
+  if (status === 'waiting' && automaticWaits.includes(reason ?? ''))
+    return { status: 'waiting', reason };
+  return { status: 'escalated', reason };
+}

@@ -1,0 +1,77 @@
+name: Images
+
+# Manual release (#69): build the web, api and worker images, refuse a CRITICAL finding,
+# smoke-test the hosted compose twice on one database, then push to GHCR.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Image tag, e.g. 0.4.0'
+        required: true
+
+concurrency:
+  group: images
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  CREWFLOOR_VERSION: ${{ inputs.version }}
+  # Smoke stack only (deploy/compose.smoke.yaml); never a real database.
+  DOMAIN: localhost
+  SITE_ADDRESS: ':80'
+  DATABASE_URL: postgres://agent:agent@db:5432/crewfloor_smoke
+  SMOKE_PORT: '8080'
+  # Trivy from its GitHub release, checked against the release's checksum: its action and
+  # Docker image tags were hijacked in March 2026 (GHSA-69fq-xp46-6x23).
+  TRIVY_VERSION: 0.77.0
+  TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+
+jobs:
+  release:
+    name: Build, scan, smoke, push
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: deploy
+    steps:
+      - name: Check the version
+        working-directory: .
+        run: '[[ "$CREWFLOOR_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "Use a semver tag"; exit 1; }'
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Throwaway APP_TOKEN
+        run: echo "APP_TOKEN=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+      - name: Build
+        run: docker compose -f compose.prod.yaml build api worker web
+      - name: Install Trivy
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/trivy.tgz" "https://github.com/aquasecurity/trivy/releases/download/v$TRIVY_VERSION/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "$TRIVY_SHA256  $RUNNER_TEMP/trivy.tgz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/trivy.tgz" -C "$RUNNER_TEMP" trivy
+      - name: Scan (fail on CRITICAL)
+        run: |
+          for target in api worker web; do
+            "$RUNNER_TEMP/trivy" image --scanners vuln --severity CRITICAL --exit-code 1 \
+              "ghcr.io/oguzalp/crewfloor-$target:$CREWFLOOR_VERSION"
+          done
+      - name: Smoke
+        run: |
+          compose() { docker compose -f compose.prod.yaml -f compose.smoke.yaml "$@"; }
+          compose up -d --wait
+          node ../scripts/smoke-prod.mjs "http://127.0.0.1:$SMOKE_PORT"
+          # The upgrade path: recreate every container on the same database, then check again.
+          compose up -d --wait --force-recreate
+          node ../scripts/smoke-prod.mjs "http://127.0.0.1:$SMOKE_PORT" --upgraded
+      - name: Smoke logs
+        if: failure()
+        run: docker compose -f compose.prod.yaml -f compose.smoke.yaml logs --no-color --tail 200
+      - name: Push to GHCR
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker compose -f compose.prod.yaml push api worker web

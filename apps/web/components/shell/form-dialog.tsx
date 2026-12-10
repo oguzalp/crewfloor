@@ -1,0 +1,62 @@
+'use client';
+import { type ReactNode } from 'react';
+import { Loader2 } from 'lucide-react';
+import { Button } from '../ui/button';
+import { Dialog } from '../ui/dialog';
+import { useWorkspace } from './workspace';
+
+/**
+ * The classic manager.tsx dialog form: error alert, fields, Cancel and submit. `onSubmit`
+ * runs inside `act`, so the dialog closes only after the request succeeded.
+ */
+export function FormDialog({
+  open,
+  onClose,
+  title,
+  submitLabel = 'Save',
+  disabled = false,
+  message = 'Saved',
+  onSubmit,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  submitLabel?: ReactNode;
+  disabled?: boolean;
+  message?: string;
+  onSubmit: (form: FormData) => Promise<unknown>;
+  children: ReactNode;
+}) {
+  const { act, error, loading } = useWorkspace();
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()} title={title}>
+      {error && (
+        <div className="alert error" role="alert">
+          {error}
+        </div>
+      )}
+      <form
+        className="dialog-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = new FormData(e.currentTarget);
+          void act(async () => {
+            await onSubmit(form);
+            onClose();
+          }, message);
+        }}
+      >
+        {children}
+        <div className="dialog-actions">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={loading || disabled}>
+            {loading ? <Loader2 size={15} className="spin" /> : submitLabel}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

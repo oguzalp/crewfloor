@@ -1,0 +1,142 @@
+import {
+  heldBy,
+  killSwitchSchema,
+  pickReason,
+  rankAgents,
+  workflowSchema,
+  type Target,
+  type TaskStatus,
+  type WorkflowStep,
+} from '@crewfloor/shared';
+
+type Row = Record<string, any>;
+export type StepRow = WorkflowStep & { id: string; position: number };
+export type WorkflowRow = {
+  id: string;
+  name: string;
+  projectId: string;
+  trigger: { status: TaskStatus; sourceId?: string } | null;
+  enabled: boolean;
+  loopLimit: number;
+  maxDepth: number;
+  steps: StepRow[];
+  /** #285: archived workflows are off and listed apart. */
+  archivedAt?: string | null;
+};
+export type WorkflowForm = {
+  name: string;
+  projectId: string;
+  // '' = no trigger: the workflow starts only through the API or a batch.
+  status: TaskStatus | '';
+  sourceId: string;
+  enabled: boolean;
+  loopLimit: number;
+  maxDepth: number;
+  steps: WorkflowStep[];
+};
+
+export const newStep = (n: number): WorkflowStep => ({
+  name: `Step ${n}`,
+  targetKind: 'role',
+  target: '',
+  promptTemplate: 'Work on {{task.title}}:\n\n{{task.description}}',
+  transition: { on_complete: { end: true } },
+  approvalBefore: false,
+});
+
+export function workflowToForm(w: WorkflowRow | null, projectId: string): WorkflowForm {
+  if (!w)
+    return {
+      name: '',
+      projectId,
+      status: '',
+      sourceId: '',
+      enabled: false,
+      loopLimit: 3,
+      maxDepth: 8,
+      steps: [newStep(1)],
+    };
+  return {
+    name: w.name,
+    projectId: w.projectId,
+    status: w.trigger?.status ?? '',
+    sourceId: w.trigger?.sourceId ?? '',
+    enabled: w.enabled,
+    loopLimit: w.loopLimit,
+    maxDepth: w.maxDepth,
+    steps: w.steps.map(({ id: _id, position: _p, ...step }) => step),
+  };
+}
+
+const fieldKey = (path: PropertyKey[]) =>
+  path[0] === 'steps' && typeof path[1] === 'number' ? `steps.${path[1]}` : String(path[0] ?? '');
+
+/** The shared contract's verdict: the body to send, or messages keyed by field (`steps.<i>` per step). */
+export function validateForm(f: WorkflowForm) {
+  const trigger = f.status
+    ? { status: f.status, ...(f.sourceId && { sourceId: f.sourceId }) }
+    : null;
+  const { name, projectId, enabled, loopLimit, maxDepth, steps } = f;
+  const parsed = workflowSchema.safeParse({
+    name,
+    projectId,
+    trigger,
+    enabled,
+    loopLimit,
+    maxDepth,
+    steps,
+  });
+  if (parsed.success) return { body: parsed.data, errors: null };
+  const errors: Record<string, string> = {};
+  for (const { path, message } of parsed.error.issues) {
+    const key = fieldKey(path);
+    if (!errors[key]?.includes(message))
+      errors[key] = errors[key] ? `${errors[key]}; ${message}` : message;
+  }
+  return { body: null, errors };
+}
+
+/** A transition target as one select value: '' (none), 'end', 'step:<name>' or 'back:<name>'. */
+export const encodeTarget = (t: Target | undefined) =>
+  !t ? '' : 'end' in t ? 'end' : 'step' in t ? `step:${t.step}` : `back:${t.back}`;
+export const decodeTarget = (v: string): Target | undefined =>
+  v === 'end'
+    ? { end: true }
+    : v.startsWith('step:')
+      ? { step: v.slice(5) }
+      : v.startsWith('back:')
+        ? { back: v.slice(5) }
+        : undefined;
+
+const ACTIVE = ['queued', 'dispatching', 'running', 'waiting_approval'];
+
+/**
+ * The agent a role step would get now, ranked like the server's pickAgent().
+ * shortcut: counts only the snapshot's latest 200 runs; ask the API if busy agents look idle.
+ */
+export function rolePick(role: string, agents: Row[], runs: Row[], killSwitch: unknown) {
+  const held = killSwitchSchema.parse(killSwitch ?? {});
+  const candidates = agents
+    .filter((a) => a.role === role && !a.archivedAt)
+    .filter((a) => !heldBy(held, { agentId: a.id, departmentId: a.departmentId }))
+    .map((a) => {
+      const own = runs.filter((r) => r.agentId === a.id);
+      return {
+        id: a.id as string,
+        name: a.name as string,
+        cap: a.maxConcurrentRuns as number,
+        active: own.filter((r) => ACTIVE.includes(r.status)).length,
+        lastRunAt: (own[0]?.createdAt as string | undefined) ?? null,
+      };
+    });
+  const [first] = rankAgents(candidates);
+  return first ? `${first.name} (${pickReason(first)})` : null;
+}
+
+/** "Review in GitHub issues", or how the workflow starts without a trigger. */
+export function triggerSummary(w: WorkflowRow, sources: Row[]) {
+  if (!w.trigger) return 'Started manually or by a batch';
+  const source = sources.find((s) => s.id === w.trigger?.sourceId);
+  const status = w.trigger.status.replace('_', ' ');
+  return `Tasks in ${status}${source ? ` from ${source.name}` : ' from any source'}`;
+}

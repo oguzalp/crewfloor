@@ -1,0 +1,11 @@
+node_modules
+.pnpm-store
+**/node_modules
+**/.next
+**/.next-e2e
+.git
+.env*
+.local
+backups
+test-results
+playwright-report

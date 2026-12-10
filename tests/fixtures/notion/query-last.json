@@ -1,0 +1,23 @@
+{
+  "_synthetic": "Hand-written 2026-12-06 from the Notion API reference (developers.notion.com/reference); not a recording.",
+  "object": "list",
+  "results": [
+    {
+      "object": "page",
+      "id": "7d2a1f40-5b3c-4e8a-b6d9-1c2e3f4a5b6c",
+      "archived": false,
+      "url": "https://www.notion.so/Fix-the-login-copy-7d2a1f405b3c4e8ab6d91c2e3f4a5b6c",
+      "properties": {
+        "Name": {
+          "id": "title",
+          "type": "title",
+          "title": [{ "type": "text", "plain_text": "Fix the login copy", "href": null }]
+        },
+        "Status": { "id": "a1", "type": "status", "status": { "id": "s3", "name": "Done" } },
+        "Owner": { "id": "o1", "type": "select", "select": { "name": "Agents" } }
+      }
+    }
+  ],
+  "has_more": false,
+  "next_cursor": null
+}

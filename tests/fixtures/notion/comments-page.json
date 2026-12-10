@@ -1,0 +1,13 @@
+{
+  "_synthetic": "Hand-written 2026-12-06 from the Notion API reference (developers.notion.com/reference); not a recording.",
+  "object": "list",
+  "results": [
+    {
+      "object": "comment",
+      "id": "c1",
+      "rich_text": [{ "plain_text": "Looks good to me", "href": null }]
+    }
+  ],
+  "has_more": false,
+  "next_cursor": null
+}

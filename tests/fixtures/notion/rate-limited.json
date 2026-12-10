@@ -1,0 +1,7 @@
+{
+  "_synthetic": "Hand-written 2026-12-06 from the Notion API reference (developers.notion.com/reference); not a recording.",
+  "object": "error",
+  "status": 429,
+  "code": "rate_limited",
+  "message": "You have been rate limited. Please try again in a few minutes."
+}

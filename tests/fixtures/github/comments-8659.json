@@ -1,0 +1,35 @@
+[
+  {
+    "body": "\u003e Currently it is very combersome when working with newly cloned repositories as you need to always set the default after you clone in order to use commands like gh pr checkout nnn\n\nSo just to be clear, if you `gh repo clone` a fork, the default is automatically set to the upstream.\n\nIn your case, y",
+    "id": 1923995367
+  },
+  {
+    "body": "I ran into this issue today when I ran `gh repo fork` (already forked by me before), at the \"clone fork?\" prompt I said yes. Then ran `gh repo unarchive` (because I archive if I don't intend to contribute anymore), it said: repo is not archived. I had to run `gh repo set-default my-fork` even though",
+    "id": 1942461509
+  },
+  { "body": "#8440 descibes my usecase pretty much", "id": 1942465660 },
+  {
+    "body": "Also I feel like regardless of permission errors, when it asks you \"do you want to clone the fork\" I assume that it will from this point on consider the git repo as the fork and not the upstream. It would be even more embarrassing or confusing to change properties for upstream when you thought you w",
+    "id": 1942472597
+  },
+  {
+    "body": "@max-ishere can you write a single comment providing full context into the state of the remote and locally cloned repos. I don't have the full picture in my head of the workflow you are describing. If #8440 is more appropriate then please write it there, thank you.",
+    "id": 1943445828
+  },
+  {
+    "body": "\u003e So just to be clear, if you gh repo clone a fork, the default is automatically set to the upstream.\r\n\r\nmy use case is I would always clone the non fork first, but if you want to use either the fist thing you clone or the GH fork relationship to infer the default they both work for me (as in 99% of",
+    "id": 1962472569
+  },
+  {
+    "body": "This is a valid bug: after running `gh repo fork` (which rearranges remotes — moving origin to upstream and setting origin to the new fork), the `gh-resolved = base` config that marks the default repo is not set, so commands like `gh pr checkout` fail with \"No default remote repository has been set.",
+    "id": 4926422646
+  },
+  {
+    "body": "Thank you for your issue! We have categorized it as an enhancement (feature or improvement) request, and it has been added to our backlog. In doing so, **we are not committing to implementing this feature at this time**, but, we will consider it for future releases based on community feedback and ou",
+    "id": 4927997384
+  },
+  {
+    "body": "\u003e _Note: this comment was originally posted in #13006, but I moved it here where it fits better._\n\nThanks for opening this! I often run into the exact same friction and would love to see it smoothed out.\n\nMy workflow is exactly like yours: I normally clone the upstream (either `gh repo clone \u003cupstre",
+    "id": 5527291771
+  }
+]

@@ -1,0 +1,6 @@
+{
+  "_synthetic": "Hand-written 2026-12-06 from the Jira Cloud REST v3 OpenAPI spec (developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json); not a recording.",
+  "id": "20003",
+  "self": "https://example.atlassian.net/rest/api/3/issue/10001/comment/20003",
+  "created": "2026-12-06T13:32:06.000+0000"
+}

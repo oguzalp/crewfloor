@@ -1,0 +1,8 @@
+{
+  "_synthetic": "Hand-written 2026-12-06 from the Asana REST API reference (developers.asana.com/reference); not a recording.",
+  "data": [
+    { "gid": "1203000000000001", "resource_type": "section", "name": "To do" },
+    { "gid": "1203000000000003", "resource_type": "section", "name": "Doing" },
+    { "gid": "1203000000000002", "resource_type": "section", "name": "In Review" }
+  ]
+}

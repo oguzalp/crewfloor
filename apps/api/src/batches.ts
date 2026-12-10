@@ -1,0 +1,206 @@
+import { randomUUID } from 'node:crypto';
+import type { TransactionSql } from 'postgres';
+import { batchApprovalSchema, batchCreateSchema, orderBatch } from '@crewfloor/shared';
+import { sql } from './db.js';
+import { NotFoundError } from './agents.js';
+import { ConflictError } from './errors.js';
+import { lockWorkflows } from './workflow-steps.js';
+import { advanceBatch, batchEvent } from './batch-advance.js';
+
+type Input = ReturnType<typeof batchCreateSchema.parse>;
+type Task = {
+  id: string;
+  title: string;
+  externalId: string | null;
+  status: string;
+  labels: string[];
+  milestone: number | null;
+  ran: boolean;
+  inBatch: boolean;
+};
+
+/** Plain 400s instead of foreign-key 500s; the batch runs in its workflow's project. */
+async function assertReferences(tx: TransactionSql, input: Input) {
+  const [source] = await tx`SELECT id FROM task_sources WHERE id=${input.sourceId}`;
+  if (!source) throw new Error('Task source not found');
+  const [project] = await tx`SELECT id FROM projects WHERE id=${input.projectId}`;
+  if (!project) throw new Error('Project not found');
+  const [workflow] =
+    await tx`SELECT enabled, project_id FROM workflows WHERE id=${input.workflowId}`;
+  if (!workflow) throw new Error('Workflow not found');
+  if (!workflow.enabled) throw new ConflictError('Enable the workflow before running a batch');
+  if (workflow.project_id !== input.projectId)
+    throw new Error('The workflow works in another project; pick its project');
+}
+
+// shortcut: filters the source's tasks in memory; fine for one user's board, move to SQL past ~10k tasks.
+async function matchingTasks(tx: TransactionSql, input: Input) {
+  const tasks = await tx<Task[]>`SELECT t.id, t.title, t.external_id AS "externalId", t.status,
+      t.labels, t.milestone,
+      EXISTS (SELECT 1 FROM workflow_instances i
+        WHERE i.workflow_id=${input.workflowId} AND i.task_id=t.id) AS ran,
+      EXISTS (SELECT 1 FROM batch_items bi JOIN batches b ON b.id = bi.batch_id
+        WHERE bi.task_id=t.id AND b.status IN ('running','paused')
+          AND bi.status IN ('pending','waiting','running')) AS "inBatch"
+    FROM tasks t WHERE t.source_id=${input.sourceId} AND t.archived_at IS NULL ORDER BY t.created_at`;
+  const { milestone, labels = [], numbers } = input.filter;
+  return tasks.filter(
+    (t) =>
+      (milestone === undefined || t.milestone === milestone) &&
+      labels.every((l) => t.labels.includes(l)) &&
+      (!numbers || numbers.map(String).includes(t.externalId ?? '')),
+  );
+}
+
+const skipReason = (t: Task, exclude: string[]) =>
+  t.status === 'done'
+    ? 'done'
+    : t.labels.some((l) => exclude.includes(l))
+      ? 'excluded'
+      : t.inBatch
+        ? 'in_batch'
+        : t.ran
+          ? 'already_ran'
+          : null;
+
+/**
+ * Creates a draft batch from the source's imported tasks: skips excluded, done, busy and
+ * already-run tasks, orders the rest by dependencies and refuses a cycle. `start` starts it.
+ */
+export async function createBatch(raw: unknown) {
+  const input = batchCreateSchema.parse(raw);
+  const { id, parallelism } = await sql.begin(async (tx) => {
+    await lockWorkflows(tx);
+    await assertReferences(tx, input);
+    const tasks = await matchingTasks(tx, input);
+    const skipped = tasks.flatMap((t) => {
+      const reason = skipReason(t, input.excludeLabels);
+      return reason ? [{ id: t.id, reason }] : [];
+    });
+    const queued = tasks.filter((t) => !skipped.some((x) => x.id === t.id));
+    if (!queued.length) throw new Error('No open task of this source matches the filter');
+    const deps = await tx<{ taskId: string; on: string }[]>`
+      SELECT task_id AS "taskId", depends_on_task_id AS "on" FROM task_dependencies
+      WHERE task_id IN ${tx(queued.map((t) => t.id))} AND depends_on_task_id IS NOT NULL`;
+    const ordered = orderBatch(
+      queued.map((t) => ({
+        taskId: t.id,
+        number: /^\d+$/.test(t.externalId ?? '') ? Number(t.externalId) : null,
+        dependsOn: deps.filter((d) => d.taskId === t.id).map((d) => d.on),
+      })),
+    );
+    if ('cycle' in ordered) {
+      const title = (id: string) => tasks.find((t) => t.id === id)!.title;
+      throw new Error(
+        `Dependency cycle: ${[...ordered.cycle, ordered.cycle[0]].map(title).join(' → ')}`,
+      );
+    }
+    const [batch] = await tx`INSERT INTO batches(name,source_id,filter,project_id,workflow_id,
+        max_parallel,max_escalations,exclude_labels)
+      VALUES(${input.name},${input.sourceId},${tx.json(input.filter)},${input.projectId},
+        ${input.workflowId},${input.maxParallel},${input.maxEscalations},${input.excludeLabels})
+      RETURNING id`;
+    const rows = [
+      ...ordered.order.map((taskId) => ({ taskId, status: 'pending', reason: null })),
+      ...skipped.map((x) => ({ taskId: x.id, status: 'skipped', reason: x.reason })),
+    ].map((x, position) => ({ batch_id: batch.id, task_id: x.taskId, position, ...x }));
+    await tx`INSERT INTO batch_items ${tx(rows, 'batch_id', 'task_id', 'position', 'status', 'reason')}`;
+    return {
+      id: batch.id as string,
+      parallelism: Math.min(ordered.parallelism, input.maxParallel),
+    };
+  });
+  const batch = input.start ? await moveBatch(id, 'start') : await getBatch(id);
+  return { ...batch, parallelism };
+}
+
+export async function getBatch(id: string) {
+  const [batch] = await sql`SELECT * FROM batches WHERE id=${id}`;
+  if (!batch) throw new NotFoundError('Batch not found');
+  const items = await sql`SELECT bi.task_id AS "taskId", bi.position, bi.status, bi.reason,
+      bi.instance_id AS "instanceId", t.title, t.external_id AS "externalId", t.external_url AS url
+    FROM batch_items bi JOIN tasks t ON t.id = bi.task_id
+    WHERE bi.batch_id=${id} ORDER BY bi.position`;
+  const counts: Record<string, number> = {};
+  for (const item of items) counts[item.status] = (counts[item.status] ?? 0) + 1;
+  return { ...batch, items, counts };
+}
+
+export async function listBatches() {
+  const rows = await sql`SELECT id FROM batches ORDER BY created_at DESC LIMIT 50`;
+  return Promise.all(rows.map((r) => getBatch(r.id)));
+}
+
+/** Answers the batch's open inbox item, if any: Resume allows it, Cancel denies it. */
+async function settleInbox(tx: TransactionSql, batchId: string, decision: 'allow' | 'deny') {
+  const answered = await tx`UPDATE approvals SET decision=${decision}, resolved_at=now()
+    WHERE decision IS NULL AND request->>'kind'='batch' AND request->>'batchId'=${batchId}
+    RETURNING id, run_id, request->>'title' AS title`;
+  for (const a of answered) {
+    const data = { approvalId: a.id, kind: 'batch', decision, title: a.title };
+    await tx`INSERT INTO events(id,run_id,source_id,sequence,type,data)
+      VALUES(${randomUUID()},${a.run_id},${'approval:' + a.id},0,'approval_resolved',${tx.json(data)})
+      ON CONFLICT DO NOTHING`;
+  }
+}
+
+export type BatchAction = 'start' | 'pause' | 'resume' | 'cancel';
+const moves: Record<BatchAction, { from: string[]; to: string }> = {
+  start: { from: ['draft'], to: 'running' },
+  pause: { from: ['running'], to: 'paused' },
+  resume: { from: ['paused'], to: 'running' },
+  cancel: { from: ['draft', 'running', 'paused'], to: 'cancelled' },
+};
+
+async function applyMove(tx: TransactionSql, id: string, action: BatchAction) {
+  if (action === 'start') {
+    await tx`UPDATE batches SET status='running', started_at=now() WHERE id=${id}`;
+    // A task another open batch took since the preview stays with that batch.
+    await tx`UPDATE batch_items bi SET status='skipped', reason='in_batch', updated_at=now()
+      WHERE bi.batch_id=${id} AND bi.status='pending' AND EXISTS (SELECT 1 FROM batch_items o
+        JOIN batches b ON b.id = o.batch_id WHERE o.task_id = bi.task_id AND o.batch_id <> ${id}
+        AND b.status IN ('running','paused') AND o.status IN ('pending','waiting','running'))`;
+    return batchEvent(tx, id, 'batch_started', 'started');
+  }
+  if (action === 'pause') {
+    await tx`UPDATE batches SET status='paused', pause_reason='user' WHERE id=${id}`;
+    return batchEvent(tx, id, 'batch_paused', `paused:${randomUUID()}`, { reason: 'user' });
+  }
+  if (action === 'resume') {
+    await tx`UPDATE batches SET status='running', pause_reason=NULL, escalations=0 WHERE id=${id}`;
+    return settleInbox(tx, id, 'allow');
+  }
+  // Running instances finish; the kill switch stops them.
+  await tx`UPDATE batches SET status='cancelled', pause_reason=NULL, ended_at=now() WHERE id=${id}`;
+  await tx`UPDATE batch_items SET status='skipped', reason='cancelled', updated_at=now()
+    WHERE batch_id=${id} AND status='pending'`;
+  await settleInbox(tx, id, 'deny');
+}
+
+/** Start, pause, resume or cancel. Repeating the move is a no-op; a start or resume advances at once. */
+export async function moveBatch(id: string, action: BatchAction) {
+  const { from, to } = moves[action];
+  await sql.begin(async (tx) => {
+    await lockWorkflows(tx);
+    const [batch] = await tx`SELECT status FROM batches WHERE id=${id} FOR UPDATE`;
+    if (!batch) throw new NotFoundError('Batch not found');
+    if (batch.status === to) return;
+    if (!from.includes(batch.status))
+      throw new ConflictError(`A ${batch.status} batch cannot ${action}`);
+    await applyMove(tx, id, action);
+  });
+  if (to === 'running') await advanceBatch(id);
+  return getBatch(id);
+}
+
+/** A `batch` inbox item: allow resumes the paused batch, deny cancels it. */
+export async function resolveBatchApproval(id: string, decision: 'allow' | 'deny') {
+  const [row] = await sql`SELECT request, decision FROM approvals WHERE id=${id}`;
+  if (!row) throw new NotFoundError('Approval not found');
+  if (row.decision) {
+    if (row.decision !== decision) throw new Error('Approval already resolved');
+    return;
+  }
+  const { batchId } = batchApprovalSchema.parse(row.request);
+  await moveBatch(batchId, decision === 'allow' ? 'resume' : 'cancel');
+}

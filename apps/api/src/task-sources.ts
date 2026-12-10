@@ -1,0 +1,390 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { and, eq, inArray, isNull, lt, lte, ne, or, sql as dsql } from 'drizzle-orm';
+import {
+  redact,
+  taskSchema,
+  taskSourceFailureSchema,
+  taskSourceSyncCommandSchema,
+  taskSourceSyncResultSchema,
+  type TaskStatus,
+  patchSchema,
+} from '@crewfloor/shared';
+import { db, type Tx } from './db.js';
+import * as s from './schema.js';
+import { NotFoundError } from './agents.js';
+import { assertGoal } from './goals.js';
+import { runnerOnline } from './service.js';
+import { listDependencies, putDependencies, syncDependencies } from './task-dependencies.js';
+import {
+  createTaskSource,
+  importTaskSourceItems,
+  listTaskSources,
+  syncTaskSourceNow,
+  updateTaskSource,
+} from './task-source-config.js';
+import { applyComments, listTaskComments, MAX_ATTEMPTS, postComment } from './task-comments.js';
+import { failedPushes, retryPushes } from './task-pushes.js';
+
+// shortcut: fixed lease (retry cap in task-comments.ts); raise it if a sync ever outlives it.
+const LEASE = dsql`now() + interval '10 minutes'`;
+// "Sync now" during a sync leaves it due, so another follows; otherwise the interval applies.
+// While webhooks arrive (a verified delivery within 24 h, #68) polling is only a 30-min backstop.
+const NEXT_SYNC = dsql`CASE
+  WHEN sync_started_at IS NOT NULL AND next_sync_at <= now() THEN next_sync_at
+  WHEN webhook_ok_at > now() - interval '24 hours'
+    THEN now() + make_interval(mins => greatest(sync_interval_minutes, 30))
+  ELSE now() + make_interval(mins => sync_interval_minutes) END`;
+
+/** Queues an outbound row, only for tasks of a tracker source; local tasks never get one. */
+async function insertOutbox(
+  tx: Tx,
+  taskId: string,
+  op: 'status' | 'comment' | 'link',
+  payload: Record<string, unknown>,
+  key: string | null,
+) {
+  await tx.execute(dsql`INSERT INTO task_outbox(task_id, op, payload, key)
+    SELECT t.id, ${op}, ${JSON.stringify(payload)}::jsonb, ${key}
+    FROM tasks t JOIN task_sources ts ON ts.id = t.source_id
+    WHERE t.id = ${taskId} AND ts.kind <> 'local'
+    ON CONFLICT (key) DO NOTHING`);
+}
+
+/**
+ * Replaces the task's pending status push with the newest status. Delete-then-insert gives the row
+ * a new id, so a late "delivered" for the old row cannot mark the newer status done. Callers hold
+ * the task row lock (they just updated it), which serialises concurrent changes.
+ */
+export async function enqueueStatus(tx: Tx, taskId: string, status: TaskStatus) {
+  await tx
+    .delete(s.taskOutbox)
+    .where(
+      and(
+        eq(s.taskOutbox.taskId, taskId),
+        eq(s.taskOutbox.op, 'status'),
+        isNull(s.taskOutbox.doneAt),
+      ),
+    );
+  await insertOutbox(tx, taskId, 'status', { status }, null);
+}
+
+/** At most one comment or link per `key`, however often it is called. */
+export async function enqueueOutbox(
+  tx: Tx,
+  taskId: string,
+  op: 'comment' | 'link',
+  payload: Record<string, unknown>,
+  key: string,
+) {
+  await insertOutbox(tx, taskId, op, payload, key);
+}
+
+const pickedIds = async (tx: Tx, sourceId: string) =>
+  (
+    await tx
+      .select({ externalId: s.taskSourceItems.externalId })
+      .from(s.taskSourceItems)
+      .where(eq(s.taskSourceItems.sourceId, sourceId))
+      .orderBy(s.taskSourceItems.createdAt)
+  ).map((x) => x.externalId);
+
+// A sync runs at most as long as its lease, so reading edits from that much earlier misses none.
+const LEASE_MS = 10 * 60_000;
+
+/** The picked part of a sync command. */
+async function picksOf(tx: Tx, source: typeof s.taskSources.$inferSelect) {
+  const picked = await pickedIds(tx, source.id);
+  const known = picked.length
+    ? await tx
+        .select({ externalId: s.tasks.externalId })
+        .from(s.tasks)
+        .where(and(eq(s.tasks.sourceId, source.id), inArray(s.tasks.externalId, picked)))
+    : [];
+  const imported = new Set(known.map((x) => x.externalId));
+  return {
+    pickOnly: source.importMode === 'pick',
+    picked,
+    fresh: picked.filter((id) => !imported.has(id)),
+    pickedSince: source.syncedAt
+      ? new Date(source.syncedAt.getTime() - LEASE_MS).toISOString()
+      : null,
+  };
+}
+
+/**
+ * Takes the ids that pending webhook deliveries name and keeps those already tasks of this source,
+ * so a hint never imports an item outside the filter (#68).
+ */
+async function consumeHints(tx: Tx, sourceId: string) {
+  // shortcut: hints past the first 100 are dropped, the list pass is their backstop; carry them over if that ever lags.
+  const rows = await tx.execute<{ externalId: string }>(dsql`WITH taken AS (
+      UPDATE task_source_deliveries SET consumed_at = now()
+      WHERE source_id = ${sourceId} AND consumed_at IS NULL RETURNING external_ids)
+    SELECT DISTINCT t.external_id AS "externalId"
+    FROM taken, unnest(taken.external_ids) AS hint(id)
+    JOIN tasks t ON t.source_id = ${sourceId} AND t.external_id = hint.id
+    LIMIT 100`);
+  return rows.map((x) => x.externalId);
+}
+
+/** Leases each due tracker source and asks the host runner to sync it (credentials stay there). */
+export async function taskSourceTick() {
+  await db.transaction(async (tx) => {
+    const [runner] = await tx.select().from(s.settings).where(eq(s.settings.key, 'runner'));
+    if (!runnerOnline(runner?.value as { lastSeen?: string } | undefined)) return;
+    const due = await tx
+      .update(s.taskSources)
+      .set({ nextSyncAt: LEASE, syncStartedAt: dsql`now()` })
+      .where(
+        and(
+          ne(s.taskSources.kind, 'local'),
+          // #287: an archived tracker neither imports nor pushes its outbox.
+          isNull(s.taskSources.archivedAt),
+          lte(s.taskSources.nextSyncAt, dsql`now()`),
+          // One sync per source at a time, or an outbox row could be pushed twice.
+          or(
+            isNull(s.taskSources.syncStartedAt),
+            lte(s.taskSources.syncStartedAt, dsql`now() - interval '10 minutes'`),
+          ),
+        ),
+      )
+      .returning();
+    for (const source of due) {
+      const [connection] = source.connectionId
+        ? await tx
+            .select({
+              name: s.connections.name,
+              credentialRef: s.connections.credentialRef,
+              sealed: s.connections.sealedSecret,
+              keyId: s.connections.keyId,
+            })
+            .from(s.connections)
+            .where(eq(s.connections.id, source.connectionId))
+        : [];
+      const outbox = await tx
+        .select({
+          id: s.taskOutbox.id,
+          externalId: s.tasks.externalId,
+          op: s.taskOutbox.op,
+          payload: s.taskOutbox.payload,
+          key: s.taskOutbox.key,
+        })
+        .from(s.taskOutbox)
+        .innerJoin(s.tasks, eq(s.tasks.id, s.taskOutbox.taskId))
+        .where(
+          and(
+            eq(s.tasks.sourceId, source.id),
+            isNull(s.taskOutbox.doneAt),
+            lt(s.taskOutbox.attempts, MAX_ATTEMPTS),
+          ),
+        )
+        .orderBy(s.taskOutbox.createdAt)
+        .limit(50);
+      const active = await tx
+        .select({ externalId: s.tasks.externalId })
+        .from(s.tasks)
+        .where(
+          and(eq(s.tasks.sourceId, source.id), inArray(s.tasks.status, ['in_progress', 'review'])),
+        )
+        .orderBy(s.tasks.createdAt)
+        .limit(100);
+      // A source that cannot build a command records why and must not stop the other sources.
+      const parsed = taskSourceSyncCommandSchema.safeParse({
+        sourceId: source.id,
+        kind: source.kind,
+        config: source.config,
+        connection: connection ?? null,
+        cursor: source.cursor,
+        outbox,
+        active: active.flatMap((t) => (t.externalId ? [t.externalId] : [])),
+        hinted: await consumeHints(tx, source.id),
+        ...(await picksOf(tx, source)),
+      });
+      if (!parsed.success) {
+        await tx
+          .update(s.taskSources)
+          .set({
+            syncStartedAt: null,
+            lastError: redact(parsed.error.issues.map((x) => x.message).join('; ')).slice(0, 1000),
+            lastErrorAt: new Date(),
+          })
+          .where(eq(s.taskSources.id, source.id));
+        continue;
+      }
+      const payload = parsed.data;
+      await tx.insert(s.commands).values({ type: 'task-source-sync', payload });
+    }
+  });
+}
+
+/** Settles the outbox report, upserts one page and moves the cursor, all in one transaction. */
+export async function applySyncResult(sourceId: string, raw: unknown) {
+  const result = taskSourceSyncResultSchema.parse(raw);
+  await db.transaction(async (tx) => {
+    const [source] = await tx
+      .select({ kind: s.taskSources.kind, importMode: s.taskSources.importMode })
+      .from(s.taskSources)
+      .where(eq(s.taskSources.id, sourceId))
+      .for('update');
+    if (!source) throw new NotFoundError('Task source not found');
+    if (source.kind === 'local') throw new Error('The local task source does not sync');
+    const ownRow = dsql`${s.taskOutbox.taskId} IN (SELECT id FROM tasks WHERE source_id = ${sourceId})`;
+    const pending = and(isNull(s.taskOutbox.doneAt), ownRow);
+    if (result.delivered.length)
+      await tx
+        .update(s.taskOutbox)
+        .set({ doneAt: new Date() })
+        .where(and(inArray(s.taskOutbox.id, result.delivered), pending));
+    for (const { id, error } of result.failed)
+      await tx
+        .update(s.taskOutbox)
+        .set({ attempts: dsql`${s.taskOutbox.attempts} + 1`, lastError: redact(error) })
+        .where(and(eq(s.taskOutbox.id, id), pending));
+    // One row per external id, or ON CONFLICT would touch the same row twice.
+    let tasks = [...new Map(result.tasks.map((t) => [t.externalId, t])).values()];
+    // A sync leased before the source switched to `pick` must not import the rest.
+    if (source.importMode === 'pick') {
+      const picked = new Set(await pickedIds(tx, sourceId));
+      tasks = tasks.filter((t) => picked.has(t.externalId));
+    }
+    if (tasks.length)
+      await tx
+        .insert(s.tasks)
+        .values(
+          tasks.map((t) => ({
+            sourceId,
+            externalId: t.externalId,
+            externalUrl: t.url,
+            title: t.title,
+            description: t.description,
+            status: t.status,
+            labels: t.labels ?? [],
+            milestone: t.milestone ?? null,
+            syncedAt: new Date(),
+          })),
+        )
+        .onConflictDoUpdate({
+          target: [s.tasks.sourceId, s.tasks.externalId],
+          set: {
+            title: dsql`excluded.title`,
+            description: dsql`excluded.description`,
+            externalUrl: dsql`excluded.external_url`,
+            labels: dsql`excluded.labels`,
+            milestone: dsql`excluded.milestone`,
+            syncedAt: dsql`now()`,
+            // The tracker wins unless a local status change is still waiting to be pushed.
+            status: dsql`CASE WHEN EXISTS (SELECT 1 FROM task_outbox o WHERE o.task_id = tasks.id
+              AND o.op = 'status' AND o.done_at IS NULL AND o.attempts < ${MAX_ATTEMPTS})
+              THEN tasks.status ELSE excluded.status END`,
+          },
+        });
+    // A cyclic edge is skipped and reported, so one bad issue does not fail the page.
+    const cycles = await syncDependencies(tx, sourceId, tasks);
+    const lastError = cycles.length
+      ? redact(`Skipped dependency cycle: ${cycles.join('; ')}`).slice(0, 1000)
+      : null;
+    await tx
+      .update(s.taskSources)
+      .set({
+        // A filter saved during this sync reset the cursor; its pages must not put one back.
+        cursor: dsql`CASE
+          WHEN cursor IS NULL AND sync_started_at IS NOT NULL AND next_sync_at <= now() THEN NULL
+          ELSE ${result.cursor}::text END`,
+        lastError,
+        lastErrorAt: lastError ? new Date() : null,
+        ...(result.done
+          ? { syncedAt: dsql`now()`, nextSyncAt: NEXT_SYNC, syncStartedAt: null }
+          : {}),
+      })
+      .where(eq(s.taskSources.id, sourceId));
+  });
+}
+
+/** The runner could not run a sync; keep the reason on the source. The lease already delays the retry. */
+export async function recordSyncFailure(sourceId: string, raw: unknown) {
+  const { error } = taskSourceFailureSchema.parse(raw);
+  const updated = await db
+    .update(s.taskSources)
+    .set({ lastError: redact(error), lastErrorAt: new Date(), syncStartedAt: null })
+    .where(eq(s.taskSources.id, sourceId))
+    .returning({ id: s.taskSources.id });
+  if (!updated.length) throw new NotFoundError('Task source not found');
+}
+
+/** Board edits. A tracker owns its task's brief, so only status (pushed back) and goal change here. */
+export async function patchTask(id: string, raw: unknown) {
+  const patch = patchSchema(taskSchema).parse(raw);
+  return db.transaction(async (tx) => {
+    const [task] = await tx
+      .select({ kind: s.taskSources.kind, status: s.tasks.status })
+      .from(s.tasks)
+      .innerJoin(s.taskSources, eq(s.taskSources.id, s.tasks.sourceId))
+      .where(eq(s.tasks.id, id))
+      .for('update', { of: s.tasks });
+    if (!task) throw new NotFoundError('Task not found');
+    if (task.kind !== 'local' && (patch.title !== undefined || patch.description !== undefined))
+      throw new Error('Title and description come from the tracker; edit them there.');
+    if (patch.goalId) await assertGoal(tx, patch.goalId);
+    const [row] = await tx.update(s.tasks).set(patch).where(eq(s.tasks.id, id)).returning();
+    // An unchanged status pushes nothing, so repeating the same edit changes nothing.
+    if (patch.status && patch.status !== task.status) await enqueueStatus(tx, id, patch.status);
+    return row;
+  });
+}
+
+export const taskRoutes = Router();
+const uuid = (raw: string) => z.guid().parse(raw);
+taskRoutes.get('/task-sources', async (_req, res) => {
+  res.json(await listTaskSources());
+});
+taskRoutes.post('/task-sources', async (req, res) => {
+  res.status(201).json(await createTaskSource(req.body));
+});
+taskRoutes.patch('/task-sources/:id', async (req, res) => {
+  res.json(await updateTaskSource(uuid(req.params.id), req.body));
+});
+taskRoutes.post('/task-sources/:id/sync-now', async (req, res) => {
+  await syncTaskSourceNow(uuid(req.params.id));
+  res.status(202).json({ ok: true });
+});
+taskRoutes.post('/task-sources/:id/retry-pushes', async (req, res) => {
+  res.status(202).json(await retryPushes({ sourceId: uuid(req.params.id) }));
+});
+taskRoutes.get('/tasks/:id/failed-pushes', async (req, res) => {
+  res.json(await failedPushes(uuid(req.params.id)));
+});
+taskRoutes.post('/tasks/:id/retry-pushes', async (req, res) => {
+  res.status(202).json(await retryPushes({ taskId: uuid(req.params.id) }));
+});
+taskRoutes.post('/task-sources/:id/import', async (req, res) => {
+  res.status(202).json(await importTaskSourceItems(uuid(req.params.id), req.body));
+});
+taskRoutes.patch('/tasks/:id', async (req, res) => {
+  res.json(await patchTask(uuid(req.params.id), req.body));
+});
+taskRoutes.get('/tasks/:id/comments', async (req, res) => {
+  res.json(await listTaskComments(uuid(req.params.id)));
+});
+taskRoutes.post('/tasks/:id/comments', async (req, res) => {
+  await postComment(uuid(req.params.id), req.body);
+  res.status(202).json({ ok: true });
+});
+taskRoutes.get('/tasks/:id/dependencies', async (req, res) => {
+  res.json(await listDependencies(uuid(req.params.id)));
+});
+taskRoutes.put('/tasks/:id/dependencies', async (req, res) => {
+  res.json(await putDependencies(uuid(req.params.id), req.body));
+});
+taskRoutes.post('/runner/task-sources/:id/sync', async (req, res) => {
+  await applySyncResult(uuid(req.params.id), req.body);
+  res.json({ ok: true });
+});
+taskRoutes.post('/runner/task-sources/:id/comments', async (req, res) => {
+  await applyComments(uuid(req.params.id), req.body);
+  res.json({ ok: true });
+});
+taskRoutes.post('/runner/task-sources/:id/failure', async (req, res) => {
+  await recordSyncFailure(uuid(req.params.id), req.body);
+  res.json({ ok: true });
+});

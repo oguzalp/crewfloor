@@ -1,0 +1,260 @@
+import { randomUUID } from 'node:crypto';
+import type { TransactionSql } from 'postgres';
+import {
+  heldBy,
+  killSwitchSchema,
+  launchSchema,
+  pickReason,
+  rankAgents,
+  redact,
+  renderStepPrompt,
+  transitionSchema,
+  type AgentPick,
+  type KillSwitch,
+  type TaskStatus,
+  type WorkflowApproval,
+} from '@crewfloor/shared';
+import { db } from './db.js';
+import { resolveLaunch } from './launch-agent.js';
+import { handoffFor } from './run-result.js';
+import { startMerge, type MergeStep } from './workflow-merge.js';
+
+export type Instance = {
+  id: string;
+  workflow_id: string;
+  task_id: string;
+  current_step_id: string;
+  current_run_id: string | null;
+  worktree: string | null;
+};
+type Picked = { id: string; pick: AgentPick };
+
+// 765432 = dispatch, 765433 = schedules. Serializes ticks with manual starts and inbox answers.
+export const lockWorkflows = (tx: TransactionSql) => tx`SELECT pg_advisory_xact_lock(765434)`;
+
+export const loadKillSwitch = async (tx: TransactionSql) => {
+  const [row] = await tx`SELECT value FROM settings WHERE key='killSwitch'`;
+  return killSwitchSchema.parse(row?.value ?? {});
+};
+
+/**
+ * enqueueStatus() in task-sources.ts does the same on the drizzle client; the workflow
+ * transaction runs on postgres.js, so the push is written here. `done` is never overwritten.
+ */
+export async function setTaskStatus(tx: TransactionSql, taskId: string, status: TaskStatus) {
+  const changed =
+    await tx`UPDATE tasks SET status=${status} WHERE id=${taskId} AND status NOT IN ('done', ${status}) RETURNING id`;
+  if (!changed.length) return;
+  await tx`DELETE FROM task_outbox WHERE task_id=${taskId} AND op='status' AND done_at IS NULL`;
+  await tx`INSERT INTO task_outbox(task_id,op,payload,key)
+    SELECT t.id, 'status', ${tx.json({ status })}, NULL FROM tasks t
+    JOIN task_sources ts ON ts.id = t.source_id WHERE t.id=${taskId} AND ts.kind <> 'local'`;
+}
+
+/** Least loaded agent with the role that no kill switch holds; undefined when there is none. */
+export async function pickAgent(tx: TransactionSql, role: string, killSwitch: KillSwitch) {
+  const rows = await tx<
+    {
+      id: string;
+      name: string;
+      departmentId: string | null;
+      cap: number;
+      active: number;
+      lastRunAt: Date | null;
+    }[]
+  >`SELECT a.id, a.name, a.department_id AS "departmentId", a.max_concurrent_runs AS cap,
+      count(r.id) FILTER (WHERE r.status IN ('queued','dispatching','running','waiting_approval'))::int AS active,
+      max(r.created_at) AS "lastRunAt"
+    FROM agents a LEFT JOIN runs r ON r.agent_id = a.id
+    WHERE a.role = ${role} AND a.archived_at IS NULL GROUP BY a.id`;
+  const [agent] = rankAgents(
+    rows.filter((a) => !heldBy(killSwitch, { agentId: a.id, departmentId: a.departmentId })),
+  );
+  return agent && { id: agent.id, pick: pickReason(agent) };
+}
+
+const wait = (
+  tx: TransactionSql,
+  id: string,
+  reason: 'task_busy' | 'no_agent' | 'dependencies',
+  note: string | null = null,
+) =>
+  tx`UPDATE workflow_instances SET status='waiting', reason=${reason}, error=${note}, updated_at=now()
+    WHERE id=${id} AND (status <> 'waiting' OR reason IS DISTINCT FROM ${reason}
+      OR error IS DISTINCT FROM ${note})`;
+
+/** Tasks this one depends on that are not done: the ref while not imported, else the title. */
+const openDependencies = (tx: TransactionSql, taskId: string) => tx<{ name: string }[]>`
+  SELECT CASE WHEN t.id IS NULL THEN d.depends_on_ref ELSE t.title END AS name
+  FROM task_dependencies d LEFT JOIN tasks t ON t.id = d.depends_on_task_id
+  WHERE d.task_id = ${taskId} AND (t.id IS NULL OR t.status <> 'done') ORDER BY 1`;
+
+const stopTitles: Record<string, (step: string) => string> = {
+  loop_limit: (step) => `Loop limit reached before ${step}`,
+  max_depth: (step) => `Hand-off limit reached before ${step}`,
+  budget: (step) => `${step} was stopped by its budget`,
+  interrupted: (step) => `${step} was interrupted`,
+};
+
+export async function askInbox(
+  tx: TransactionSql,
+  runId: string,
+  request: Omit<WorkflowApproval, 'kind'>,
+) {
+  const body = { kind: 'workflow', ...request };
+  await tx`INSERT INTO approvals(id,run_id,request) VALUES(${randomUUID()},${runId},${tx.json(body)})`;
+}
+
+/**
+ * Stops the instance for a human: the task goes `blocked` and one inbox item lands on the step
+ * run (approvals need a run). The step to try again is the instance's `current_step_id`.
+ */
+export async function escalate(
+  tx: TransactionSql,
+  instanceId: string,
+  status: 'waiting' | 'escalated',
+  reason: string,
+  error: string | null = null,
+) {
+  const [inst] = await tx`UPDATE workflow_instances SET status=${status}, reason=${reason},
+    error=${error}, updated_at=now() WHERE id=${instanceId}
+    RETURNING task_id, current_step_id, current_run_id`;
+  await setTaskStatus(tx, inst.task_id, 'blocked');
+  // shortcut: a first step that never got a run has no inbox item; the instance shows the error.
+  if (!inst.current_run_id) return;
+  const [info] = await tx`SELECT s.name, t.title FROM workflow_steps s, tasks t
+    WHERE s.id=${inst.current_step_id} AND t.id=${inst.task_id}`;
+  const action =
+    reason === 'interrupted'
+      ? 'interrupted'
+      : reason === 'loop_limit' || reason === 'max_depth'
+        ? 'escalated'
+        : 'step_failed';
+  await askInbox(tx, inst.current_run_id, {
+    action,
+    instanceId,
+    stepName: info.name,
+    taskTitle: info.title,
+    reason,
+    title: (stopTitles[reason] ?? ((step: string) => `${step} failed`))(info.name),
+    ...(error ? { error } : {}),
+  });
+}
+
+/**
+ * Starts the instance's current step: one run on the task, never two (the task row is locked and
+ * any open run on it makes the instance wait `task_busy`). Writes the hand-off row and its event.
+ * A step with `approval_before` gets its run queued with reason `confirm` and an inbox item.
+ */
+export async function startStep(
+  tx: TransactionSql,
+  instanceId: string,
+  killSwitch: KillSwitch,
+  human = false,
+) {
+  const [inst] = await tx<
+    Instance[]
+  >`SELECT * FROM workflow_instances WHERE id=${instanceId} FOR UPDATE`;
+  const [task] =
+    await tx`SELECT id, title, description, external_url FROM tasks WHERE id=${inst.task_id} FOR UPDATE`;
+  // Only the first step waits for dependencies; a started workflow is not held by a reopened one.
+  if (!inst.current_run_id) {
+    const open = await openDependencies(tx, task.id);
+    if (open.length)
+      return wait(tx, inst.id, 'dependencies', `Waiting for ${open.map((d) => d.name).join(', ')}`);
+  }
+  const [busy] =
+    await tx`SELECT 1 FROM runs WHERE task_id=${task.id} AND status IN ('queued','dispatching','running','waiting_approval') LIMIT 1`;
+  if (busy) return wait(tx, inst.id, 'task_busy');
+  const [step] =
+    await tx`SELECT s.*, w.project_id FROM workflow_steps s JOIN workflows w ON w.id = s.workflow_id
+    WHERE s.id = ${inst.current_step_id}`;
+  if (step.target_kind === 'merge_gate')
+    return startMerge(tx, inst, task as { id: string; title: string }, step as MergeStep, human);
+  const agent: Picked | undefined =
+    step.target_kind === 'agent'
+      ? { id: step.target, pick: 'fixed' }
+      : await pickAgent(tx, step.target, killSwitch);
+  if (!agent) return wait(tx, inst.id, 'no_agent');
+  // Committed events of a finished run; read on the ORM pool, which handoffFor() is written for.
+  const handoff = inst.current_run_id ? await handoffFor(db, inst.current_run_id) : '';
+  const prompt = renderStepPrompt(
+    step.prompt_template,
+    { title: task.title, description: task.description, url: task.external_url },
+    handoff,
+    transitionSchema.parse(step.transition),
+  );
+  // An archived or missing fixed agent throws here; the caller escalates the instance.
+  const { launch, agentId, carry } = await resolveLaunch(
+    tx,
+    launchSchema.parse({ projectId: step.project_id, taskId: task.id, agentId: agent.id, prompt }),
+  );
+  const input = {
+    ...launch,
+    ...carry,
+    workflowInstanceId: inst.id,
+    stepId: step.id,
+    ...(inst.worktree ? { worktree: inst.worktree } : {}),
+  };
+  const confirm = step.approval_before ? 'confirm' : null;
+  const [run] =
+    await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,agent_id,reason) VALUES(${launch.projectId},${task.id},${launch.provider!},${launch.prompt},${tx.json(input)},${agentId},${confirm}) RETURNING id`;
+  if (confirm)
+    await askInbox(tx, run.id, {
+      action: 'start_step',
+      instanceId: inst.id,
+      stepName: step.name,
+      taskTitle: task.title,
+      reason: null,
+      title: `Start ${step.name}?`,
+    });
+  await recordHandoff(tx, inst, { id: step.id, name: step.name }, run.id, agent.id, agent.pick);
+  await tx`UPDATE workflow_instances SET status='running', reason=NULL, error=NULL, current_run_id=${run.id}, updated_at=now() WHERE id=${inst.id}`;
+}
+
+export async function recordHandoff(
+  tx: TransactionSql,
+  inst: Instance,
+  step: { id: string; name: string },
+  runId: string,
+  agentId: string | null,
+  pick: AgentPick,
+) {
+  const [from] = inst.current_run_id
+    ? await tx`SELECT r.agent_id, a.name AS agent_name, s.name FROM runs r
+        LEFT JOIN agents a ON a.id = r.agent_id
+        LEFT JOIN workflow_steps s ON s.id::text = r.input->>'stepId' WHERE r.id=${inst.current_run_id}`
+    : [];
+  const reason = from ? 'next' : 'start';
+  const [handoff] =
+    await tx`INSERT INTO handoffs(instance_id,from_run_id,to_step_id,to_run_id,reason) VALUES(${inst.id},${inst.current_run_id},${step.id},${runId},${reason}) RETURNING id`;
+  const [toAgent] = agentId
+    ? await tx`SELECT name FROM agents WHERE id=${agentId}`
+    : [{ name: 'Merge gate' }];
+  const data = {
+    instanceId: inst.id,
+    workflowId: inst.workflow_id,
+    taskId: inst.task_id,
+    fromStep: from?.name ?? null,
+    toStep: step.name,
+    fromAgentId: from?.agent_id ?? null,
+    fromAgentName: from?.agent_name ?? null,
+    toAgentId: agentId,
+    toAgentName: toAgent.name,
+    pick,
+    reason,
+  };
+  await tx`INSERT INTO events(id,run_id,source_id,sequence,type,data) VALUES(${randomUUID()},${runId},${'handoff:' + handoff.id},0,'handoff',${tx.json(data)}) ON CONFLICT DO NOTHING`;
+}
+
+export const errorText = (e: unknown) =>
+  String(redact(e instanceof Error ? e.message : String(e))).slice(0, 2000);
+
+/** One bad workflow (archived agent, damaged step) escalates its own instance and never blocks the tick. */
+export async function startGuarded(tx: TransactionSql, instanceId: string, killSwitch: KillSwitch) {
+  try {
+    await tx.savepoint((sp) => startStep(sp, instanceId, killSwitch));
+  } catch (e) {
+    await escalate(tx, instanceId, 'escalated', 'step_failed', errorText(e));
+  }
+}

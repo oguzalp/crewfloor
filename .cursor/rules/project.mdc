@@ -1,0 +1,5 @@
+---
+description: Shared Crewfloor engineering and context rules
+alwaysApply: true
+---
+Read AGENTS.md for repository instructions, CLAUDE.md for lean working memory, and TASKS.md for current development work. Load deeper memory only as needed.

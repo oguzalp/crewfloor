@@ -1,0 +1,303 @@
+import { z } from 'zod';
+import { credentialCarrierSchema, keyIdSchema, sealedSecretSchema } from './sealed';
+import { jiraSourceConfigSchema } from './task-sources';
+
+export const runtimeSchema = z.enum(['claude', 'codex', 'openrouter']);
+export type Runtime = z.infer<typeof runtimeSchema>;
+export const connectionKindSchema = z.enum([
+  'anthropic_key',
+  'openrouter_key',
+  'claude_local_login',
+  'codex_local_login',
+  // Task source credentials; no runtime lists them, so agents cannot pick them.
+  'github_token',
+  'linear_key',
+  'jira_token',
+  'asana_token',
+  'notion_token',
+]);
+export type ConnectionKind = z.infer<typeof connectionKindSchema>;
+
+/** `''` means the runtime's own default model; `models: null` accepts free text. */
+export const runtimeCatalog: Record<
+  Runtime,
+  { models: readonly string[] | null; efforts: readonly string[]; connections: ConnectionKind[] }
+> = {
+  claude: {
+    // Aliases and IDs from code.claude.com/docs/en/model-config and the Claude models overview (2026-11).
+    models: [
+      '',
+      'fable',
+      'opus',
+      'sonnet',
+      'haiku',
+      'claude-fable-5-2',
+      'claude-opus-5-5',
+      'claude-sonnet-5-5',
+      'claude-haiku-5-5',
+    ],
+    efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+    connections: ['anthropic_key', 'openrouter_key', 'claude_local_login'],
+  },
+  codex: {
+    // developers.openai.com/codex/models (2026-11); gpt-5.5 stays for API-key sign-in only.
+    models: [
+      '',
+      'gpt-6.2-astra',
+      'gpt-6.2-sol',
+      'gpt-6.1-sol',
+      'gpt-6.1-terra',
+      'gpt-6-astra',
+      'gpt-6-luna',
+      'gpt-5.5',
+    ],
+    // Supported levels vary by model; Codex clamps or rejects ones the model lacks.
+    efforts: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+    connections: ['codex_local_login'],
+  },
+  // Sent as `reasoning.effort` only to models that list `reasoning` (apps/runner/src/openrouter-models.ts).
+  openrouter: { models: null, efforts: ['low', 'medium', 'high'], connections: ['openrouter_key'] },
+};
+export const effortAllowed = (runtime: Runtime, effort: string) =>
+  runtimeCatalog[runtime].efforts.includes(effort);
+export function modelAllowed(runtime: Runtime, model: string) {
+  const models = runtimeCatalog[runtime].models;
+  return models ? models.includes(model) : model.length > 0 && model.length <= 200;
+}
+
+const permissionLevel = z.enum(['allow', 'ask', 'deny']);
+export const permissionsSchema = z
+  .object({
+    read: permissionLevel,
+    write: permissionLevel,
+    bash: permissionLevel,
+    push: permissionLevel,
+    merge: permissionLevel,
+    external: permissionLevel,
+  })
+  .strict();
+export type Permissions = z.infer<typeof permissionsSchema>;
+export const defaultPermissions: Permissions = {
+  read: 'allow',
+  write: 'allow',
+  bash: 'ask',
+  push: 'deny',
+  merge: 'deny',
+  external: 'ask',
+};
+/** Editor defaults when an agent switches runtime; the connection is picked from what exists. */
+export const runtimeDefaults: Record<Runtime, { model: string; permissions: Permissions }> = {
+  claude: { model: '', permissions: defaultPermissions },
+  codex: { model: '', permissions: { ...defaultPermissions, external: 'deny' } },
+  // The OpenRouter loop has no file system or shell (DECISIONS 2026-11-22).
+  openrouter: {
+    model: 'openrouter/auto',
+    permissions: {
+      read: 'allow',
+      write: 'deny',
+      bash: 'deny',
+      push: 'deny',
+      merge: 'deny',
+      external: 'ask',
+    },
+  },
+};
+export const permissionDefaultsSchema = z
+  .object({ claude: permissionsSchema, codex: permissionsSchema, openrouter: permissionsSchema })
+  .partial()
+  .strict();
+export type PermissionDefaults = z.infer<typeof permissionDefaultsSchema>;
+
+/** Built-in Claude tools a denied permission removes from the run, so their schemas cost nothing. */
+const deniedTools: Partial<Record<keyof Permissions, string[]>> = {
+  bash: ['Bash'],
+  external: ['WebFetch', 'WebSearch'],
+  write: ['Edit', 'Write', 'NotebookEdit'],
+};
+/** Sorted, de-duplicated tools a run leaves out: denied permissions plus the agent's extras. */
+export function trimmedTools(permissions: Permissions, extra: string[] = []) {
+  const denied = Object.entries(deniedTools).flatMap(([k, tools]) =>
+    permissions[k as keyof Permissions] === 'deny' ? tools : [],
+  );
+  return [...new Set([...denied, ...extra])].sort();
+}
+
+/** MCP tool search: `auto` loads schemas on demand when they would crowd the context. */
+export const toolSearchModeSchema = z.enum(['auto', 'on', 'off']);
+export type ToolSearchMode = z.infer<typeof toolSearchModeSchema>;
+export const agentSettingsSchema = z.object({ toolSearch: toolSearchModeSchema }).strict();
+/** Saved Settings defaults for a new agent's runtime, else the built-in ones. */
+export const permissionsFor = (runtime: Runtime, saved?: PermissionDefaults) =>
+  saved?.[runtime] ?? runtimeDefaults[runtime].permissions;
+
+const slug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'Use a lowercase slug');
+export const toolList = z
+  .array(z.string().trim().min(1).max(200))
+  .max(100)
+  .nullable()
+  .default(null);
+export const subagentSchema = z.object({
+  slug,
+  description: z.string().trim().min(1).max(2000),
+  instructions: z.string().max(30000).default(''),
+  model: z.string().trim().min(1).max(200).nullable().default(null),
+  tools: toolList,
+});
+export const mcpGrantSchema = z.object({
+  serverId: z.guid(),
+  tools: toolList,
+});
+
+// numeric(12,4) holds at most 8 integer digits.
+const usd = z
+  .number()
+  .nonnegative('Budgets cannot be negative')
+  .max(99999999)
+  .nullable()
+  .default(null);
+const nullableId = z.guid().nullable().default(null);
+export const agentFieldsSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  role: z.string().trim().min(1).max(100).default('Agent'),
+  departmentId: nullableId,
+  reportsTo: nullableId,
+  runtime: runtimeSchema,
+  connectionId: nullableId,
+  model: z.string().trim().max(200).default(''),
+  // New agents think at medium unless they choose otherwise (#144); null = the runtime default.
+  effort: z.string().max(20).nullable().default('medium'),
+  instructions: z.string().max(30000).default(''),
+  permissions: permissionsSchema.default(defaultPermissions),
+  budgetMonthlyUsd: usd,
+  runCapUsd: usd,
+  budgetWarnPct: z.number().int().min(1).max(100).default(80),
+  maxConcurrentRuns: z.number().int().min(1).max(8).default(1),
+  voice: z.string().trim().max(100).nullable().default(null),
+  avatarColor: z.string().trim().min(1).max(32).default('teal'),
+  subagents: z.array(subagentSchema).max(30).default([]),
+  skillIds: z.array(z.guid()).max(30).default([]),
+  /** Skill id → pinned revision. Absent = latest. Pins for skills not in skillIds are ignored. */
+  skillPins: z.record(z.guid(), z.number().int().positive()).default({}),
+  mcpGrants: z.array(mcpGrantSchema).max(50).default([]),
+  /** Host plugins granted to this agent; light plugins available to all need no grant. */
+  pluginIds: z.array(z.guid()).max(50).default([]),
+  /** Host plugins this agent never loads, even when global or granted to its department. */
+  disabledPluginIds: z.array(z.guid()).max(50).default([]),
+  /** Global library skills this agent never loads. */
+  disabledSkillIds: z.array(z.guid()).max(50).default([]),
+  /** Built-in tools removed from every run beyond those its denied permissions remove. */
+  extraDisabledTools: z.array(z.string().trim().min(1).max(200)).max(30).default([]),
+});
+/** Longest agent name; the org chart cards are sized for it. */
+export const agentNameMaxLength = 16;
+const unique = (values: string[]) => new Set(values).size === values.length;
+export const agentSchema = agentFieldsSchema.superRefine((a, c) => {
+  const issue = (message: string, path: (string | number)[] = []) =>
+    c.addIssue({ code: 'custom', message, path });
+  // A refinement, not max(16): parseAgentUpdate tolerates it on migrated long names until renamed.
+  if (a.name.length > agentNameMaxLength)
+    issue(`Use a name of ${agentNameMaxLength} characters or fewer`, ['name']);
+  if (!modelAllowed(a.runtime, a.model))
+    issue(`Model "${a.model}" is not available for ${a.runtime}`, ['model']);
+  a.subagents.forEach((sub, i) => {
+    if (sub.model !== null && !modelAllowed(a.runtime, sub.model))
+      issue(`Subagent model "${sub.model}" is not available for ${a.runtime}`, ['subagents', i]);
+  });
+  if (a.effort !== null && !effortAllowed(a.runtime, a.effort))
+    issue(`Effort "${a.effort}" is not available for ${a.runtime}`, ['effort']);
+  if (a.runCapUsd !== null && a.budgetMonthlyUsd !== null && a.runCapUsd > a.budgetMonthlyUsd)
+    issue('The run cap cannot exceed the monthly budget');
+  if (!unique(a.subagents.map((x) => x.slug))) issue('Subagent slugs must be unique');
+  if (!unique(a.mcpGrants.map((x) => x.serverId))) issue('MCP servers must be unique');
+  if (!unique(a.skillIds)) issue('Skills must be unique');
+  if (!unique(a.pluginIds)) issue('Plugins must be unique', ['pluginIds']);
+  if (!unique(a.disabledPluginIds)) issue('Plugins must be unique', ['disabledPluginIds']);
+  if (!unique(a.disabledSkillIds)) issue('Skills must be unique', ['disabledSkillIds']);
+});
+export type AgentInput = z.infer<typeof agentSchema>;
+
+/**
+ * Validates `{ ...current, ...patch }`. Off-catalog values the patch leaves untouched (migrated
+ * presets, models since dropped from the catalog) do not block edits to other fields.
+ */
+export function parseAgentUpdate(
+  current: object,
+  patch: Partial<z.infer<typeof agentFieldsSchema>>,
+) {
+  const merged = { ...current, ...patch };
+  const result = agentSchema.safeParse(merged);
+  if (result.success) return result.data;
+  const kept = (key: PropertyKey) => !('runtime' in patch) && !(String(key) in patch);
+  const blocking = result.error.issues.filter(
+    (x) => !(x.code === 'custom' && x.path.length && kept(x.path[0])),
+  );
+  if (blocking.length) throw new z.ZodError(blocking);
+  return agentFieldsSchema.parse(merged);
+}
+
+export const departmentSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  sort: z.number().int().min(0).max(10000).default(0),
+});
+
+const controlPlaneVariables = [
+  'APP_TOKEN',
+  'RUNNER_TOKEN',
+  'DATABASE_URL',
+  'TEST_DATABASE_URL',
+  'CREWFLOOR_TOKEN',
+  'CREWFLOOR_RUNNER_KEY',
+];
+// The name of a host environment variable, never the secret itself.
+export const hostVariable = (example: string) =>
+  z
+    .string()
+    .regex(/^[A-Z][A-Z0-9_]{0,63}$/, `Use an environment variable name such as ${example}`)
+    .refine(
+      (x) => !controlPlaneVariables.includes(x),
+      'Crewfloor control-plane variables cannot be used',
+    );
+/** `env`: a host variable holds the key; `sealed`: the key was pasted and sealed to the runner (#219). */
+export const credentialSourceSchema = z.enum(['env', 'sealed']);
+export const connectionFieldsSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  kind: connectionKindSchema,
+  credentialSource: credentialSourceSchema.default('env'),
+  credentialRef: hostVariable('ANTHROPIC_API_KEY').nullable().default(null),
+  sealedSecret: sealedSecretSchema.nullable().default(null),
+  keyId: keyIdSchema.nullable().default(null),
+  // The last four characters, computed in the browser, so the list can tell keys apart.
+  secretHint: z.string().max(4).nullable().default(null),
+  baseUrl: z.string().url().max(500).nullable().default(null),
+});
+export const connectionSchema = connectionFieldsSchema.superRefine((x, c) => {
+  const issue = (message: string) => c.addIssue({ code: 'custom', message });
+  const sealedFields = x.sealedSecret !== null || x.keyId !== null || x.secretHint !== null;
+  if (x.kind.endsWith('_local_login')) {
+    if (x.credentialRef !== null || x.credentialSource !== 'env' || sealedFields)
+      issue('Local sign-in connections have no credential reference');
+  } else if (x.credentialSource === 'env') {
+    if (x.credentialRef === null) issue('API key connections need a credential reference');
+    if (sealedFields) issue('Environment variable connections hold no sealed key');
+  } else {
+    if (x.sealedSecret === null || x.keyId === null) issue('Paste the key to seal it');
+    if (x.credentialRef !== null) issue('Sealed connections have no environment variable');
+  }
+});
+
+/** The `connection.test` runner command (#219): one "who am I" call with the connection's key. */
+export const connectionTestCommandSchema = credentialCarrierSchema.extend({
+  connectionId: z.guid(),
+  kind: connectionKindSchema,
+  baseUrl: z.string().nullable(),
+  // Jira needs a site and the account email; both come from a Jira task source on this connection.
+  jira: jiraSourceConfigSchema.pick({ site: true, email: true }).nullable(),
+});
+export type ConnectionTestCommand = z.infer<typeof connectionTestCommandSchema>;
+/** What the runner reports: an account label, or a one-line error without the key. */
+export const connectionTestResultSchema = z.object({
+  commandId: z.guid(),
+  accountLabel: z.string().max(300).nullable(),
+  error: z.string().max(1000).nullable(),
+});
+export type ConnectionTestResult = z.infer<typeof connectionTestResultSchema>;

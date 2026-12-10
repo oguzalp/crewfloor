@@ -1,0 +1,41 @@
+'use client';
+
+type Row = Record<string, any>;
+
+export const skipReasons: Record<string, string> = {
+  done: 'already done',
+  excluded: 'labelled manual or gate',
+  in_batch: 'in another batch',
+  already_ran: 'already ran this workflow',
+  cancelled: 'batch cancelled',
+  stopped: 'workflow stopped',
+};
+
+const itemName = (item: Row) => (item.externalId ? `#${item.externalId} ` : '') + item.title;
+
+/** The draft batch: the start order (dependencies first) and the skipped tasks with the reason. */
+export function BatchPreview({ batch }: { batch: Row }) {
+  const queued = batch.items.filter((x: Row) => x.status === 'pending');
+  const skipped = batch.items.filter((x: Row) => x.status === 'skipped');
+  return (
+    <div className="flex flex-col gap-3 text-label">
+      <p className="text-muted">
+        {queued.length} to run, up to {batch.parallelism} at a time · {skipped.length} skipped
+      </p>
+      <ol aria-label="Start order" className="flex list-decimal flex-col gap-1 pl-5">
+        {queued.map((item: Row) => (
+          <li key={item.taskId}>{itemName(item)}</li>
+        ))}
+      </ol>
+      {skipped.length > 0 && (
+        <ul aria-label="Skipped" className="flex flex-col gap-1 text-muted">
+          {skipped.map((item: Row) => (
+            <li key={item.taskId}>
+              {itemName(item)}: {skipReasons[item.reason] ?? item.reason}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

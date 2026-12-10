@@ -1,0 +1,52 @@
+name: Work item
+description: A planned slice of work with a full brief. The brief is the contract.
+labels: ['type:feat']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One issue = one shippable slice = one branch = one PR. Pick a milestone (F0–F4).
+        Coarse on purpose? Add the `needs-scoping` label and fill only **Why** and **Scope — in**.
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: The problem or outcome. Who needs it and what changes for them.
+    validations:
+      required: true
+  - type: input
+    id: depends
+    attributes:
+      label: Depends on
+      description: Issue numbers that must be merged first (e.g. #6, #7), or "none".
+      placeholder: none
+  - type: textarea
+    id: scope_in
+    attributes:
+      label: Scope — in
+    validations:
+      required: true
+  - type: textarea
+    id: scope_out
+    attributes:
+      label: Scope — out
+      description: What this issue deliberately does not do, and where it goes instead.
+  - type: textarea
+    id: shape
+    attributes:
+      label: Technical shape
+      description: Files, modules, data, APIs. Point at existing code to follow.
+  - type: textarea
+    id: ac
+    attributes:
+      label: Acceptance criteria
+      description: Checkable statements. Each one is walked in the PR.
+      value: |
+        - [ ]
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: Tests
+      description: Unit, integration, browser. Happy and failure paths.

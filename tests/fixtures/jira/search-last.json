@@ -1,0 +1,39 @@
+{
+  "_synthetic": "Hand-written 2026-12-06 from the Jira Cloud REST v3 OpenAPI spec (developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json); not a recording.",
+  "isLast": true,
+  "issues": [
+    {
+      "id": "10003",
+      "key": "ENG-3",
+      "fields": {
+        "summary": "   ",
+        "description": null,
+        "status": {
+          "name": "Doing",
+          "id": "3",
+          "statusCategory": {
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "issuelinks": []
+      }
+    },
+    {
+      "id": "10004",
+      "key": "ENG-4",
+      "fields": {
+        "summary": "Synthetic issue 4",
+        "description": null,
+        "status": {
+          "name": "Won't do",
+          "id": "10005",
+          "statusCategory": { "id": 3, "key": "done", "colorName": "green", "name": "Done" }
+        },
+        "issuelinks": []
+      }
+    }
+  ]
+}

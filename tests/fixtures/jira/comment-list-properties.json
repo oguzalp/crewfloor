@@ -1,0 +1,14 @@
+{
+  "_synthetic": "Hand-written 2026-12-06 from the Jira Cloud REST v3 OpenAPI spec (developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json); not a recording.",
+  "isLast": true,
+  "maxResults": 1000,
+  "startAt": 0,
+  "total": 2,
+  "values": [
+    {
+      "id": "20002",
+      "properties": [{ "key": "crewfloor", "value": { "key": "run:other:result" } }]
+    },
+    { "id": "20001", "properties": [] }
+  ]
+}

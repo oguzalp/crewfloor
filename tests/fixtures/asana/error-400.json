@@ -1,0 +1,9 @@
+{
+  "_synthetic": "Hand-written 2026-12-06 from the Asana REST API reference (developers.asana.com/reference); not a recording.",
+  "errors": [
+    {
+      "message": "project: Not a recognized ID: 1200000000000404",
+      "help": "For more information on API status codes and how to handle them, read the docs on errors: https://developers.asana.com/docs/errors"
+    }
+  ]
+}

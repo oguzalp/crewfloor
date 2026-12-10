@@ -1,0 +1,26 @@
+node_modules/
+.pnpm-store/
+.next/
+.next-e2e/
+dist/
+.env
+.env.*
+!.env.example
+.local/
+backups/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
+.DS_Store
+.remember/tmp/
+
+# local agent state
+.claude/settings.local.json
+.claude/worktrees/
+.review/
+.remember/
+
+# machine-specific; written by Crewfloor's Connect hooks
+.codex/hooks.json
+claude-agents-docker

@@ -1,0 +1,8 @@
+{
+  "_synthetic": "Hand-written 2026-12-06 from the Asana REST API reference (developers.asana.com/reference); not a recording.",
+  "errors": [
+    {
+      "message": "You've made too many requests and hit a rate limit. Please retry after the given amount of time."
+    }
+  ]
+}

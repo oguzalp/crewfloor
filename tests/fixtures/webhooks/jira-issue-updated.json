@@ -1,0 +1,5 @@
+{
+  "webhookEvent": "jira:issue_updated",
+  "timestamp": 1765270000000,
+  "issue": { "id": "10042", "key": "ENG-42", "fields": { "summary": "Ignored" } }
+}

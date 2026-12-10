@@ -1,0 +1,28 @@
+# No `log` directive on purpose: invite tokens sit in request paths, so there is no access log.
+{
+	servers {
+		# Easypanel's Traefik (or any proxy on a private network) may set X-Forwarded-For;
+		# anything else that claims a client address is ignored.
+		trusted_proxies static private_ranges
+	}
+}
+
+# The domain on a VM (automatic HTTPS); :80 behind Easypanel, which terminates TLS.
+{$SITE_ADDRESS} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+		X-Content-Type-Options nosniff
+		-Server
+	}
+
+	# Straight to the API: one hop for the client address, and SSE is flushed at once.
+	@api path /api/* /mcp
+	handle @api {
+		reverse_proxy api:4310
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}

@@ -1,0 +1,164 @@
+import dotenv from 'dotenv';
+import path from 'node:path';
+import os from 'node:os';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import type { CredentialCarrier, RunInput, RunMcpServer } from '@crewfloor/shared';
+import { openSecret, runnerKey, type RunnerKey } from './runner-key.js';
+export const root = path.resolve(import.meta.dirname, '../../..');
+dotenv.config({ path: path.join(root, '.env'), quiet: true });
+export const runnerConfig = {
+  api: process.env.API_URL || 'http://127.0.0.1:4310',
+  token: process.env.RUNNER_TOKEN || '',
+  state: path.resolve(root, process.env.RUNNER_STATE_DIR || '.local/runner'),
+  roots: (process.env.PROJECT_ROOTS || '~/Projects')
+    .split(',')
+    .map((x) => path.resolve(x.trim().replace(/^~/, os.homedir()))),
+  codex: process.env.CODEX_BIN || 'codex',
+  claude: process.env.CLAUDE_BIN || 'claude',
+};
+// #266: held in memory only, so no child process (git hooks included) inherits it.
+delete process.env.RUNNER_TOKEN;
+
+/** #67: the runner bearer crosses the network in clear unless the API is HTTPS or on this host. */
+export function assertSecureApiUrl(api: string) {
+  const url = new URL(api);
+  if (url.protocol === 'https:' || ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))
+    return;
+  throw new Error(`API_URL must use https:// unless it is a loopback host; got ${url.origin}`);
+}
+
+export const OPENROUTER_ANTHROPIC_URL = 'https://openrouter.ai/api';
+
+/** Configured or missing per connection ref the API named; never the value itself. */
+export function connectionStatus(refs: unknown): Record<string, boolean> {
+  if (!Array.isArray(refs)) return {};
+  return Object.fromEntries(
+    refs
+      .filter((ref): ref is string => typeof ref === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(ref))
+      .map((ref) => [ref, !!process.env[ref]]),
+  );
+}
+
+export const controlPlaneSecrets = [
+  'APP_TOKEN',
+  'RUNNER_TOKEN',
+  'DATABASE_URL',
+  'TEST_DATABASE_URL',
+  // A personal API token (#177) for external agents; Crewfloor's own runs never get it.
+  'CREWFLOOR_TOKEN',
+  // The private key that opens sealed connections (#219).
+  'CREWFLOOR_RUNNER_KEY',
+];
+
+/**
+ * A connection's key, resolved on this host only: a sealed key is opened with the runner key, else
+ * its host variable is read. Control-plane variables are never resolved. Errors name the connection,
+ * never the value.
+ */
+export function resolveSecret(connection: CredentialCarrier, key?: RunnerKey) {
+  if (connection.sealed) {
+    // Outside the try: an unreadable key file is its own error, not "re-enter the key".
+    const opener = key ?? runnerKey();
+    try {
+      return openSecret(connection.sealed, connection.keyId, opener);
+    } catch (e: any) {
+      throw new Error(
+        `Connection "${connection.name}" cannot be read: ${e.message}. Re-enter the key in Settings › Connections`,
+        { cause: e },
+      );
+    }
+  }
+  const ref = connection.credentialRef;
+  const value = ref && !controlPlaneSecrets.includes(ref) ? process.env[ref] : undefined;
+  if (!value) throw new Error(`Connection "${connection.name}" is not configured on this host`);
+  return value;
+}
+
+/**
+ * Do not give provider child processes the application's control-plane secrets. An API-key
+ * connection is resolved on this host here, so its value never leaves this machine.
+ */
+export function providerEnvironment(
+  provider: 'codex' | 'claude',
+  connection?: RunInput['connection'],
+) {
+  const env = { ...process.env };
+  for (const key of controlPlaneSecrets) delete env[key];
+  if (provider === 'codex') delete env.ANTHROPIC_API_KEY;
+  if (!connection || connection.kind.endsWith('_local_login')) return env;
+  const secret = resolveSecret(connection);
+  // The child gets the credential only under the provider's own variable names.
+  if (connection.credentialRef) delete env[connection.credentialRef];
+  delete env.ANTHROPIC_BASE_URL;
+  delete env.ANTHROPIC_AUTH_TOKEN;
+  if (connection.kind === 'anthropic_key') env.ANTHROPIC_API_KEY = secret;
+  else if (connection.kind === 'openrouter_key') {
+    env.ANTHROPIC_BASE_URL = connection.baseUrl ?? OPENROUTER_ANTHROPIC_URL;
+    env.ANTHROPIC_AUTH_TOKEN = secret;
+    // An empty key stops Claude Code from preferring a host Anthropic key over OpenRouter.
+    env.ANTHROPIC_API_KEY = '';
+  }
+  return env;
+}
+
+export type ResolvedMcpServer = RunMcpServer & {
+  env: Record<string, string>;
+  headers: Record<string, string>;
+};
+
+/**
+ * Resolves each granted MCP server's env and header refs from the host environment, before any
+ * provider call; a missing ref fails the run naming the server and the variable.
+ */
+export function mcpServerEnvironment(servers: RunMcpServer[] = []): ResolvedMcpServer[] {
+  return servers.map((server) => {
+    const value = (ref: string) => {
+      const found = controlPlaneSecrets.includes(ref) ? undefined : process.env[ref];
+      if (!found)
+        throw new Error(`MCP server "${server.name}" needs ${ref}, which is not set on this host`);
+      return found;
+    };
+    const resolve = (refs: Record<string, string>) =>
+      Object.fromEntries(Object.entries(refs).map(([name, ref]) => [name, value(ref)]));
+    const headers = resolve(server.headerRefs);
+    if (server.bearerTokenRef) headers.Authorization = `Bearer ${value(server.bearerTokenRef)}`;
+    return { ...server, env: resolve(server.envRefs), headers };
+  });
+}
+
+const platformScript = fileURLToPath(new URL('./platform-mcp.ts', import.meta.url));
+const tsxLoader = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
+
+/**
+ * The platform MCP server `crewfloor` for a run (#47), or none when the launch carries no run
+ * token. The run token goes only into this server's own env; the provider gets the whole spec over a
+ * channel that is neither argv nor its env (SDK initialize, a 0600 file, Codex thread config).
+ */
+export function platformMcpServer(input: RunInput): ResolvedMcpServer | undefined {
+  if (!input.platformToken) return undefined;
+  return {
+    name: 'crewfloor',
+    transport: 'stdio',
+    command: process.execPath,
+    args: ['--import', tsxLoader, platformScript],
+    url: null,
+    envRefs: {},
+    headerRefs: {},
+    bearerTokenRef: null,
+    tools: null,
+    env: {
+      CREWFLOOR_API_URL: runnerConfig.api,
+      CREWFLOOR_RUN_ID: input.id,
+      CREWFLOOR_RUN_TOKEN: input.platformToken,
+    },
+    headers: {},
+  };
+}
+
+/** The run's MCP servers plus the platform server; a registry server of that name gives way. */
+export function runMcpServers(input: RunInput) {
+  const platform = platformMcpServer(input);
+  const servers = mcpServerEnvironment(input.mcpServers);
+  return platform ? [...servers.filter((s) => s.name !== platform.name), platform] : servers;
+}

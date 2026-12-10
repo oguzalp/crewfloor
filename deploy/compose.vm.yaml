@@ -1,0 +1,5 @@
+# A plain VM: Caddy takes 80 and 443 itself and gets the certificate for SITE_ADDRESS.
+# docker compose -f compose.prod.yaml -f compose.vm.yaml up -d
+services:
+  caddy:
+    ports: ['80:80', '443:443', '443:443/udp']

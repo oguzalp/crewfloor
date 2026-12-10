@@ -1,0 +1,327 @@
+import { z } from 'zod';
+import { credentialCarrierSchema } from './sealed';
+import { taskStatusSchema } from './task-sources';
+
+const stepName = z.string().trim().min(1).max(60);
+
+/** Where a transition goes: a later step, back to an earlier one, or the end of the workflow. */
+export const targetSchema = z.union(
+  [
+    z.object({ step: stepName }).strict(),
+    z.object({ back: stepName }).strict(),
+    z.object({ end: z.literal(true) }).strict(),
+  ],
+  { error: 'Choose where this goes' },
+);
+export type Target = z.infer<typeof targetSchema>;
+
+// `on_handoff` applies when the step run called the platform `handoff` tool (#47).
+export const transitionSchema = z
+  .object({
+    on_complete: targetSchema.optional(),
+    on_verdict: z.object({ pass: targetSchema, fail: targetSchema }).strict().optional(),
+    on_handoff: targetSchema.optional(),
+  })
+  .strict()
+  .refine((t) => t.on_complete || t.on_verdict || t.on_handoff, 'A step needs a transition');
+export type Transition = z.infer<typeof transitionSchema>;
+
+export const workflowStepSchema = z.object({
+  name: stepName,
+  // `merge_gate` merges the task's pull request under the project's merge policy (#49); it runs
+  // no agent, so its target and prompt are unused.
+  targetKind: z.enum(['agent', 'role', 'merge_gate']),
+  // An agent id for 'agent', a role name for 'role'.
+  target: z.string().trim().min(1).max(100),
+  promptTemplate: z.string().trim().max(30000),
+  transition: transitionSchema,
+  approvalBefore: z.boolean().default(false),
+});
+export type WorkflowStep = z.infer<typeof workflowStepSchema>;
+
+/** NULL trigger = started through the API only. */
+export const workflowTriggerSchema = z
+  .object({ status: taskStatusSchema, sourceId: z.guid().optional() })
+  .strict();
+
+const targetsOf = (t: Transition) =>
+  [t.on_complete, t.on_verdict?.pass, t.on_verdict?.fail, t.on_handoff].filter(
+    (x): x is Target => !!x,
+  );
+const targetName = (x: Target) => ('step' in x ? x.step : 'back' in x ? x.back : null);
+const targetNames = (t: Transition) =>
+  targetsOf(t).flatMap((x) => (targetName(x) === null ? [] : [targetName(x)!]));
+
+export const workflowSchema = z
+  .object({
+    name: z.string().trim().min(1).max(100),
+    projectId: z.guid(),
+    trigger: workflowTriggerSchema.nullable().default(null),
+    enabled: z.boolean().default(false),
+    loopLimit: z.number().int().min(1).max(10).default(3),
+    maxDepth: z.number().int().min(1).max(50).default(8),
+    steps: z.array(workflowStepSchema).min(1).max(20),
+  })
+  .superRefine((w, c) => {
+    const names = w.steps.map((s) => s.name);
+    if (new Set(names).size !== names.length)
+      c.addIssue({ code: 'custom', path: ['steps'], message: 'Step names must be unique' });
+    w.steps.forEach((s, i) => {
+      if (s.targetKind !== 'merge_gate' && !s.promptTemplate)
+        c.addIssue({
+          code: 'custom',
+          path: ['steps', i, 'promptTemplate'],
+          message: 'Write a prompt',
+        });
+      if (s.targetKind === 'merge_gate' && (s.approvalBefore || s.transition.on_verdict))
+        c.addIssue({
+          code: 'custom',
+          path: ['steps', i, 'targetKind'],
+          message: 'A merge step asks by the merge policy and has no verdict',
+        });
+      if (s.targetKind === 'agent' && !z.guid().safeParse(s.target).success)
+        c.addIssue({ code: 'custom', path: ['steps', i, 'target'], message: 'Use an agent id' });
+      for (const name of targetNames(s.transition))
+        if (!names.includes(name))
+          c.addIssue({
+            code: 'custom',
+            path: ['steps', i, 'transition'],
+            message: `Unknown step "${name}"`,
+          });
+      // A `back` counts a loop; going forward that way would burn the loop limit for nothing.
+      for (const t of targetsOf(s.transition))
+        if ('back' in t && names.indexOf(t.back) > i)
+          c.addIssue({
+            code: 'custom',
+            path: ['steps', i, 'transition'],
+            message: `"${t.back}" comes later; go back only to this or an earlier step`,
+          });
+    });
+  });
+export type WorkflowInput = z.infer<typeof workflowSchema>;
+
+export const VERDICT_LINE = 'End your reply with `VERDICT: pass` or `VERDICT: fail`.';
+
+/** A step's prompt: the template's placeholders filled, plus the verdict line for `on_verdict` steps. */
+export function renderStepPrompt(
+  template: string,
+  task: { title: string; description: string; url: string | null },
+  handoff: string,
+  transition: Transition,
+) {
+  const values: Record<string, string> = {
+    'task.title': task.title,
+    'task.description': task.description,
+    'task.url': task.url ?? '',
+    handoff,
+  };
+  const text = template.replace(
+    /\{\{\s*(task\.title|task\.description|task\.url|handoff)\s*\}\}/g,
+    (_, k: string) => values[k],
+  );
+  return transition.on_verdict ? `${text}\n\n${VERDICT_LINE}` : text;
+}
+
+export type AgentCandidate = {
+  id: string;
+  name: string;
+  cap: number;
+  active: number;
+  lastRunAt: Date | string | null;
+};
+export type AgentPick = 'fixed' | 'idle' | 'least busy';
+
+/**
+ * Role pick order: under its cap first, then fewest non-terminal runs, then the one that waited
+ * longest since its last run (never run first), then id so the order is stable.
+ */
+export function rankAgents<T extends AgentCandidate>(candidates: T[]): T[] {
+  const time = (x: T['lastRunAt']) => (x === null ? -Infinity : new Date(x).getTime());
+  return [...candidates].sort(
+    (a, b) =>
+      Number(a.active >= a.cap) - Number(b.active >= b.cap) ||
+      a.active - b.active ||
+      time(a.lastRunAt) - time(b.lastRunAt) ||
+      a.id.localeCompare(b.id),
+  );
+}
+
+export const pickReason = (agent: AgentCandidate): AgentPick =>
+  agent.active === 0 ? 'idle' : 'least busy';
+
+export type Verdict = 'pass' | 'fail';
+
+/** The last line that reads `VERDICT: pass|fail` (markdown emphasis allowed); null when none. */
+export function parseVerdict(text: string): Verdict | null {
+  const lines = text.matchAll(/^[\s>*_`]*verdict[\s*_`]*:[\s*_`]*(pass|fail)[\s*_`.!]*$/gim);
+  const last = [...lines].at(-1)?.[1]?.toLowerCase();
+  return last === 'pass' || last === 'fail' ? last : null;
+}
+
+/** `#n` refs of every `Depends on #12, #13` line (case-insensitive), deduplicated, in order. */
+export function parseDependsOn(body: string): string[] {
+  const lines = body.matchAll(/^[\s>*_-]*depends\s+on[\s*_]*:?(.*)$/gim);
+  const refs = [...lines].flatMap((line) => [...line[1].matchAll(/#(\d+)\b/g)].map((m) => m[0]));
+  return [...new Set(refs)];
+}
+
+/**
+ * The cycle that a new edge `from → to` (from depends on to) would close, as
+ * `[from, to, …, from]`; null when there is none. `edges` are the existing `[task, dependsOn]` pairs.
+ */
+export function findCycle(
+  edges: readonly (readonly [string, string])[],
+  from: string,
+  to: string,
+): string[] | null {
+  if (from === to) return [from, from];
+  const next = new Map<string, string[]>();
+  for (const [a, b] of edges) next.set(a, [...(next.get(a) ?? []), b]);
+  // Depth-first from `to`; reaching `from` closes the cycle.
+  const seen = new Set<string>();
+  const walk = (node: string, path: string[]): string[] | null => {
+    if (node === from) return path;
+    if (seen.has(node)) return null;
+    seen.add(node);
+    for (const n of next.get(node) ?? []) {
+      const found = walk(n, [...path, n]);
+      if (found) return found;
+    }
+    return null;
+  };
+  return walk(to, [from, to]);
+}
+
+export type FlowStep = { id: string; name: string; transition: Transition };
+export type FlowState = {
+  currentStepId: string;
+  loops: Record<string, number>;
+  depth: number;
+  loopLimit: number;
+  maxDepth: number;
+};
+export type StepOutcome = {
+  status: 'completed' | 'failed' | 'cancelled' | 'interrupted';
+  reason: string | null;
+  verdict?: Verdict | null;
+  // Recorded by the platform `handoff` tool; `toStep` must be a target this step already has.
+  handoff?: { toStep?: string } | null;
+};
+type Counters = { stepId: string; loops: Record<string, number>; depth: number };
+export type NextStep =
+  | ({ kind: 'step'; back: boolean } & Counters)
+  | { kind: 'end' }
+  | ({
+      kind: 'escalate';
+      reason: 'loop_limit' | 'max_depth' | 'step_failed';
+      error?: string;
+    } & Counters)
+  | { kind: 'wait'; reason: 'step_failed' | 'budget' | 'interrupted' }
+  | { kind: 'cancel' };
+
+/**
+ * Where an instance goes after its step run ended. Pure: the caller loads, locks and writes.
+ * Failed and interrupted runs wait for a human (never replayed); a `back` above the loop limit
+ * or a hand-off above the max depth escalates. An escalation names the step "Try again" runs.
+ */
+export function nextStep(state: FlowState, steps: FlowStep[], outcome: StepOutcome): NextStep {
+  if (outcome.status === 'interrupted') return { kind: 'wait', reason: 'interrupted' };
+  if (outcome.status === 'failed') return { kind: 'wait', reason: 'step_failed' };
+  if (outcome.status === 'cancelled')
+    return outcome.reason === 'budget' ? { kind: 'wait', reason: 'budget' } : { kind: 'cancel' };
+  const find = (pick: (s: FlowStep) => boolean, what: string) => {
+    const found = steps.find(pick);
+    if (!found) throw new Error(`Workflow step "${what}" not found`);
+    return found;
+  };
+  const { transition } = find((s) => s.id === state.currentStepId, state.currentStepId);
+  const stay = (error: string): NextStep => ({
+    kind: 'escalate',
+    reason: 'step_failed',
+    error,
+    stepId: state.currentStepId,
+    loops: state.loops,
+    depth: state.depth,
+  });
+  let target: Target;
+  const toStep = outcome.handoff?.toStep;
+  if (toStep) {
+    const named = targetsOf(transition).find((t) => !('end' in t) && targetName(t) === toStep);
+    if (!named) return stay(`The hand-off names step "${toStep}", which this step cannot go to`);
+    target = named;
+  } else if (outcome.handoff && transition.on_handoff) target = transition.on_handoff;
+  else if (transition.on_verdict) {
+    if (!outcome.verdict) return stay('The answer has no VERDICT line');
+    target = transition.on_verdict[outcome.verdict];
+  } else if (transition.on_complete) target = transition.on_complete;
+  else return stay('The step has no transition for a completed run');
+  if ('end' in target) return { kind: 'end' };
+  const back = 'back' in target;
+  const name = targetName(target)!;
+  const to = find((s) => s.name === name, name);
+  const loops = back ? { ...state.loops, [name]: (state.loops[name] ?? 0) + 1 } : state.loops;
+  const depth = state.depth + 1;
+  const counters = { stepId: to.id, loops, depth };
+  if (back && loops[name] > state.loopLimit)
+    return { kind: 'escalate', reason: 'loop_limit', ...counters };
+  if (depth > state.maxDepth) return { kind: 'escalate', reason: 'max_depth', ...counters };
+  return { kind: 'step', back, ...counters };
+}
+
+/** The inbox item of a workflow: confirm a step (`approval_before`) or decide after a stop. */
+export const workflowApprovalSchema = z.object({
+  kind: z.literal('workflow'),
+  action: z.enum(['start_step', 'escalated', 'step_failed', 'interrupted']),
+  instanceId: z.guid(),
+  stepName: z.string(),
+  taskTitle: z.string(),
+  reason: z.string().nullable(),
+  title: z.string(),
+  error: z.string().optional(),
+});
+export type WorkflowApproval = z.infer<typeof workflowApprovalSchema>;
+
+/** What the runner needs to merge one pull request; the runner resolves the token on the host. */
+export const mergeCommandSchema = z.object({
+  runId: z.guid(),
+  owner: z.string().min(1).max(100),
+  repo: z.string().min(1).max(100),
+  number: z.number().int().positive(),
+  method: z.enum(['squash', 'merge', 'rebase']),
+  // #248: absent on commands queued before it existed.
+  requiredChecks: z.array(z.string()).default([]),
+  connection: credentialCarrierSchema.nullable(),
+  // The folder the reviewer worked in; its HEAD is the commit that was reviewed.
+  worktree: z.string().nullable(),
+  // A person approved this merge: take the pull request's current head instead of the reviewed one.
+  trustHead: z.boolean(),
+});
+export type MergeCommand = z.infer<typeof mergeCommandSchema>;
+
+/** Merged pull requests the runner checks for a revert (#174); at most 50 per command. */
+export const revertCheckCommandSchema = z.object({
+  merges: z
+    .array(
+      mergeCommandSchema.pick({
+        runId: true,
+        owner: true,
+        repo: true,
+        number: true,
+        connection: true,
+      }),
+    )
+    .max(50),
+});
+export type RevertCheckItem = z.infer<typeof revertCheckCommandSchema>['merges'][number];
+
+/** The runner's answer: per checked merge run, the reverting pull request or null. */
+export const revertReportSchema = z.object({
+  checked: z
+    .array(
+      z.object({
+        runId: z.guid(),
+        revertedBy: z.string().url().startsWith('https://github.com/').max(500).nullable(),
+      }),
+    )
+    .max(50),
+});

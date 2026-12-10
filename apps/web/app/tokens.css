@@ -1,0 +1,165 @@
+/*
+ * Design tokens from the approved prototype (docs/DESIGN.md "Tokens").
+ * Every colour, radius, shadow and type-scale value used by the app lives here.
+ * Dark is the default theme; light-dark() resolves each pair from the nearest
+ * `color-scheme` (set on :root, flipped by the `data-theme` attribute).
+ */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg: light-dark(#f3f4f1, #0c0f11);
+  --bg2: light-dark(#eceee9, #11161a);
+  --panel: light-dark(#ffffff, #141a1e);
+  --panel2: light-dark(#f6f7f4, #1a2227);
+
+  /* Lines */
+  --line: light-dark(#e2e5df, #243037);
+  --line2: light-dark(#d4d8d0, #2f3c44);
+
+  /* Text levels. `--faint` is darkened/lightened from the prototype's exact
+     values to clear WCAG AA (#5 contrast check); it stays the lowest-contrast
+     tier, below `--muted`. The light `--muted` is darkened further (#17 nit)
+     so it's visibly distinct from `--faint` instead of nearly the same grey. */
+  --text: light-dark(#14191c, #e7eef1);
+  --muted: light-dark(#445258, #8d9ba2);
+  --faint: light-dark(#636d72, #7e8c93);
+
+  /* Accent. The prototype's light-theme teal (#0f9f8e) reads at ~3:1 on white,
+     short of AA body text (4.5:1); darkened here, dot/ring uses are unaffected. */
+  --accent: light-dark(#0b7566, #2dd4bf);
+  --accent-ink: light-dark(#ffffff, #04201c);
+  --accent-dim: color-mix(in srgb, var(--accent) 14%, var(--panel));
+
+  /* 3D office stage background (F1) */
+  --stage-a: light-dark(#f6f6f2, #121a1f);
+  --stage-b: light-dark(#e7e9e3, #0b0f12);
+
+  /* Semantic status colours. `--status-*` is the dot/ring/low-alpha-fill
+     token: it keeps the prototype's exact hex in both themes. `--status-*-text`
+     is for text only: it uses the same hex in dark, but a darkened variant in
+     light to clear WCAG AA on a light background (the prototype's light
+     values read under 2:1 there). `--status-paused`'s dark text is lightened
+     for the same reason, since slate reads too dark on the dark background
+     otherwise. */
+  --status-working: var(--accent);
+  --status-working-text: var(--accent);
+  --status-tool: #60a5fa;
+  --status-tool-text: light-dark(#1d4ed8, #60a5fa);
+  --status-waiting: #f5b54a;
+  --status-waiting-text: light-dark(#8a5a0f, #f5b54a);
+  --status-warn: var(--status-waiting);
+  --status-warn-text: var(--status-waiting-text);
+  --status-stopped: #f2616b;
+  --status-stopped-text: light-dark(#b42318, #f2616b);
+  --status-done: #4ade80;
+  --status-done-text: light-dark(#146b34, #4ade80);
+  --status-idle: #7b8a91;
+  --status-idle-text: light-dark(#49565c, #7b8a91);
+  --status-paused: #8291a0;
+  --status-paused-text: light-dark(#3c4a56, #8291a0);
+  --status-subagent: #a78bfa;
+  --status-subagent-text: light-dark(#6d28d9, #a78bfa);
+
+  /* Department palette */
+  --dept-ceo: #fbbf24;
+  --dept-engineering: #60a5fa;
+  --dept-qa: #2dd4bf;
+  --dept-code-review: #a78bfa;
+  --dept-marketing: #f472b6;
+  --dept-sales: #fb923c;
+  --dept-support: #4ade80;
+  --dept-shared: #94a3b8;
+
+  /* Brand accents for external provider icons (decorative, not semantic) */
+  --brand-claude-fg: #d2a182;
+  --brand-claude-bg: #352d28;
+  --brand-claude-border: #554132;
+  --avatar-workspace-bg: #324138;
+  --avatar-workspace-fg: #d4e5d2;
+  --avatar-user-bg: #393231;
+  --avatar-user-fg: #e3cbb6;
+  --button-danger-bg: light-dark(#fde2e2, #602a2a);
+  --button-danger-fg: light-dark(#7a1f1f, #ffe0e0);
+
+  /* Radii */
+  --radius-xs: 6px;
+  --radius-card: 12px;
+  --radius-lg: 14px;
+  --radius-xl: 16px;
+  --radius-control: 10px;
+  --radius-sm: 8px;
+  --radius-pill: 999px;
+
+  /* Shadows. light-dark() only resolves a <color>, so the offset/blur/spread
+     stays literal and only the colour argument switches per theme. */
+  --shadow-md: 0 16px 70px light-dark(rgb(25 45 41 / 0.13), rgb(0 0 0 / 0.53));
+
+  /* Type scale (#189): nothing below 12px. Body 14px / 1.5; secondary text
+     13px; meta (timestamps, counts) 12px; card titles 16px; screen titles 24px.
+     --text-2xs is kept as an alias of --text-xs so older call sites cannot
+     drop below the floor. */
+  --text-2xs: 12px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-label: 14px;
+  --text-base: 14px;
+  --text-md: 16px;
+  --text-lg: 18px;
+  --text-xl: 20px;
+  --text-title: 24px;
+  --text-2xl: 28px;
+  --text-3xl: 32px;
+  --text-display: 36px;
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  /* Spacing (#189): a 4px grid. Tailwind's p-/m-/gap- utilities already sit on
+     it (--spacing is 4px); hand-written CSS uses these. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-9: 36px;
+  --space-10: 40px;
+  --space-11: 44px;
+  --space-12: 48px;
+  --space-13: 52px;
+  --space-14: 56px;
+  --space-15: 60px;
+  --space-16: 64px;
+  --space-20: 80px;
+
+  /* Layout, from the approved prototype */
+  --rail-width: 64px;
+  --topbar-height: 56px;
+  --side-width: 372px;
+  --drawer-width: 640px;
+
+  /* Focus and motion, from the approved prototype */
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-fast: 0.15s;
+  --duration: 0.25s;
+  --duration-slow: 0.3s;
+}
+
+/*
+ * Not scoped to :root: the /design page nests a light and a dark panel side
+ * by side, each forcing its own color-scheme so light-dark() resolves
+ * independently within it.
+ */
+[data-theme='light'] {
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+}

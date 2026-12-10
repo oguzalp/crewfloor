@@ -1,0 +1,31 @@
+{
+  "name": "@crewfloor/api",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "worker": "tsx src/worker.ts",
+    "demo": "tsx src/demo/main.ts",
+    "migrate": "tsx src/migrate.ts",
+    "rollback": "tsx src/migrate.ts rollback",
+    "typecheck": "tsc --noEmit",
+    "reset-password": "tsx src/reset-password.ts"
+  },
+  "dependencies": {
+    "@crewfloor/shared": "workspace:*",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@node-rs/argon2": "^2.2.2",
+    "dotenv": "^17.2.0",
+    "drizzle-orm": "^0.45.2",
+    "express": "^5.1.0",
+    "pg-boss": "^12.0.0",
+    "postgres": "^3.4.7",
+    "tsx": "^4.20.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0"
+  }
+}

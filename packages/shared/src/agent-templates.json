@@ -1,0 +1,156 @@
+{
+  "version": 2,
+  "templates": {
+    "developer": {
+      "label": "Developer",
+      "department": "Engineering",
+      "skillSlugs": ["start-work-item", "add-api-endpoint", "close-work-item"],
+      "mcpServers": ["github", "supabase"],
+      "fields": {
+        "role": "Developer",
+        "runtime": "claude",
+        "model": "sonnet",
+        "effort": "medium",
+        "instructions": "The Linear brief is your contract. Plan the smallest shippable slice, write the tests, and never hand off to QA before the gate is green.",
+        "subagents": [
+          {
+            "slug": "explorer",
+            "description": "Read-only broad codebase searches; reports what is relevant",
+            "model": "haiku",
+            "tools": ["Read", "Grep", "Glob"]
+          }
+        ]
+      }
+    },
+    "qa": {
+      "label": "QA",
+      "department": "QA",
+      "skillSlugs": ["component-qa", "testing-strategy"],
+      "mcpServers": ["playwright", "github"],
+      "fields": {
+        "role": "QA Engineer",
+        "runtime": "claude",
+        "model": "sonnet",
+        "effort": "medium",
+        "instructions": "Run the change and try to break it. Never say \"passed\" without evidence.",
+        "subagents": [
+          {
+            "slug": "explorer",
+            "description": "Read-only broad codebase searches; reports what is relevant",
+            "model": "haiku",
+            "tools": ["Read", "Grep", "Glob"]
+          }
+        ]
+      }
+    },
+    "senior-reviewer": {
+      "label": "Senior reviewer",
+      "department": "Code Review",
+      "skillSlugs": ["review-pr"],
+      "mcpServers": ["github"],
+      "fields": {
+        "role": "Senior Engineer · Reviewer",
+        "runtime": "claude",
+        "model": "opus",
+        "effort": "high",
+        "instructions": "Review the PR against its brief, the security rules and the coding standards; end with one line: safe to merge, or changes requested.",
+        "subagents": [
+          {
+            "slug": "explorer",
+            "description": "Read-only broad codebase searches; reports what is relevant",
+            "model": "haiku",
+            "tools": ["Read", "Grep", "Glob"]
+          },
+          {
+            "slug": "finding-refuter",
+            "description": "Tries to refute each review finding before it is reported",
+            "model": "sonnet"
+          }
+        ]
+      }
+    },
+    "content-writer": {
+      "label": "Content writer",
+      "department": "Marketing",
+      "skillSlugs": ["house-style", "release-notes"],
+      "mcpServers": ["notion", "slack"],
+      "fields": {
+        "role": "Content Marketer",
+        "runtime": "openrouter",
+        "model": "openrouter/auto",
+        "effort": "medium",
+        "instructions": "Follow the brand voice; every piece starts with one reader and one message.",
+        "extraDisabledTools": ["NotebookEdit"]
+      }
+    },
+    "content-editor": {
+      "label": "Editor",
+      "department": "Marketing",
+      "skillSlugs": ["house-style"],
+      "mcpServers": ["notion"],
+      "fields": {
+        "role": "Content Editor",
+        "runtime": "openrouter",
+        "model": "openrouter/auto",
+        "effort": "medium",
+        "instructions": "Edit drafts for clarity, accuracy and the brand voice; return the edited text with a short list of what changed and why."
+      }
+    },
+    "support": {
+      "label": "Support",
+      "department": "Support",
+      "skillSlugs": ["triage", "client-reply"],
+      "mcpServers": ["slack", "linear"],
+      "fields": {
+        "role": "Support Agent",
+        "runtime": "claude",
+        "model": "haiku",
+        "effort": "medium",
+        "instructions": "Triage each incoming message; open a Linear issue for bugs, otherwise draft a reply."
+      }
+    },
+    "support-lead": {
+      "label": "Support lead",
+      "department": "Support",
+      "skillSlugs": ["triage", "client-reply"],
+      "mcpServers": ["slack", "linear"],
+      "fields": {
+        "role": "Support Lead",
+        "runtime": "claude",
+        "model": "sonnet",
+        "effort": "medium",
+        "instructions": "Review drafted replies before they go out, handle escalations, and spot repeated problems worth a Linear issue."
+      }
+    },
+    "sales": {
+      "label": "Sales",
+      "department": "Sales",
+      "skillSlugs": ["client-reply"],
+      "mcpServers": ["gmail", "hubspot"],
+      "fields": {
+        "role": "Sales Rep",
+        "runtime": "claude",
+        "model": "haiku",
+        "effort": "medium",
+        "instructions": "Draft only; sending always goes through approval."
+      }
+    }
+  },
+  "packs": {
+    "engineering": {
+      "label": "Engineering team",
+      "department": "Engineering",
+      "templates": ["developer", "qa", "senior-reviewer"]
+    },
+    "content": {
+      "label": "Content team",
+      "department": "Content",
+      "templates": ["content-writer", "content-editor"]
+    },
+    "support": {
+      "label": "Support team",
+      "department": "Support",
+      "templates": ["support", "support-lead"]
+    }
+  }
+}

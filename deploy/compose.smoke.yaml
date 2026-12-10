@@ -1,0 +1,22 @@
+# Release smoke only (images.yml, or by hand): a throwaway PostgreSQL and Caddy on a loopback port.
+# DATABASE_URL=postgres://agent:agent@db:5432/crewfloor_smoke SITE_ADDRESS=:80 DOMAIN=localhost ...
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: agent
+      POSTGRES_PASSWORD: agent
+      POSTGRES_DB: crewfloor_smoke
+    volumes: ['smoke-db:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U agent -d crewfloor_smoke']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  api:
+    depends_on:
+      db: { condition: service_healthy }
+  caddy:
+    ports: ['127.0.0.1:${SMOKE_PORT:-8080}:80']
+volumes:
+  smoke-db:

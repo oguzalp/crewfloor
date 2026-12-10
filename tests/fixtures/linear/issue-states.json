@@ -1,0 +1,95 @@
+{
+  "_synthetic": "SYNTHETIC, not recorded: hand-written from Linear's documented GraphQL schema (#36); replace with a scrubbed recording.",
+  "data": {
+    "issues": {
+      "nodes": [
+        {
+          "id": "1e5e0000-0000-4000-8000-000000000001",
+          "state": {
+            "id": "5a7e0000-0000-4000-8000-000000000002",
+            "name": "Todo",
+            "type": "unstarted",
+            "position": 1,
+            "color": "#888888"
+          },
+          "team": {
+            "states": {
+              "nodes": [
+                {
+                  "id": "5a7e0000-0000-4000-8000-000000000001",
+                  "name": "Backlog",
+                  "type": "backlog",
+                  "position": 0,
+                  "color": "#888888"
+                },
+                {
+                  "id": "5a7e0000-0000-4000-8000-000000000002",
+                  "name": "Todo",
+                  "type": "unstarted",
+                  "position": 1,
+                  "color": "#888888"
+                },
+                {
+                  "id": "5a7e0000-0000-4000-8000-000000000003",
+                  "name": "In Progress",
+                  "type": "started",
+                  "position": 1,
+                  "color": "#888888"
+                },
+                {
+                  "id": "5a7e0000-0000-4000-8000-000000000004",
+                  "name": "In Review",
+                  "type": "started",
+                  "position": 2,
+                  "color": "#888888"
+                },
+                {
+                  "id": "5a7e0000-0000-4000-8000-000000000005",
+                  "name": "Blocked",
+                  "type": "started",
+                  "position": 3,
+                  "color": "#888888"
+                },
+                {
+                  "id": "5a7e0000-0000-4000-8000-000000000006",
+                  "name": "Shipped",
+                  "type": "completed",
+                  "position": 3,
+                  "color": "#888888"
+                },
+                {
+                  "id": "5a7e0000-0000-4000-8000-000000000007",
+                  "name": "Done",
+                  "type": "completed",
+                  "position": 1,
+                  "color": "#888888"
+                },
+                {
+                  "id": "5a7e0000-0000-4000-8000-000000000008",
+                  "name": "Canceled",
+                  "type": "canceled",
+                  "position": 1,
+                  "color": "#888888"
+                },
+                {
+                  "id": "5a7e0000-0000-4000-8000-000000000009",
+                  "name": "Duplicate",
+                  "type": "duplicate",
+                  "position": 2,
+                  "color": "#888888"
+                },
+                {
+                  "id": "5a7e0000-0000-4000-8000-000000000010",
+                  "name": "Triage",
+                  "type": "triage",
+                  "position": 0,
+                  "color": "#888888"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

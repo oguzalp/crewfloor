@@ -1,0 +1,37 @@
+[
+  {
+    "body": "\n### Describe the bug\n\n`gh` checks the token type before it builds the upload request, and the allowlist excludes `ghu_`. The attachment endpoint accepts a `ghu_` token. So `--attach` refuses a credential that works.\n\n`internal/attachments/client.go`:\n\n```go\nvar uploadTokenTypes = []gh.TokenType{\n\tg",
+    "comments": 5,
+    "html_url": "https://github.com/cli/cli/issues/14495",
+    "labels": [
+      { "name": "bug" },
+      { "name": "enhancement" },
+      { "name": "priority-3" },
+      { "name": "gh-pr" }
+    ],
+    "number": 14495,
+    "state": "closed",
+    "title": "`gh pr comment --attach` refuses `ghu_` tokens that the upload endpoint accepts",
+    "updated_at": "2026-10-14T02:17:46Z"
+  },
+  {
+    "body": "### Describe the bug\r\n\r\nCurrently it is very combersome when working with newly cloned repositories as you need to always set the default after you clone in order to use commands like `gh pr checkout nnn` \r\n\r\ngh version -\u003e 2.42.0\r\n\r\nThe default should only need to be set if it is something unusual -",
+    "comments": 9,
+    "html_url": "https://github.com/cli/cli/issues/8659",
+    "labels": [{ "name": "bug" }, { "name": "enhancement" }],
+    "number": 8659,
+    "state": "open",
+    "title": "default repo should be inferred ",
+    "updated_at": "2026-09-03T14:29:07Z"
+  },
+  {
+    "body": "### Describe the feature or problem you’d like to solve\r\n\r\nThere are some rough edges with the current state of PR checkout; mainly, a nice remote is not added in the case of a PR originating in a fork and tracking is not set up properly for the local -\u003e remote relationship.\r\n\r\n### Proposed solution",
+    "comments": 1,
+    "html_url": "https://github.com/cli/cli/issues/316",
+    "labels": [{ "name": "bug" }, { "name": "enhancement" }, { "name": "priority-2" }],
+    "number": 316,
+    "state": "closed",
+    "title": "Improve pr checkout branch management",
+    "updated_at": "2020-02-25T15:11:19Z"
+  }
+]

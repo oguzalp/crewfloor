@@ -1,0 +1,576 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import {
+  assertSecureApiUrl,
+  connectionStatus,
+  resolveSecret,
+  root,
+  runnerConfig,
+} from './config.js';
+import { runnerKey } from './runner-key.js';
+import { ApiError, flushOutbox } from './outbox.js';
+import { backup, listBackups, recordMaintenance, restore } from './maintenance.js';
+import { withPermissions } from './permissions.js';
+import { syncTaskSource } from './task-sources.js';
+import { runTrackerQuery } from './tracker-query.js';
+import { findRevert, mergePullRequest } from './github-merge.js';
+import { prepareWorkspace, exec, githubRepo, validateProject } from './workspace.js';
+import { codexAdapter, discoverCodex, CODEX_TESTED_VERSION } from './codex.js';
+import { claudeAdapter, CLAUDE_TESTED_VERSION } from './claude.js';
+import { BudgetStop } from './claude-events.js';
+import { claudeSdkAdapter, CLAUDE_SDK_TESTED_VERSION, usesClaudeSdk } from './claude-sdk.js';
+import { openrouterAdapter } from './openrouter.js';
+import { discoverSkills, readDiscoveredSkill, installHooks } from './observe.js';
+import { discoverMcp } from './mcp.js';
+import { installedPlugins, pluginReport } from './plugins.js';
+import { projectFilesReport } from './project-files.js';
+import { createRunRegistry } from './run-registry.js';
+import { checkMcp } from './mcp-health.js';
+import { testConnection } from './connection-test.js';
+import {
+  localProviders,
+  normalizeHook,
+  readLocalObservation,
+  setLocalObservation,
+  type LocalProvider,
+} from './local-observation.js';
+import { captureLevel, readCaptureLevels, setCaptureLevel } from './local-observation-state.js';
+import { applyTranscriptTail, followUpTranscripts, type OutboxEvent } from './transcript-events.js';
+import { isTranscriptProvider, type TranscriptProvider } from './transcript-sources.js';
+import {
+  redact,
+  mergeCommandSchema,
+  revertCheckCommandSchema,
+  boundEventData,
+  type AgentEvent,
+  maintenanceSchema,
+  mcpCheckCommandSchema,
+  connectionTestCommandSchema,
+  localCaptureSchema,
+  type MaintenanceResult,
+  type RunInput,
+} from '@crewfloor/shared';
+const cfg = runnerConfig;
+if (cfg.token.length < 24) throw new Error('Run pnpm setup before starting the runner');
+assertSecureApiUrl(cfg.api);
+// Created on first start; its public half goes out in every heartbeat so the browser can seal keys.
+const { keyId, publicKey } = runnerKey();
+for (const dir of ['journal', 'outbox', 'hooks', 'locks'])
+  await fs.mkdir(path.join(cfg.state, dir), { recursive: true });
+// A single host owner prevents two processes from executing the same journal.
+const pidFile = path.join(cfg.state, 'runner.pid');
+try {
+  const pid = Number(await fs.readFile(pidFile, 'utf8'));
+  try {
+    process.kill(pid, 0);
+    throw new Error('Host runner is already running');
+  } catch (e: any) {
+    if (e.code !== 'ESRCH') throw e;
+  }
+  await fs.unlink(pidFile);
+} catch (e: any) {
+  if (e.code !== 'ENOENT') throw e;
+}
+await fs.writeFile(pidFile, String(process.pid), { flag: 'wx', mode: 0o600 });
+const runs = createRunRegistry();
+const decisions = new Map<string, (yes: boolean) => void>();
+const executing = new Set<string>();
+const observationFile = path.join(cfg.state, 'observed-projects.json');
+const observedProjects = new Set<string>(
+  await fs
+    .readFile(observationFile, 'utf8')
+    .then(JSON.parse)
+    .catch(() => []),
+);
+const maintenanceFile = path.join(cfg.state, 'maintenance.json');
+// Validated so a damaged file cannot make every heartbeat fail.
+let maintenance: MaintenanceResult | undefined = await fs
+  .readFile(maintenanceFile, 'utf8')
+  .then((text) => maintenanceSchema.safeParse(JSON.parse(text)).data)
+  .catch(() => undefined);
+// Set during a restore so the loop neither delivers events nor takes commands.
+let paused = false;
+let observationInFlight = false;
+let lastObservation = 0;
+// Installed plugins (#144) and CLAUDE.md sizes (#145d) are reported on start and every 10 minutes.
+let lastPluginScan = 0;
+const errors: string[] = [];
+let sequence = 0;
+const sourceId = `runner:${randomUUID()}`;
+async function api(endpoint: string, body?: unknown) {
+  const response = await fetch(`${cfg.api}/api/v1/runner/${endpoint}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/json' },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) {
+    const detail = await response.json().then(
+      (x: any) => x?.error,
+      () => undefined,
+    );
+    throw new ApiError(
+      `API ${endpoint}: ${response.status}${detail ? ` ${detail}` : ''}`,
+      response.status,
+    );
+  }
+  return response.json();
+}
+async function atomic(file: string, value: unknown) {
+  const tmp = file + '.tmp';
+  await fs.writeFile(tmp, JSON.stringify(value), { mode: 0o600 });
+  await fs.rename(tmp, file);
+}
+async function emit(runId: string | null, type: AgentEvent['type'], data: Record<string, unknown>) {
+  const id = randomUUID();
+  await atomic(path.join(cfg.state, 'outbox', id + '.json'), {
+    id,
+    runId,
+    sourceId,
+    sequence: sequence++,
+    type,
+    data: boundEventData(type, data),
+    at: new Date().toISOString(),
+  });
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let flushing = false;
+async function flush() {
+  if (flushing) return;
+  flushing = true;
+  try {
+    await flushOutbox({
+      dir: path.join(cfg.state, 'outbox'),
+      rejectedDir: path.join(cfg.state, 'outbox-rejected'),
+      send: (events) => api('events', events),
+      report: (message) => {
+        errors.push(redact(message));
+        if (errors.length > 10) errors.shift();
+      },
+    });
+  } finally {
+    flushing = false;
+  }
+}
+async function drain() {
+  while (flushing) await sleep(100);
+  await flush().catch(() => {});
+  const left = await fs.readdir(path.join(cfg.state, 'outbox'));
+  return !left.some((x) => x.endsWith('.json'));
+}
+const maintenanceDeps = {
+  root,
+  activeRuns: () => runs.size(),
+  drain,
+  setPaused: (value: boolean) => (paused = value),
+};
+const saveMaintenance = async (result: MaintenanceResult) => {
+  maintenance = result;
+  await atomic(maintenanceFile, result);
+};
+async function reconcile() {
+  for (const name of await fs.readdir(path.join(cfg.state, 'journal'))) {
+    if (!name.endsWith('.json')) continue;
+    const file = path.join(cfg.state, 'journal', name);
+    const record = JSON.parse(await fs.readFile(file, 'utf8'));
+    if (record.state === 'started') {
+      if (record.command.type === 'launch' || record.command.type === 'merge-pr')
+        await emit(record.command.runId, 'status', {
+          status: 'interrupted',
+          error:
+            'Runner restarted during an uncertain execution. Review work before explicitly retrying.',
+        });
+      await atomic(file, { ...record, state: 'interrupted' });
+    }
+  }
+  // Retain locks after an uncertain crash: a provider child might have survived.
+  // A new Git retry has a new worktree. Non-Git recovery requires inspecting the
+  // old process and explicitly releasing its lock; it is never silently replayed.
+}
+async function execute(command: any) {
+  const file = path.join(cfg.state, 'journal', command.id + '.json');
+  if (executing.has(command.id)) return;
+  executing.add(command.id);
+  try {
+    try {
+      await fs.access(file);
+      await api(`commands/${command.id}/ack`, {});
+      return;
+    } catch (e: any) {
+      if (e.code !== 'ENOENT') throw e;
+    }
+    // Durable intent precedes acknowledgment and every effect.
+    await atomic(file, { state: 'started', command });
+    await api(`commands/${command.id}/ack`, {});
+    if (command.type === 'launch') {
+      const input = command.payload as RunInput;
+      const controller = runs.start(input.id);
+      let workspace: Awaited<ReturnType<typeof prepareWorkspace>> | undefined;
+      try {
+        if (controller.signal.aborted) throw new Error('Cancelled before execution');
+        // The OpenRouter loop has no file system or shell: no worktree, folder lock or diff.
+        const loop = input.provider === 'openrouter';
+        workspace = loop ? undefined : await prepareWorkspace(input);
+        const repo = workspace && (await githubRepo(workspace.cwd));
+        await emit(input.id, 'status', {
+          status: 'running',
+          ...(workspace ? { worktree: workspace.cwd } : {}),
+          ...(repo ? { repo } : {}),
+        });
+        for (const name of input.mcpUnconfigured ?? [])
+          await emit(input.id, 'error', { message: `MCP server ${name} is not configured` });
+        // Uninstalled since the last scan: the run goes ahead without it, as with MCP placeholders.
+        const plugins = await installedPlugins(input.plugins);
+        for (const name of plugins.missing)
+          await emit(input.id, 'error', {
+            message: `Plugin ${name} is not installed on this host`,
+          });
+        const context = withPermissions(input.permissions, {
+          signal: controller.signal,
+          emit: (type, data) => emit(input.id, type, data),
+          approve: async (request) => {
+            if (controller.signal.aborted) return false;
+            const approvalId = randomUUID();
+            const decision = new Promise<boolean>((resolve) => {
+              const onAbort = () => {
+                decisions.delete(approvalId);
+                resolve(false);
+              };
+              controller.signal.addEventListener('abort', onAbort, { once: true });
+              decisions.set(approvalId, (yes) => {
+                controller.signal.removeEventListener('abort', onAbort);
+                decisions.delete(approvalId);
+                resolve(yes);
+              });
+            });
+            await emit(input.id, 'approval', { approvalId, ...request });
+            const yes = await decision;
+            if (!controller.signal.aborted) await emit(input.id, 'status', { status: 'running' });
+            return yes;
+          },
+        });
+        const adapter = loop
+          ? openrouterAdapter
+          : input.provider === 'codex'
+            ? codexAdapter
+            : usesClaudeSdk(input)
+              ? claudeSdkAdapter
+              : claudeAdapter;
+        await adapter.run(
+          { ...input, path: workspace?.cwd ?? input.path, plugins: plugins.usable },
+          context,
+        );
+        if (workspace)
+          await emit(input.id, 'artifact', {
+            kind: 'diff',
+            ...(await workspace.diff()),
+            path: workspace.cwd,
+          });
+        await emit(input.id, 'status', {
+          status: controller.signal.aborted ? 'cancelled' : 'completed',
+        });
+      } catch (e: any) {
+        if (workspace)
+          await emit(input.id, 'artifact', {
+            kind: 'diff',
+            ...(await workspace.diff().catch(() => ({ text: 'Diff unavailable' }))),
+            path: workspace.cwd,
+          });
+        await emit(input.id, 'status', {
+          status: controller.signal.aborted ? 'cancelled' : 'failed',
+          error: e.message,
+          // A budget stop is final: the API marks the run, it is never retried.
+          ...(e instanceof BudgetStop ? { reason: 'budget' } : {}),
+        });
+      } finally {
+        await workspace?.release();
+        runs.finish(input.id);
+      }
+    } else if (command.type === 'cancel') {
+      // No live or starting execution: the outcome is unknown, so never report cancelled.
+      if (runs.cancel(command.payload.runId) === 'orphan')
+        await emit(command.payload.runId, 'status', {
+          status: 'interrupted',
+          error:
+            'Cancel found no live execution for this run on the runner; review its worktree before retrying.',
+        });
+    } else if (command.type === 'approval') {
+      decisions.get(command.payload.approvalId)?.(command.payload.decision === 'allow');
+    } else if (command.type === 'discover-skills') await api('catalog', await discoverSkills());
+    else if (command.type === 'discover-mcp')
+      await api('mcp-catalog', await discoverMcp(cfg.roots));
+    else if (command.type === 'discover-plugins') await api('plugins', await pluginReport());
+    else if (command.type === 'check-mcp') {
+      const { id, server } = mcpCheckCommandSchema.parse(command.payload);
+      await api(`mcp-servers/${id}/health`, await checkMcp(server));
+    } else if (command.type === 'tracker.discover') {
+      await api(`tracker-queries/${command.id}`, await runTrackerQuery(command.payload));
+    } else if (command.type === 'connection.test') {
+      const test = connectionTestCommandSchema.parse(command.payload);
+      const result = await testConnection(test);
+      await api(`connections/${test.connectionId}/test`, { commandId: command.id, ...result });
+    } else if (command.type === 'import-skill')
+      await api('import', {
+        source: command.payload.path,
+        content: await readDiscoveredSkill(command.payload.path),
+      });
+    else if (command.type === 'observe-local') {
+      if (!localProviders.includes(command.payload.provider))
+        throw new Error('Invalid observation provider');
+      await setLocalObservation(command.payload.provider, command.payload.enabled === true);
+    } else if (command.type === 'observe-capture') {
+      const { provider, level } = localCaptureSchema.parse(command.payload);
+      await setCaptureLevel(provider, level);
+    } else if (command.type === 'observe') {
+      const cwd = await validateProject(command.payload.path);
+      if (command.payload.installHooks) await installHooks(cwd);
+      observedProjects.add(cwd);
+      await atomic(observationFile, [...observedProjects]);
+      await discoverCodex(cwd, (type, data) => emit(null, type, data));
+    } else if (command.type === 'backup')
+      await recordMaintenance(
+        'backup',
+        undefined,
+        async () => backup(maintenanceDeps),
+        saveMaintenance,
+      );
+    else if (command.type === 'merge-pr') {
+      const merge = mergeCommandSchema.parse(command.payload);
+      try {
+        const token = merge.connection ? resolveSecret(merge.connection) : undefined;
+        const sha = await mergePullRequest(merge, token);
+        await emit(merge.runId, 'artifact', {
+          kind: 'merge',
+          pr: `https://github.com/${merge.owner}/${merge.repo}/pull/${merge.number}`,
+          sha,
+        });
+        await emit(merge.runId, 'status', { status: 'completed' });
+      } catch (e: any) {
+        await emit(merge.runId, 'status', { status: 'failed', error: redact(e.message) });
+      }
+    } else if (command.type === 'check-reverts') {
+      // Read-only: a failed item stays unchecked and is asked again on the next hourly command.
+      const checked = [];
+      const failed: string[] = [];
+      for (const item of revertCheckCommandSchema.parse(command.payload).merges) {
+        try {
+          const token = item.connection ? resolveSecret(item.connection) : undefined;
+          checked.push({ runId: item.runId, revertedBy: await findRevert(item, token) });
+        } catch (e: any) {
+          failed.push(`${item.owner}/${item.repo}#${item.number}: ${e.message}`);
+        }
+      }
+      await api('reverts', { checked });
+      if (failed.length)
+        throw new Error(`Revert check failed for ${failed.length} merge(s); ${failed[0]}`);
+    } else if (command.type === 'task-source-sync')
+      await syncTaskSource(
+        command.payload,
+        (id, body) => api(`task-sources/${id}/sync`, body),
+        (id, error) => api(`task-sources/${id}/failure`, { error }),
+        (id, body) => api(`task-sources/${id}/comments`, body),
+      );
+    else if (command.type === 'restore')
+      await recordMaintenance(
+        'restore',
+        command.payload.file,
+        () => restore(command.payload.file, maintenanceDeps).then(() => undefined),
+        saveMaintenance,
+      );
+    await atomic(file, { state: 'done', command });
+  } catch (e: any) {
+    if (command.type === 'launch' && !runs.get(command.runId)) {
+      await emit(command.runId, 'status', {
+        status: 'interrupted',
+        error: `Dispatch was not safely acknowledged: ${e.message}`,
+      });
+      await atomic(file, { state: 'interrupted', command });
+    }
+    errors.push(redact(e.message));
+    if (errors.length > 10) errors.shift();
+    console.error(redact(e.message));
+  } finally {
+    executing.delete(command.id);
+    if (command.type === 'launch') runs.release(command.runId);
+  }
+}
+async function hooks() {
+  for (const name of (await fs.readdir(path.join(cfg.state, 'hooks'))).filter((x) =>
+    x.endsWith('.json'),
+  )) {
+    const file = path.join(cfg.state, 'hooks', name);
+    try {
+      const item = JSON.parse(await fs.readFile(file, 'utf8'));
+      const provider = (item.provider || 'claude') as LocalProvider;
+      if (!localProviders.includes(provider)) throw new Error('Invalid hook provider');
+      // The current level decides, so lowering it also drops content queued before the change.
+      const level = item.global ? await captureLevel(provider) : 'status';
+      let data = normalizeHook(provider, item.data, level);
+      if (data) {
+        if (item.global) {
+          if (!(await readLocalObservation())[provider]) throw new Error('Observation disabled');
+          // Observation never grants execution access to a discovered folder.
+          data.path = await fs.realpath(data.path);
+          if (!(await fs.stat(data.path)).isDirectory()) throw new Error('Not a local directory');
+        } else await validateProject(data.path);
+        const tail =
+          item.global && isTranscriptProvider(provider) && level === 'full'
+            ? await applyTranscriptTail(data, item.at, provider)
+            : null;
+        if (tail) data = tail.data;
+        await atomic(path.join(cfg.state, 'outbox', item.id + '.json'), {
+          id: item.id,
+          runId: null,
+          sourceId: `hook:${item.id}`,
+          sequence: 0,
+          type: 'session',
+          at: item.at,
+          data: boundEventData('session', data),
+        });
+        if (tail) await queueTranscript(tail);
+      }
+    } catch {
+      /* Best-effort discovery or cleanup: unavailable sources are skipped. */
+    }
+    await fs.unlink(file);
+  }
+}
+/** Outbox first, then the read offsets: a crash in between re-sends items the API then drops. */
+async function queueTranscript(tail: { events: OutboxEvent[]; commit: () => Promise<void> }) {
+  for (const event of tail.events)
+    await atomic(path.join(cfg.state, 'outbox', event.id + '.json'), event);
+  await tail.commit();
+}
+async function transcriptFollowUp() {
+  const observed = await readLocalObservation();
+  const full: TranscriptProvider[] = [];
+  for (const provider of ['claude', 'codex'] as const)
+    if (observed[provider] && (await captureLevel(provider)) === 'full') full.push(provider);
+  if (full.length) await queueTranscript(await followUpTranscripts(Date.now(), full));
+}
+await reconcile();
+const codexVersion = await exec(cfg.codex, ['--version'])
+  .then((r) => r.stdout.trim())
+  .catch(() => null);
+const claudeVersion = await exec(cfg.claude, ['--version'])
+  .then((r) => r.stdout.trim())
+  .catch(() => null);
+const providers = {
+  codex: {
+    installed: !!codexVersion,
+    version: codexVersion,
+    testedVersion: CODEX_TESTED_VERSION,
+    ready: !!codexVersion,
+    authentication: 'Checked when starting a run',
+  },
+  claude: {
+    installed: !!claudeVersion,
+    version: claudeVersion,
+    testedVersion: CLAUDE_TESTED_VERSION,
+    // The SDK is pinned exactly, so the installed version is the tested one.
+    sdkVersion: CLAUDE_SDK_TESTED_VERSION,
+    ready: !!claudeVersion,
+    authentication: process.env.ANTHROPIC_API_KEY
+      ? 'CLI using host API key; API-key agents run on the Agent SDK'
+      : 'Checked by Claude CLI when starting a run; API-key agents run on the Agent SDK',
+  },
+  cursor: {
+    ready: false,
+    observationOnly: true,
+    authentication: 'Local monitoring available; managed execution planned',
+  },
+  deepseek: { ready: false, planned: true },
+};
+let stopped = false;
+// The API names the connection refs it knows in each heartbeat reply; the next beat reports them.
+let credentialRefs: unknown = [];
+// #67: only the default runner reports host-level scans; the heartbeat reply says which it is.
+let isDefault = false;
+async function loop() {
+  while (!stopped) {
+    try {
+      if (paused) {
+        await sleep(500);
+        continue;
+      }
+      await hooks();
+      await transcriptFollowUp();
+      await flush();
+      ({ credentialRefs, isDefault = false } = await api('heartbeat', {
+        protocolVersion: 1,
+        providers,
+        connections: connectionStatus(credentialRefs),
+        sealKey: { keyId, publicKey },
+        projectRoots: cfg.roots,
+        localObservation: await readLocalObservation(),
+        localCapture: await readCaptureLevels(),
+        activeRunIds: runs.ids(),
+        errors,
+        backups: await listBackups(root),
+        ...(maintenance ? { maintenance } : {}),
+      }));
+      const commands = await api('commands');
+      // Claim every launch first, so a cancel in the same batch defers instead of orphaning it.
+      for (const c of commands) if (c.type === 'launch') runs.claim(c.runId);
+      for (const c of commands) void execute(c);
+      if (isDefault && Date.now() - lastPluginScan > 600000) {
+        lastPluginScan = Date.now();
+        // A failed report is retried at the next scan; the API keeps the last one meanwhile.
+        const scans = [
+          () => pluginReport().then((report) => api('plugins', report)),
+          () =>
+            api('projects')
+              .then(projectFilesReport)
+              .then((report) => api('project-files', report)),
+        ];
+        for (const scan of scans)
+          void scan().catch((e: Error) => {
+            errors.push(redact(e.message));
+            if (errors.length > 10) errors.shift();
+          });
+      }
+      const globalObservation = await readLocalObservation();
+      if (
+        !observationInFlight &&
+        (observedProjects.size || globalObservation.codex) &&
+        Date.now() - lastObservation > 60000
+      ) {
+        observationInFlight = true;
+        lastObservation = Date.now();
+        void (async () => {
+          try {
+            if (globalObservation.codex)
+              await discoverCodex(undefined, (type, data) => emit(null, type, data));
+            else
+              for (const cwd of observedProjects) {
+                await validateProject(cwd);
+                await discoverCodex(cwd, (type, data) => emit(null, type, data));
+              }
+          } catch (e: any) {
+            errors.push(redact(e.message));
+            if (errors.length > 10) errors.shift();
+          } finally {
+            observationInFlight = false;
+          }
+        })();
+      }
+    } catch (e: any) {
+      console.error(redact(e.message));
+    }
+    await sleep(2000);
+  }
+}
+for (const signal of ['SIGINT', 'SIGTERM'])
+  process.on(signal, async () => {
+    if (stopped) return;
+    stopped = true;
+    runs.abortAll();
+    const deadline = Date.now() + 5000;
+    while (runs.size() && Date.now() < deadline) await sleep(100);
+    await flush().catch(() => {});
+    await fs.unlink(pidFile).catch(() => {});
+    process.exit(0);
+  });
+console.log('Host runner ready; credentials stay on this machine');
+await loop();

@@ -1,0 +1,326 @@
+import { z } from 'zod';
+import { CronExpressionParser } from 'cron-parser';
+import { parse } from 'yaml';
+import { taskStatusSchema } from './task-sources';
+import type { ConnectionKind, Permissions, subagentSchema, ToolSearchMode } from './agents';
+import type { McpServerInput } from './mcp';
+import type { RunPlugin } from './plugins';
+import type { HistoryMessage } from './conversations';
+import type { CredentialCarrier } from './sealed';
+export * from './agents';
+export * from './sealed';
+export * from './agent-templates';
+export * from './budgets';
+export * from './concurrency';
+export * from './kill-switch';
+export * from './mcp';
+export * from './plugins';
+export * from './permissions';
+export * from './usage';
+export * from './metrics';
+export * from './maintenance';
+export * from './task-sources';
+export * from './tracker-query';
+export * from './tracker-link';
+export * from './goals';
+export * from './workflows';
+export * from './batches';
+export * from './platform';
+export * from './ceo';
+export * from './conversations';
+export * from './api-tokens';
+export * from './runners';
+export * from './auth';
+export * from './doctor/types';
+export * from './doctor/thresholds';
+export * from './doctor/rules';
+export * from './doctor/fix';
+export * from './doctor/project-files';
+export * from './external-sessions';
+export * from './patch';
+
+export const providerSchema = z.enum(['codex', 'claude', 'openrouter']);
+export type Provider = z.infer<typeof providerSchema>;
+export const runStatuses = [
+  'queued',
+  'dispatching',
+  'running',
+  'waiting_approval',
+  'completed',
+  'failed',
+  'cancelled',
+  'interrupted',
+] as const;
+export type RunStatus = (typeof runStatuses)[number];
+export const terminal = (status: string) =>
+  ['completed', 'failed', 'cancelled', 'interrupted'].includes(status);
+export const active = (status: string) =>
+  ['dispatching', 'running', 'waiting_approval'].includes(status);
+export const taskSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  description: z.string().max(30000).default(''),
+  status: taskStatusSchema.default('new'),
+  goalId: z.guid().nullable().optional(),
+});
+export const projectSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  path: z
+    .string()
+    .min(1)
+    .max(2000)
+    .refine((p) => p.startsWith('/') && !p.includes('\0'), 'Use an absolute project path'),
+  // #67: absent = the default runner.
+  runnerId: z.guid().optional(),
+});
+export const mergePolicySchema = z.enum(['auto_after_review', 'human']);
+export const mergeMethodSchema = z.enum(['squash', 'merge', 'rebase']);
+/** Check names as GitHub shows them; duplicates are dropped. */
+export const requiredChecksSchema = z
+  .array(z.string().trim().min(1).max(100))
+  .max(20)
+  .transform((names) => [...new Set(names)]);
+export const projectMergeSchema = z
+  .object({
+    mergePolicy: mergePolicySchema,
+    mergeMethod: mergeMethodSchema,
+    requiredChecks: requiredChecksSchema,
+    autoConfirmPlans: z.boolean(),
+    planTaskLimit: z.number().int().min(1).max(20),
+    runnerId: z.guid(),
+  })
+  .partial()
+  .strict()
+  .refine((x) => Object.keys(x).length > 0, 'Nothing to change');
+export const launchSchema = z
+  .object({
+    projectId: z.guid(),
+    taskId: z.guid().nullable().optional(),
+    // Optional only when an agent (or a preset's agent) decides the provider.
+    provider: providerSchema.optional(),
+    prompt: z.string().trim().min(1).max(60000),
+    model: z.string().max(100).default(''),
+    // Thinking level; null or absent = the agent's level, else the provider default (#122).
+    effort: z.string().max(20).nullable().optional(),
+    baseRef: z.string().max(200).default('HEAD'),
+    skillIds: z.array(z.guid()).max(30).default([]),
+    // Legacy: schedules saved before #119 resolve through agents.source_preset_id.
+    presetId: z.guid().optional(),
+    agentId: z.guid().optional(),
+  })
+  .refine((x) => x.provider || x.agentId || x.presetId, 'Choose a provider or an agent');
+export const scheduleSchema = z
+  .object({
+    name: z.string().min(1).max(100),
+    kind: z.enum(['once', 'cron']),
+    cron: z.string().max(100).default(''),
+    timezone: z.string().default('UTC'),
+    at: z.string().datetime().optional(),
+    enabled: z.boolean().default(true),
+    launch: launchSchema,
+    // A routine: each occurrence files this task for the launch's agent and runs it.
+    taskTemplate: z
+      .object({
+        title: z.string().trim().min(1).max(200),
+        brief: z.string().max(30000).default(''),
+      })
+      .optional(),
+    confirm: z.boolean().default(false),
+  })
+  .superRefine((v, c) => {
+    if ((v.taskTemplate || v.confirm) && !v.launch.agentId)
+      c.addIssue({ code: 'custom', message: 'A routine needs an agent' });
+    if (v.confirm && !v.taskTemplate)
+      c.addIssue({ code: 'custom', message: 'Only a routine can ask for confirmation' });
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: v.timezone });
+      if (v.kind === 'cron') nextCron(v.cron, v.timezone);
+      else if (!v.at) c.addIssue({ code: 'custom', message: 'A one-time schedule needs a date' });
+    } catch {
+      c.addIssue({ code: 'custom', message: 'Invalid cron expression or timezone' });
+    }
+  });
+export function nextCron(expression: string, timezone: string, after = new Date()) {
+  return CronExpressionParser.parse(expression, { tz: timezone, currentDate: after })
+    .next()
+    .toDate();
+}
+/** Cron occurrences in [from, to], oldest first, stopping after `limit`. */
+export function cronOccurrences(
+  expression: string,
+  timezone: string,
+  from: Date,
+  to: Date,
+  limit = 500,
+) {
+  if (to < from) return [];
+  const it = CronExpressionParser.parse(expression, {
+    tz: timezone,
+    currentDate: new Date(from.getTime() - 1),
+    endDate: to,
+  });
+  const out: Date[] = [];
+  while (out.length < limit && it.hasNext()) out.push(it.next().toDate());
+  return out;
+}
+/** The latest cron occurrence at or before `at`. */
+export function prevCron(expression: string, timezone: string, at: Date) {
+  return CronExpressionParser.parse(expression, {
+    tz: timezone,
+    currentDate: new Date(at.getTime() + 1),
+  })
+    .prev()
+    .toDate();
+}
+export const eventSchema = z.object({
+  id: z.guid(),
+  runId: z.guid().nullable().default(null),
+  sourceId: z.string().min(1).max(300),
+  sequence: z.number().int().nonnegative(),
+  type: z.enum([
+    'status',
+    'message',
+    'tool',
+    'usage',
+    'approval',
+    'artifact',
+    'session',
+    'error',
+    'budget_warning',
+    'budget_stopped',
+    'approval_resolved',
+    // An external MCP call (#177): every write and every refused call.
+    'external',
+  ]),
+  data: z.record(z.string(), z.unknown()),
+  at: z.string().datetime(),
+});
+export type AgentEvent = z.infer<typeof eventSchema>;
+export type Launch = z.infer<typeof launchSchema>;
+export interface Capabilities {
+  launch: boolean;
+  continue: boolean;
+  cancel: boolean;
+  approvals: boolean;
+  skills: boolean;
+  discovery: boolean;
+  subagents: boolean;
+}
+export interface RunInput extends Launch {
+  id: string;
+  provider: Provider;
+  path: string;
+  sessionId?: string;
+  skills: { slug: string; content: string }[];
+  instructions?: string;
+  worktree?: string;
+  // Carried from the launch's agent; absent for launches without one.
+  connection?: (CredentialCarrier & { kind: ConnectionKind; baseUrl: string | null }) | null;
+  permissions?: Permissions;
+  subagents?: z.infer<typeof subagentSchema>[];
+  // Granted, enabled and complete registry servers (refs only); absent for launches without an agent.
+  mcpServers?: RunMcpServer[];
+  // Granted servers that are still placeholders without a command or URL; left out of the run.
+  mcpUnconfigured?: string[];
+  // Host plugins the agent may use (#144); Claude runs only, absent for launches without an agent.
+  plugins?: RunPlugin[];
+  // Built-in tools left out of a Claude run: denied permissions plus the agent's extras (#144).
+  disallowedTools?: string[];
+  // MCP tool search for Claude runs with granted servers; absent = the runtime default.
+  toolSearch?: ToolSearchMode | null;
+  // SHA-256 of the run's configuration (#144); equal hashes mean the same cacheable context.
+  configHash?: string;
+  // USD the run may spend, reserved against its budgets at dispatch (#39).
+  budgetCapUsd?: number;
+  // Capability token for the platform tools of this run only (#47); never in the provider's env.
+  platformToken?: string;
+  // Earlier chat turns an OpenRouter conversation replays after the system message (#122).
+  history?: HistoryMessage[];
+}
+export type RunMcpServer = Pick<
+  McpServerInput,
+  'name' | 'transport' | 'command' | 'args' | 'url' | 'envRefs' | 'headerRefs' | 'bearerTokenRef'
+> & { tools: string[] | null };
+export interface AdapterContext {
+  emit: (type: AgentEvent['type'], data: Record<string, unknown>) => Promise<void>;
+  approve: (request: Record<string, unknown>) => Promise<boolean>;
+  signal: AbortSignal;
+}
+export interface AgentAdapter {
+  capabilities: Capabilities;
+  run: (input: RunInput, context: AdapterContext) => Promise<void>;
+}
+export function parseSkill(content: string) {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(content);
+  if (!match) throw new Error('Skills need YAML frontmatter with name and description');
+  const meta = z
+    .object({
+      name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
+      description: z.string().min(1).max(2000),
+    })
+    .passthrough()
+    .parse(parse(match[1]));
+  return { slug: meta.name, description: meta.description };
+}
+export function redact(value: unknown): any {
+  if (typeof value === 'string')
+    return value
+      .replace(
+        /\b(?:sk-(?:ant-)?[\w-]{12,}|cf_run_[\w-]{20,}|lin_api_[A-Za-z0-9]{20,}|ATATT[\w=-]{20,}|[12]\/\d{4,}(?:\/\d{4,})?:[0-9a-f]{16,}|ntn_[A-Za-z0-9]{20,}|secret_[A-Za-z0-9]{30,}|(?:Bearer|Basic)\s+[\w.+/=-]{16,})/g,
+        '[REDACTED]',
+      )
+      .replace(/((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s,;]+/gi, '$1[REDACTED]');
+  if (Array.isArray(value)) return value.map(redact);
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [
+        k,
+        /^(authorization|api[_-]?key|password|secret|access_token|refresh_token)$/i.test(k)
+          ? '[REDACTED]'
+          : redact(v),
+      ]),
+    );
+  return value;
+}
+export function canTransition(from: string, to: string) {
+  return !terminal(from) || from === to;
+}
+export function observationFresh(lastSeen: string, now = Date.now()) {
+  return now - new Date(lastSeen).getTime() < 60000;
+}
+
+/** Keep a single event safely below the API body limit without hiding approval details. */
+export function boundEventData(type: AgentEvent['type'], data: Record<string, unknown>) {
+  const clean = redact(data);
+  const encoded = JSON.stringify(clean);
+  if (new TextEncoder().encode(encoded).length <= 120000) return clean;
+  if (type === 'approval')
+    throw new Error('Provider permission request is too large to review safely');
+  return {
+    ...Object.fromEntries(
+      Object.entries(clean)
+        .filter(
+          ([k, v]) =>
+            [
+              'status',
+              'error',
+              'worktree',
+              'nativeId',
+              'provider',
+              'parentId',
+              'title',
+              'path',
+              'root',
+              'evidence',
+              'kind',
+              'threadId',
+              'itemId',
+            ].includes(k) && typeof v !== 'object',
+        )
+        .map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 256) : v]),
+    ),
+    truncated: true,
+    ...(typeof clean.text === 'string'
+      ? { text: clean.text.slice(0, 12000) }
+      : { preview: encoded.slice(0, 12000) }),
+  };
+}

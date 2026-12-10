@@ -1,0 +1,101 @@
+import { describe, it, expect } from 'vitest';
+import {
+  assignee,
+  canConfirm,
+  ceoStatus,
+  createLabel,
+  editTask,
+  groupByDay,
+  removeTask,
+  startedTitles,
+  type CeoPlan,
+} from '../apps/web/components/shell/lib/ceo';
+
+const plan = (over: Partial<CeoPlan>): CeoPlan => ({
+  id: 'p',
+  runId: null,
+  source: 'ceo',
+  projectId: 'proj',
+  message: 'm',
+  summary: '',
+  tasks: [],
+  status: 'proposed',
+  auto: false,
+  reason: null,
+  created: null,
+  createdAt: new Date(2026, 11, 1, 12).toISOString(),
+  ...over,
+});
+const tasks = [
+  { title: 'A', brief: 'a', agentOrRole: 'dev' },
+  { title: 'B', brief: 'b', agentOrRole: 'qa' },
+];
+
+describe('groupByDay', () => {
+  it('groups newest-first plans by local day, keeping order', () => {
+    const days = groupByDay([
+      plan({ id: '3', createdAt: new Date(2026, 11, 2, 9).toISOString() }),
+      plan({ id: '2', createdAt: new Date(2026, 11, 1, 23, 59).toISOString() }),
+      plan({ id: '1', createdAt: new Date(2026, 11, 1, 0, 1).toISOString() }),
+    ]);
+    expect(days.map((d) => [d.day, d.plans.map((p) => p.id)])).toEqual([
+      ['2026-12-02', ['3']],
+      ['2026-12-01', ['2', '1']],
+    ]);
+  });
+  it('is empty without plans', () => expect(groupByDay([])).toEqual([]));
+});
+
+describe('plan edit list', () => {
+  it('edits one task and leaves the input untouched', () => {
+    const edited = editTask(tasks, 1, { title: 'B2' });
+    expect(edited[1]).toEqual({ title: 'B2', brief: 'b', agentOrRole: 'qa' });
+    expect(edited[0]).toBe(tasks[0]);
+    expect(tasks[1].title).toBe('B');
+  });
+  it('removes by index', () => {
+    expect(removeTask(tasks, 0).map((t) => t.title)).toEqual(['B']);
+  });
+  it('confirms only a non-empty list with titles', () => {
+    expect(canConfirm(tasks)).toBe(true);
+    expect(canConfirm([])).toBe(false);
+    expect(canConfirm(editTask(tasks, 0, { title: '  ' }))).toBe(false);
+  });
+  it('labels the button with the count', () => {
+    expect(createLabel(1)).toBe('Create 1 task');
+    expect(createLabel(3)).toBe('Create 3 tasks');
+  });
+});
+
+describe('assignee', () => {
+  const agents = [{ id: 'a1', name: 'Ada' }];
+  it('names an agent by id, else the role, else a workflow', () => {
+    expect(assignee({ title: 't', brief: '', agentOrRole: 'a1' }, agents)).toBe('Ada');
+    expect(assignee({ title: 't', brief: '', agentOrRole: 'dev' }, agents)).toBe('role dev');
+    expect(assignee({ title: 't', brief: '', workflowId: 'w' }, agents)).toBe('a workflow');
+  });
+});
+
+describe('startedTitles', () => {
+  it('maps started task ids to their titles', () => {
+    const p = plan({
+      tasks,
+      created: [
+        { taskId: 't1', runId: 'r1' },
+        { taskId: 't2', runId: 'r2' },
+      ],
+    });
+    expect(startedTitles(p, ['t2'])).toEqual(['B']);
+    expect(startedTitles(p, [])).toEqual([]);
+  });
+});
+
+describe('ceoStatus', () => {
+  it('thinks until the plan arrives or the run ends without one', () => {
+    expect(ceoStatus(null, [], [])).toBeNull();
+    expect(ceoStatus('r', [], [{ id: 'r', status: 'running' }])).toBe('thinking');
+    expect(ceoStatus('r', [], [])).toBe('thinking');
+    expect(ceoStatus('r', [plan({ runId: 'r' })], [{ id: 'r', status: 'running' }])).toBeNull();
+    expect(ceoStatus('r', [], [{ id: 'r', status: 'failed' }])).toBe('no-plan');
+  });
+});

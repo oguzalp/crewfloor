@@ -1,0 +1,14 @@
+CREATE TABLE projects(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL, path text NOT NULL UNIQUE, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE tasks(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),title text NOT NULL,description text NOT NULL DEFAULT '',status text NOT NULL DEFAULT 'new',created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE presets(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text NOT NULL,data jsonb NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE runs(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),project_id uuid NOT NULL REFERENCES projects(id),task_id uuid REFERENCES tasks(id),schedule_id uuid,provider text NOT NULL,prompt text NOT NULL,status text NOT NULL DEFAULT 'queued',input jsonb NOT NULL,session_id text,worktree text,error text,created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE sessions(id text PRIMARY KEY,provider text NOT NULL,parent_id text,run_id uuid,title text NOT NULL,path text,managed boolean NOT NULL DEFAULT false,status text NOT NULL DEFAULT 'unknown',evidence text NOT NULL DEFAULT 'history',last_seen timestamptz NOT NULL DEFAULT now(),data jsonb NOT NULL DEFAULT '{}');
+CREATE TABLE events(cursor bigserial PRIMARY KEY,id uuid NOT NULL UNIQUE,run_id uuid,source_id text NOT NULL,sequence integer NOT NULL,type text NOT NULL,data jsonb NOT NULL,at timestamptz NOT NULL DEFAULT now(),UNIQUE(source_id,sequence));
+CREATE INDEX events_run_cursor ON events(run_id,cursor);
+CREATE TABLE approvals(id uuid PRIMARY KEY,run_id uuid NOT NULL REFERENCES runs(id),request jsonb NOT NULL,decision text,created_at timestamptz NOT NULL DEFAULT now(),resolved_at timestamptz);
+CREATE TABLE commands(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),run_id uuid,type text NOT NULL,payload jsonb NOT NULL,status text NOT NULL DEFAULT 'pending',created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX commands_pending ON commands(status,created_at);
+CREATE TABLE skills(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),slug text NOT NULL UNIQUE,description text NOT NULL,content text NOT NULL,revision integer NOT NULL DEFAULT 1,source text,created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE skill_revisions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),skill_id uuid NOT NULL REFERENCES skills(id),revision integer NOT NULL,content text NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),UNIQUE(skill_id,revision));
+CREATE TABLE schedules(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text NOT NULL,enabled boolean NOT NULL DEFAULT true,data jsonb NOT NULL,next_at timestamptz NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE settings(key text PRIMARY KEY,value jsonb NOT NULL);

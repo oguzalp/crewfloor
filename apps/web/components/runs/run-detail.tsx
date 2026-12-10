@@ -1,0 +1,178 @@
+'use client';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import type { RunUsageSummary } from '@crewfloor/shared';
+import { GitBranch, Loader2, Square } from 'lucide-react';
+import { Button } from '../ui/button';
+import { ProviderIcon, StatusBadge } from '../shell/common';
+import { ended, short } from '../shell/lib/format';
+import { useOpenApprovals } from '../shell/side-panel';
+import { useWorkspace } from '../shell/workspace';
+import { ContinueForm } from './continue-form';
+import { RunSections } from './run-sections';
+import { findProject } from '../shell/lib/snapshot';
+
+type Row = Record<string, any>;
+
+// The classic run modal (manager.tsx "Run workspace") as a routed pane, polled every 2 s.
+export function RunDetail({ id }: { id: string }) {
+  const { snapshot, act, request, setError } = useWorkspace();
+  const reviewApprovals = useOpenApprovals();
+  const router = useRouter();
+  const [details, setDetails] = useState<{
+    run: Row;
+    events: Row[];
+    usage?: RunUsageSummary;
+  } | null>(null);
+
+  const [missing, setMissing] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout>;
+    // Every 2 s while the run is live, every 15 s once it ended (late events still arrive);
+    // an unknown run stops polling.
+    const load = async () => {
+      try {
+        const result = await request(`/runs/${id}`);
+        if (!alive) return;
+        setDetails(result);
+        timer = setTimeout(load, ended(result.run.status) ? 15000 : 2000);
+      } catch (e: any) {
+        if (!alive) return;
+        if (e.status === 404) return setMissing(id);
+        setError(e.message);
+        timer = setTimeout(load, 5000);
+      }
+    };
+    void load();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [id, request, setError]);
+
+  if (missing === id)
+    return (
+      <div className="empty-state">
+        <p>This run does not exist (or was deleted).</p>
+        <Link className="text-accent hover:underline" href="/runs">
+          Back to runs
+        </Link>
+      </div>
+    );
+  if (!details || details.run.id !== id)
+    return (
+      <div className="empty-state">
+        <Loader2 className="spin" />
+      </div>
+    );
+
+  const { run, events, usage } = details;
+  const projectName = findProject(snapshot, run.projectId)?.name || 'Project';
+
+  return (
+    <div className="run-detail">
+      <div className="run-detail-header">
+        <ProviderIcon name={run.provider} />
+        <div>
+          <h3>{run.prompt}</h3>
+          <small>
+            {projectName} · {short(run.id)}
+          </small>
+        </div>
+        <StatusBadge status={run.status} />
+      </div>
+      <div className="run-actions">
+        {!ended(run.status) && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              void act(() => request(`/runs/${run.id}/cancel`, {}), 'Cancellation requested')
+            }
+          >
+            <Square size={12} /> Cancel run
+          </Button>
+        )}
+        {/* A workflow step is retried by its workflow (inbox item or Run again), not here. */}
+        {ended(run.status) && run.input?.workflowInstanceId && (
+          <Link className="text-sm text-accent hover:underline" href="/workflows">
+            Workflow step: retry it from the workflow
+          </Link>
+        )}
+        {ended(run.status) && !run.input?.workflowInstanceId && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              void act(
+                async () => {
+                  const next = await request(`/runs/${run.id}/retry`, {});
+                  if (next?.id) router.push(`/runs/${next.id}`);
+                },
+                run.conversationId ? 'Message sent again' : 'Fresh retry queued',
+              )
+            }
+          >
+            {run.conversationId ? 'Send again in the chat' : 'Retry in a new worktree'}
+          </Button>
+        )}
+        {ended(run.status) && (
+          // #286: out of Runs, Office and task cards; usage and budgets still count it.
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() =>
+              void act(
+                () => request(`/runs/${run.id}/${run.archivedAt ? 'unarchive' : 'archive'}`, {}),
+                run.archivedAt ? 'Run restored' : 'Run archived',
+              )
+            }
+          >
+            {run.archivedAt ? 'Restore run' : 'Archive run'}
+          </Button>
+        )}
+        {snapshot.approvals.some((a) => a.runId === run.id) && (
+          <Button size="sm" onClick={reviewApprovals}>
+            Review approvals
+          </Button>
+        )}
+      </div>
+      {run.worktree && (
+        <div className="worktree-path">
+          <GitBranch size={14} />
+          <code>{run.worktree}</code>
+        </div>
+      )}
+      {run.reason === 'budget' && (
+        <div className={run.status === 'queued' ? 'alert' : 'alert error'}>
+          {run.status === 'queued' ? (
+            <>
+              Waiting on a budget. Allow it in Approvals or raise the limit on{' '}
+              <Link href="/budget">Budget</Link>.
+            </>
+          ) : (
+            'Stopped: budget cap reached'
+          )}
+        </div>
+      )}
+      {run.status === 'queued' && run.reason === 'runner_offline' && (
+        <div className="alert">
+          Waiting for the host runner. Start it with <code>pnpm start:local</code>.
+        </div>
+      )}
+      {run.status === 'queued' && run.reason === 'slots_full' && (
+        <div className="alert">
+          Waiting for a free slot: the parallel run limit in Settings is reached.
+        </div>
+      )}
+      {run.status === 'queued' && run.reason === 'agent_busy' && (
+        <div className="alert">Waiting for its agent: the agent is at its parallel run limit.</div>
+      )}
+      {run.error && <div className="alert error">{run.error}</div>}
+      <RunSections events={events} usage={usage} />
+      {ended(run.status) && run.sessionId && <ContinueForm runId={run.id} />}
+    </div>
+  );
+}

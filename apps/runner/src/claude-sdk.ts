@@ -1,0 +1,219 @@
+import {
+  query as sdkQuery,
+  type AgentDefinition,
+  type CanUseTool,
+  type EffortLevel,
+  type HookCallback,
+  type McpServerConfig,
+  type Options,
+  type Query,
+  type SDKMessage,
+} from '@anthropic-ai/claude-agent-sdk';
+import type { AdapterContext, AgentAdapter, RunInput } from '@crewfloor/shared';
+import { createEventState, emitProviderEvent, emitResult } from './claude-events.js';
+import { providerEnvironment, runMcpServers, type ResolvedMcpServer } from './config.js';
+import { pluginMcpServers } from './plugin-mcp.js';
+
+/** Pinned exactly in apps/runner/package.json; the SDK bundles its own Claude Code. */
+export const CLAUDE_SDK_TESTED_VERSION = '0.3.330';
+
+export type QueryFn = (params: {
+  prompt: string;
+  options: Options;
+}) => AsyncIterable<SDKMessage> & Pick<Query, 'interrupt'>;
+type McpGrants = { name: string; tools: string[] | null }[];
+
+/** API-key connections run on the SDK; local sign-in and agentless launches stay on the CLI. */
+export const usesClaudeSdk = (input: RunInput) =>
+  input.provider === 'claude' &&
+  (input.connection?.kind === 'anthropic_key' || input.connection?.kind === 'openrouter_key');
+
+/** A granted registry server's tool, or any tool of a loaded plugin (`mcp__plugin_<name>_…`). */
+export function mcpToolGranted(
+  toolName: string,
+  grants: McpGrants = [],
+  plugins: RunInput['plugins'] = [],
+) {
+  if (plugins.some((p) => toolName.startsWith(`mcp__plugin_${p.name}_`))) return true;
+  return grants.some((grant) => {
+    const prefix = `mcp__${grant.name}__`;
+    return (
+      toolName.startsWith(prefix) &&
+      (grant.tools === null || grant.tools.includes(toolName.slice(prefix.length)))
+    );
+  });
+}
+
+/** Claude Code's `mcpServers` shape for the granted registry servers, with resolved values. */
+export function claudeMcpServers(servers: ResolvedMcpServer[]): Record<string, McpServerConfig> {
+  return Object.fromEntries(
+    servers.map((s) => [
+      s.name,
+      s.transport === 'http'
+        ? { type: 'http', url: s.url!, headers: s.headers }
+        : { type: 'stdio', command: s.command!, args: s.args, env: s.env },
+    ]),
+  );
+}
+
+/** Granted servers plus the loaded plugins' own (#159); a granted name wins on a clash. */
+export async function agentMcpServers(
+  input: RunInput,
+  context: AdapterContext,
+  granted: ResolvedMcpServer[],
+) {
+  const servers = claudeMcpServers(granted);
+  const plugins = await pluginMcpServers(input.plugins, new Set(Object.keys(servers)));
+  for (const message of plugins.skipped) await context.emit('error', { message });
+  return { ...plugins.servers, ...servers };
+}
+
+// ENABLE_TOOL_SEARCH values read in the pinned CLI and SDK: `auto`, truthy = always, falsy = never.
+const toolSearchValues = { auto: 'auto', on: 'true', off: 'false' } as const;
+/** Sets MCP tool search for runs that ask for a mode; otherwise the host's setting stands. */
+export function withToolSearch(env: NodeJS.ProcessEnv, input: RunInput) {
+  if (input.toolSearch) env.ENABLE_TOOL_SEARCH = toolSearchValues[input.toolSearch];
+  return env;
+}
+
+/** A denial is recorded on the run as an `error` event, so the user sees why the tool failed. */
+export async function denyMcpTool(context: AdapterContext, toolName: string) {
+  await context.emit('error', { message: `MCP tool not granted: ${toolName}`, toolName });
+}
+
+function subagentDefinitions(input: RunInput): Record<string, AgentDefinition> | undefined {
+  if (!input.subagents?.length) return undefined;
+  return Object.fromEntries(
+    input.subagents.map((sub) => [
+      sub.slug,
+      {
+        description: sub.description,
+        prompt: sub.instructions || sub.description,
+        ...(sub.model ? { model: sub.model } : {}),
+        ...(sub.tools ? { tools: sub.tools } : {}),
+      },
+    ]),
+  );
+}
+
+// PreToolUse hooks run even when project settings pre-allow a tool, so ungranted tools stay blocked.
+const mcpGate =
+  (grants: McpGrants, plugins: RunInput['plugins'], context: AdapterContext): HookCallback =>
+  async (hookInput) => {
+    const toolName = 'tool_name' in hookInput ? hookInput.tool_name : '';
+    if (mcpToolGranted(toolName, grants, plugins)) return {};
+    await denyMcpTool(context, toolName);
+    return {
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: 'This MCP tool is not granted to the agent in Crewfloor',
+      },
+    };
+  };
+
+const approvals =
+  (context: AdapterContext): CanUseTool =>
+  async (toolName, toolInput, { toolUseID, decisionReason }) =>
+    (await context.approve({ toolName, input: toolInput, toolUseId: toolUseID, decisionReason }))
+      ? { behavior: 'allow', updatedInput: toolInput, toolUseID }
+      : { behavior: 'deny', message: 'Denied by the user in Crewfloor', toolUseID };
+
+async function sdkOptions(
+  input: RunInput,
+  context: AdapterContext,
+  abortController: AbortController,
+) {
+  // Resolved before any provider call: a missing credential fails here, naming the connection.
+  const env = withToolSearch(providerEnvironment('claude', input.connection), input);
+  const mcpServers = runMcpServers(input);
+  return {
+    cwd: input.path,
+    env,
+    abortController,
+    ...(input.model ? { model: input.model } : {}),
+    // The catalog's Claude levels are the SDK's EffortLevel values (agents.ts).
+    ...(input.effort ? { effort: input.effort as EffortLevel } : {}),
+    ...(input.sessionId ? { resume: input.sessionId } : {}),
+    ...(input.budgetCapUsd !== undefined ? { maxBudgetUsd: input.budgetCapUsd } : {}),
+    systemPrompt: {
+      type: 'preset',
+      preset: 'claude_code',
+      ...(input.instructions ? { append: input.instructions } : {}),
+    },
+    settingSources: ['project'],
+    includePartialMessages: true,
+    forwardSubagentText: true,
+    permissionMode: 'default',
+    canUseTool: approvals(context),
+    agents: subagentDefinitions(input),
+    mcpServers: await agentMcpServers(input, context, mcpServers),
+    // Over stdin, not argv: server env and headers hold resolved secrets.
+    mcpServersDelivery: 'initialize',
+    strictMcpConfig: true,
+    // Removed from the model's tool list, not only blocked: no schema tokens per turn.
+    ...(input.disallowedTools?.length ? { disallowedTools: input.disallowedTools } : {}),
+    // Only the agent's effective host plugins; user settings stay off (settingSources).
+    ...(input.plugins?.length
+      ? { plugins: input.plugins.map((p) => ({ type: 'local' as const, path: p.path })) }
+      : {}),
+    // The platform tools act only on this run and are gated by the API, so they never prompt.
+    ...(input.platformToken ? { allowedTools: ['mcp__crewfloor'] } : {}),
+    hooks: {
+      PreToolUse: [{ matcher: '^mcp__', hooks: [mcpGate(mcpServers, input.plugins, context)] }],
+    },
+  } satisfies Options;
+}
+
+export function createClaudeSdkAdapter(query: QueryFn = sdkQuery): AgentAdapter {
+  return {
+    capabilities: {
+      launch: true,
+      continue: true,
+      cancel: true,
+      approvals: true,
+      skills: true,
+      discovery: true,
+      subagents: true,
+    },
+    async run(input, context) {
+      if (context.signal.aborted) throw new Error('Cancelled');
+      const abortController = new AbortController();
+      const run = query({
+        prompt: input.prompt,
+        options: await sdkOptions(input, context, abortController),
+      });
+      let killTimer: NodeJS.Timeout | undefined;
+      // Interrupt first so the session stays resumable; force-abort if it does not stop.
+      const abort = () => {
+        killTimer = setTimeout(() => abortController.abort(), 5000);
+        killTimer.unref();
+        run.interrupt().catch(() => abortController.abort());
+      };
+      context.signal.addEventListener('abort', abort, { once: true });
+      if (context.signal.aborted) abort();
+      const state = createEventState();
+      let sawResult = false;
+      let resultError: Error | undefined;
+      try {
+        for await (const message of run) {
+          await emitProviderEvent(message, context, state, input);
+          if (message.type === 'result') {
+            sawResult = true;
+            resultError = await emitResult(message, context, { costSource: 'provider_estimate' });
+          }
+        }
+      } catch (error) {
+        if (!context.signal.aborted) throw error;
+      } finally {
+        context.signal.removeEventListener('abort', abort);
+        if (killTimer) clearTimeout(killTimer);
+      }
+      if (context.signal.aborted) throw new Error('Cancelled');
+      if (resultError) throw resultError;
+      if (!sawResult) throw new Error('Claude Agent SDK ended without a final result');
+    },
+  };
+}
+
+export const claudeSdkAdapter = createClaudeSdkAdapter();

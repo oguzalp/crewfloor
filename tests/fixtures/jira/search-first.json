@@ -1,0 +1,131 @@
+{
+  "_synthetic": "Hand-written 2026-12-06 from the Jira Cloud REST v3 OpenAPI spec (developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json); not a recording.",
+  "isLast": false,
+  "nextPageToken": "Ch0jU3RyaW5nJlJVNUgmY3JlYXRlZA==",
+  "issues": [
+    {
+      "expand": "renderedFields,names,schema,operations,editmeta,changelog,versionedRepresentations",
+      "id": "10001",
+      "self": "https://example.atlassian.net/rest/api/3/issue/10001",
+      "key": "ENG-1",
+      "fields": {
+        "summary": "Synthetic issue 1",
+        "description": {
+          "type": "doc",
+          "version": 1,
+          "content": [
+            {
+              "type": "heading",
+              "attrs": { "level": 2 },
+              "content": [{ "type": "text", "text": "Goal" }]
+            },
+            {
+              "type": "paragraph",
+              "content": [
+                { "type": "text", "text": "See " },
+                {
+                  "type": "text",
+                  "text": "the spec",
+                  "marks": [{ "type": "link", "attrs": { "href": "https://example.com/spec" } }]
+                },
+                { "type": "hardBreak" },
+                {
+                  "type": "mention",
+                  "attrs": { "id": "5b10ac8d82e05b22cc7d4ef5", "text": "@Someone" }
+                }
+              ]
+            },
+            {
+              "type": "bulletList",
+              "content": [
+                {
+                  "type": "listItem",
+                  "content": [
+                    { "type": "paragraph", "content": [{ "type": "text", "text": "one" }] }
+                  ]
+                },
+                {
+                  "type": "listItem",
+                  "content": [
+                    { "type": "paragraph", "content": [{ "type": "text", "text": "two" }] }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "codeBlock",
+              "attrs": { "language": "sh" },
+              "content": [{ "type": "text", "text": "pnpm test" }]
+            }
+          ]
+        },
+        "status": {
+          "self": "https://example.atlassian.net/rest/api/3/status/10000",
+          "description": "",
+          "iconUrl": "https://example.atlassian.net/",
+          "name": "To Do",
+          "id": "10000",
+          "statusCategory": {
+            "self": "https://example.atlassian.net/rest/api/3/statuscategory/2",
+            "id": 2,
+            "key": "new",
+            "colorName": "blue-gray",
+            "name": "To Do"
+          }
+        },
+        "issuelinks": [
+          {
+            "id": "10100",
+            "type": {
+              "id": "10000",
+              "name": "Blocks",
+              "inward": "is blocked by",
+              "outward": "blocks"
+            },
+            "inwardIssue": { "id": "10002", "key": "ENG-2" }
+          },
+          {
+            "id": "10101",
+            "type": {
+              "id": "10000",
+              "name": "Blocks",
+              "inward": "is blocked by",
+              "outward": "blocks"
+            },
+            "outwardIssue": { "id": "10003", "key": "ENG-3" }
+          },
+          {
+            "id": "10102",
+            "type": {
+              "id": "10003",
+              "name": "Relates",
+              "inward": "relates to",
+              "outward": "relates to"
+            },
+            "inwardIssue": { "id": "10004", "key": "ENG-4" }
+          }
+        ]
+      }
+    },
+    {
+      "id": "10002",
+      "self": "https://example.atlassian.net/rest/api/3/issue/10002",
+      "key": "ENG-2",
+      "fields": {
+        "summary": "Synthetic issue 2",
+        "description": null,
+        "status": {
+          "name": "In Review",
+          "id": "10003",
+          "statusCategory": {
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "issuelinks": []
+      }
+    }
+  ]
+}

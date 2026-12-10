@@ -1,0 +1,16 @@
+{
+  "_synthetic": "SYNTHETIC, not recorded: hand-written from Linear's documented GraphQL schema (#36); replace with a scrubbed recording.",
+  "data": null,
+  "errors": [
+    {
+      "message": "Entity not found: Project",
+      "path": ["project"],
+      "extensions": {
+        "type": "invalid input",
+        "code": "INVALID_INPUT",
+        "userError": true,
+        "userPresentableMessage": "Could not find referenced Project."
+      }
+    }
+  ]
+}

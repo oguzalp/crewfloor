@@ -1,0 +1,19 @@
+{
+  "events": [
+    {
+      "action": "changed",
+      "resource": { "gid": "1201", "resource_type": "task" },
+      "parent": { "gid": "9001", "resource_type": "project" }
+    },
+    {
+      "action": "added",
+      "resource": { "gid": "5555", "resource_type": "story" },
+      "parent": { "gid": "1202", "resource_type": "task" }
+    },
+    {
+      "action": "added",
+      "resource": { "gid": "7777", "resource_type": "section" },
+      "parent": { "gid": "9001", "resource_type": "project" }
+    }
+  ]
+}

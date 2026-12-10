@@ -1,0 +1,180 @@
+import type { Permissions } from './agents';
+
+export type PermissionCategory = keyof Permissions;
+export type PermissionDecision = 'allow' | 'ask' | 'deny';
+
+const claudeTools: Record<string, PermissionCategory> = {
+  Read: 'read',
+  Glob: 'read',
+  Grep: 'read',
+  Edit: 'write',
+  Write: 'write',
+  NotebookEdit: 'write',
+  WebFetch: 'external',
+  WebSearch: 'external',
+};
+// shortcut: the project's default branch is assumed to be main or master; read it from the
+// repository when a project uses another name.
+const defaultBranches = ['main', 'master'];
+const forceFlag = /^(?:-[a-zA-Z]*f[a-zA-Z]*|--force(?:-with-lease|-if-includes)?(?:=.*)?|\+.*)$/;
+
+// Shell-string matching is best effort: worktrees are change isolation, not a sandbox.
+const segments = (command: string) => command.split(/&&|\|\||[;|\n&()`]|\$\(/);
+const words = (segment: string) =>
+  segment
+    .trim()
+    .split(/\s+/)
+    .map((w) => w.replace(/^['"]+|['"]+$/g, ''))
+    .filter(Boolean);
+/** Arguments after `push` when the segment is a `git … push` invocation. */
+function pushArguments(segment: string) {
+  const w = words(segment);
+  const git = w.findIndex((x) => x === 'git' || x.endsWith('/git'));
+  if (git < 0) return null;
+  for (let i = git + 1; i < w.length; i++) {
+    if (w[i] === 'push') return w.slice(i + 1);
+    if (!w[i].startsWith('-')) return null;
+    if (w[i] === '-C' || w[i] === '-c') i++;
+  }
+  return null;
+}
+
+export function classifyCommand(command: string): PermissionCategory[] {
+  const found = new Set<PermissionCategory>(['bash']);
+  for (const segment of segments(command)) {
+    if (pushArguments(segment)) found.add('push');
+    if (/\bgh\s+pr\s+merge\b/.test(segment) || /\bgh\s+api\b.*\/merge\b/.test(segment))
+      found.add('merge');
+  }
+  return [...found];
+}
+
+/** Why a command is refused whatever the agent's permissions say, or null. */
+export function alwaysDenied(command: string): string | null {
+  for (const segment of segments(command)) {
+    const args = pushArguments(segment);
+    if (/\bgit\b/.test(segment) && words(segment).includes('--no-verify'))
+      return 'Skipping Git hooks with --no-verify is never allowed';
+    if (!args) continue;
+    if (args.some((a) => forceFlag.test(a))) return 'Force-pushing is never allowed';
+    // --all and --mirror include the default branch.
+    if (args.some((a) => a === '--all' || a === '--mirror'))
+      return 'Pushing to the default branch is never allowed';
+    const targets = args.filter((a) => !a.startsWith('-')).slice(1);
+    const destination = (ref: string) =>
+      ref
+        .split(':')
+        .pop()!
+        .replace(/^refs\/heads\//, '');
+    if (targets.some((ref) => defaultBranches.includes(destination(ref))))
+      return 'Pushing to the default branch is never allowed';
+  }
+  return null;
+}
+
+const text = (value: unknown) =>
+  Array.isArray(value) ? value.join(' ') : typeof value === 'string' ? value : '';
+
+/** Maps a Claude (`toolName`) or Codex (`method`) permission request to its categories. */
+export function classifyRequest(request: Record<string, unknown>): PermissionCategory[] {
+  if (typeof request.toolName === 'string') {
+    const tool = request.toolName;
+    if (tool === 'Bash')
+      return classifyCommand(text((request.input as { command?: unknown } | null)?.command));
+    if (tool.startsWith('mcp__')) return ['external'];
+    return claudeTools[tool] ? [claudeTools[tool]] : [];
+  }
+  if (request.method === 'item/fileChange/requestApproval') return ['write'];
+  if (request.method === 'item/commandExecution/requestApproval')
+    return request.networkApprovalContext ? ['external'] : classifyCommand(text(request.command));
+  return [];
+}
+
+export interface RequestPreview {
+  kind: 'command' | 'diff' | 'file' | 'text';
+  title: string;
+  body: string;
+  cwd?: string;
+  reason?: string;
+}
+const previewLimit = 4000;
+const cap = (value: string) =>
+  value.length > previewLimit ? `${value.slice(0, previewLimit)}\n…truncated` : value;
+const prefixed = (mark: string, value: string) =>
+  value
+    .split('\n')
+    .map((line) => mark + line)
+    .join('\n');
+
+/** A readable summary of a provider permission request for the approval card. */
+export function requestPreview(request: Record<string, unknown>): RequestPreview {
+  const input = (request.input ?? {}) as Record<string, unknown>;
+  const reason = text(request.reason) || text(request.decisionReason) || undefined;
+  if (request.toolName === 'Bash')
+    return { kind: 'command', title: 'Bash', body: cap(text(input.command)), reason };
+  if (request.toolName === 'Edit')
+    return {
+      kind: 'diff',
+      title: text(input.file_path) || 'Edit',
+      body: cap(
+        `${prefixed('-', text(input.old_string))}\n${prefixed('+', text(input.new_string))}`,
+      ),
+      reason,
+    };
+  if (request.toolName === 'Write')
+    return {
+      kind: 'file',
+      title: text(input.file_path) || 'Write',
+      body: cap(text(input.content).split('\n').slice(0, 40).join('\n')),
+      reason,
+    };
+  if (request.method === 'item/commandExecution/requestApproval')
+    return {
+      kind: 'command',
+      title: 'Command',
+      body: cap(text(request.command)),
+      cwd: text(request.cwd) || undefined,
+      reason,
+    };
+  if (request.method === 'item/fileChange/requestApproval')
+    return { kind: 'text', title: 'File change', body: 'The diff is on the run page.', reason };
+  return { kind: 'text', title: text(request.toolName) || 'Request', body: '', reason };
+}
+
+const neverRemembered: PermissionCategory[] = ['push', 'merge'];
+/** The categories "always allow" may write, or null when it is not offered. */
+export function rememberable(categories: PermissionCategory[]): PermissionCategory[] | null {
+  return categories.length && !categories.some((c) => neverRemembered.includes(c))
+    ? categories
+    : null;
+}
+
+function requestCommand(request: Record<string, unknown>) {
+  if (request.toolName === 'Bash')
+    return text((request.input as { command?: unknown } | null)?.command);
+  if (request.method === 'item/commandExecution/requestApproval') return text(request.command);
+  return '';
+}
+
+const strictness: PermissionDecision[] = ['allow', 'ask', 'deny'];
+
+/**
+ * Decides a provider permission request from the agent's permissions. Unknown requests, and
+ * launches without an agent, ask as before; a compound command takes its strictest category.
+ */
+export function decide(
+  permissions: Permissions | null | undefined,
+  request: Record<string, unknown>,
+): { decision: PermissionDecision; reason?: string } {
+  const hard = alwaysDenied(requestCommand(request));
+  if (hard) return { decision: 'deny', reason: hard };
+  const categories = classifyRequest(request);
+  if (!permissions || !categories.length) return { decision: 'ask' };
+  const decision = categories
+    .map((c) => permissions[c])
+    .reduce((a, b) => (strictness.indexOf(b) > strictness.indexOf(a) ? b : a));
+  const denied = categories.filter((c) => permissions[c] === 'deny');
+  return decision === 'deny'
+    ? { decision, reason: `This agent's permissions deny ${denied.join(' and ')}` }
+    : { decision };
+}

@@ -1,0 +1,5 @@
+{
+  "_synthetic": "Hand-written 2026-12-06 from the Jira Cloud REST v3 OpenAPI spec (developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json); not a recording.",
+  "errorMessages": ["The value 'NOPE' does not exist for the field 'project'."],
+  "errors": {}
+}

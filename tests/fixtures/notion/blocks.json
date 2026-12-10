@@ -1,0 +1,57 @@
+{
+  "_synthetic": "Hand-written 2026-12-06 from the Notion API reference (developers.notion.com/reference); not a recording.",
+  "object": "list",
+  "results": [
+    {
+      "object": "block",
+      "type": "heading_2",
+      "heading_2": { "rich_text": [{ "plain_text": "Goal", "href": null }] }
+    },
+    {
+      "object": "block",
+      "type": "paragraph",
+      "paragraph": {
+        "rich_text": [
+          { "plain_text": "Summarise the ", "href": null },
+          { "plain_text": "changelog", "href": "https://example.com/changelog" }
+        ]
+      }
+    },
+    {
+      "object": "block",
+      "type": "bulleted_list_item",
+      "bulleted_list_item": { "rich_text": [{ "plain_text": "Highlights", "href": null }] }
+    },
+    {
+      "object": "block",
+      "type": "bulleted_list_item",
+      "bulleted_list_item": { "rich_text": [{ "plain_text": "Fixes", "href": null }] }
+    },
+    {
+      "object": "block",
+      "type": "numbered_list_item",
+      "numbered_list_item": { "rich_text": [{ "plain_text": "Draft", "href": null }] }
+    },
+    {
+      "object": "block",
+      "type": "numbered_list_item",
+      "numbered_list_item": { "rich_text": [{ "plain_text": "Publish", "href": null }] }
+    },
+    {
+      "object": "block",
+      "type": "to_do",
+      "to_do": { "checked": true, "rich_text": [{ "plain_text": "Gather commits", "href": null }] }
+    },
+    { "object": "block", "type": "image", "image": { "type": "external" } },
+    {
+      "object": "block",
+      "type": "code",
+      "code": {
+        "language": "bash",
+        "rich_text": [{ "plain_text": "git log --oneline", "href": null }]
+      }
+    }
+  ],
+  "has_more": false,
+  "next_cursor": null
+}

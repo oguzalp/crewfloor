@@ -1,0 +1,137 @@
+import { beforeAll, afterAll, describe, it, expect } from 'vitest';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { exec, githubRepo, validateProject, prepareWorkspace } from '../apps/runner/src/workspace';
+import { runnerConfig } from '../apps/runner/src/config';
+let temp: string;
+const originalRoots = runnerConfig.roots;
+const originalState = runnerConfig.state;
+beforeAll(async () => {
+  temp = await fs.mkdtemp(path.join(os.tmpdir(), 'crewfloor-test-'));
+  runnerConfig.roots = [temp];
+  runnerConfig.state = path.join(temp, 'state');
+});
+afterAll(async () => {
+  runnerConfig.roots = originalRoots;
+  runnerConfig.state = originalState;
+  await fs.rm(temp, { recursive: true, force: true });
+});
+describe('workspace protection', () => {
+  it('rejects project paths and symlinks outside registered roots', async () => {
+    await fs.symlink('/etc', path.join(temp, 'escape'));
+    await expect(validateProject(path.join(temp, 'escape'))).rejects.toThrow('outside');
+  });
+  it('isolates Git work and preserves uncommitted changes', async () => {
+    const repo = path.join(temp, 'git');
+    await fs.mkdir(repo);
+    await exec('git', ['init', repo]);
+    await fs.writeFile(path.join(repo, 'file.txt'), 'committed');
+    await exec('git', ['-C', repo, 'add', '.']);
+    await exec('git', [
+      '-C',
+      repo,
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.invalid',
+      'commit',
+      '-m',
+      'fixture',
+    ]);
+    await fs.writeFile(path.join(repo, 'file.txt'), 'dirty original');
+    const run = await prepareWorkspace({
+      id: randomUUID(),
+      projectId: randomUUID(),
+      path: repo,
+      provider: 'codex',
+      prompt: 'fixture',
+      model: '',
+      baseRef: 'HEAD',
+      skillIds: [],
+      skills: [],
+    });
+    expect(await fs.readFile(path.join(run.cwd, 'file.txt'), 'utf8')).toBe('committed');
+    await fs.writeFile(path.join(run.cwd, 'file.txt'), 'agent edit');
+    expect((await run.diff()).text).toContain('+agent edit');
+    expect(await fs.readFile(path.join(repo, 'file.txt'), 'utf8')).toBe('dirty original');
+    await run.release();
+  });
+  it('installs skills where each runtime looks for them', async () => {
+    const content = '---\nname: lint\ndescription: Lint\n---\nBody';
+    for (const [provider, dir] of [
+      ['claude', '.claude'],
+      ['codex', '.agents'],
+    ] as const) {
+      const repo = path.join(temp, 'install-' + provider);
+      await fs.mkdir(repo);
+      const run = await prepareWorkspace({
+        id: randomUUID(),
+        projectId: randomUUID(),
+        path: repo,
+        provider,
+        prompt: 'fixture',
+        model: '',
+        baseRef: 'HEAD',
+        skillIds: [],
+        skills: [{ slug: 'lint', content }],
+      });
+      expect(await fs.readFile(path.join(run.cwd, dir, 'skills/lint/SKILL.md'), 'utf8')).toBe(
+        content,
+      );
+      await run.release();
+    }
+  });
+  it('locks non-Git folders and detects skill export collisions', async () => {
+    const repo = path.join(temp, 'plain');
+    await fs.mkdir(repo);
+    const input = {
+      id: randomUUID(),
+      projectId: randomUUID(),
+      path: repo,
+      provider: 'claude' as const,
+      prompt: 'fixture',
+      model: '',
+      baseRef: 'HEAD',
+      skillIds: [],
+      skills: [
+        { slug: 'review', content: '---\nname: review\ndescription: Review\n---\nOriginal' },
+      ],
+    };
+    const run = await prepareWorkspace(input);
+    await expect(prepareWorkspace({ ...input, id: randomUUID() })).rejects.toThrow(
+      'active or unreconciled',
+    );
+    await run.release();
+    await expect(
+      prepareWorkspace({
+        ...input,
+        id: randomUUID(),
+        skills: [{ slug: 'review', content: input.skills[0].content + ' changed' }],
+      }),
+    ).rejects.toThrow('collision');
+  });
+});
+
+describe('GitHub repository of a run', () => {
+  it('reads owner/name from origin and never returns anything else from the URL', async () => {
+    const repo = path.join(temp, 'origin');
+    await exec('git', ['init', repo]);
+    expect(await githubRepo(repo)).toBeUndefined();
+    await exec('git', ['-C', repo, 'remote', 'add', 'origin', 'git@github.com:acme/app.git']);
+    for (const url of [
+      'git@github.com:acme/app.git',
+      'ssh://git@github.com/acme/app',
+      'https://github.com/acme/app.git',
+      'https://x-access-token:secret@github.com/acme/app/',
+    ]) {
+      await exec('git', ['-C', repo, 'remote', 'set-url', 'origin', url]);
+      expect(await githubRepo(repo)).toBe('acme/app');
+    }
+    for (const url of ['https://gitlab.com/acme/app', 'https://evil.test/github.com/acme/app']) {
+      await exec('git', ['-C', repo, 'remote', 'set-url', 'origin', url]);
+      expect(await githubRepo(repo)).toBeUndefined();
+    }
+  });
+});

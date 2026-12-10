@@ -1,0 +1,21 @@
+# Glossary
+
+| Term              | Meaning                                                                                                                                                                                              |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Preset            | Removed (#119): former reusable launch setup; each preset became an agent (`source_preset_id`)                                                                                                       |
+| Session           | Provider conversation, managed or externally observed                                                                                                                                                |
+| Run               | One managed execution attempt or continuation                                                                                                                                                        |
+| Task              | User-owned unit of work; completion requires explicit review                                                                                                                                         |
+| Task source       | Where a task comes from: `Local` or a tracker (GitHub Issues, Linear, Jira, Asana, Notion) synced through the host runner                                                                            |
+| Result comment    | The one comment a run on a tracker task posts when it ends completed or failed: answer, error, PR link                                                                                               |
+| Runner            | Native host process; owns provider credentials and child processes                                                                                                                                   |
+| Unknown           | No reliable current provider status; never equivalent to done                                                                                                                                        |
+| Workflow          | Ordered steps (a fixed agent or a role, a prompt, a transition) a task runs through, one run per step                                                                                                |
+| Workflow instance | One task's pass through a workflow: running, waiting, escalated, done, failed or cancelled                                                                                                           |
+| Verdict           | A step's `VERDICT: pass` or `VERDICT: fail` line, read from its run's final answer for `on_verdict` transitions                                                                                      |
+| Hand-off          | The move of an instance to its next step's run; stored in `handoffs` and shown as a `handoff` event                                                                                                  |
+| Escalation        | An instance stopped for a human (a failed or interrupted step, a missing verdict, a loop or depth limit) with a `workflow` inbox card; never retried by itself                                       |
+| Dependency        | A task that must be `done` before another task's workflow starts: `Depends on #n` (GitHub), "blocked by" (Linear, Jira) or set by the API (local)                                                    |
+| Batch             | A backlog run: a source's filtered tasks queued in dependency order through one workflow, at most `max_parallel` at a time; pauses for a human                                                       |
+| Run token         | A run's platform capability token (#47): minted at dispatch, stored hashed, valid for that run's platform tools until the run ends                                                                   |
+| Platform tools    | The six tools of the built-in `crewfloor` MCP server every run gets (#47): `read_task`, `report_progress`, `comment`, `handoff`, `assign_task`, `request_approval`; they act only on the calling run |

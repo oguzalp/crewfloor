@@ -1,0 +1,110 @@
+import { test, expect, type Page } from '@playwright/test';
+import { choose } from './select';
+import { signIn } from './sign-in';
+
+const post = async (page: Page, url: string, data: object) => {
+  const response = await page.request.post(`/api/v1${url}`, { data });
+  expect(response.ok(), `${url}: ${await response.text()}`).toBeTruthy();
+  return response.json();
+};
+
+const step = (page: Page, n: number) => page.getByRole('group', { name: `Step ${n}`, exact: true });
+
+/**
+ * A project, a role with one agent and a local task. The first step asks for approval, so its run
+ * stays queued (reason `confirm`) and no runner ever executes this fixture.
+ */
+async function fixtures(page: Page, suffix: string) {
+  const project = await post(page, '/projects', {
+    name: `Workflow project ${suffix}`,
+    path: `${process.cwd()}/test-results/workflow-${suffix}`,
+  });
+  const role = `Flow ${suffix}`;
+  await post(page, '/agents', { name: `Wf${suffix}`, role, runtime: 'codex' });
+  const task = await post(page, '/tasks', { title: `Workflow task ${suffix}` });
+  return { project, role, task };
+}
+
+test('creates, edits, runs on a fixture task and cancels a workflow instance', async ({ page }) => {
+  const suffix = Date.now().toString(36);
+  await page.goto('/workflows');
+  await signIn(page);
+  await expect(page.getByRole('heading', { name: 'Workflows', exact: true })).toBeVisible();
+  const { project, role, task } = await fixtures(page, suffix);
+  await page.reload();
+
+  const name = `Flow ${suffix}`;
+  await page.getByRole('button', { name: 'New workflow' }).click();
+  const drawer = page.getByRole('dialog', { name: 'New workflow' });
+  await drawer.getByLabel('Name', { exact: true }).fill(name);
+  await choose(drawer.getByLabel('Project'), { label: project.name });
+  await drawer.getByRole('button', { name: 'Add step' }).click();
+  await drawer.getByRole('button', { name: 'Add step' }).click();
+  const names = ['Develop', 'QA', 'Review'];
+  for (const [i, stepName] of names.entries()) {
+    await step(page, i + 1)
+      .getByLabel(`Step ${i + 1} name`)
+      .fill(stepName);
+    await step(page, i + 1)
+      .getByRole('combobox', { name: /^Role/ })
+      .fill(role);
+    await step(page, i + 1)
+      .getByLabel('Prompt template')
+      .fill('Workflow e2e fixture; do not execute');
+  }
+  await expect(step(page, 1)).toContainText(`Picks now: Wf${suffix} (idle)`);
+  await step(page, 1).getByLabel('Ask for approval before this step').check();
+  // A back to a later step is refused under its step before anything is saved.
+  await choose(step(page, 1).getByLabel('Then'), { label: 'Back to: QA' });
+  await drawer.getByRole('button', { name: 'Create workflow' }).click();
+  await expect(step(page, 1).getByRole('alert')).toHaveText(
+    '"QA" comes later; go back only to this or an earlier step',
+  );
+  await choose(step(page, 1).getByLabel('Then'), { label: 'Next: QA' });
+  await choose(step(page, 2).getByLabel('When the step ends'), { label: 'It gives a verdict' });
+  await choose(step(page, 2).getByLabel('On pass'), { label: 'Next: Review' });
+  await choose(step(page, 2).getByLabel('On fail'), { label: 'Back to: Develop' });
+  await drawer.getByRole('button', { name: 'Create workflow' }).click();
+  await expect(drawer).toBeHidden();
+
+  await page.reload();
+  const card = page.getByRole('article', { name: `Workflow ${name}` });
+  await expect(card.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveText(
+    names.map((n) => `${n}${role}`),
+  );
+  await card.getByRole('button', { name, exact: true }).click();
+  const editor = page.getByRole('dialog', { name });
+  await editor.getByLabel('Loop limit').fill('5');
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(editor).toBeHidden();
+  await page.reload();
+  await expect(card).toContainText('Loop limit 5');
+
+  await card.getByRole('switch', { name: `Enable ${name}` }).click();
+  await expect(card.getByText('Active', { exact: true })).toBeVisible();
+  await post(page, `/workflows/${await workflowId(page, name)}/instances`, { taskId: task.id });
+  // The start's `handoff` event reloads the card: Develop is the current step.
+  await expect(card.getByRole('listitem').first()).toHaveAttribute('aria-current', 'step', {
+    timeout: 2000,
+  });
+  const row = card.getByRole('row', { name: new RegExp(`Workflow task ${suffix}`) });
+  await expect(row).toContainText('Develop');
+
+  page.once('dialog', (d) => void d.accept());
+  await row.getByRole('button', { name: 'Cancel instance' }).click();
+  await expect(row).toContainText('cancelled');
+  await expect(row.getByRole('button', { name: 'Cancel instance' })).toHaveCount(0);
+  await expect(card.getByRole('listitem').first()).not.toHaveAttribute('aria-current', 'step');
+
+  await card.getByRole('switch', { name: `Enable ${name}` }).click();
+  await expect(card.getByText('Off', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(card.getByRole('switch', { name: `Enable ${name}` })).not.toBeChecked();
+});
+
+async function workflowId(page: Page, name: string) {
+  const all: { id: string; name: string }[] = await (
+    await page.request.get('/api/v1/workflows')
+  ).json();
+  return all.find((w) => w.name === name)!.id;
+}

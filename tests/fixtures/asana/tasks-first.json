@@ -1,0 +1,59 @@
+{
+  "_synthetic": "Hand-written 2026-12-06 from the Asana REST API reference (developers.asana.com/reference); not a recording.",
+  "data": [
+    {
+      "gid": "1201000000000001",
+      "resource_type": "task",
+      "name": "Synthetic task 1",
+      "notes": "Goal\nSee https://example.com/spec",
+      "completed": false,
+      "permalink_url": "https://app.asana.com/0/1200000000000001/1201000000000001",
+      "memberships": [
+        {
+          "project": { "gid": "1200000000000001", "resource_type": "project" },
+          "section": { "gid": "1203000000000001", "name": "To do", "resource_type": "section" }
+        },
+        {
+          "project": { "gid": "1200000000000099", "resource_type": "project" },
+          "section": { "gid": "1203000000000099", "name": "In Review", "resource_type": "section" }
+        }
+      ],
+      "tags": [{ "gid": "1204000000000001", "name": "agent", "resource_type": "tag" }]
+    },
+    {
+      "gid": "1201000000000002",
+      "resource_type": "task",
+      "name": "Synthetic task 2",
+      "notes": "",
+      "completed": false,
+      "permalink_url": "https://app.asana.com/0/1200000000000001/1201000000000002",
+      "memberships": [
+        {
+          "project": { "gid": "1200000000000001", "resource_type": "project" },
+          "section": { "gid": "1203000000000002", "name": "In Review", "resource_type": "section" }
+        }
+      ],
+      "tags": [{ "gid": "1204000000000001", "name": "agent", "resource_type": "tag" }]
+    },
+    {
+      "gid": "1201000000000005",
+      "resource_type": "task",
+      "name": "Untagged task",
+      "notes": "",
+      "completed": false,
+      "permalink_url": "https://app.asana.com/0/1200000000000001/1201000000000005",
+      "memberships": [
+        {
+          "project": { "gid": "1200000000000001", "resource_type": "project" },
+          "section": { "gid": "1203000000000001", "name": "To do", "resource_type": "section" }
+        }
+      ],
+      "tags": []
+    }
+  ],
+  "next_page": {
+    "offset": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9",
+    "path": "/tasks?project=1200000000000001&limit=100&offset=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9",
+    "uri": "https://app.asana.com/api/1.0/tasks?project=1200000000000001&limit=100&offset=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9"
+  }
+}

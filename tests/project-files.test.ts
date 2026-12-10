@@ -1,0 +1,69 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { measureClaudeMd, projectFilesReport } from '../apps/runner/src/project-files';
+
+let root: string;
+const at = (...parts: string[]) => path.join(root, ...parts);
+const write = async (file: string, text: string) => {
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, text);
+};
+
+beforeAll(async () => {
+  root = await fs.mkdtemp(path.join(os.tmpdir(), 'crewfloor-project-files-'));
+  await write(at('outside.md'), 'secret\n'.repeat(500));
+  await write(
+    at('projects/app/CLAUDE.md'),
+    [
+      'Read @docs/rules.md and @docs/rules.md again.',
+      'Skip @~/home.md @../../outside.md @link.md @missing.md @docs',
+      'Code `@docs/code.md` is not an import; mail a@docs/rules.md neither.',
+      '```\n@docs/code.md\n```',
+      '',
+    ].join('\n'),
+  );
+  await write(at('projects/app/docs/rules.md'), 'one\ntwo\n');
+  await write(at('projects/app/docs/code.md'), 'x'.repeat(1000));
+  await fs.symlink(at('outside.md'), at('projects/app/link.md'));
+  await fs.mkdir(at('projects/empty'));
+  await fs.mkdir(at('projects/escape'));
+  await fs.symlink(at('outside.md'), at('projects/escape/CLAUDE.md'));
+});
+afterAll(() => fs.rm(root, { recursive: true, force: true }));
+
+describe('CLAUDE.md measure (#145d)', () => {
+  const roots = () => [at('projects')];
+
+  it('counts CLAUDE.md plus each import inside the project once', async () => {
+    const main = await fs.readFile(at('projects/app/CLAUDE.md'), 'utf8');
+    expect(await measureClaudeMd(at('projects/app'), roots())).toEqual({
+      lines: 6 + 2,
+      characters: main.length + 'one\ntwo\n'.length,
+    });
+  });
+
+  it('returns null without CLAUDE.md or when it escapes through a symlink', async () => {
+    expect(await measureClaudeMd(at('projects/empty'), roots())).toBeNull();
+    expect(await measureClaudeMd(at('projects/escape'), roots())).toBeNull();
+  });
+
+  it('skips a broken or outside project with an error and reports the rest', async () => {
+    const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+    const report = await projectFilesReport(
+      [
+        { id: id(1), path: at('projects/gone') },
+        { id: id(2), path: root },
+        { id: id(3), path: at('projects/app') },
+        { id: id(4), path: at('projects/empty') },
+      ],
+      roots(),
+    );
+    expect(report.projects).toEqual([
+      { projectId: id(3), lines: 8, characters: expect.any(Number) },
+    ]);
+    expect(report.errors).toHaveLength(2);
+    expect(report.errors[1]).toContain('outside PROJECT_ROOTS');
+  });
+});
