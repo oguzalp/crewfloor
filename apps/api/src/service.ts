@@ -585,6 +585,7 @@ export async function dispatch(now = new Date()) {
         run: s.runs,
         path: s.projects.path,
         runnerId: s.projects.runnerId,
+        setupCommand: s.projects.setupCommand,
         departmentId: s.agents.departmentId,
         agentCap: s.agents.maxConcurrentRuns,
         goal: { title: s.goals.title, description: s.goals.description },
@@ -601,7 +602,7 @@ export async function dispatch(now = new Date()) {
     const busyAgents = await activeByAgent(tx);
     const busyRuns: string[] = [];
     const offlineRuns: string[] = [];
-    for (const { run, path, runnerId, departmentId, agentCap, goal } of ready) {
+    for (const { run, path, runnerId, setupCommand, departmentId, agentCap, goal } of ready) {
       if (slots <= 0) break;
       if (run.reason === 'confirm') continue;
       // Only this run waits: runs for online runners behind it still launch.
@@ -625,7 +626,14 @@ export async function dispatch(now = new Date()) {
       const { platformTokenHash: _, ...input } = run.input as Record<string, unknown>;
       // The goal is read at launch, so a run carries the task's goal as it is when it starts.
       const prompt = goal ? `${goalContextLine(goal)}\n\n${run.prompt}` : run.prompt;
-      const payload = { ...input, id: run.id, path, provider: run.provider, prompt };
+      const payload = {
+        ...input,
+        id: run.id,
+        path,
+        provider: run.provider,
+        prompt,
+        ...(setupCommand ? { setupCommand } : {}),
+      };
       // shortcut: the launch command row holds the token until the run ends; it is refused after.
       const platform = mintPlatformToken();
       await tx.insert(s.commands).values({

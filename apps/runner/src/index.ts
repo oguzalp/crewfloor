@@ -16,6 +16,7 @@ import { syncTaskSource } from './task-sources.js';
 import { runTrackerQuery } from './tracker-query.js';
 import { findRevert, mergePullRequest } from './github-merge.js';
 import { prepareWorkspace, exec, githubRepo, validateProject } from './workspace.js';
+import { runSetupCommand } from './setup-command.js';
 import { codexAdapter, discoverCodex, CODEX_TESTED_VERSION } from './codex.js';
 import { claudeAdapter, CLAUDE_TESTED_VERSION } from './claude.js';
 import { BudgetStop } from './claude-events.js';
@@ -218,6 +219,20 @@ async function execute(command: any) {
           ...(workspace ? { worktree: workspace.cwd } : {}),
           ...(repo ? { repo } : {}),
         });
+        // #28: only in a new worktree; a continuation already has what the first run set up.
+        if (workspace && input.setupCommand && !input.worktree) {
+          await emit(input.id, 'status', { status: 'running', setup: input.setupCommand });
+          const output = await runSetupCommand(
+            input.setupCommand,
+            workspace.cwd,
+            controller.signal,
+          );
+          await emit(input.id, 'status', {
+            status: 'running',
+            setup: input.setupCommand,
+            setupOutput: output.slice(-2000),
+          });
+        }
         for (const name of input.mcpUnconfigured ?? [])
           await emit(input.id, 'error', { message: `MCP server ${name} is not configured` });
         // Uninstalled since the last scan: the run goes ahead without it, as with MCP placeholders.
