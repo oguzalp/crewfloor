@@ -189,6 +189,7 @@ Opening a run shows its workspace at `/runs/<id>`, next to the run list:
 
 | Area                    | What you will find                                                                                                                                                                                            |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Result**              | The agent's final answer once the run has ended; the task's drawer shows the latest one under **Runs**.                                                                                                       |
 | **Conversation**        | Streamed agent responses.                                                                                                                                                                                     |
 | **Execution timeline**  | Status changes, tool events, session details, and errors. Expand an entry for details.                                                                                                                        |
 | **Usage**               | Tokens per model (input, output, cache read, cache write 5m and 1h) and the recorded cost; the provider's estimate shows beside it when it differs. "No usage reported" and a dash mean unreported, not zero. |

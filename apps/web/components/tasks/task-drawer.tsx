@@ -6,7 +6,7 @@ import { Drawer } from '../ui/drawer';
 import { EmptyState } from '../ui/empty-state';
 import { Markdown } from '../ui/markdown';
 import { SelectField } from '../ui/select-field';
-import { label, short } from '../shell/lib/format';
+import { ended, label, short } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
 import { taskStatuses } from './task-card';
 import { TaskComments } from './task-comments';
@@ -30,6 +30,8 @@ export function TaskDrawer({ task, onClose }: { task: Row | null; onClose: () =>
         older.runs,
       )
     : [];
+  // #20: the newest run that ended with a reply, so the task shows what was done.
+  const latest = runs.find((r) => r.reply && ended(r.status));
   return (
     <Drawer
       open={!!task}
@@ -113,6 +115,14 @@ export function TaskDrawer({ task, onClose }: { task: Row | null; onClose: () =>
                 <Play size={12} /> Start linked run
               </Button>
             </div>
+            {latest && (
+              <div className="run-reply" aria-label="Latest result">
+                <small className="text-muted-foreground">
+                  Latest result · <Link href={`/runs/${latest.id}`}>{short(latest.id)}</Link>
+                </small>
+                <Markdown text={latest.reply} />
+              </div>
+            )}
             {runs.length ? (
               runs.map((r) => (
                 <Link className="task-run-link" key={r.id} href={`/runs/${r.id}`}>

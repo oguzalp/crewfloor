@@ -1,0 +1,30 @@
+import { test, expect } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { signIn } from './sign-in';
+
+test.beforeEach(async ({ page }) => signIn(page));
+
+// #20: the agent's final answer is shown on the run page, not only in chat.
+test('shows the final reply of an ended run', async ({ page }) => {
+  const id = randomUUID();
+  const run = {
+    id,
+    projectId: randomUUID(),
+    taskId: null,
+    provider: 'claude',
+    prompt: 'Result fixture',
+    status: 'completed',
+    input: {},
+    sessionId: null,
+    worktree: null,
+    error: null,
+    reason: null,
+    archivedAt: null,
+    reply: 'ALP-1 is done. **PR opened**: see the link.',
+  };
+  await page.route(`**/api/v1/runs/${id}`, (route) => route.fulfill({ json: { run, events: [] } }));
+  await page.goto(`/runs/${id}`);
+  const result = page.getByRole('region', { name: 'Result' });
+  await expect(result).toContainText('ALP-1 is done.');
+  await expect(result.locator('strong')).toHaveText('PR opened');
+});
