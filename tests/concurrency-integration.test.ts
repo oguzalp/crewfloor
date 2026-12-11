@@ -130,4 +130,16 @@ describe.skipIf(!enabled)('Concurrency limits on PostgreSQL (#46)', () => {
     );
     await expect(agents.updateAgent(created.id, { maxConcurrentRuns: 9 })).rejects.toThrow();
   });
+  it('hands the project setup command to the runner with the launch (#28)', async () => {
+    await sql`UPDATE projects SET setup_command='pnpm install' WHERE id=${projectId}`;
+    try {
+      const id = await run(null);
+      await service.dispatch();
+      const [command] =
+        await sql`SELECT payload FROM commands WHERE run_id=${id} AND type='launch'`;
+      expect(command.payload.setupCommand).toBe('pnpm install');
+    } finally {
+      await sql`UPDATE projects SET setup_command=NULL WHERE id=${projectId}`;
+    }
+  });
 });

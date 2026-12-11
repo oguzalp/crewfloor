@@ -39,6 +39,8 @@ export const projects = pgTable('projects', {
     .default(sql`'{}'`),
   autoConfirmPlans: boolean('auto_confirm_plans').notNull().default(false),
   planTaskLimit: integer('plan_task_limit').notNull().default(5),
+  // #28: run in each new worktree before the agent starts; null = none.
+  setupCommand: text('setup_command'),
   createdAt: created(),
   // Archived by the user: out of pickers, no new runs; its runs, chats and workflows stay.
   archivedAt: timestamp('archived_at', { withTimezone: true }),

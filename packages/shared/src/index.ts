@@ -87,6 +87,13 @@ export const projectMergeSchema = z
     autoConfirmPlans: z.boolean(),
     planTaskLimit: z.number().int().min(1).max(20),
     runnerId: z.guid(),
+    // #28: an empty command clears it.
+    setupCommand: z
+      .string()
+      .trim()
+      .max(2000)
+      .nullable()
+      .transform((x) => x || null),
   })
   .partial()
   .strict()
@@ -233,6 +240,8 @@ export interface RunInput extends Launch {
   budgetCapUsd?: number;
   // Capability token for the platform tools of this run only (#47); never in the provider's env.
   platformToken?: string;
+  // #28: the project's setup command, run in a new worktree before the provider starts.
+  setupCommand?: string | null;
   // Earlier chat turns an OpenRouter conversation replays after the system message (#122).
   history?: HistoryMessage[];
 }

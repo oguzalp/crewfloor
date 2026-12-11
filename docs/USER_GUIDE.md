@@ -143,6 +143,8 @@ The runner validates the folder against `PROJECT_ROOTS` before execution. Adding
 
 For a Git project, ensure the repository has at least one commit. Each new run starts in a separate **worktree**, a working copy attached to the same repository. The default starting point is committed `HEAD`; uncommitted changes in your original checkout are not included. For a non-Git folder, work happens directly in that folder, with one writing run at a time.
 
+A new worktree has no installed dependencies or build output. To prepare it, open the project in **Settings → Projects** and enter a **Setup command**, for example `pnpm install --frozen-lockfile && pnpm build`. The host runner runs it with your shell in each new worktree before the agent starts (not when a run continues in its worktree), without Crewfloor's own secrets in its environment, for up to 15 minutes. Its output tail shows in the run's timeline; a failure fails the run with that output. Empty the field to turn it off.
+
 To retire a project, open it in **Settings → Projects** and select **Archive project**: its runs, chats and workflows stay as history, its workflows and schedules are switched off, it leaves every project picker and new runs in it are refused. It is refused while a run or a workflow is still active there. **Show archived** lists archived projects with **Restore** (workflows and schedules stay off). **Delete** works only for a project that was never used.
 
 ### 2. Describe the outcome
