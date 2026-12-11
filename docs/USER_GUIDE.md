@@ -395,6 +395,10 @@ A workflow sends a task through ordered steps, such as Developer then QA, with o
 - Each workflow card shows its steps, with the current step of every running task highlighted within a couple of seconds of a hand-off, and a table of the tasks it ran: current step, loops used, status and a link to the current run. **Cancel instance** ends the workflow for that task and cancels its current step run; the task keeps its status (`POST /api/v1/workflows/<id>/instances/<instance id>/cancel`). **Run again** on a task's latest ended instance (done, failed or cancelled) starts the workflow on that task once more as a new instance; the old one stays as history. A trigger still starts a workflow only once per task, and a task is never in two open workflows at a time.
 - A task runs a given workflow once. A workflow that has run keeps its history: disable it instead of deleting it.
 
+### Branch on a task label
+
+Add a step with **Runs on → Branch on a label (no agent)** to route a task by one of its labels, for example `needs-scoping` to an Architect step first and everything else straight to Developer. Fill in **Task has the label**, then where to go **If it has it** and **If not** (a later step, back to an earlier one, or the end). The branch starts no run: when the workflow reaches it, it reads the task's labels at that moment (ignoring case) and goes on in the same tick. Activity shows the check on the next hand-off, for example "needs-scoping: yes · Workflow → Ada: Scope (idle)". Labels come from the tracker (GitHub and Linear); a local task has none and takes **If not**. A branch counts toward the hand-off limit like any other step. To test several labels, chain two branch steps.
+
 ### Merge the pull request at the end of a workflow
 
 Add a step with **Runs on → Merge the pull request (no agent)** after the step that opens the pull request (the task must come from a GitHub source, and the previous step must print the pull request URL). Choose the project's merge policy and method in **Settings → Projects**:
