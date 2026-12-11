@@ -50,6 +50,8 @@ export async function prepareWorkspace(input: RunInput) {
   await fs.mkdir(path.join(runnerConfig.state, 'locks'), { recursive: true });
   let cwd = project;
   let isGit = false;
+  // #21: the commit the run started from, so the diff keeps changes the agent committed.
+  let base: string | null = null;
   try {
     await exec('git', ['-C', project, 'rev-parse', '--show-toplevel']);
     isGit = true;
@@ -84,12 +86,23 @@ export async function prepareWorkspace(input: RunInput) {
       cwd,
       stdout.trim(),
     ]);
+    base = stdout.trim();
   }
   const lock = path.join(
     runnerConfig.state,
     'locks',
     Buffer.from(cwd).toString('base64url') + '.lock',
   );
+  const baseFile = path.join(
+    runnerConfig.state,
+    'bases',
+    Buffer.from(cwd).toString('base64url') + '.base',
+  );
+  if (base) {
+    await fs.mkdir(path.dirname(baseFile), { recursive: true });
+    await fs.writeFile(baseFile, base, { mode: 0o600 });
+  } else if (isGit && input.worktree)
+    base = (await fs.readFile(baseFile, 'utf8').catch(() => '')).trim() || null;
   try {
     await fs.writeFile(lock, JSON.stringify({ pid: process.pid, runId: input.id }), {
       flag: 'wx',
@@ -138,7 +151,9 @@ export async function prepareWorkspace(input: RunInput) {
     release: () => fs.unlink(lock).catch(() => {}),
     diff: async () => {
       if (!isGit) return { text: 'Non-Git workspace: no Git diff available', files: [] };
-      const { stdout } = await exec('git', ['-C', cwd, 'diff', 'HEAD', '--no-ext-diff'], {
+      // Against the start commit: committed and uncommitted work both show (#21).
+      const from = base && /^[0-9a-f]{7,64}$/.test(base) ? base : 'HEAD';
+      const { stdout } = await exec('git', ['-C', cwd, 'diff', from, '--no-ext-diff', '--'], {
         maxBuffer: 2 * 1024 * 1024,
       });
       const untracked = await exec('git', [

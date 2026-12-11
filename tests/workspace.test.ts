@@ -61,6 +61,51 @@ describe('workspace protection', () => {
     expect(await fs.readFile(path.join(repo, 'file.txt'), 'utf8')).toBe('dirty original');
     await run.release();
   });
+  it('keeps committed work in the diff, also after a continuation (#21)', async () => {
+    const repo = path.join(temp, 'git21');
+    await fs.mkdir(repo);
+    await exec('git', ['init', repo]);
+    const commit = (dir: string, message: string) =>
+      exec('git', [
+        '-C',
+        dir,
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.invalid',
+        'commit',
+        '-am',
+        message,
+      ]);
+    await fs.writeFile(path.join(repo, 'a.txt'), 'start');
+    await exec('git', ['-C', repo, 'add', '.']);
+    await commit(repo, 'fixture');
+    const launch = (worktree?: string) =>
+      prepareWorkspace({
+        id: randomUUID(),
+        projectId: randomUUID(),
+        path: repo,
+        provider: 'codex',
+        prompt: 'fixture',
+        model: '',
+        baseRef: 'HEAD',
+        skillIds: [],
+        skills: [],
+        ...(worktree ? { worktree } : {}),
+      });
+    const run = await launch();
+    await exec('git', ['-C', run.cwd, 'checkout', '-b', 'alp-1-feature']);
+    await fs.writeFile(path.join(run.cwd, 'a.txt'), 'committed by agent');
+    await commit(run.cwd, 'agent work');
+    expect((await run.diff()).text).toContain('+committed by agent');
+    await run.release();
+    const next = await launch(run.cwd);
+    await fs.writeFile(path.join(next.cwd, 'b.txt'), 'new');
+    const { text } = await next.diff();
+    expect(text).toContain('+committed by agent');
+    expect(text).toContain('+++ b/b.txt');
+    await next.release();
+  });
   it('keeps worktrees outside the state dir and resumes legacy ones (#19)', async () => {
     const repo = path.join(temp, 'git19');
     await fs.mkdir(repo);
