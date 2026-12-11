@@ -72,6 +72,14 @@ pnpm setup          # creates .env with fresh APP_TOKEN, RUNNER_TOKEN and CREWFL
 pnpm start:local    # starts PostgreSQL, API, worker and web in Docker, plus the host runner
 ```
 
+`.env` is a hidden file (its name starts with a dot): list it with `ls -la`, or press **Cmd+Shift+.** in the macOS Finder. It exists only after `pnpm setup`.
+
+**A second clone on the same machine** (for example to try a new version) uses the same Docker project, ports and database volume as the first. Stop the first one with `pnpm stop:local`, and to keep its data apart, add a volume name to the second clone's `.env` before its first start:
+
+```sh
+echo 'DB_VOLUME=crewfloor-test_postgres-data' >> .env
+```
+
 Open **http://127.0.0.1:4311**. Then:
 
 1. **Create your account.** The setup screen asks once for `APP_TOKEN` from `.env`, then a username and a password. That account is the owner.
