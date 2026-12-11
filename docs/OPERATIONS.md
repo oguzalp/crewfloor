@@ -27,7 +27,7 @@ pnpm restore /absolute/path/to/backup.sql --confirm
 pnpm start:local
 ```
 
-Restoration pauses schedules and marks uncertain runs interrupted. It replaces the pg-boss queue schema before loading the backup so existing partition constraints do not block replacement. The restore and recovery updates run in one transaction; SQL errors roll back to the previous database state. Back up `.local/runner` separately while stopped to preserve journals, worktrees, and observation configuration. `.env` contains secrets and should be backed up separately with appropriate access controls. So does the runner key, `~/.crewfloor/runner-key` (or `CREWFLOOR_RUNNER_KEY`): keys pasted in Settings › Connections are stored in the database sealed to it and cannot be read without it. A restored database on a runner with another key shows those connections as **re-enter key**.
+Restoration pauses schedules and marks uncertain runs interrupted. It replaces the pg-boss queue schema before loading the backup so existing partition constraints do not block replacement. The restore and recovery updates run in one transaction; SQL errors roll back to the previous database state. Back up `.local/runner` (journals and observation configuration) and `~/.crewfloor/worktrees` (run worktrees, `RUNNER_WORKTREE_DIR`) separately while stopped. `.env` contains secrets and should be backed up separately with appropriate access controls. So does the runner key, `~/.crewfloor/runner-key` (or `CREWFLOOR_RUNNER_KEY`): keys pasted in Settings › Connections are stored in the database sealed to it and cannot be read without it. A restored database on a runner with another key shows those connections as **re-enter key**.
 
 ## External observation
 

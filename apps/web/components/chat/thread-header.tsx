@@ -5,7 +5,7 @@ import type { Runtime } from '@crewfloor/shared';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Avatar } from '../agents/org-chart';
-import { runtimes } from '../agents/editor-runtime';
+import { useRuntimeLabel } from '../agents/editor-runtime';
 import { departmentColor, usd } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
 import type { Conversation, Turn } from './chat-model';
@@ -26,6 +26,7 @@ export function ThreadHeader({
   onArchive: (archived: boolean) => void;
 }) {
   const { snapshot } = useWorkspace();
+  const runtimeLabel = useRuntimeLabel();
   const department = snapshot.departments.find((d) => d.id === agent?.departmentId);
   const project = findProject(snapshot, conversation.projectId);
   const runtime = agent?.runtime as Runtime | undefined;
@@ -43,7 +44,7 @@ export function ThreadHeader({
             {agent?.name ?? 'Unknown agent'} · {agent?.role || 'No role'} ·{' '}
             {department?.name ?? 'No department'}
           </span>
-          {runtime && <Badge>{runtimes[runtime]?.label ?? runtime}</Badge>}
+          {agent && <Badge>{runtimeLabel(agent)}</Badge>}
           <span>{project?.name ?? 'Project'}</span>
           {worktree && (
             <span className="flex items-center gap-1 font-mono text-2xs">

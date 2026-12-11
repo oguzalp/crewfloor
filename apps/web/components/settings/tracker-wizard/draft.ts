@@ -34,6 +34,9 @@ export type Draft = {
   container: string;
   projectId: string;
   labels: string[];
+  /** Linear (#24): issues with any of these labels or in these states are left out. */
+  excludeLabels: string[];
+  excludeStates: string[];
   milestone: string;
   statuses: string[];
   section: string;
@@ -50,6 +53,8 @@ export type Draft = {
 const emptyFilters = {
   projectId: '',
   labels: [] as string[],
+  excludeLabels: [] as string[],
+  excludeStates: [] as string[],
   milestone: '',
   statuses: [] as string[],
   section: '',
@@ -101,6 +106,8 @@ export function draftFromSource(source: Row): Draft {
     container: container[source.kind] ?? '',
     projectId: c.projectId ?? '',
     labels: c.labels ?? [],
+    excludeLabels: c.excludeLabels ?? [],
+    excludeStates: c.excludeStates ?? [],
     milestone: c.milestone ? String(c.milestone) : '',
     statuses: c.statuses ?? [],
     section: c.section ?? '',
@@ -128,6 +135,8 @@ export function toConfig(d: Draft): Row {
       teamKey: d.container,
       projectId: d.projectId,
       labels: d.labels,
+      excludeLabels: d.excludeLabels,
+      excludeStates: d.excludeStates,
       statusStates: named(d.names),
     };
   if (d.kind === 'jira')

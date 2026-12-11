@@ -38,11 +38,20 @@ export async function githubRepo(cwd: string) {
     return undefined; // Not a Git folder, or no origin: the run goes ahead without it.
   }
 }
+/** Where a continuation may resume: the worktree root, plus the pre-#19 one inside the state dir. */
+async function worktreeRoots() {
+  const roots = [runnerConfig.worktrees, path.join(runnerConfig.state, 'worktrees')];
+  const real = await Promise.all(roots.map((r) => fs.realpath(r).catch(() => null)));
+  return real.filter((r): r is string => r !== null);
+}
+
 export async function prepareWorkspace(input: RunInput) {
   const project = await validateProject(input.path);
   await fs.mkdir(path.join(runnerConfig.state, 'locks'), { recursive: true });
   let cwd = project;
   let isGit = false;
+  // #21: the commit the run started from, so the diff keeps changes the agent committed.
+  let base: string | null = null;
   try {
     await exec('git', ['-C', project, 'rev-parse', '--show-toplevel']);
     isGit = true;
@@ -51,10 +60,7 @@ export async function prepareWorkspace(input: RunInput) {
   }
   if (input.worktree) {
     const target = await fs.realpath(input.worktree);
-    if (
-      target !== project &&
-      !within(await fs.realpath(path.join(runnerConfig.state, 'worktrees')), target)
-    )
+    if (target !== project && !(await worktreeRoots()).some((r) => within(r, target)))
       throw new Error('Invalid continuation worktree');
     cwd = target;
   } else if (isGit) {
@@ -68,7 +74,7 @@ export async function prepareWorkspace(input: RunInput) {
       '--end-of-options',
       `${ref}^{commit}`,
     ]);
-    cwd = path.join(runnerConfig.state, 'worktrees', input.id);
+    cwd = path.join(runnerConfig.worktrees, input.id);
     await fs.mkdir(path.dirname(cwd), { recursive: true });
     await exec('git', [
       '-C',
@@ -80,12 +86,23 @@ export async function prepareWorkspace(input: RunInput) {
       cwd,
       stdout.trim(),
     ]);
+    base = stdout.trim();
   }
   const lock = path.join(
     runnerConfig.state,
     'locks',
     Buffer.from(cwd).toString('base64url') + '.lock',
   );
+  const baseFile = path.join(
+    runnerConfig.state,
+    'bases',
+    Buffer.from(cwd).toString('base64url') + '.base',
+  );
+  if (base) {
+    await fs.mkdir(path.dirname(baseFile), { recursive: true });
+    await fs.writeFile(baseFile, base, { mode: 0o600 });
+  } else if (isGit && input.worktree)
+    base = (await fs.readFile(baseFile, 'utf8').catch(() => '')).trim() || null;
   try {
     await fs.writeFile(lock, JSON.stringify({ pid: process.pid, runId: input.id }), {
       flag: 'wx',
@@ -142,7 +159,9 @@ export async function prepareWorkspace(input: RunInput) {
     release: () => fs.unlink(lock).catch(() => {}),
     diff: async () => {
       if (!isGit) return { text: 'Non-Git workspace: no Git diff available', files: [] };
-      const { stdout } = await exec('git', ['-C', cwd, 'diff', 'HEAD', '--no-ext-diff'], {
+      // Against the start commit: committed and uncommitted work both show (#21).
+      const from = base && /^[0-9a-f]{7,64}$/.test(base) ? base : 'HEAD';
+      const { stdout } = await exec('git', ['-C', cwd, 'diff', from, '--no-ext-diff', '--'], {
         maxBuffer: 2 * 1024 * 1024,
       });
       const untracked = await exec('git', [

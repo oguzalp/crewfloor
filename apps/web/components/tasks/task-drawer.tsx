@@ -6,7 +6,7 @@ import { Drawer } from '../ui/drawer';
 import { EmptyState } from '../ui/empty-state';
 import { Markdown } from '../ui/markdown';
 import { SelectField } from '../ui/select-field';
-import { label, short } from '../shell/lib/format';
+import { ended, label, short } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
 import { taskStatuses } from './task-card';
 import { TaskComments } from './task-comments';
@@ -15,8 +15,23 @@ import { mergeRuns, useRunsPage } from '../runs/use-runs-page';
 import { TaskActions } from './task-actions';
 import { TaskDependencies } from './task-dependencies';
 import { TaskWorkflow } from './task-workflow';
+import { taskKey } from './task-key';
 
 type Row = Record<string, any>;
+
+/** The Launch prompt for a task: its title, tracker link and brief (#22). */
+export function taskPrompt(task: Row) {
+  return [`Work on this task: ${task.title}`, task.externalUrl, task.description?.trim()]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/** The agent of the task's newest run, else of the newest run overall; only active agents. */
+export function lastAgentId(taskRuns: Row[], allRuns: Row[], agents: Row[]) {
+  const active = new Set(agents.filter((a) => !a.archivedAt).map((a) => a.id));
+  return [...taskRuns, ...allRuns].find((r) => r.agentId && active.has(r.agentId))?.agentId as
+    string | undefined;
+}
 
 /** Task detail (#189): description, status, goal, the tracker thread (#220) and the task's runs. */
 export function TaskDrawer({ task, onClose }: { task: Row | null; onClose: () => void }) {
@@ -30,12 +45,14 @@ export function TaskDrawer({ task, onClose }: { task: Row | null; onClose: () =>
         older.runs,
       )
     : [];
+  // #20: the newest run that ended with a reply, so the task shows what was done.
+  const latest = runs.find((r) => r.reply && ended(r.status));
   return (
     <Drawer
       open={!!task}
       onOpenChange={(v) => !v && onClose()}
       title={task?.title ?? 'Task'}
-      description={task ? `TASK · ${short(task.id)}` : undefined}
+      description={task ? (taskKey(task) ?? `TASK · ${short(task.id)}`) : undefined}
     >
       {task && (
         <div className="flex flex-col gap-6 p-6">
@@ -73,6 +90,15 @@ export function TaskDrawer({ task, onClose }: { task: Row | null; onClose: () =>
           </div>
           <section className="flex flex-col gap-2">
             <h3 className="text-sm font-semibold">Description</h3>
+            {task.labels?.length > 0 && (
+              <div className="flex flex-wrap gap-1" aria-label="Labels">
+                {task.labels.map((l: string) => (
+                  <span key={l} className="task-chip">
+                    {l}
+                  </span>
+                ))}
+              </div>
+            )}
             {task.description ? (
               <Markdown text={task.description} />
             ) : (
@@ -107,12 +133,25 @@ export function TaskDrawer({ task, onClose }: { task: Row | null; onClose: () =>
                 size="sm"
                 onClick={() => {
                   onClose();
-                  openLaunch({ taskId: task.id });
+                  // #22: start from the task's brief and the agent that last worked on it.
+                  openLaunch({
+                    taskId: task.id,
+                    prompt: taskPrompt(task),
+                    agentId: lastAgentId(runs, snapshot.runs, snapshot.agents),
+                  });
                 }}
               >
                 <Play size={12} /> Start linked run
               </Button>
             </div>
+            {latest && (
+              <div className="run-reply" aria-label="Latest result">
+                <small className="text-muted-foreground">
+                  Latest result · <Link href={`/runs/${latest.id}`}>{short(latest.id)}</Link>
+                </small>
+                <Markdown text={latest.reply} />
+              </div>
+            )}
             {runs.length ? (
               runs.map((r) => (
                 <Link className="task-run-link" key={r.id} href={`/runs/${r.id}`}>

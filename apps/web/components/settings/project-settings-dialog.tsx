@@ -72,6 +72,25 @@ export function ProjectSettingsDialog({
               The merge waits until each named check has run on the pull request and succeeded.
             </span>
           </label>
+          <h3 className="text-sm font-semibold">Runs</h3>
+          <label className="field">
+            Setup command
+            <input
+              key={p.setupCommand ?? ''}
+              aria-label={`Setup command for ${p.name}`}
+              placeholder="e.g. pnpm install --frozen-lockfile && pnpm build"
+              defaultValue={p.setupCommand ?? ''}
+              onBlur={(e) => {
+                const command = e.target.value.trim();
+                if (command !== (p.setupCommand ?? ''))
+                  void save({ setupCommand: command || null }, 'Setup command saved');
+              }}
+            />
+            <span className="text-xs text-muted-foreground">
+              Runs in each new worktree before the agent starts, on the host runner with your shell.
+              A failure fails the run with its output.
+            </span>
+          </label>
           <h3 className="text-sm font-semibold">CEO plans</h3>
           <label className="flex items-center gap-2 text-sm">
             <input

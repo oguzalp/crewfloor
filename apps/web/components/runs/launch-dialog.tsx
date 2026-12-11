@@ -26,10 +26,12 @@ export function LaunchDialog() {
       }
     >
       <LaunchFields
+        key={JSON.stringify(launchRequest)}
         data={snapshot}
         projectId={selectedProject || undefined}
         prompt={launchRequest?.prompt}
         agentId={launchRequest?.agentId}
+        forTask={!!taskId}
       />
     </FormDialog>
   );

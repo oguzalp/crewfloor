@@ -19,7 +19,7 @@ import {
   RecentRuns,
   Subagents,
 } from './agent-panel-sections';
-import { runtimes } from './editor-runtime';
+import { useRuntimeLabel } from './editor-runtime';
 import { KillSwitchControls } from './kill-switch-controls';
 import { AgentQuality } from '../metrics/agent-quality';
 import { departmentColor } from '../shell/lib/format';
@@ -47,6 +47,7 @@ export function AgentPanel() {
 
 function AgentDetails({ agent }: { agent: Row }) {
   const { snapshot, openLaunch, setAgentEditor, act, request } = useWorkspace();
+  const runtimeLabel = useRuntimeLabel();
   const router = useRouter();
   // The agent's latest open conversation, or a new chat with it.
   const chat = () =>
@@ -85,9 +86,7 @@ function AgentDetails({ agent }: { agent: Row }) {
         </div>
       </header>
       <div className="flex flex-wrap gap-1">
-        <Badge variant={runtimeTag[agent.runtime as Runtime]}>
-          {runtimes[agent.runtime as Runtime]?.label ?? agent.runtime}
-        </Badge>
+        <Badge variant={runtimeTag[agent.runtime as Runtime]}>{runtimeLabel(agent)}</Badge>
         <Badge>{agent.model || 'default model'}</Badge>
         <Badge variant={state.variant}>{state.text}</Badge>
         {agent.archivedAt && <Badge>Retired</Badge>}

@@ -131,5 +131,16 @@ test('project settings save auto-confirm and the plan task limit', async ({ page
       const p = state.projects.find((x: { id: string }) => x.id === projectId);
       return [p.autoConfirmPlans, p.planTaskLimit];
     })
-    .toEqual([true, 7]);
+    .toEqual([true, 7]); // #28: the setup command saves on blur, and an empty field clears it.
+  const setup = page.getByLabel(`Setup command for ${name}`);
+  const saved = async () => {
+    const state = await (await page.request.get('/api/v1/state')).json();
+    return state.projects.find((x: { id: string }) => x.id === projectId).setupCommand;
+  };
+  await setup.fill('pnpm install && pnpm build');
+  await setup.blur();
+  await expect.poll(saved).toBe('pnpm install && pnpm build');
+  await setup.fill('');
+  await setup.blur();
+  await expect.poll(saved).toBeNull();
 });

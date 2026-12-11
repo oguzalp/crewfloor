@@ -51,7 +51,7 @@ pnpm install
 pnpm setup
 ```
 
-Open the generated `.env` file locally and check these settings:
+Open the generated `.env` file locally and check these settings. It is a hidden file (its name starts with a dot): `ls -la` lists it, and **Cmd+Shift+.** shows it in the macOS Finder. A second clone on the same machine shares the first one's Docker project and database volume; stop the first one and add `DB_VOLUME=<name>_postgres-data` to the second clone's `.env` before its first start to keep the data apart.
 
 | Setting             | What to do                                                                                                                                                                                      |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -143,6 +143,8 @@ The runner validates the folder against `PROJECT_ROOTS` before execution. Adding
 
 For a Git project, ensure the repository has at least one commit. Each new run starts in a separate **worktree**, a working copy attached to the same repository. The default starting point is committed `HEAD`; uncommitted changes in your original checkout are not included. For a non-Git folder, work happens directly in that folder, with one writing run at a time.
 
+A new worktree has no installed dependencies or build output. To prepare it, open the project in **Settings → Projects** and enter a **Setup command**, for example `pnpm install --frozen-lockfile && pnpm build`. The host runner runs it with your shell in each new worktree before the agent starts (not when a run continues in its worktree), without Crewfloor's own secrets in its environment, for up to 15 minutes. Its output tail shows in the run's timeline; a failure fails the run with that output. Empty the field to turn it off.
+
 To retire a project, open it in **Settings → Projects** and select **Archive project**: its runs, chats and workflows stay as history, its workflows and schedules are switched off, it leaves every project picker and new runs in it are refused. It is refused while a run or a workflow is still active there. **Show archived** lists archived projects with **Restore** (workflows and schedules stay off). **Delete** works only for a project that was never used.
 
 ### 2. Describe the outcome
@@ -162,11 +164,11 @@ Example context:
 
 On the task card, select **Start linked run**.
 
-If you have agents, choose one under **Agent** or keep **Custom agent**. An agent brings its runtime, instructions, skills and permissions, so **Provider** is hidden; **Model** is an optional override of the agent's model.
+If you have agents, **Agent** starts on the agent that last worked on this task (else the last agent used, else your first agent other than the CEO). An agent brings its runtime, instructions, skills and permissions, so **Provider** is hidden; **Model** is an optional override of the agent's model. **No agent (custom)** runs with provider defaults, asks for every permission and keeps your own MCP servers; choose it only on purpose.
 
-With **Custom agent**, select the **Project** and **Provider**: Codex or Claude. Leave **Model** empty to use the provider default, or enter a model supported by your provider.
+With **No agent (custom)**, select the **Project** and **Provider**: Codex or Claude. Leave **Model** empty to use the provider default, or enter a model supported by your provider.
 
-1. Fill in **What should the agent do?** Copy or adapt the task context here: the linked task's description is not automatically inserted into this prompt.
+1. **What should the agent do?** starts with the task's title, tracker link and description. Add instructions or trim it as needed.
 2. Leave **Git base ref** as `HEAD`, or enter the committed branch, tag, or commit you want to start from.
 3. Select any library **Skills** you want the run to use.
 4. Select **Launch agent**.
@@ -189,10 +191,11 @@ Opening a run shows its workspace at `/runs/<id>`, next to the run list:
 
 | Area                    | What you will find                                                                                                                                                                                            |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Result**              | The agent's final answer once the run has ended; the task's drawer shows the latest one under **Runs**.                                                                                                       |
 | **Conversation**        | Streamed agent responses.                                                                                                                                                                                     |
 | **Execution timeline**  | Status changes, tool events, session details, and errors. Expand an entry for details.                                                                                                                        |
 | **Usage**               | Tokens per model (input, output, cache read, cache write 5m and 1h) and the recorded cost; the provider's estimate shows beside it when it differs. "No usage reported" and a dash mean unreported, not zero. |
-| **Changes & artifacts** | The reported changes, including a Git diff when available. Large output may be truncated.                                                                                                                     |
+| **Changes & artifacts** | The reported changes, including a Git diff against the commit the run started from (committed and uncommitted work). Large output may be truncated.                                                           |
 | Worktree path           | The folder containing this run's work. Open it in your editor for a full review.                                                                                                                              |
 
 ### Understand run status
@@ -629,7 +632,7 @@ Crewfloor can import the issues of one Linear project in one team as tasks and k
 2. In **Settings → Connections**, add a connection of kind **Linear API key (issues read/write)** with the environment variable name `LINEAR_API_KEY`.
 3. In **Settings → Trackers**, select **Add tracker** ([the five steps](#import-github-issues)). Pick the team and project, optionally labels (an issue needs all of them), and the states for **In progress**, **Review** and **Blocked**. A new source pre-fills them from the team's started states.
 
-The next sync imports the project's open issues (not completed, canceled or duplicate). Completed and canceled issues mark their task done; a started issue is in progress, and an issue in a state picked in the mapping gets that status. Moving a task on the board moves the issue: done goes to the team's first completed state, a named status to its state, and the rest to the first started or unstarted state. Pick a state for **Review** and **Blocked**: Linear has no state type for them, so without one the next sync turns them back into in progress. When a run on such a task finishes or fails, Crewfloor posts one comment with the run's final answer and the error.
+The next sync imports the project's open issues (not completed, canceled or duplicate). Under **Filters**, **Leave out issues with any of these labels** (for example `manual`, `needs-scoping`) and **Leave out issues in these states** (for example Backlog) keep issues out of every sync and out of the pick list; an issue already imported stops updating once it matches one. Imported tasks show the issue id (for example `ALP-93`) on the card and its labels in the drawer. Completed and canceled issues mark their task done; a started issue is in progress, and an issue in a state picked in the mapping gets that status. Moving a task on the board moves the issue: done goes to the team's first completed state, a named status to its state, and the rest to the first started or unstarted state. Pick a state for **Review** and **Blocked**: Linear has no state type for them, so without one the next sync turns them back into in progress. When a run on such a task finishes or fails, Crewfloor posts one comment with the run's final answer and the error.
 
 **Check it works:** **Settings → Trackers** shows the last sync and, in red, a rejected key, a rate limit, or an unknown team or project.
 
@@ -737,7 +740,7 @@ Speech uses your browser's built-in voices; nothing is sent to a speech service.
 - **Retention:** Under **Policies**, enter 7–3650 days and select **Save retention**. The default is 30 days. Retention cleans old terminal-run events and external observations; it does not automatically remove worktrees or provider history.
 - **Backup from Settings:** In **Settings → Backup & restore**, select **Back up now** (the host runner must be connected). The host runner writes the same file `pnpm backup` writes, in the `backups/` folder; it appears in the panel within a few seconds.
 - **Restore from Settings:** Works only on the Docker stack (`pnpm start:local`), with no unfinished runs. Pick a file from `backups/` (drop a `pnpm backup` file there to restore it), type `RESTORE` and select **Restore…**. The api, worker and web services restart; Crewfloor reloads in about a minute. Schedules are paused and unfinished runs are marked interrupted. A failed restore leaves the database unchanged and shows the error in the panel. If the host runner stops mid-restore, only the database is left running: run `pnpm start:local`.
-- **Backup:** From the application folder, run `pnpm backup`. The command reports the SQL backup location. Back up `.local/runner` separately while stopped to retain journals and worktrees. Keep a private backup of `.env` as well, and of `~/.crewfloor/runner-key` (or `CREWFLOOR_RUNNER_KEY`): pasted keys can only be read with it. If it is lost or replaced, every pasted-key connection shows **re-enter key** until you paste its key again. See the [backup and restore procedure](OPERATIONS.md#recovery-and-backups) before restoring data.
+- **Backup:** From the application folder, run `pnpm backup`. The command reports the SQL backup location. Back up `.local/runner` (journals) and `~/.crewfloor/worktrees` (run worktrees) separately while stopped. Keep a private backup of `.env` as well, and of `~/.crewfloor/runner-key` (or `CREWFLOOR_RUNNER_KEY`): pasted keys can only be read with it. If it is lost or replaced, every pasted-key connection shows **re-enter key** until you paste its key again. See the [backup and restore procedure](OPERATIONS.md#recovery-and-backups) before restoring data.
 
 Managed execution for Cursor and DeepSeek remains planned. Cursor local observation is available through hooks. Remote access is not supported in this release; see [Members and roles](#members-and-roles) for more people on one Crewfloor.
 
