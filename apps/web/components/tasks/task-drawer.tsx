@@ -18,6 +18,20 @@ import { TaskWorkflow } from './task-workflow';
 
 type Row = Record<string, any>;
 
+/** The Launch prompt for a task: its title, tracker link and brief (#22). */
+export function taskPrompt(task: Row) {
+  return [`Work on this task: ${task.title}`, task.externalUrl, task.description?.trim()]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/** The agent of the task's newest run, else of the newest run overall; only active agents. */
+export function lastAgentId(taskRuns: Row[], allRuns: Row[], agents: Row[]) {
+  const active = new Set(agents.filter((a) => !a.archivedAt).map((a) => a.id));
+  return [...taskRuns, ...allRuns].find((r) => r.agentId && active.has(r.agentId))?.agentId as
+    string | undefined;
+}
+
 /** Task detail (#189): description, status, goal, the tracker thread (#220) and the task's runs. */
 export function TaskDrawer({ task, onClose }: { task: Row | null; onClose: () => void }) {
   const { snapshot, act, request, openLaunch } = useWorkspace();
@@ -109,7 +123,12 @@ export function TaskDrawer({ task, onClose }: { task: Row | null; onClose: () =>
                 size="sm"
                 onClick={() => {
                   onClose();
-                  openLaunch({ taskId: task.id });
+                  // #22: start from the task's brief and the agent that last worked on it.
+                  openLaunch({
+                    taskId: task.id,
+                    prompt: taskPrompt(task),
+                    agentId: lastAgentId(runs, snapshot.runs, snapshot.agents),
+                  });
                 }}
               >
                 <Play size={12} /> Start linked run

@@ -13,14 +13,20 @@ export function LaunchFields({
   projectId,
   prompt,
   agentId,
+  forTask,
 }: {
   data: Snapshot;
   projectId?: string;
   prompt?: string;
   agentId?: string;
+  forTask?: boolean;
 }) {
   const agents = data.agents.filter((a) => !a.archivedAt);
-  const [chosenId, setChosenId] = useState(agentId || '');
+  // #22: a task run defaults to an agent, so its permissions and connections apply; going
+  // without one is an explicit choice.
+  const [chosenId, setChosenId] = useState(
+    agentId || (forTask ? (agents.find((a) => a.role !== 'ceo') ?? agents[0])?.id || '' : ''),
+  );
   const agent = agents.find((a) => a.id === chosenId);
   return (
     <div>
@@ -31,7 +37,11 @@ export function LaunchFields({
             value={agent?.id || ''}
             onChange={(e) => setChosenId(e.target.value)}
           >
-            <option value="">Custom agent</option>
+            <option value="">
+              {forTask
+                ? 'No agent (custom: provider defaults, your own MCP servers)'
+                : 'Custom agent'}
+            </option>
             {agents.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
