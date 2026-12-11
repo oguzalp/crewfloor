@@ -1,9 +1,9 @@
-import { heldBy, type Runtime } from '@crewfloor/shared';
+import { heldBy } from '@crewfloor/shared';
 import { Badge } from '../ui/badge';
 import { departmentColor } from '../shell/lib/format';
 import { readKillSwitch } from '../shell/lib/kill-switch';
 import { useWorkspace } from '../shell/workspace';
-import { runtimes } from './editor-runtime';
+import { useRuntimeLabel } from './editor-runtime';
 import { KillSwitchControls } from './kill-switch-controls';
 
 type Row = Record<string, any>;
@@ -54,6 +54,7 @@ export function OrgChart({
   onOpen: (agent: Row) => void;
 }) {
   const killSwitch = readKillSwitch(useWorkspace().snapshot.settings);
+  const label = useRuntimeLabel();
   const known = new Set(departments.map((d) => d.id));
   const columns: Column[] = departments.map((d) => ({
     key: d.id,
@@ -113,7 +114,7 @@ export function OrgChart({
                     </strong>
                     <small className="block truncate text-xs text-muted">{agent.role}</small>
                     <small className="block truncate text-xs text-faint">
-                      {runtimes[agent.runtime as Runtime]?.label} · {agent.model || 'default'}
+                      {label(agent)} · {agent.model || 'default'}
                     </small>
                     {elsewhere && (
                       <small className="block truncate text-xs text-faint">

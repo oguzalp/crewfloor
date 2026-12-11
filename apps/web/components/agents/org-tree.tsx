@@ -12,12 +12,12 @@ import {
   type NodeProps,
   useReactFlow,
 } from '@xyflow/react';
-import { heldBy, type Runtime } from '@crewfloor/shared';
+import { heldBy } from '@crewfloor/shared';
 import { Badge } from '../ui/badge';
 import { departmentColor } from '../shell/lib/format';
 import { readKillSwitch } from '../shell/lib/kill-switch';
 import { useWorkspace } from '../shell/workspace';
-import { runtimes } from './editor-runtime';
+import { useRuntimeLabel } from './editor-runtime';
 import { Avatar } from './org-chart';
 import { NODE_HEIGHT, NODE_WIDTH, ROOT_ID, layoutOrg } from './org-layout';
 
@@ -26,6 +26,7 @@ type CardData = { agent?: Row; department?: string; paused?: boolean; onOpen?: (
 
 function AgentNode({ data }: NodeProps<Node<CardData>>) {
   const { agent, department, paused, onOpen } = data;
+  const label = useRuntimeLabel();
   const color = agent ? departmentColor(department ?? '') : 'var(--dept-ceo)';
   return (
     <>
@@ -46,7 +47,7 @@ function AgentNode({ data }: NodeProps<Node<CardData>>) {
           </small>
           {agent && (
             <small className="block truncate text-xs text-faint">
-              {department ?? 'No department'} · {runtimes[agent.runtime as Runtime]?.label}
+              {department ?? 'No department'} · {label(agent)}
             </small>
           )}
         </span>

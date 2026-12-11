@@ -1,23 +1,18 @@
 import { runtimeCatalog, type Runtime } from '@crewfloor/shared';
+import { runtimeLabel, runtimes } from './runtimes';
+
+export { runtimeLabel, runtimes };
 import { useWorkspace } from '../shell/workspace';
 import { applyRuntime, type FormContext } from './agent-form';
 import { EditorField, Section, type SectionProps } from './editor-field';
 import { SelectField } from '../ui/select-field';
 
-export const runtimes: Record<Runtime, { label: string; description: string }> = {
-  claude: {
-    label: 'Claude Agent SDK',
-    description: 'Coding agents: files, Bash, git, subagents, hooks, MCP.',
-  },
-  codex: {
-    label: 'Codex CLI',
-    description: 'Code with OpenAI Codex; its own sandbox and approvals.',
-  },
-  openrouter: {
-    label: 'OpenRouter',
-    description: 'Any catalog model; tool calling and MCP for non-coding work.',
-  },
-};
+/** `runtimeLabel` bound to the workspace's connections. */
+export function useRuntimeLabel() {
+  const { snapshot } = useWorkspace();
+  return (agent: { runtime?: string; connectionId?: string | null }) =>
+    runtimeLabel(agent, snapshot.connections);
+}
 
 const connectionNotes: Record<string, string> = {
   anthropic_key: 'Uses this Anthropic API key, resolved on the runner host at run start.',
