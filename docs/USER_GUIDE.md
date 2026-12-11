@@ -162,11 +162,11 @@ Example context:
 
 On the task card, select **Start linked run**.
 
-If you have agents, choose one under **Agent** or keep **Custom agent**. An agent brings its runtime, instructions, skills and permissions, so **Provider** is hidden; **Model** is an optional override of the agent's model.
+If you have agents, **Agent** starts on the agent that last worked on this task (else the last agent used, else your first agent other than the CEO). An agent brings its runtime, instructions, skills and permissions, so **Provider** is hidden; **Model** is an optional override of the agent's model. **No agent (custom)** runs with provider defaults, asks for every permission and keeps your own MCP servers; choose it only on purpose.
 
-With **Custom agent**, select the **Project** and **Provider**: Codex or Claude. Leave **Model** empty to use the provider default, or enter a model supported by your provider.
+With **No agent (custom)**, select the **Project** and **Provider**: Codex or Claude. Leave **Model** empty to use the provider default, or enter a model supported by your provider.
 
-1. Fill in **What should the agent do?** Copy or adapt the task context here: the linked task's description is not automatically inserted into this prompt.
+1. **What should the agent do?** starts with the task's title, tracker link and description. Add instructions or trim it as needed.
 2. Leave **Git base ref** as `HEAD`, or enter the committed branch, tag, or commit you want to start from.
 3. Select any library **Skills** you want the run to use.
 4. Select **Launch agent**.
