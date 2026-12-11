@@ -11,6 +11,13 @@ export const runnerConfig = {
   api: process.env.API_URL || 'http://127.0.0.1:4310',
   token: process.env.RUNNER_TOKEN || '',
   state: path.resolve(root, process.env.RUNNER_STATE_DIR || '.local/runner'),
+  // #19: outside any checkout, so a run never picks up Crewfloor's own ESLint, Vitest or tsconfig.
+  worktrees: path.resolve(
+    (process.env.RUNNER_WORKTREE_DIR || '~/.crewfloor/worktrees').replace(
+      /^~(?=$|\/)/,
+      os.homedir(),
+    ),
+  ),
   roots: (process.env.PROJECT_ROOTS || '~/Projects')
     .split(',')
     .map((x) => path.resolve(x.trim().replace(/^~/, os.homedir()))),
