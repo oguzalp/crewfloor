@@ -218,6 +218,10 @@ async function execute(command: any) {
           ...(workspace ? { worktree: workspace.cwd } : {}),
           ...(repo ? { repo } : {}),
         });
+        for (const slug of workspace?.projectSkills ?? [])
+          await emit(input.id, 'error', {
+            message: `Skill ${slug}: the project has its own copy, which this run uses instead of the library's`,
+          });
         for (const name of input.mcpUnconfigured ?? [])
           await emit(input.id, 'error', { message: `MCP server ${name} is not configured` });
         // Uninstalled since the last scan: the run goes ahead without it, as with MCP placeholders.

@@ -83,6 +83,43 @@ describe('workspace protection', () => {
       await run.release();
     }
   });
+  it('keeps a skill the project ships and reports it instead of failing (#25)', async () => {
+    const repo = path.join(temp, 'git25');
+    await fs.mkdir(path.join(repo, '.claude/skills/review'), { recursive: true });
+    await exec('git', ['init', repo]);
+    const own = '---\nname: review\ndescription: Project\n---\nProject copy';
+    await fs.writeFile(path.join(repo, '.claude/skills/review/SKILL.md'), own);
+    await exec('git', ['-C', repo, 'add', '.']);
+    await exec('git', [
+      '-C',
+      repo,
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.invalid',
+      'commit',
+      '-m',
+      'fixture',
+    ]);
+    const run = await prepareWorkspace({
+      id: randomUUID(),
+      projectId: randomUUID(),
+      path: repo,
+      provider: 'claude',
+      prompt: 'fixture',
+      model: '',
+      baseRef: 'HEAD',
+      skillIds: [],
+      skills: [
+        { slug: 'review', content: '---\nname: review\ndescription: Library\n---\nLibrary' },
+      ],
+    });
+    expect(run.projectSkills).toEqual(['review']);
+    expect(await fs.readFile(path.join(run.cwd, '.claude/skills/review/SKILL.md'), 'utf8')).toBe(
+      own,
+    );
+    await run.release();
+  });
   it('locks non-Git folders and detects skill export collisions', async () => {
     const repo = path.join(temp, 'plain');
     await fs.mkdir(repo);

@@ -7,6 +7,11 @@ const count = z.number().int().nonnegative();
 export const projectFilesReportSchema = z.object({
   projects: z.array(z.object({ projectId: z.guid(), lines: count, characters: count })).max(1000),
   errors: z.array(z.string().max(1000)).max(50),
+  // #25: skill folders the project ships (`.claude/skills`, `.agents/skills`); runs load them.
+  skills: z
+    .array(z.object({ projectId: z.guid(), slugs: z.array(z.string().min(1).max(100)).max(200) }))
+    .max(1000)
+    .default([]),
 });
 export type ProjectFilesReport = z.infer<typeof projectFilesReportSchema>;
 

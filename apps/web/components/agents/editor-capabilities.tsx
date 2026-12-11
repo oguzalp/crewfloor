@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { useWorkspace } from '../shell/workspace';
 import { skillOn, toggleSkill } from './agent-form';
+import { projectSkills } from './project-skills';
 import { ContextCost } from './context-cost';
 import { Chips, EditorField, Section, type SectionProps } from './editor-field';
 import { MarkdownEditor } from '../ui/markdown-editor';
@@ -67,6 +68,12 @@ export function SkillsMcpSection({
         <small className="error-text">{errors.skillIds || errors.disabledSkillIds}</small>
       )}
       <SkillPins form={form} set={set} errors={errors} />
+      {projectSkills(snapshot.settings, snapshot.projects).map(({ project, slugs }) => (
+        <p key={project} className="text-xs text-muted" aria-label={`Skills from ${project}`}>
+          <strong>From the project {project}:</strong> {slugs.join(', ')}. Runs there load them on
+          their own; a library skill of the same name gives way to the project&apos;s copy.
+        </p>
+      ))}
       <span className="text-label font-medium">MCP access</span>
       {snapshot.mcpServers.length ? (
         <Chips
