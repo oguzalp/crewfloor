@@ -5,6 +5,7 @@ import {
   runtimeDefaults,
   type AgentInput,
   type AgentTemplateKey,
+  type CommandRules,
   type PermissionDefaults,
   type Runtime,
 } from '@crewfloor/shared';
@@ -22,6 +23,8 @@ export type FormContext = {
   mcpServers: { id: string; name: string }[];
   /** Saved in Settings → Policies; missing runtimes use the built-in defaults. */
   permissionDefaults?: PermissionDefaults;
+  /** #26: saved in Settings → Policies; new agents start with them. */
+  commandRuleDefaults?: CommandRules;
 };
 
 const money = (value: number | null) => (value === null ? '' : String(value));
@@ -54,6 +57,7 @@ export function agentToForm(a: AgentInput): AgentForm {
     disabledPluginIds: a.disabledPluginIds,
     disabledSkillIds: a.disabledSkillIds,
     extraDisabledTools: a.extraDisabledTools,
+    commandRules: a.commandRules ?? { allow: [], deny: [] },
   };
 }
 
@@ -113,6 +117,7 @@ export function templateForm(key: AgentTemplateKey, name: string, ctx: FormConte
     reportsTo: null,
     connectionId: firstConnection(template.fields.runtime, ctx.connections),
     permissions: permissionsFor(template.fields.runtime, ctx.permissionDefaults),
+    commandRules: ctx.commandRuleDefaults ?? template.fields.commandRules,
     skillIds,
     skillPins: {},
     mcpGrants,

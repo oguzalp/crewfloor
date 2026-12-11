@@ -7,6 +7,8 @@ export type ConfigHashInput = {
   effort: string | null | undefined;
   instructions: string;
   disallowedTools: string[];
+  /** #26: absent or empty leaves the hash as it was before command rules. */
+  allowedTools?: string[];
   toolSearch: ToolSearchMode | null;
   skills: { slug: string; revision: number }[];
   plugins: RunPlugin[];
@@ -27,6 +29,7 @@ export function configHash(c: ConfigHashInput) {
     effort: c.effort ?? null,
     instructions: c.instructions,
     disallowedTools: [...c.disallowedTools].sort(byText),
+    ...(c.allowedTools?.length ? { allowedTools: [...c.allowedTools].sort(byText) } : {}),
     toolSearch: c.toolSearch,
     skills: c.skills.map((s) => `${s.slug}@${s.revision}`).sort(byText),
     plugins: c.plugins.map((p) => `${p.name}@${p.version ?? ''}`).sort(byText),

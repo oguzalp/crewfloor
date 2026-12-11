@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import type { AdapterContext, AgentAdapter, RunInput } from '@crewfloor/shared';
-import { createEventState, emitProviderEvent, emitResult } from './claude-events.js';
+import { allowed, createEventState, emitProviderEvent, emitResult } from './claude-events.js';
 import {
   agentMcpServers,
   claudeMcpServers,
@@ -46,7 +46,8 @@ function claudeArgs(input: RunInput, mcpConfig?: string) {
     ...(mcpConfig ? ['--mcp-config', mcpConfig] : []),
     // Agentless launches keep the user's own servers; agent runs get only their grants.
     ...(input.mcpServers ? ['--strict-mcp-config'] : []),
-    ...(input.platformToken ? ['--allowedTools', 'mcp__crewfloor'] : []),
+    // #26: the agent's Bash allow rules skip the approval inbox; one comma-joined value.
+    ...(allowed(input).length ? ['--allowedTools', allowed(input).join(',')] : []),
     // One comma-joined value: the flag is variadic and would swallow a following argument.
     ...(input.disallowedTools?.length
       ? ['--disallowedTools', input.disallowedTools.join(',')]
