@@ -192,7 +192,7 @@ Opening a run shows its workspace at `/runs/<id>`, next to the run list:
 | **Conversation**        | Streamed agent responses.                                                                                                                                                                                     |
 | **Execution timeline**  | Status changes, tool events, session details, and errors. Expand an entry for details.                                                                                                                        |
 | **Usage**               | Tokens per model (input, output, cache read, cache write 5m and 1h) and the recorded cost; the provider's estimate shows beside it when it differs. "No usage reported" and a dash mean unreported, not zero. |
-| **Changes & artifacts** | The reported changes, including a Git diff when available. Large output may be truncated.                                                                                                                     |
+| **Changes & artifacts** | The reported changes, including a Git diff against the commit the run started from (committed and uncommitted work). Large output may be truncated.                                                           |
 | Worktree path           | The folder containing this run's work. Open it in your editor for a full review.                                                                                                                              |
 
 ### Understand run status
