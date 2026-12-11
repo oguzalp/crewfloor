@@ -34,32 +34,32 @@ It is open source (Apache-2.0), English by default, and generic: it works for an
 
 Milestones are defined in [ROADMAP.md](ROADMAP.md).
 
-| Area                  | What it includes                                                                                                                | Milestone                                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| Agents                | Role, department, reports-to, instructions, runtime, connection, model + effort, permissions, skills, MCP access, voice, budget | F1 (schema in F0)                          |
-| Subagents             | Specialists an agent can start, each with its own model and tool limits; cost rolls up to the parent                            | F1                                         |
-| Agent templates       | "Hire from a template": built-in templates, department packs, and agents saved as templates                                     | F2                                         |
-| Org chart             | CEO + departments; agents report to agents                                                                                      | F1                                         |
-| Tasks                 | Local tasks; GitHub Issues and Linear adapters with two-way status sync                                                         | F1                                         |
-| More trackers         | Jira, Asana, Notion                                                                                                             | F4                                         |
-| Runs                  | Transcript, diff, events, subagents, cost; cancel, continue, retry in a new worktree                                            | F0 (exists), F1 (new UI)                   |
-| Approvals             | One inbox for permission requests, merges, outward actions, budget overruns                                                     | exists, F1 (new UI)                        |
-| Budgets               | Per agent / department / project / workspace; daily, weekly, monthly; per-run cap; warn at a threshold, stop at the limit       | F0 (recording), F1 (enforcement)           |
-| Skills & plugins      | Discover project skills, versioned custom skills, install from git or a marketplace with pinned versions                        | exists (skills), F1 (new UI), F4 (install) |
-| MCP connections       | Registry, credential reference, health, allow/deny per agent or department                                                      | F1                                         |
-| Workflows & hand-offs | Steps, roles, conditions, loop limit, escalation, approval points; agents call the platform's own MCP tools                     | F2                                         |
-| Schedules & routines  | Cron + time zone, "needs my OK", one catch-up for missed runs                                                                   | exists (#50)                               |
-| Calendar              | Finished runs, scheduled tasks, routines projected forward, milestones                                                          | F2                                         |
-| CEO chat              | One natural-language entry point; the CEO splits work across departments                                                        | F2                                         |
-| Goals                 | Tasks link to goals so agents see the "why"                                                                                     | exists (#53)                               |
-| 3D office             | Departments, desks, live states, hand-off and subagent animations, external sessions as guests                                  | F1 (live data), F3 (polish)                |
-| Voice                 | Per-agent TTS for summaries and approvals; push-to-talk to the CEO                                                              | F3                                         |
-| External sessions     | Observe Claude Code, Codex and Cursor sessions started outside Crewfloor (observation only)                                     | exists, F1 (new UI)                        |
-| Kill switch           | Stop everything, a department or one agent                                                                                      | F0 (shell), F1                             |
-| Quality metrics       | Success rate, review pass rate, cost per finished task                                                                          | F3                                         |
-| Settings              | Runtimes and keys, price book, policies, notifications, backup and restore                                                      | F1                                         |
-| Webhooks              | GitHub / tracker events trigger agents                                                                                          | F4                                         |
-| Cloud                 | Auth, multiple workspaces and roles, remote runners, deployment on a domain                                                     | F4                                         |
+| Area                  | What it includes                                                                                                                    | Milestone                                  |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Agents                | Role, department, reports-to, instructions, runtime, connection, model + effort, permissions, skills, MCP access, voice, budget     | F1 (schema in F0)                          |
+| Subagents             | Specialists an agent can start, each with its own model and tool limits; cost rolls up to the parent                                | F1                                         |
+| Agent templates       | "Hire from a template": built-in templates, department packs, and agents saved as templates                                         | F2                                         |
+| Org chart             | CEO + departments; agents report to agents                                                                                          | F1                                         |
+| Tasks                 | Local tasks; GitHub Issues and Linear adapters with two-way status sync                                                             | F1                                         |
+| More trackers         | Jira, Asana, Notion                                                                                                                 | F4                                         |
+| Runs                  | Transcript, diff, events, subagents, cost; cancel, continue, retry in a new worktree                                                | F0 (exists), F1 (new UI)                   |
+| Approvals             | One inbox for permission requests, merges, outward actions, budget overruns                                                         | exists, F1 (new UI)                        |
+| Budgets               | Per agent / department / project / workspace; daily, weekly, monthly; per-run cap; warn at a threshold, stop at the limit           | F0 (recording), F1 (enforcement)           |
+| Skills & plugins      | Show project skills (loaded from the repo in runs), versioned custom skills, install from git or a marketplace with pinned versions | exists (skills), F1 (new UI), F4 (install) |
+| MCP connections       | Registry, credential reference, health, allow/deny per agent or department                                                          | F1                                         |
+| Workflows & hand-offs | Steps, roles, conditions, loop limit, escalation, approval points; agents call the platform's own MCP tools                         | F2                                         |
+| Schedules & routines  | Cron + time zone, "needs my OK", one catch-up for missed runs                                                                       | exists (#50)                               |
+| Calendar              | Finished runs, scheduled tasks, routines projected forward, milestones                                                              | F2                                         |
+| CEO chat              | One natural-language entry point; the CEO splits work across departments                                                            | F2                                         |
+| Goals                 | Tasks link to goals so agents see the "why"                                                                                         | exists (#53)                               |
+| 3D office             | Departments, desks, live states, hand-off and subagent animations, external sessions as guests                                      | F1 (live data), F3 (polish)                |
+| Voice                 | Per-agent TTS for summaries and approvals; push-to-talk to the CEO                                                                  | F3                                         |
+| External sessions     | Observe Claude Code, Codex and Cursor sessions started outside Crewfloor (observation only)                                         | exists, F1 (new UI)                        |
+| Kill switch           | Stop everything, a department or one agent                                                                                          | F0 (shell), F1                             |
+| Quality metrics       | Success rate, review pass rate, cost per finished task                                                                              | F3                                         |
+| Settings              | Runtimes and keys, price book, policies, notifications, backup and restore                                                          | F1                                         |
+| Webhooks              | GitHub / tracker events trigger agents                                                                                              | F4                                         |
+| Cloud                 | Auth, multiple workspaces and roles, remote runners, deployment on a domain                                                         | F4                                         |
 
 ## Out of scope (for now)
 

@@ -317,7 +317,7 @@ If someone saved the skill while you had it open, saving shows "Skill changed si
 
 In the agent editor, under **Skills and MCP**, each chosen skill has a revision select. **Latest (vN)** always uses the newest revision; choosing a version pins the agent to it, so later edits to the skill do not change that agent's runs. A **Retry** is a fresh launch and uses the agent's current pins.
 
-If a selected skill conflicts with an existing project skill, the run fails with a collision message. Rename the library copy or resolve the project file before retrying.
+Skills a project ships in its own `.claude/skills` or `.agents/skills` (committed) load in every run on that project without importing them; the agent editor lists them under **Skills** as "From the project …" after the runner's next scan. If a selected library skill has the same name, a new worktree keeps the project's copy and the run's timeline says so. In a non-Git folder or a continued run, where the existing file may be an earlier library copy, a differing skill still fails with a collision message: rename the library copy or resolve the file before retrying.
 
 ## Give agents MCP servers
 

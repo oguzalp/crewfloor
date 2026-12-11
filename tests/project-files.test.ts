@@ -2,7 +2,11 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { measureClaudeMd, projectFilesReport } from '../apps/runner/src/project-files';
+import {
+  listProjectSkills,
+  measureClaudeMd,
+  projectFilesReport,
+} from '../apps/runner/src/project-files';
 
 let root: string;
 const at = (...parts: string[]) => path.join(root, ...parts);
@@ -27,6 +31,11 @@ beforeAll(async () => {
   await write(at('projects/app/docs/rules.md'), 'one\ntwo\n');
   await write(at('projects/app/docs/code.md'), 'x'.repeat(1000));
   await fs.symlink(at('outside.md'), at('projects/app/link.md'));
+  await write(at('projects/app/.claude/skills/review-pr/SKILL.md'), '---\nname: review-pr\n---\n');
+  await write(at('projects/app/.agents/skills/traps/SKILL.md'), '---\nname: traps\n---\n');
+  await fs.mkdir(at('projects/app/.claude/skills/no-skill-file'), { recursive: true });
+  await fs.mkdir(at('projects/app/.claude/skills/escape'), { recursive: true });
+  await fs.symlink(at('outside.md'), at('projects/app/.claude/skills/escape/SKILL.md'));
   await fs.mkdir(at('projects/empty'));
   await fs.mkdir(at('projects/escape'));
   await fs.symlink(at('outside.md'), at('projects/escape/CLAUDE.md'));
@@ -65,5 +74,11 @@ describe('CLAUDE.md measure (#145d)', () => {
     ]);
     expect(report.errors).toHaveLength(2);
     expect(report.errors[1]).toContain('outside PROJECT_ROOTS');
+    expect(report.skills).toEqual([{ projectId: id(3), slugs: ['review-pr', 'traps'] }]);
+  });
+
+  it('lists the skills a project ships, inside the project only (#25)', async () => {
+    expect(await listProjectSkills(at('projects/app'), roots())).toEqual(['review-pr', 'traps']);
+    expect(await listProjectSkills(at('projects/empty'), roots())).toEqual([]);
   });
 });

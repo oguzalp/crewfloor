@@ -47,16 +47,36 @@ export async function measureClaudeMd(projectPath: string, roots = runnerConfig.
   return total;
 }
 
+/** #25: names of the skill folders with a SKILL.md that the project itself ships. */
+export async function listProjectSkills(projectPath: string, roots = runnerConfig.roots) {
+  const root = await validateProject(projectPath, roots);
+  const slugs = new Set<string>();
+  for (const base of ['.claude/skills', '.agents/skills']) {
+    let entries: string[];
+    try {
+      entries = await fs.readdir(path.join(root, base));
+    } catch {
+      continue;
+    }
+    for (const name of entries.sort())
+      if ((await readInside(root, path.join(root, base, name, 'SKILL.md'))) !== null)
+        slugs.add(name.slice(0, 100));
+  }
+  return [...slugs].slice(0, 200);
+}
+
 /** Every project measured; a broken one becomes a redacted error so the rest are still reported. */
 export async function projectFilesReport(
   projects: { id: string; path: string }[],
   roots = runnerConfig.roots,
 ): Promise<ProjectFilesReport> {
-  const report: ProjectFilesReport = { projects: [], errors: [] };
+  const report: ProjectFilesReport = { projects: [], errors: [], skills: [] };
   for (const p of projects) {
     try {
       const measured = await measureClaudeMd(p.path, roots);
       if (measured) report.projects.push({ projectId: p.id, ...measured });
+      const slugs = await listProjectSkills(p.path, roots);
+      if (slugs.length) report.skills.push({ projectId: p.id, slugs });
     } catch (e) {
       if (report.errors.length < 50)
         report.errors.push(redact(e instanceof Error ? e.message : String(e)).slice(0, 1000));

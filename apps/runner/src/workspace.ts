@@ -111,6 +111,9 @@ export async function prepareWorkspace(input: RunInput) {
   } catch {
     throw new Error('This working folder has an active or unreconciled run');
   }
+  // #25: library skills a new worktree already has from the project's own commit; it keeps those.
+  const projectSkills: string[] = [];
+  const fresh = isGit && !input.worktree;
   try {
     for (const skill of input.skills || []) {
       const { slug } = parseSkill(skill.content);
@@ -132,6 +135,10 @@ export async function prepareWorkspace(input: RunInput) {
         if ((await fs.lstat(target)).isSymbolicLink())
           throw new Error(`Skill collision: ${slug} is a symlink. Import a separate library copy.`);
         const old = await fs.readFile(target, 'utf8');
+        if (old !== skill.content && fresh) {
+          projectSkills.push(slug);
+          continue;
+        }
         if (old !== skill.content)
           throw new Error(
             `Skill collision: ${slug}. Rename the library copy or resolve the project skill before retrying.`,
@@ -148,6 +155,7 @@ export async function prepareWorkspace(input: RunInput) {
   }
   return {
     cwd,
+    projectSkills,
     release: () => fs.unlink(lock).catch(() => {}),
     diff: async () => {
       if (!isGit) return { text: 'Non-Git workspace: no Git diff available', files: [] };

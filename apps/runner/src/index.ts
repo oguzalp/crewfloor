@@ -219,6 +219,10 @@ async function execute(command: any) {
           ...(workspace ? { worktree: workspace.cwd } : {}),
           ...(repo ? { repo } : {}),
         });
+        for (const slug of workspace?.projectSkills ?? [])
+          await emit(input.id, 'error', {
+            message: `Skill ${slug}: the project has its own copy, which this run uses instead of the library's`,
+          });
         // #28: only in a new worktree; a continuation already has what the first run set up.
         if (workspace && input.setupCommand && !input.worktree) {
           await emit(input.id, 'status', { status: 'running', setup: input.setupCommand });
