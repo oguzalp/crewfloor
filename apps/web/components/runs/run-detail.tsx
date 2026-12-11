@@ -11,6 +11,7 @@ import { useOpenApprovals } from '../shell/side-panel';
 import { useWorkspace } from '../shell/workspace';
 import { ContinueForm } from './continue-form';
 import { RunSections } from './run-sections';
+import { Markdown } from '../ui/markdown';
 import { findProject } from '../shell/lib/snapshot';
 
 type Row = Record<string, any>;
@@ -171,6 +172,13 @@ export function RunDetail({ id }: { id: string }) {
         <div className="alert">Waiting for its agent: the agent is at its parallel run limit.</div>
       )}
       {run.error && <div className="alert error">{run.error}</div>}
+      {/* #20: the agent's final answer, stored at the run's end; the timeline only has fragments. */}
+      {ended(run.status) && run.reply && (
+        <section className="run-reply" aria-label="Result">
+          <h4 className="text-sm font-semibold">Result</h4>
+          <Markdown text={run.reply} />
+        </section>
+      )}
       <RunSections events={events} usage={usage} />
       {ended(run.status) && run.sessionId && <ContinueForm runId={run.id} />}
     </div>
