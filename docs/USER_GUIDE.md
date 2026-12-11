@@ -51,7 +51,7 @@ pnpm install
 pnpm setup
 ```
 
-Open the generated `.env` file locally and check these settings:
+Open the generated `.env` file locally and check these settings. It is a hidden file (its name starts with a dot): `ls -la` lists it, and **Cmd+Shift+.** shows it in the macOS Finder. A second clone on the same machine shares the first one's Docker project and database volume; stop the first one and add `DB_VOLUME=<name>_postgres-data` to the second clone's `.env` before its first start to keep the data apart.
 
 | Setting             | What to do                                                                                                                                                                                      |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
