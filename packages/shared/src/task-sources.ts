@@ -16,7 +16,7 @@ export const externalTaskSchema = z.object({
   status: taskStatusSchema,
   // External ids of the tasks blocking this one (Linear); absent = read `Depends on #n` lines.
   blockedBy: z.array(z.string().min(1).max(200)).max(50).optional(),
-  // GitHub only for now; a batch filters and excludes by them (#133).
+  // GitHub and Linear (#24); a batch filters and excludes by them (#133).
   labels: z.array(z.string().max(100)).max(100).optional(),
   milestone: z.number().int().positive().nullable().optional(),
 });
@@ -160,11 +160,17 @@ export const githubSourceConfigSchema = z
 export type GithubSourceConfig = z.infer<typeof githubSourceConfigSchema>;
 
 const linearStateName = z.string().trim().min(1).max(50);
-/** One Linear project within one team, narrowed by labels (all must match); status names are optional overrides of the state-type mapping. */
+/**
+ * One Linear project within one team, narrowed by labels (all must match) and, since #24, without
+ * issues that carry any `excludeLabels` or sit in an `excludeStates` state (for example Backlog).
+ * Status names are optional overrides of the state-type mapping.
+ */
 export const linearSourceConfigSchema = z.object({
   teamKey: z.string().regex(/^[A-Za-z0-9]{1,10}$/, 'Use a Linear team key such as ENG'),
   projectId: z.guid('Use the Linear project UUID'),
   labels: z.array(z.string().trim().min(1).max(100)).max(10).default([]),
+  excludeLabels: z.array(z.string().trim().min(1).max(100)).max(20).default([]),
+  excludeStates: z.array(linearStateName).max(20).default([]),
   statusStates: z
     .object({
       in_progress: linearStateName.optional(),

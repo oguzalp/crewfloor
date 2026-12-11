@@ -25,7 +25,7 @@ const TARGET_TYPES: Record<TaskStatus, string[]> = {
 
 const STATE = 'id name type position';
 // An incoming `blocks` relation names a blocker in `issue` (relation types: blocks, duplicate, related, similar).
-const ISSUE = `id identifier title description url updatedAt state { ${STATE} }
+const ISSUE = `id identifier title description url updatedAt state { ${STATE} } labels(first: 50) { nodes { name } }
   inverseRelations(first: 50) { nodes { type issue { id } } }`;
 const LIST_ISSUES = `query ListIssues($teamKey: String!, $projectId: String!, $filter: IssueFilter!, $after: String) {
   teams(filter: { key: { eq: $teamKey } }) { nodes { id } }
@@ -69,6 +69,7 @@ const issueSchema = z
     url: z.string().url(),
     updatedAt: z.string(),
     state: stateSchema,
+    labels: nodes(z.object({ name: z.string() }).passthrough()).optional(),
     inverseRelations: nodes(
       z.object({ type: z.string(), issue: z.object({ id: z.string() }) }).passthrough(),
     ).optional(),
@@ -218,6 +219,7 @@ export function linearTaskSource(
     title: issue.title.trim().slice(0, 200) || issue.identifier,
     description: (issue.description ?? '').slice(0, 30000),
     status: statusOf(issue.state, names),
+    labels: (issue.labels?.nodes ?? []).map((x) => x.name.slice(0, 100)).slice(0, 100),
     blockedBy: (issue.inverseRelations?.nodes ?? [])
       .filter((x) => x.type === 'blocks')
       .map((x) => x.issue.id),
@@ -227,6 +229,13 @@ export function linearTaskSource(
     team: { key: { eq: config.teamKey } },
     project: { id: { eq: config.projectId } },
   };
+  // #24: issues a source leaves out, on every pass and in pick search; never closed states.
+  const excluded = [
+    ...(config.excludeLabels.length
+      ? [{ labels: { every: { name: { nin: config.excludeLabels } } } }]
+      : []),
+    ...(config.excludeStates.length ? [{ state: { name: { nin: config.excludeStates } } }] : []),
+  ];
   const findIssues = async (filter: object, first: number, after: string | null) =>
     (await gql('FindIssues', FIND_ISSUES, { filter, first, after }, foundSchema)).data.issues;
 
@@ -248,7 +257,7 @@ export function linearTaskSource(
       ...(number ? [{ number: { eq: Number(number) } }] : []),
     ];
     const { nodes, pageInfo } = await findIssues(
-      { ...container, ...(text ? { or } : {}) },
+      { ...container, ...(text ? { or } : {}), ...(excluded.length ? { and: excluded } : {}) },
       SEARCH_PAGE,
       cursor,
     );
@@ -327,8 +336,13 @@ export function linearTaskSource(
       const filter = {
         team: { key: { eq: config.teamKey } },
         project: { id: { eq: config.projectId } },
-        ...(config.labels.length
-          ? { and: config.labels.map((name) => ({ labels: { some: { name: { eq: name } } } })) }
+        ...(config.labels.length || excluded.length
+          ? {
+              and: [
+                ...config.labels.map((name) => ({ labels: { some: { name: { eq: name } } } })),
+                ...excluded,
+              ],
+            }
           : {}),
         // The first pass imports open issues only; later passes re-read every state since.
         ...(cursor.since

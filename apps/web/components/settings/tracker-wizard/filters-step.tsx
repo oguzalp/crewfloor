@@ -34,14 +34,34 @@ function GithubFilters({ draft, set }: FilterProps) {
 
 function LinearFilters({ draft, set }: FilterProps) {
   const labels = useDiscover(draft, 'labels', draft.container);
+  const states = useDiscover(draft, 'states', draft.container);
   return (
-    <CheckList
-      label="Labels (optional; an issue needs all of them)"
-      values={draft.labels}
-      items={labels.items}
-      query={labels}
-      onChange={(v) => set({ labels: v })}
-    />
+    <>
+      <CheckList
+        label="Labels (optional; an issue needs all of them)"
+        values={draft.labels}
+        items={labels.items}
+        query={labels}
+        onChange={(v) => set({ labels: v })}
+      />
+      <CheckList
+        label="Leave out issues with any of these labels (for example manual, needs-scoping)"
+        values={draft.excludeLabels}
+        items={labels.items}
+        query={labels}
+        onChange={(v) => set({ excludeLabels: v })}
+      />
+      <CheckList
+        label="Leave out issues in these states (for example Backlog)"
+        values={draft.excludeStates}
+        // A closed state stays importable: sync must still see an issue move to done.
+        items={states.items.filter(
+          (x) => !['completed', 'canceled', 'duplicate'].includes(String(x.extra?.type)),
+        )}
+        query={states}
+        onChange={(v) => set({ excludeStates: v })}
+      />
+    </>
   );
 }
 

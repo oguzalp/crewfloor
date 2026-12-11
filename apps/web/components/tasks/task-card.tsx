@@ -1,5 +1,6 @@
 'use client';
 import { GitBranch, Target } from 'lucide-react';
+import { taskKey } from './task-key';
 import { label, short } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
 
@@ -29,7 +30,7 @@ export function TaskCard({ task, onOpen }: { task: Row; onOpen: () => void }) {
       aria-label={`Open task ${task.title}`}
       className="task-card"
     >
-      <span className="task-code">TASK · {short(task.id)}</span>
+      <span className="task-code">{taskKey(task) ?? `TASK · ${short(task.id)}`}</span>
       <h3>{task.title}</h3>
       {goal && (
         <span className="task-chip">
