@@ -160,6 +160,48 @@ describe('Linear list', () => {
     expect(next.tasks.map((x) => x.status)).toEqual(['done', 'done', 'done', 'blocked']);
   });
 
+  it('leaves out excluded labels and states on every pass and in search, and maps labels (#24)', async () => {
+    const page = fixture('list-first');
+    page.data.issues.nodes[0] = {
+      ...page.data.issues.nodes[0],
+      labels: { nodes: [{ name: 'ai' }, { name: 'ui' }] },
+    };
+    const { source, calls } = fake(
+      {
+        ListIssues: { body: page },
+        FindIssues: {
+          body: {
+            data: { issues: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } },
+          },
+        },
+      },
+      {
+        ...config,
+        labels: ['ai'],
+        excludeLabels: ['manual', 'needs-scoping'],
+        excludeStates: ['Backlog'],
+      },
+    );
+    const result = await source.list(null);
+    const excluded = [
+      { labels: { every: { name: { nin: ['manual', 'needs-scoping'] } } } },
+      { state: { name: { nin: ['Backlog'] } } },
+    ];
+    expect(calls[0].variables.filter.and).toEqual([
+      { labels: { some: { name: { eq: 'ai' } } } },
+      ...excluded,
+    ]);
+    expect(result.tasks[0].labels).toEqual(['ai', 'ui']);
+    expect(result.tasks[1].labels).toEqual([]);
+    await source.list(result.cursor);
+    expect(calls[1].variables.filter.and).toEqual([
+      { labels: { some: { name: { eq: 'ai' } } } },
+      ...excluded,
+    ]);
+    await source.search('retry', null);
+    expect(calls[2].variables.filter.and).toEqual(excluded);
+  });
+
   it('restarts the pass from a garbage cursor', async () => {
     const { source, calls } = fake({ ListIssues: { body: fixture('list-first') } });
     await source.list('not json');

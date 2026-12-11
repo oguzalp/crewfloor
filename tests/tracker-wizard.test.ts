@@ -17,6 +17,8 @@ const configs: Record<TrackerKind, Record<string, unknown>> = {
     teamKey: 'ENG',
     projectId: connectionId,
     labels: [],
+    excludeLabels: ['manual'],
+    excludeStates: ['Backlog'],
     statusStates: { review: 'In Review' },
   },
   jira: {

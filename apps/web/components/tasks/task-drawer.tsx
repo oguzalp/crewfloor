@@ -15,6 +15,7 @@ import { mergeRuns, useRunsPage } from '../runs/use-runs-page';
 import { TaskActions } from './task-actions';
 import { TaskDependencies } from './task-dependencies';
 import { TaskWorkflow } from './task-workflow';
+import { taskKey } from './task-key';
 
 type Row = Record<string, any>;
 
@@ -51,7 +52,7 @@ export function TaskDrawer({ task, onClose }: { task: Row | null; onClose: () =>
       open={!!task}
       onOpenChange={(v) => !v && onClose()}
       title={task?.title ?? 'Task'}
-      description={task ? `TASK · ${short(task.id)}` : undefined}
+      description={task ? (taskKey(task) ?? `TASK · ${short(task.id)}`) : undefined}
     >
       {task && (
         <div className="flex flex-col gap-6 p-6">
@@ -89,6 +90,15 @@ export function TaskDrawer({ task, onClose }: { task: Row | null; onClose: () =>
           </div>
           <section className="flex flex-col gap-2">
             <h3 className="text-sm font-semibold">Description</h3>
+            {task.labels?.length > 0 && (
+              <div className="flex flex-wrap gap-1" aria-label="Labels">
+                {task.labels.map((l: string) => (
+                  <span key={l} className="task-chip">
+                    {l}
+                  </span>
+                ))}
+              </div>
+            )}
             {task.description ? (
               <Markdown text={task.description} />
             ) : (

@@ -109,7 +109,10 @@ test('add a Linear source with states pre-filled from their types', async ({ pag
   await choose(dialog.getByLabel('Team'), 'ENG');
   await choose(dialog.getByLabel('Project'), projectId);
   await next();
-  await dialog.getByLabel('agent').check();
+  await dialog
+    .getByRole('group', { name: /^Labels \(optional/ })
+    .getByLabel('agent')
+    .check();
   await next();
   await expect(dialog.getByLabel('Review state')).toHaveAttribute('data-value', 'In Review');
   await next();
@@ -118,6 +121,8 @@ test('add a Linear source with states pre-filled from their types', async ({ pag
     teamKey: 'ENG',
     projectId,
     labels: ['agent'],
+    excludeLabels: [],
+    excludeStates: [],
     statusStates: { in_progress: 'Doing', review: 'In Review' },
   });
 });
