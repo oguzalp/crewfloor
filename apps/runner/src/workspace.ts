@@ -38,6 +38,13 @@ export async function githubRepo(cwd: string) {
     return undefined; // Not a Git folder, or no origin: the run goes ahead without it.
   }
 }
+/** Where a continuation may resume: the worktree root, plus the pre-#19 one inside the state dir. */
+async function worktreeRoots() {
+  const roots = [runnerConfig.worktrees, path.join(runnerConfig.state, 'worktrees')];
+  const real = await Promise.all(roots.map((r) => fs.realpath(r).catch(() => null)));
+  return real.filter((r): r is string => r !== null);
+}
+
 export async function prepareWorkspace(input: RunInput) {
   const project = await validateProject(input.path);
   await fs.mkdir(path.join(runnerConfig.state, 'locks'), { recursive: true });
@@ -53,10 +60,7 @@ export async function prepareWorkspace(input: RunInput) {
   }
   if (input.worktree) {
     const target = await fs.realpath(input.worktree);
-    if (
-      target !== project &&
-      !within(await fs.realpath(path.join(runnerConfig.state, 'worktrees')), target)
-    )
+    if (target !== project && !(await worktreeRoots()).some((r) => within(r, target)))
       throw new Error('Invalid continuation worktree');
     cwd = target;
   } else if (isGit) {
@@ -70,7 +74,7 @@ export async function prepareWorkspace(input: RunInput) {
       '--end-of-options',
       `${ref}^{commit}`,
     ]);
-    cwd = path.join(runnerConfig.state, 'worktrees', input.id);
+    cwd = path.join(runnerConfig.worktrees, input.id);
     await fs.mkdir(path.dirname(cwd), { recursive: true });
     await exec('git', [
       '-C',

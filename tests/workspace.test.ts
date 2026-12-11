@@ -8,14 +8,17 @@ import { runnerConfig } from '../apps/runner/src/config';
 let temp: string;
 const originalRoots = runnerConfig.roots;
 const originalState = runnerConfig.state;
+const originalWorktrees = runnerConfig.worktrees;
 beforeAll(async () => {
   temp = await fs.mkdtemp(path.join(os.tmpdir(), 'crewfloor-test-'));
   runnerConfig.roots = [temp];
   runnerConfig.state = path.join(temp, 'state');
+  runnerConfig.worktrees = path.join(temp, 'worktrees');
 });
 afterAll(async () => {
   runnerConfig.roots = originalRoots;
   runnerConfig.state = originalState;
+  runnerConfig.worktrees = originalWorktrees;
   await fs.rm(temp, { recursive: true, force: true });
 });
 describe('workspace protection', () => {
@@ -102,6 +105,51 @@ describe('workspace protection', () => {
     expect(text).toContain('+committed by agent');
     expect(text).toContain('+++ b/b.txt');
     await next.release();
+  });
+  it('keeps worktrees outside the state dir and resumes legacy ones (#19)', async () => {
+    const repo = path.join(temp, 'git19');
+    await fs.mkdir(repo);
+    await exec('git', ['init', repo]);
+    await fs.writeFile(path.join(repo, 'a.txt'), 'a');
+    await exec('git', ['-C', repo, 'add', '.']);
+    await exec('git', [
+      '-C',
+      repo,
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.invalid',
+      'commit',
+      '-m',
+      'fixture',
+    ]);
+    const launch = (worktree?: string) =>
+      prepareWorkspace({
+        id: randomUUID(),
+        projectId: randomUUID(),
+        path: repo,
+        provider: 'codex',
+        prompt: 'fixture',
+        model: '',
+        baseRef: 'HEAD',
+        skillIds: [],
+        skills: [],
+        ...(worktree ? { worktree } : {}),
+      });
+    const run = await launch();
+    const root = await fs.realpath(runnerConfig.worktrees);
+    expect(
+      run.cwd.startsWith(root + path.sep) || run.cwd.startsWith(runnerConfig.worktrees + path.sep),
+    ).toBe(true);
+    expect(run.cwd.startsWith(runnerConfig.state)).toBe(false);
+    await run.release();
+    const legacy = path.join(runnerConfig.state, 'worktrees', 'old-run');
+    await fs.mkdir(legacy, { recursive: true });
+    const resumed = await launch(legacy);
+    await resumed.release();
+    const elsewhere = path.join(temp, 'elsewhere');
+    await fs.mkdir(elsewhere);
+    await expect(launch(elsewhere)).rejects.toThrow('Invalid continuation worktree');
   });
   it('installs skills where each runtime looks for them', async () => {
     const content = '---\nname: lint\ndescription: Lint\n---\nBody';
