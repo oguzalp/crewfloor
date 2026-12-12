@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { projectFilesReportSchema, redact } from '@crewfloor/shared';
+import { projectFilesReportSchema, redact, type ProjectFilesReport } from '@crewfloor/shared';
 import { db } from './db.js';
 import * as s from './schema.js';
 import { doctorReport } from './doctor.js';
@@ -33,12 +33,45 @@ doctorRoutes.get('/runner/projects', async (req, res) => {
       .where(eq(s.projects.runnerId, req.runner!.id)),
   );
 });
+// Each runner reports only its own projects (#55): entries for other projects are dropped, and
+// the other runners' entries already stored are kept.
 doctorRoutes.post('/runner/project-files', async (req, res) => {
   const report = projectFilesReportSchema.parse(req.body);
-  const value = { at: new Date().toISOString(), ...report, errors: report.errors.map(redact) };
-  await db
-    .insert(s.settings)
-    .values({ key: 'projectFiles', value })
-    .onConflictDoUpdate({ target: s.settings.key, set: { value } });
+  await db.transaction(async (tx) => {
+    const own = new Set(
+      (
+        await tx
+          .select({ id: s.projects.id })
+          .from(s.projects)
+          .where(eq(s.projects.runnerId, req.runner!.id))
+      ).map((p) => p.id),
+    );
+    const [row] = await tx
+      .select()
+      .from(s.settings)
+      .where(eq(s.settings.key, 'projectFiles'))
+      .for('update');
+    const value = mergeProjectFiles(row?.value, report, own);
+    await tx
+      .insert(s.settings)
+      .values({ key: 'projectFiles', value })
+      .onConflictDoUpdate({ target: s.settings.key, set: { value } });
+  });
   res.json({ ok: true });
 });
+
+/** The stored report with this runner's projects replaced by its new entries. */
+export function mergeProjectFiles(stored: unknown, report: ProjectFilesReport, own: Set<string>) {
+  const previous = projectFilesReportSchema.safeParse(stored).data;
+  const keep = <T extends { projectId: string }>(old: T[] = [], fresh: T[]) => [
+    ...old.filter((x) => !own.has(x.projectId)),
+    ...fresh.filter((x) => own.has(x.projectId)),
+  ];
+  return {
+    at: new Date().toISOString(),
+    projects: keep(previous?.projects, report.projects),
+    skills: keep(previous?.skills, report.skills),
+    // shortcut: the last reporting runner's scan errors; key them by runner if two ever both fail.
+    errors: report.errors.map(redact),
+  };
+}

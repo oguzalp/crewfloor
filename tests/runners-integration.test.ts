@@ -147,7 +147,7 @@ describe.skipIf(!mcpTestsEnabled)('remote runners', () => {
   });
 
   it('refuses host-level reports and foreign events from a non-default runner', async () => {
-    for (const endpoint of ['catalog', 'plugins', 'project-files', 'mcp-catalog'])
+    for (const endpoint of ['catalog', 'plugins', 'mcp-catalog', 'reverts', 'import'])
       expect((await runner(remote.token, endpoint, [])).status, endpoint).toBe(403);
     const projectsSeen = await (await runner(remote.token, 'projects')).json();
     expect(projectsSeen).toEqual([{ id: projects.remote, path: `/test/runners-${suffix}` }]);
@@ -160,6 +160,50 @@ describe.skipIf(!mcpTestsEnabled)('remote runners', () => {
     const own = event(await run(projects.remote, 'dispatching'), { status: 'running' });
     expect((await runner(remote.token, 'events', [own])).status).toBe(200);
     expect((await status(own.runId)).status).toBe('running');
+  });
+
+  it('lets a project runner report its own project files and the tests sent to it (#55)', async () => {
+    const files = (projectId: string, lines: number) => ({
+      projects: [{ projectId, lines, characters: lines * 10 }],
+      errors: [],
+      skills: [{ projectId, slugs: [`skill-${lines}`] }],
+    });
+    expect((await runner(api.runnerToken, 'project-files', files(projects.env, 1))).status).toBe(
+      200,
+    );
+    // The remote runner's report keeps the env entry and drops the project it does not own.
+    const mixed = files(projects.remote, 2);
+    mixed.projects.push(files(projects.env, 99).projects[0]);
+    expect((await runner(remote.token, 'project-files', mixed)).status).toBe(200);
+    const [stored] = await sql`SELECT value FROM settings WHERE key='projectFiles'`;
+    const lines = Object.fromEntries(stored.value.projects.map((p: any) => [p.projectId, p.lines]));
+    expect(lines).toMatchObject({ [projects.env]: 1, [projects.remote]: 2 });
+    expect(stored.value.skills).toHaveLength(2);
+
+    // A key sealed to the remote runner's key is tested there, and only there.
+    const keyId = randomUUID().replace(/-/g, '').slice(0, 16);
+    const sealKey = { keyId, publicKey: 'A'.repeat(88) };
+    expect((await beat(remote.token, { sealKey })).status).toBe(200);
+    const [connection] =
+      await sql`INSERT INTO connections(name,kind,sealed_secret,key_id) VALUES(${'Sealed ' + suffix},'github_token',${Buffer.from('ciphertext')},${keyId}) RETURNING id`;
+    expect((await admin(`/connections/${connection.id}/test`, {})).status).toBe(202);
+    const [test] =
+      await sql`SELECT id, runner_id FROM commands WHERE type='connection.test' AND payload->>'connectionId'=${connection.id}`;
+    expect(test.runner_id).toBe(remote.id);
+    expect(await pendingFor(remote.token)).toContain(test.id);
+    const result = { commandId: test.id, accountLabel: 'octo', error: null };
+    // The default runner may not answer a test sent elsewhere.
+    await runner(api.runnerToken, `connections/${connection.id}/test`, result);
+    expect(
+      (await sql`SELECT checked_at FROM connections WHERE id=${connection.id}`)[0].checked_at,
+    ).toBeNull();
+    expect((await runner(remote.token, `connections/${connection.id}/test`, result)).status).toBe(
+      200,
+    );
+    expect(
+      (await sql`SELECT account_label FROM connections WHERE id=${connection.id}`)[0].account_label,
+    ).toBe('octo');
+    await sql`UPDATE commands SET status='done' WHERE id=${test.id}`;
   });
 
   it('holds only the offline runner’s queued run', async () => {

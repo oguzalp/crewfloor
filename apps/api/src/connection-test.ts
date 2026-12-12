@@ -10,6 +10,7 @@ import {
 import { db, sql } from './db.js';
 import * as s from './schema.js';
 import { NotFoundError } from './agents.js';
+import { runnerReports } from './runners.js';
 
 /** Test connection (#219): the runner, which alone can read the key, asks the provider who it is. */
 export const connectionTestRoutes = Router();
@@ -41,12 +42,33 @@ connectionTestRoutes.post('/connections/:id/test', async (req, res) => {
     jira: jira ? jiraSourceConfigSchema.parse(jira.config) : null,
   });
   // The partial unique index (migration 0038) keeps one pending test per connection.
-  await db.insert(s.commands).values({ type: 'connection.test', payload }).onConflictDoNothing();
+  await db
+    .insert(s.commands)
+    .values({ type: 'connection.test', payload, runnerId: await sealedTo(c.keyId) })
+    .onConflictDoNothing();
   res.status(202).json({ ok: true });
 });
 
+/**
+ * #55: a key sealed to a project runner's key is tested on that runner, which alone can open it.
+ * Anything else goes to the default runner (null target).
+ */
+async function sealedTo(keyId: string | null) {
+  if (!keyId) return null;
+  for (const [runnerId, report] of await runnerReports())
+    if (report.sealKey?.keyId === keyId) {
+      const [runner] = await db
+        .select({ isDefault: s.runners.isDefault })
+        .from(s.runners)
+        .where(eq(s.runners.id, runnerId));
+      return runner?.isDefault ? null : runnerId;
+    }
+  return null;
+}
+
 // Applied only while the connection still holds what the command tested: a late result for an
-// edited connection is dropped. A deleted connection or command makes this a no-op.
+// edited connection is dropped. A deleted connection or command makes this a no-op. Only the runner
+// the command went to may answer it (#55).
 connectionTestRoutes.post('/runner/connections/:id/test', async (req, res) => {
   const connectionId = id(req.params.id);
   const result = connectionTestResultSchema.parse(req.body);
@@ -57,6 +79,7 @@ connectionTestRoutes.post('/runner/connections/:id/test', async (req, res) => {
     SET account_label=${error === null ? label : null}, last_error=${error}, checked_at=now()
     FROM commands m
     WHERE c.id=${connectionId} AND m.id=${result.commandId} AND m.type='connection.test'
+      AND COALESCE(m.runner_id, (SELECT id FROM runners WHERE is_default)) = ${req.runner!.id}
       AND m.payload->>'connectionId' = c.id::text
       AND m.payload->>'kind' = c.kind
       AND m.payload->>'credentialRef' IS NOT DISTINCT FROM c.credential_ref

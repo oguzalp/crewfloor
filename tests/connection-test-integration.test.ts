@@ -56,6 +56,12 @@ describe.skipIf(!enabled)('Test connection on PostgreSQL (#219)', () => {
     const express = createRequire(new URL('../apps/api/package.json', import.meta.url))('express');
     const app = express();
     app.use(express.json());
+    // requireAuth's part: these runner calls come from the default runner (#55 checks the target).
+    const [runner] = await sql`SELECT id FROM runners WHERE is_default`;
+    app.use((req: any, _res: unknown, next: () => void) => {
+      req.runner = { id: runner.id, isDefault: true };
+      next();
+    });
     app.use('/api/v1', agentRoutes, connectionTestRoutes);
     app.use((await import('../apps/api/src/errors')).errorHandler);
     server = app.listen(0, '127.0.0.1');

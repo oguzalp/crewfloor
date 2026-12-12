@@ -39,11 +39,13 @@ describe('runner route allowlist (#67)', () => {
     '/runner/events',
     '/runner/projects',
     '/Runner/Events/',
+    // #55: scoped to the runner's own projects and tests by the routes themselves.
+    '/runner/project-files',
+    '/runner/connections/0b6c8a2e-1f4d-4c1a-9b7e-3a2d5c6e7f80/test',
   ])('lets a non-default runner call %s', (path) => expect(runnerMayCall(remote, path)).toBe(true));
   it.each([
     '/runner/catalog',
     '/runner/plugins',
-    '/runner/project-files',
     '/runner/mcp-catalog',
     '/runner/import',
     '/runner/reverts',
