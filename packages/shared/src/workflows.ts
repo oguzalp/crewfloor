@@ -338,8 +338,26 @@ export const mergeCommandSchema = z.object({
   // #66: checks still running (or a required one not started) end the run as `checks_pending`
   // instead of refusing; the API tries again until the project's timeout.
   waitForChecks: z.boolean().default(false),
+  // #69: the repository came from the pull request link, not a GitHub task source; the runner
+  // refuses unless it is the worktree's `origin`.
+  checkRemote: z.boolean().default(false),
 });
 export type MergeCommand = z.infer<typeof mergeCommandSchema>;
+
+/** #69: owner, repo and number of a github.com pull request link; null for anything else. */
+export function parsePullRequestUrl(url: string) {
+  const m = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)$/i.exec(url.trim());
+  return m ? { owner: m[1], repo: m[2], number: Number(m[3]) } : null;
+}
+
+/** #69: `owner/repo` (lower case) of a GitHub remote URL (https or ssh, `.git` optional); else null. */
+export function githubRemote(url: string) {
+  const m =
+    /^(?:https:\/\/(?:[^@/]+@)?github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i.exec(
+      url.trim(),
+    );
+  return m ? `${m[1]}/${m[2]}`.toLowerCase() : null;
+}
 
 /** #66: the error prefix of a merge run that stopped only because checks are still running. */
 export const CHECKS_PENDING = 'checks_pending: ';

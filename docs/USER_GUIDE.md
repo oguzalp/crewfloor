@@ -422,7 +422,7 @@ Agents push branches and open pull requests with `git` and `gh` on the runner ho
 
 ### Merge the pull request at the end of a workflow
 
-Add a step with **Runs on → Merge the pull request (no agent)** after the step that opens the pull request (the task must come from a GitHub source, and the previous step must print the pull request URL). Choose the project's merge policy and method in **Settings → Projects**:
+Add a step with **Runs on → Merge the pull request (no agent)** after the step that opens the pull request; the previous step must print the pull request URL. The task can come from any source (GitHub, Linear, Jira, Asana, Notion or a local task, #69). For a GitHub Issues task the gate looks for a pull request of that repository and merges with the source's token. For any other task it takes the last `https://github.com/<owner>/<repo>/pull/<n>` link the step printed, merges with the runner host's `GITHUB_TOKEN` (the one agents push with), and refuses with "The pull request is in …, but this project's origin is …" unless that repository is the project's `origin` remote, so an agent cannot point the merge at another repository. Choose the project's merge policy and method in **Settings → Projects**:
 
 - **Merge after a passing review** (default): when the previous step ends with `VERDICT: pass`, the host runner merges the pull request with the project's method (squash by default).
 - **Ask me before merging**: an Approvals card "Merge PR #n?" waits; **Allow** merges, **Deny** stops the workflow.

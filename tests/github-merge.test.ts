@@ -8,7 +8,12 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { CHECKS_PENDING, isChecksPending } from '../packages/shared/src/index';
+import {
+  CHECKS_PENDING,
+  githubRemote,
+  isChecksPending,
+  parsePullRequestUrl,
+} from '../packages/shared/src/index';
 import { findRevert, mergePullRequest } from '../apps/runner/src/github-merge';
 
 const TOKEN = 'ghp_FAKEtoken0123456789abcdefABCDEF';
@@ -23,6 +28,7 @@ beforeAll(() => {
   git('init', '-q');
   git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm', 'x');
   reviewed = git('rev-parse', 'HEAD');
+  git('remote', 'add', 'origin', 'git@github.com:O/R.git');
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -37,6 +43,7 @@ const command = (extra = {}) => ({
   worktree: dir,
   trustHead: false,
   waitForChecks: false,
+  checkRemote: false,
   ...extra,
 });
 const pull = (head: string, extra = {}) => ({
@@ -229,6 +236,48 @@ describe('mergePullRequest', () => {
     await expect(mergePullRequest(command(), TOKEN, request)).rejects.toThrow(
       /head moved while merging/,
     );
+  });
+
+  it('#69: a pull request found by its link must be in the worktree origin', async () => {
+    const routes = {
+      'GET /repos/o/r/pulls/7': { body: pull(reviewed) },
+      ...green,
+      'PUT /repos/o/r/pulls/7/merge': { body: { sha: 'abc123', merged: true } },
+    };
+    // origin is git@github.com:O/R.git: same repository, other case.
+    const ok = fake(reviewed, routes);
+    expect(await mergePullRequest(command({ checkRemote: true }), TOKEN, ok.request)).toBe(
+      'abc123',
+    );
+    const other = fake(reviewed, routes);
+    await expect(
+      mergePullRequest(command({ checkRemote: true, repo: 'elsewhere' }), TOKEN, other.request),
+    ).rejects.toThrow("The pull request is in o/elsewhere, but this project's origin is o/r");
+    expect(other.calls).toEqual([]);
+    const none = fake(reviewed, routes);
+    await expect(
+      mergePullRequest(command({ checkRemote: true, worktree: null }), TOKEN, none.request),
+    ).rejects.toThrow('The project has no GitHub origin remote');
+  });
+
+  it('#69: parses pull request links and GitHub remotes', () => {
+    expect(parsePullRequestUrl('https://github.com/acme/sf-app/pull/12')).toEqual({
+      owner: 'acme',
+      repo: 'sf-app',
+      number: 12,
+    });
+    expect(parsePullRequestUrl('https://github.com/acme/app/issues/12')).toBeNull();
+    expect(parsePullRequestUrl('https://gitlab.com/acme/app/pull/12')).toBeNull();
+    for (const url of [
+      'https://github.com/Acme/App.git',
+      'https://github.com/acme/app',
+      'https://x-access-token:t@github.com/acme/app.git',
+      'git@github.com:acme/app.git',
+      'ssh://git@github.com/acme/app.git',
+    ])
+      expect(githubRemote(url)).toBe('acme/app');
+    expect(githubRemote('https://gitlab.com/acme/app.git')).toBeNull();
+    expect(githubRemote('')).toBeNull();
   });
 
   it('needs the token on the host', async () => {
