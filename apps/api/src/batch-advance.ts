@@ -14,6 +14,7 @@ import {
 } from '@crewfloor/shared';
 import { sql } from './db.js';
 import { createInstance } from './workflows.js';
+import { refillBatch } from './batches.js';
 import { errorText, loadKillSwitch, lockWorkflows, startGuarded } from './workflow-steps.js';
 
 type EventData = Record<string, string | number | null>;
@@ -25,6 +26,10 @@ type Batch = {
   max_parallel: number;
   max_escalations: number;
   escalations: number;
+  rolling: boolean;
+  source_id: string;
+  filter: unknown;
+  exclude_labels: string[];
 };
 
 /** Batch events have no run; the source id keeps each one single. */
@@ -172,6 +177,8 @@ export async function advanceBatch(batchId: string) {
         : (await killSwitchHolds(tx, batch.workflow_id, killSwitch))
           ? 'kill_switch'
           : null;
+    // #65: a rolling batch takes the tasks that match it now; the 60 s catch-up comes here too.
+    if (batch.rolling) await refillBatch(tx, batch);
     const items = await tx<BatchItemState[]>`SELECT task_id AS "taskId", position, status
       FROM batch_items WHERE batch_id=${batchId}`;
     const state: BatchState = {
@@ -182,6 +189,8 @@ export async function advanceBatch(batchId: string) {
       hold,
     };
     const next = nextItems(state, items, await openDependencies(tx, batchId));
+    // #65: an empty rolling batch stays running and waits for matching tasks.
+    if (next.done && batch.rolling) return;
     if (next.done) {
       await tx`UPDATE batches SET status='done', ended_at=now() WHERE id=${batchId}`;
       const counts = Object.fromEntries(

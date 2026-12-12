@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { TransactionSql } from 'postgres';
-import { batchApprovalSchema, batchCreateSchema, orderBatch } from '@crewfloor/shared';
+import {
+  batchApprovalSchema,
+  batchCreateSchema,
+  batchFilterSchema,
+  orderBatch,
+} from '@crewfloor/shared';
 import { sql } from './db.js';
 import { NotFoundError } from './agents.js';
 import { ConflictError } from './errors.js';
@@ -63,55 +68,128 @@ const skipReason = (t: Task, exclude: string[]) =>
           ? 'already_ran'
           : null;
 
+type Selection = Pick<Input, 'sourceId' | 'workflowId' | 'filter' | 'excludeLabels'>;
+
+/**
+ * The source's matching tasks that a batch would run, in dependency order, and the ones it skips
+ * with why. `known` = tasks to leave out entirely (already items of the batch being refilled).
+ */
+async function selectTasks(tx: TransactionSql, input: Selection, known = new Set<string>()) {
+  const tasks = (await matchingTasks(tx, input as Input)).filter((t) => !known.has(t.id));
+  const skipped = tasks.flatMap((t) => {
+    const reason = skipReason(t, input.excludeLabels);
+    return reason ? [{ id: t.id, reason }] : [];
+  });
+  const queued = tasks.filter((t) => !skipped.some((x) => x.id === t.id));
+  if (!queued.length) return { tasks, skipped, order: [] as string[], parallelism: 0 };
+  const deps = await tx<{ taskId: string; on: string }[]>`
+    SELECT task_id AS "taskId", depends_on_task_id AS "on" FROM task_dependencies
+    WHERE task_id IN ${tx(queued.map((t) => t.id))} AND depends_on_task_id IS NOT NULL`;
+  const ordered = orderBatch(
+    queued.map((t) => ({
+      taskId: t.id,
+      number: /^\d+$/.test(t.externalId ?? '') ? Number(t.externalId) : null,
+      dependsOn: deps.filter((d) => d.taskId === t.id).map((d) => d.on),
+    })),
+  );
+  if ('cycle' in ordered) return { tasks, skipped, cycle: ordered.cycle };
+  return { tasks, skipped, order: ordered.order, parallelism: ordered.parallelism };
+}
+
 /**
  * Creates a draft batch from the source's imported tasks: skips excluded, done, busy and
  * already-run tasks, orders the rest by dependencies and refuses a cycle. `start` starts it.
+ * A rolling batch (#65) may start empty: it waits for matching tasks.
  */
 export async function createBatch(raw: unknown) {
   const input = batchCreateSchema.parse(raw);
   const { id, parallelism } = await sql.begin(async (tx) => {
     await lockWorkflows(tx);
     await assertReferences(tx, input);
-    const tasks = await matchingTasks(tx, input);
-    const skipped = tasks.flatMap((t) => {
-      const reason = skipReason(t, input.excludeLabels);
-      return reason ? [{ id: t.id, reason }] : [];
-    });
-    const queued = tasks.filter((t) => !skipped.some((x) => x.id === t.id));
-    if (!queued.length) throw new Error('No open task of this source matches the filter');
-    const deps = await tx<{ taskId: string; on: string }[]>`
-      SELECT task_id AS "taskId", depends_on_task_id AS "on" FROM task_dependencies
-      WHERE task_id IN ${tx(queued.map((t) => t.id))} AND depends_on_task_id IS NOT NULL`;
-    const ordered = orderBatch(
-      queued.map((t) => ({
-        taskId: t.id,
-        number: /^\d+$/.test(t.externalId ?? '') ? Number(t.externalId) : null,
-        dependsOn: deps.filter((d) => d.taskId === t.id).map((d) => d.on),
-      })),
-    );
-    if ('cycle' in ordered) {
-      const title = (id: string) => tasks.find((t) => t.id === id)!.title;
+    const picked = await selectTasks(tx, input);
+    if ('cycle' in picked) {
+      const title = (id: string) => picked.tasks.find((t) => t.id === id)!.title;
       throw new Error(
-        `Dependency cycle: ${[...ordered.cycle, ordered.cycle[0]].map(title).join(' → ')}`,
+        `Dependency cycle: ${[...picked.cycle!, picked.cycle![0]].map(title).join(' → ')}`,
       );
     }
+    if (!picked.order.length && !input.rolling)
+      throw new Error('No open task of this source matches the filter');
     const [batch] = await tx`INSERT INTO batches(name,source_id,filter,project_id,workflow_id,
-        max_parallel,max_escalations,exclude_labels)
+        max_parallel,max_escalations,exclude_labels,rolling)
       VALUES(${input.name},${input.sourceId},${tx.json(input.filter)},${input.projectId},
-        ${input.workflowId},${input.maxParallel},${input.maxEscalations},${input.excludeLabels})
+        ${input.workflowId},${input.maxParallel},${input.maxEscalations},${input.excludeLabels},
+        ${input.rolling})
       RETURNING id`;
     const rows = [
-      ...ordered.order.map((taskId) => ({ taskId, status: 'pending', reason: null })),
-      ...skipped.map((x) => ({ taskId: x.id, status: 'skipped', reason: x.reason })),
+      ...picked.order.map((taskId) => ({ taskId, status: 'pending', reason: null })),
+      ...picked.skipped.map((x) => ({ taskId: x.id, status: 'skipped', reason: x.reason })),
     ].map((x, position) => ({ batch_id: batch.id, task_id: x.taskId, position, ...x }));
-    await tx`INSERT INTO batch_items ${tx(rows, 'batch_id', 'task_id', 'position', 'status', 'reason')}`;
+    if (rows.length)
+      await tx`INSERT INTO batch_items ${tx(rows, 'batch_id', 'task_id', 'position', 'status', 'reason')}`;
     return {
       id: batch.id as string,
-      parallelism: Math.min(ordered.parallelism, input.maxParallel),
+      parallelism: Math.min(picked.parallelism, input.maxParallel),
     };
   });
   const batch = input.start ? await moveBatch(id, 'start') : await getBatch(id);
   return { ...batch, parallelism };
+}
+
+/** Skipped items that may still join a rolling batch once the reason is gone (#65). */
+const rejoinable = ['excluded', 'in_batch'];
+
+/**
+ * #65: appends the tasks that match a rolling batch now and are not items yet (or were skipped
+ * only for a label or another batch), in dependency order after the last position. Tasks it would
+ * skip are left out, so no rows pile up; a dependency cycle among them joins as `skipped` `cycle`.
+ * Runs inside advanceBatch's transaction, under the workflows lock and the batch row lock.
+ */
+export async function refillBatch(
+  tx: TransactionSql,
+  batch: {
+    id: string;
+    source_id: string;
+    workflow_id: string;
+    filter: unknown;
+    exclude_labels: string[];
+  },
+) {
+  const items = await tx<{ taskId: string; status: string; reason: string | null }[]>`
+    SELECT task_id AS "taskId", status, reason FROM batch_items WHERE batch_id=${batch.id}`;
+  const known = new Set(
+    items
+      .filter((x) => !(x.status === 'skipped' && rejoinable.includes(x.reason ?? '')))
+      .map((x) => x.taskId),
+  );
+  const picked = await selectTasks(
+    tx,
+    {
+      sourceId: batch.source_id,
+      workflowId: batch.workflow_id,
+      filter: batchFilterSchema.parse(batch.filter),
+      excludeLabels: batch.exclude_labels,
+    },
+    known,
+  );
+  const joining =
+    'cycle' in picked
+      ? picked.cycle!.map((taskId) => ({ taskId, status: 'skipped', reason: 'cycle' }))
+      : picked.order.map((taskId) => ({ taskId, status: 'pending', reason: null }));
+  if (!joining.length) return 0;
+  const [{ last }] =
+    await tx`SELECT coalesce(max(position), -1)::int AS last FROM batch_items WHERE batch_id=${batch.id}`;
+  const rows = joining.map((x, i) => ({
+    batch_id: batch.id,
+    task_id: x.taskId,
+    position: last + 1 + i,
+    status: x.status,
+    reason: x.reason,
+  }));
+  await tx`INSERT INTO batch_items ${tx(rows, 'batch_id', 'task_id', 'position', 'status', 'reason')}
+    ON CONFLICT (batch_id, task_id) DO UPDATE SET position=excluded.position,
+      status=excluded.status, reason=excluded.reason, updated_at=now()`;
+  return rows.filter((x) => x.status === 'pending').length;
 }
 
 export async function getBatch(id: string) {

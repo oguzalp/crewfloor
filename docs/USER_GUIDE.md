@@ -443,7 +443,8 @@ The same works through the API: `POST /api/v1/batches` with `{"sourceId", "proje
 
 - At most two tasks of the batch run at a time (`maxParallel`); the next starts when one ends. A task starts only after the tasks it depends on are done.
 - The batch pauses after two escalations (`maxEscalations`), when the kill switch holds its agents, when one of its runs hits a budget, or when every remaining task waits on a dependency that is not done. A **Batch paused** card in Approvals offers Resume (allow) and Cancel (reject); `POST /api/v1/batches/<id>/pause`, `/resume` and `/cancel` do the same. Cancel starts nothing new; tasks already running finish unless you stop them.
-- An issue labelled after the batch was created keeps its place; new issues do not join a running batch.
+- An issue labelled after the batch was created keeps its place; new issues do not join a running batch, unless it is rolling (below).
+- **Keep picking up new issues that match** (`"rolling": true`, #65) makes the batch stay open: within about a minute after a sync imports a new matching issue (or one that now matches, such as an issue whose `manual` label was removed), it joins at the end in dependency order and starts when a slot is free. A rolling batch may start empty, shows **Rolling · waiting for new issues** on the strip when idle and never ends `done`; only **Cancel batch** ends it. Pause, Resume, escalations, budget and the kill switch work as above. With a parallel limit of 1, a rolling batch over a label such as `ready` works through your issues one by one, unattended: label an issue `ready` to feed it. To check it works: start a rolling batch, open a matching issue on GitHub and watch it appear on the strip after the next sync.
 
 ## Talk to the CEO
 
