@@ -755,6 +755,7 @@ Crewfloor can speak short updates aloud, so you can follow the office without wa
 
 - **Turn it on:** Select the microphone button in the top bar, or **Turn voice on** in **Settings → Voice**. The choice is saved in this browser.
 - **What you hear:** "Sage is waiting for your approval.", hand-offs ("Sage handed off to Ada."), finished and failed runs, budget stops and merged pull requests. Only events that happen after the page opens are spoken.
+- **Several tabs:** Only one open Crewfloor tab in a browser speaks, so each update is said once. Close that tab and another open tab takes over.
 - **How it sounds:** Each agent's **Voice** (Calm, Energetic or Formal, in the agent editor) sets the speed, pitch and, when your system has it, a matching system voice. Agents set to **Silent** are never spoken.
 - **Not too chatty:** Each agent speaks at most once every 10 seconds. Approval requests are always spoken.
 - **Check it works:** In **Settings → Voice**, select **Test voice**. If you hear nothing, check your system volume and that your browser may play sound for this page.

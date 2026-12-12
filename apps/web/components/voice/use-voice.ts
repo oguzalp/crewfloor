@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EventRow } from '../shell/lib/activity';
 import type { Snapshot } from '../shell/lib/snapshot';
+import { holdVoiceLock, type LockManagerLike } from './leader';
 import { browserSpeak, createSpeaker } from './speaker';
 
 const KEY = 'am-voice';
@@ -9,14 +10,19 @@ const KEY = 'am-voice';
 export function useVoice(snapshot: Snapshot) {
   const [on, setOnState] = useState(false);
   const [speaker] = useState(() => createSpeaker(browserSpeak));
-  const latest = useRef({ on, snapshot, since: Infinity });
+  const latest = useRef({ on, snapshot, since: Infinity, leader: false });
 
   useEffect(() => {
     // Deferred so the initial read does not set state synchronously inside the effect body.
     const initial = setTimeout(() => setOnState(localStorage.getItem(KEY) === 'on'), 0);
     // The stream replays its recent tail on connect; only events after this moment are spoken.
     latest.current.since = Date.now();
-    return () => clearTimeout(initial);
+    const locks = (navigator as { locks?: LockManagerLike }).locks;
+    const release = holdVoiceLock(locks, (leader) => (latest.current.leader = leader));
+    return () => {
+      clearTimeout(initial);
+      release();
+    };
   }, []);
   useEffect(() => {
     latest.current.on = on;
@@ -30,8 +36,9 @@ export function useVoice(snapshot: Snapshot) {
 
   const onEvent = useCallback(
     (event: EventRow) => {
-      const { on, snapshot, since } = latest.current;
-      if (Date.parse(event.at) < since) return;
+      const { on, snapshot, since, leader } = latest.current;
+      // #79: another open tab speaks; this one stays quiet.
+      if (!leader || Date.parse(event.at) < since) return;
       speaker(event, { on, runs: snapshot.runs, agents: snapshot.agents });
     },
     [speaker],
