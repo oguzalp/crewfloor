@@ -2,6 +2,7 @@ import type { TransactionSql } from 'postgres';
 import {
   CHECKS_PENDING,
   githubSourceConfigSchema,
+  parsePullRequestUrl,
   parseVerdict,
   revertCheckCommandSchema,
   revertReportSchema,
@@ -9,7 +10,7 @@ import {
 } from '@crewfloor/shared';
 import { db, sql } from './db.js';
 import { runnerOnline } from './service.js';
-import { finalAnswer, pullRequestUrl, recordedHandoff } from './run-result.js';
+import { anyPullRequestUrl, finalAnswer, pullRequestUrl, recordedHandoff } from './run-result.js';
 import { askInbox, escalate, recordHandoff, type Instance } from './workflow-steps.js';
 
 export type MergeStep = { id: string; name: string; project_id: string };
@@ -24,6 +25,47 @@ export async function queueMerge(
 ) {
   await tx`UPDATE runs SET status='running', reason=NULL, updated_at=now() WHERE id=${runId}`;
   await tx`INSERT INTO commands(run_id,type,payload) VALUES(${runId}, 'merge-pr', ${tx.json({ ...merge, runId, trustHead })})`;
+}
+
+/** #69: agents push with the runner host's `GITHUB_TOKEN`; the gate merges with it when the task has no GitHub source. */
+const HOST_GITHUB_TOKEN = {
+  name: 'Host GITHUB_TOKEN',
+  credentialRef: 'GITHUB_TOKEN',
+  sealed: null,
+  keyId: null,
+};
+
+/**
+ * Which pull request the gate merges. A retry after a refusal reuses the merge run's own; a task
+ * from a GitHub source takes its repository's link (#49); any other task (#69) takes the latest
+ * github.com link the previous step printed, and the runner checks it is the project's `origin`.
+ */
+async function mergeTarget(
+  tx: TransactionSql,
+  runId: string,
+  github: { owner: string; repo: string } | null,
+) {
+  const [previous] = await tx`SELECT input FROM runs WHERE id=${runId}`;
+  const done = previous.input.merge;
+  if (done)
+    return {
+      owner: String(done.owner),
+      repo: String(done.repo),
+      number: Number(done.number),
+      checkRemote: done.checkRemote === true,
+    };
+  if (github) {
+    const url = await pullRequestUrl(db, runId, github.owner, github.repo);
+    if (!url)
+      throw new Error(
+        `No pull request of ${github.owner}/${github.repo} was found in the previous step`,
+      );
+    return { ...github, number: Number(url.split('/').at(-1)), checkRemote: false };
+  }
+  const link = await anyPullRequestUrl(db, runId);
+  const parsed = link && parsePullRequestUrl(link);
+  if (!parsed) throw new Error('No pull request link was found in the previous step');
+  return { ...parsed, checkRemote: true };
 }
 
 /**
@@ -46,21 +88,15 @@ export async function startMerge(
     JOIN task_sources s ON s.id = t.source_id WHERE t.id=${task.id}`;
   const github =
     source.kind === 'github' ? githubSourceConfigSchema.safeParse(source.config) : null;
-  if (!github?.success) throw new Error('A merge step needs a task from a GitHub source');
-  const { owner, repo } = github.data;
-  // Trying again after a refusal: the previous run is the merge run, which knows its pull request.
-  const [previous] = await tx`SELECT input FROM runs WHERE id=${inst.current_run_id}`;
-  const url = previous.input.merge
-    ? `https://github.com/${owner}/${repo}/pull/${previous.input.merge.number}`
-    : await pullRequestUrl(db, inst.current_run_id, owner, repo);
-  if (!url) throw new Error(`No pull request of ${owner}/${repo} was found in the previous step`);
-  const [connection] = source.connection_id
-    ? await tx<
-        NonNullable<MergeRun['connection']>[]
-      >`SELECT name, credential_ref AS "credentialRef",
+  const target = await mergeTarget(tx, inst.current_run_id, github?.success ? github.data : null);
+  const [connection] =
+    github?.success && source.connection_id
+      ? await tx<
+          NonNullable<MergeRun['connection']>[]
+        >`SELECT name, credential_ref AS "credentialRef",
         encode(sealed_secret,'base64') AS sealed, key_id AS "keyId"
         FROM connections WHERE id=${source.connection_id}`
-    : [];
+      : [];
   const [project] = await tx`SELECT merge_policy, merge_method, required_checks,
     checks_timeout_minutes FROM projects WHERE id=${step.project_id}`;
   // #66: the instance waited for checks; a person's restart (human) starts a fresh wait instead.
@@ -78,16 +114,17 @@ export async function startMerge(
   const auto =
     human || retry || (project.merge_policy === 'auto_after_review' && verdict === 'pass');
   const trustHead = human || (retry && attempt?.trustHead === true);
-  const number = Number(url.split('/').at(-1));
+  const { owner, repo, number, checkRemote } = target;
   const merge: MergeRun = {
     owner,
     repo,
     number,
     method: project.merge_method,
     requiredChecks: project.required_checks,
-    connection: connection ?? null,
+    connection: connection ?? HOST_GITHUB_TOKEN,
     worktree: inst.worktree,
     waitForChecks: project.checks_timeout_minutes > 0,
+    checkRemote,
   };
   const input = { merge, workflowInstanceId: inst.id, stepId: step.id };
   const [run] = await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,status,reason)

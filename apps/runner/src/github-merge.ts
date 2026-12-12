@@ -1,7 +1,12 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { z } from 'zod';
-import { CHECKS_PENDING, type MergeCommand, type RevertCheckItem } from '@crewfloor/shared';
+import {
+  CHECKS_PENDING,
+  githubRemote,
+  type MergeCommand,
+  type RevertCheckItem,
+} from '@crewfloor/shared';
 import { githubCall } from './github.js';
 import { parseReply } from './tracker-http.js';
 
@@ -75,6 +80,25 @@ async function reviewedHead(worktree: string | null) {
 }
 
 /**
+ * #69: a pull request found by its link must be in the project's own repository: the worktree's
+ * `origin`. Throws a one-line reason otherwise; nothing has been asked of GitHub yet.
+ */
+async function assertProjectRemote(worktree: string | null, owner: string, repo: string) {
+  let url = '';
+  try {
+    if (worktree) url = (await run('git', ['-C', worktree, 'remote', 'get-url', 'origin'])).stdout;
+  } catch {
+    url = '';
+  }
+  const origin = githubRemote(url);
+  if (!origin) throw new Error('The project has no GitHub origin remote; the merge needs one');
+  if (origin !== `${owner}/${repo}`.toLowerCase())
+    throw new Error(
+      `The pull request is in ${owner}/${repo}, but this project's origin is ${origin}`,
+    );
+}
+
+/**
  * Merges one pull request with the host token. Safe to repeat: an already merged pull request
  * returns its merge commit. Refuses (throws a one-line reason) when the head is not the reviewed
  * one, when a check is not green, or when GitHub's own `sha` guard sees the head move meanwhile.
@@ -84,6 +108,7 @@ export async function mergePullRequest(
   token: string | undefined,
   request: typeof fetch = fetch,
 ) {
+  if (command.checkRemote) await assertProjectRemote(command.worktree, command.owner, command.repo);
   if (!token) throw new Error('GitHub token is missing on this host');
   const repo = `${command.owner}/${command.repo}`;
   const call = githubCall(token, repo, request);

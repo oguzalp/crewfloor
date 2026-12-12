@@ -318,19 +318,79 @@ describe.skipIf(!enabled)('Merge gate on PostgreSQL (#49)', () => {
     expect(await instance(instanceId)).toMatchObject({ status: 'done' });
   });
 
-  it('refuses a task that is not from GitHub, or a review without a pull request', async () => {
-    const [local] =
-      await sql`INSERT INTO task_sources(name,kind,next_sync_at) VALUES(${'L ' + randomUUID()},'fake','infinity') RETURNING id`;
-    const saved = sourceId;
-    sourceId = local.id;
-    const { taskId, instanceId } = await start();
-    sourceId = saved;
-    await review(taskId);
-    expect(await instance(instanceId)).toMatchObject({
-      status: 'escalated',
-      reason: 'step_failed',
+  describe('tasks from other sources (#69)', () => {
+    const fromSource = async (kind: string) => {
+      const [other] =
+        await sql`INSERT INTO task_sources(name,kind,next_sync_at) VALUES(${kind + ' ' + randomUUID()},${kind},'infinity') RETURNING id`;
+      const saved = sourceId;
+      sourceId = other.id;
+      try {
+        return await start();
+      } finally {
+        sourceId = saved;
+      }
+    };
+
+    it('merges the pull request the previous step linked, checked against origin, with the host token', async () => {
+      const { taskId } = await fromSource('fake');
+      await review(taskId);
+      const run = await mergeRun(taskId);
+      expect(run).toMatchObject({ status: 'running', prompt: 'Merge pull request #12' });
+      const [command] = await commandsOf(run.id);
+      expect(command.payload).toMatchObject({
+        owner: 'acme',
+        repo: 'app',
+        number: 12,
+        checkRemote: true,
+        connection: { name: 'Host GITHUB_TOKEN', credentialRef: 'GITHUB_TOKEN' },
+      });
     });
-    expect((await instance(instanceId)).error).toMatch(/GitHub source/);
+
+    it('a retry after a refusal keeps the same pull request and the origin check', async () => {
+      const { taskId, instanceId } = await fromSource('fake');
+      await review(taskId);
+      const first = await mergeRun(taskId);
+      await event(first.id, 'status', { status: 'failed', error: 'GitHub said no' }, 1);
+      await sql`UPDATE runs SET updated_at=now() - interval '11 seconds' WHERE id=${first.id}`;
+      await workflows.workflowTick();
+      expect(await instance(instanceId)).toMatchObject({
+        status: 'waiting',
+        reason: 'step_failed',
+      });
+      await approvals.resolveWorkflowApproval((await inbox(first.id))[0].id, 'allow');
+      const second = await mergeRun(taskId);
+      expect(second.id).not.toBe(first.id);
+      expect((await commandsOf(second.id))[0].payload).toMatchObject({
+        owner: 'acme',
+        repo: 'app',
+        number: 12,
+        checkRemote: true,
+        trustHead: true,
+      });
+    });
+
+    it('a GitHub source task keeps its repository and connection rule', async () => {
+      const { taskId } = await start();
+      await review(taskId);
+      const [command] = await commandsOf((await mergeRun(taskId)).id);
+      expect(command.payload.checkRemote).toBe(false);
+    });
+
+    it('refuses a review that printed no pull request link', async () => {
+      const { taskId, instanceId } = await fromSource('fake');
+      const [run] =
+        await sql`SELECT id FROM runs WHERE task_id=${taskId} ORDER BY created_at DESC LIMIT 1`;
+      await event(run.id, 'status', { status: 'running' }, 1);
+      await event(run.id, 'message', { text: 'Looks good.\nVERDICT: pass' }, 2);
+      await event(run.id, 'status', { status: 'completed', worktree: '/wt/merge' }, 3);
+      await sql`UPDATE runs SET updated_at=now() - interval '11 seconds' WHERE id=${run.id}`;
+      await workflows.workflowTick();
+      expect(await instance(instanceId)).toMatchObject({
+        status: 'escalated',
+        reason: 'step_failed',
+      });
+      expect((await instance(instanceId)).error).toMatch(/No pull request link/);
+    });
   });
 
   describe('revert checks (#174)', () => {
