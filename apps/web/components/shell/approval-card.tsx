@@ -34,7 +34,7 @@ export function RunLine({ runId }: { runId: string }) {
 }
 
 /** Runs outside the snapshot's last 200 have no row here, hence "Unknown agent". */
-function useRunAgent(runId: string) {
+export function useRunAgent(runId: string) {
   const { snapshot } = useWorkspace();
   const run = snapshot.runs.find((r) => r.id === runId);
   if (!run) return { name: 'Unknown agent', agent: undefined };

@@ -42,6 +42,9 @@ import {
   rememberable,
   bashCommand,
   commandShortcut,
+  agentQuestions,
+  checkAnswers,
+  type QuestionAnswers,
   heldBy,
   killSwitchSchema,
   concurrencySchema,
@@ -384,6 +387,7 @@ export async function resolveApproval(
   decision: 'allow' | 'deny',
   always = false,
   alwaysCommand = false,
+  answers?: QuestionAnswers,
 ) {
   // A request's kind never changes, so reading it before the transaction is safe. Workflow and batch
   // items sit on finished runs too, so they branch before the terminal-run check below.
@@ -423,6 +427,14 @@ export async function resolveApproval(
     const routine = request.kind === 'routine';
     if ((always || alwaysCommand) && (decision !== 'allow' || budget || routine))
       throw new Error('Only a permission request can be allowed for good');
+    // #42: a question is answered, never just approved; dismissing it is a deny.
+    const question = !!agentQuestions(request);
+    if (answers && decision !== 'allow') throw new Error('A dismissed question takes no answers');
+    if (answers) checkAnswers(request, answers);
+    else if (question && decision === 'allow')
+      throw new Error('Answer the question before sending');
+    if (question && (always || alwaysCommand))
+      throw new Error('A question cannot be allowed for good');
     // Lock order: run row, then the agents advisory lock (updateAgent takes only the latter).
     let remembered: string[] = [];
     let agentName: string | null = null;
@@ -451,9 +463,11 @@ export async function resolveApproval(
         .update(s.approvals)
         .set({ decision, resolvedAt: new Date() })
         .where(eq(s.approvals.id, id));
-      await tx
-        .insert(s.commands)
-        .values({ runId: approval.runId, type: 'approval', payload: { approvalId: id, decision } });
+      await tx.insert(s.commands).values({
+        runId: approval.runId,
+        type: 'approval',
+        payload: { approvalId: id, decision, ...(answers ? { answers } : {}) },
+      });
     }
     // A deterministic source id keeps the event single under repeated decisions.
     await tx
@@ -472,6 +486,7 @@ export async function resolveApproval(
           categories: budget || routine ? [] : classifyRequest(request),
           remembered,
           ...(rule ? { rule } : {}),
+          ...(answers ? { answers } : {}),
           agentId: run.agentId,
           agentName,
         },

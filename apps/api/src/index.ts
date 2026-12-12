@@ -69,6 +69,7 @@ import {
   maintenanceSchema,
   sealKeySchema,
   captureLevelSchema,
+  questionAnswersSchema,
 } from '@crewfloor/shared';
 assertSecrets();
 await migrate();
@@ -275,9 +276,10 @@ app.post('/api/v1/approvals/:id', async (req, res) => {
       always: z.literal(true).optional(),
       // #26: add `<first word>:*` to the agent's allowed commands instead of a whole category.
       alwaysCommand: z.literal(true).optional(),
+      answers: questionAnswersSchema.optional(),
     })
     .parse(req.body);
-  await resolveApproval(id, body.decision, body.always, body.alwaysCommand);
+  await resolveApproval(id, body.decision, body.always, body.alwaysCommand, body.answers);
   res.json({ ok: true });
 });
 app.post('/api/v1/skills', async (req, res) => {

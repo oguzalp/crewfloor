@@ -21,5 +21,12 @@ export function withPermissions(
       });
       return false;
     },
+    // A question from the agent always goes to the user: no permission category answers it.
+    ...(context.answer
+      ? {
+          answer: async (request: Record<string, unknown>) =>
+            context.signal.aborted ? null : context.answer!(request),
+        }
+      : {}),
   };
 }
