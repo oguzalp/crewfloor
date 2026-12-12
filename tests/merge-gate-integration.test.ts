@@ -210,6 +210,107 @@ describe.skipIf(!enabled)('Merge gate on PostgreSQL (#49)', () => {
     expect((await commandsOf(second.id))[0].payload.trustHead).toBe(true);
   });
 
+  describe('waiting for running checks (#66)', () => {
+    const pendingError = 'checks_pending: sf-validate';
+    const fail = async (runId: string, error: string) => {
+      await event(runId, 'status', { status: 'failed', error }, 1);
+      await sql`UPDATE runs SET updated_at=now() - interval '11 seconds' WHERE id=${runId}`;
+      await workflows.workflowTick();
+    };
+    const due = (instanceId: string) =>
+      sql`UPDATE workflow_instances SET retry_at=now() - interval '1 second' WHERE id=${instanceId}`;
+
+    it('asks the runner to wait, then retries a minute later without the inbox and merges', async () => {
+      const { taskId, instanceId } = await start();
+      await review(taskId);
+      const first = await mergeRun(taskId);
+      expect((await commandsOf(first.id))[0].payload).toMatchObject({
+        waitForChecks: true,
+        trustHead: false,
+      });
+      await fail(first.id, pendingError);
+      const waiting = await instance(instanceId);
+      expect(waiting).toMatchObject({
+        status: 'waiting',
+        reason: 'checks',
+        error: 'Waiting for checks: sf-validate',
+      });
+      expect(waiting.retry_at.getTime()).toBeGreaterThan(Date.now() + 30000);
+      expect(waiting.checks_deadline.getTime()).toBeGreaterThan(Date.now() + 59 * 60000);
+      expect(await inbox(first.id)).toHaveLength(0);
+      // Not before the retry is due.
+      await workflows.workflowTick();
+      expect((await mergeRun(taskId)).id).toBe(first.id);
+
+      await due(instanceId);
+      await workflows.workflowTick();
+      const second = await mergeRun(taskId);
+      expect(second.id).not.toBe(first.id);
+      expect(second).toMatchObject({ status: 'running', reason: null });
+      expect((await commandsOf(second.id))[0].payload).toMatchObject({
+        trustHead: false,
+        waitForChecks: true,
+      });
+      // A second pending answer keeps the first deadline.
+      await fail(second.id, pendingError);
+      expect((await instance(instanceId)).checks_deadline).toEqual(waiting.checks_deadline);
+
+      await due(instanceId);
+      await workflows.workflowTick();
+      const third = await mergeRun(taskId);
+      await event(third.id, 'artifact', { kind: 'merge', pr: PR, sha: 'abc123' }, 1);
+      await event(third.id, 'status', { status: 'completed' }, 2);
+      await sql`UPDATE runs SET updated_at=now() - interval '11 seconds' WHERE id=${third.id}`;
+      await workflows.workflowTick();
+      expect(await instance(instanceId)).toMatchObject({ status: 'done' });
+      expect((await sql`SELECT status FROM tasks WHERE id=${taskId}`)[0].status).toBe('done');
+    });
+
+    it('stops for a person once the deadline passed, naming the checks', async () => {
+      const { taskId, instanceId } = await start();
+      await review(taskId);
+      const first = await mergeRun(taskId);
+      await fail(first.id, pendingError);
+      await sql`UPDATE workflow_instances SET checks_deadline=now() - interval '1 second' WHERE id=${instanceId}`;
+      await due(instanceId);
+      await workflows.workflowTick();
+      const second = await mergeRun(taskId);
+      await fail(second.id, pendingError);
+      expect(await instance(instanceId)).toMatchObject({
+        status: 'waiting',
+        reason: 'step_failed',
+        error: 'Checks still running after 60 min: sf-validate',
+        checks_deadline: null,
+      });
+      expect(await inbox(second.id)).toHaveLength(1);
+      expect((await sql`SELECT status FROM tasks WHERE id=${taskId}`)[0].status).toBe('blocked');
+    });
+
+    it('a timeout of 0 refuses at once, as before', async () => {
+      await sql`UPDATE projects SET checks_timeout_minutes=0 WHERE id=${projectId}`;
+      try {
+        const { taskId } = await start();
+        await review(taskId);
+        const run = await mergeRun(taskId);
+        expect((await commandsOf(run.id))[0].payload.waitForChecks).toBe(false);
+      } finally {
+        await sql`UPDATE projects SET checks_timeout_minutes=60 WHERE id=${projectId}`;
+      }
+    });
+
+    it('a red check does not wait', async () => {
+      const { taskId, instanceId } = await start();
+      await review(taskId);
+      const run = await mergeRun(taskId);
+      await fail(run.id, 'Required checks are not green: sf-validate');
+      expect(await instance(instanceId)).toMatchObject({
+        status: 'waiting',
+        reason: 'step_failed',
+      });
+      expect(await inbox(run.id)).toHaveLength(1);
+    });
+  });
+
   it('a failing review never reaches the merge step', async () => {
     const { taskId, instanceId } = await start();
     await review(taskId, 'fail');

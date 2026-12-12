@@ -429,6 +429,8 @@ Add a step with **Runs on → Merge the pull request (no agent)** after the step
 
 In the same dialog, **Required checks** takes check names separated by commas (for example `sf-validate, tests`). The merge is refused with "Check sf-validate has not run" until every named check has run on the pull request head and succeeded; a missing check counts as failed. Empty (the default) keeps today's rule: every check that exists must be green. Only GitHub check runs count, not older commit statuses.
 
+**Wait for running checks (minutes)** (default 60) covers a review that ends before CI does. While checks on the pull request head are still queued or running, or a required check has not started yet, and none is red, the workflow card shows **waiting for checks** and the merge is tried again every minute without a card. Once everything is green it merges; a red check stops at once; still running after the set time, it stops with "Checks still running after 60 min" and the names. `0` refuses at once while checks run (the behaviour before #66). In a batch, a task waiting for checks counts as waiting, not escalated. To check it works: let a review pass while CI still runs and watch the merge happen about a minute after CI turns green.
+
 The runner refuses and the workflow waits with a "Merge failed" card when the pull request head is not the commit the reviewer worked on, when a check is not green, or when GitHub rejects the merge. **Try again** merges the pull request's current head (checks must still be green). To check it works: run a task to a passing review and watch the pull request merge once, then the task turn done.
 
 ### Run a backlog through a workflow

@@ -37,6 +37,8 @@ export const projects = pgTable('projects', {
     .array()
     .notNull()
     .default(sql`'{}'`),
+  // #66: minutes the merge gate waits for running checks; 0 = refuse at once.
+  checksTimeoutMinutes: integer('checks_timeout_minutes').notNull().default(60),
   autoConfirmPlans: boolean('auto_confirm_plans').notNull().default(false),
   planTaskLimit: integer('plan_task_limit').notNull().default(5),
   // #28: run in each new worktree before the agent starts; null = none.
@@ -636,6 +638,9 @@ export const workflowInstances = pgTable(
     worktree: text('worktree'),
     loops: jsonb('loops').notNull().default({}),
     depth: integer('depth').notNull().default(0),
+    // #66: while waiting for checks, when the merge is tried again and when waiting stops.
+    retryAt: timestamp('retry_at', { withTimezone: true }),
+    checksDeadline: timestamp('checks_deadline', { withTimezone: true }),
     createdAt: created(),
     updatedAt: created('updated_at'),
   },

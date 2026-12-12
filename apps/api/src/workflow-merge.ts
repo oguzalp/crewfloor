@@ -1,5 +1,6 @@
 import type { TransactionSql } from 'postgres';
 import {
+  CHECKS_PENDING,
   githubSourceConfigSchema,
   parseVerdict,
   revertCheckCommandSchema,
@@ -9,7 +10,7 @@ import {
 import { db, sql } from './db.js';
 import { runnerOnline } from './service.js';
 import { finalAnswer, pullRequestUrl, recordedHandoff } from './run-result.js';
-import { askInbox, recordHandoff, type Instance } from './workflow-steps.js';
+import { askInbox, escalate, recordHandoff, type Instance } from './workflow-steps.js';
 
 export type MergeStep = { id: string; name: string; project_id: string };
 type MergeRun = Omit<MergeCommand, 'runId' | 'trustHead'>;
@@ -30,6 +31,7 @@ export async function queueMerge(
  * "try again" work unchanged; the runner executes it. `auto_after_review` with a `pass` verdict
  * merges at once; anything else (policy `human`, no verdict, a person restarting the step after a
  * refusal) waits for an inbox answer, and an allowed merge takes the pull request's current head.
+ * #66: a retry while waiting for checks merges at once, with the head rule of the attempt before it.
  */
 export async function startMerge(
   tx: TransactionSql,
@@ -59,13 +61,23 @@ export async function startMerge(
         encode(sealed_secret,'base64') AS sealed, key_id AS "keyId"
         FROM connections WHERE id=${source.connection_id}`
     : [];
-  const [project] =
-    await tx`SELECT merge_policy, merge_method, required_checks FROM projects WHERE id=${step.project_id}`;
+  const [project] = await tx`SELECT merge_policy, merge_method, required_checks,
+    checks_timeout_minutes FROM projects WHERE id=${step.project_id}`;
+  // #66: the instance waited for checks; a person's restart (human) starts a fresh wait instead.
+  const retry = !human && inst.status === 'waiting' && inst.reason === 'checks';
+  const [attempt] = retry
+    ? await tx`SELECT (payload->>'trustHead')::boolean AS "trustHead" FROM commands
+        WHERE run_id=${inst.current_run_id} AND type='merge-pr' ORDER BY created_at DESC LIMIT 1`
+    : [];
+  if (!retry)
+    await tx`UPDATE workflow_instances SET checks_deadline=NULL, retry_at=NULL WHERE id=${inst.id}`;
   const verdict =
     (await recordedHandoff(db, inst.current_run_id))?.verdict ??
     parseVerdict(await finalAnswer(db, inst.current_run_id));
   // A person who restarts the step after a refusal has just decided; a person who answered "Merge?" too.
-  const auto = human || (project.merge_policy === 'auto_after_review' && verdict === 'pass');
+  const auto =
+    human || retry || (project.merge_policy === 'auto_after_review' && verdict === 'pass');
+  const trustHead = human || (retry && attempt?.trustHead === true);
   const number = Number(url.split('/').at(-1));
   const merge: MergeRun = {
     owner,
@@ -75,12 +87,13 @@ export async function startMerge(
     requiredChecks: project.required_checks,
     connection: connection ?? null,
     worktree: inst.worktree,
+    waitForChecks: project.checks_timeout_minutes > 0,
   };
   const input = { merge, workflowInstanceId: inst.id, stepId: step.id };
   const [run] = await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,status,reason)
     VALUES(${step.project_id},${task.id},'claude',${`Merge pull request #${number}`},${tx.json(input)},
       'queued',${auto ? null : 'confirm'}) RETURNING id`;
-  if (auto) await queueMerge(tx, run.id, merge, human);
+  if (auto) await queueMerge(tx, run.id, merge, trustHead);
   else
     await askInbox(tx, run.id, {
       action: 'start_step',
@@ -92,7 +105,36 @@ export async function startMerge(
     });
   await recordHandoff(tx, inst, step, run.id, null, 'fixed');
   await tx`UPDATE workflow_instances SET status='running', reason=NULL, error=NULL,
-    current_run_id=${run.id}, updated_at=now() WHERE id=${inst.id}`;
+    retry_at=NULL, current_run_id=${run.id}, updated_at=now() WHERE id=${inst.id}`;
+}
+
+/**
+ * #66: the merge run found checks still running (nothing red). Before the deadline (the first
+ * such answer plus the project's timeout) the instance waits `checks` and phase 3 of the workflow
+ * tick starts the merge step again a minute later; after it, it stops for a person like any
+ * failed merge, with the checks named. The task keeps its status while waiting.
+ */
+export async function waitForChecks(tx: TransactionSql, instanceId: string, error: string) {
+  const [row] = await tx`SELECT i.checks_deadline AS deadline, p.checks_timeout_minutes AS minutes,
+      now() AS now
+    FROM workflow_instances i JOIN workflows w ON w.id = i.workflow_id
+    JOIN projects p ON p.id = w.project_id WHERE i.id=${instanceId}`;
+  const now = row.now as Date;
+  const deadline = (row.deadline as Date | null) ?? new Date(now.getTime() + row.minutes * 60000);
+  const pending = error.slice(CHECKS_PENDING.length);
+  if (now >= deadline) {
+    await tx`UPDATE workflow_instances SET checks_deadline=NULL, retry_at=NULL WHERE id=${instanceId}`;
+    return escalate(
+      tx,
+      instanceId,
+      'waiting',
+      'step_failed',
+      `Checks still running after ${row.minutes} min: ${pending}`,
+    );
+  }
+  await tx`UPDATE workflow_instances SET status='waiting', reason='checks',
+    error=${`Waiting for checks: ${pending}`}, checks_deadline=${deadline},
+    retry_at=now() + interval '60 seconds', updated_at=now() WHERE id=${instanceId}`;
 }
 
 /**

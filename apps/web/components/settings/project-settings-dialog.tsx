@@ -3,6 +3,7 @@ import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
 import { SelectField } from '../ui/select-field';
 import { useWorkspace } from '../shell/workspace';
+import { ChecksWaitField } from './checks-wait-field';
 
 type Row = Record<string, any>;
 
@@ -72,6 +73,7 @@ export function ProjectSettingsDialog({
               The merge waits until each named check has run on the pull request and succeeded.
             </span>
           </label>
+          <ChecksWaitField project={p} save={save} />
           <h3 className="text-sm font-semibold">Runs</h3>
           <label className="field">
             Setup command
