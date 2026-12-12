@@ -543,11 +543,12 @@ async function loop() {
       // Claim every launch first, so a cancel in the same batch defers instead of orphaning it.
       for (const c of commands) if (c.type === 'launch') runs.claim(c.runId);
       for (const c of commands) void execute(c);
-      if (isDefault && Date.now() - lastPluginScan > 600000) {
+      if (Date.now() - lastPluginScan > 600000) {
         lastPluginScan = Date.now();
         // A failed report is retried at the next scan; the API keeps the last one meanwhile.
+        // Host plugins are the default runner's; every runner measures its own projects (#55).
         const scans = [
-          () => pluginReport().then((report) => api('plugins', report)),
+          ...(isDefault ? [() => pluginReport().then((report) => api('plugins', report))] : []),
           () =>
             api('projects')
               .then(projectFilesReport)
