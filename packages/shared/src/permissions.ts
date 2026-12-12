@@ -26,17 +26,46 @@ const words = (segment: string) =>
     .split(/\s+/)
     .map((w) => w.replace(/^['"]+|['"]+$/g, ''))
     .filter(Boolean);
-/** Arguments after `push` when the segment is a `git … push` invocation. */
-function pushArguments(segment: string) {
+/** The Git subcommand of a segment and its arguments, skipping global options; null if not Git. */
+function gitCommand(segment: string) {
   const w = words(segment);
   const git = w.findIndex((x) => x === 'git' || x.endsWith('/git'));
   if (git < 0) return null;
   for (let i = git + 1; i < w.length; i++) {
-    if (w[i] === 'push') return w.slice(i + 1);
-    if (!w[i].startsWith('-')) return null;
+    if (!w[i].startsWith('-')) return { sub: w[i], args: w.slice(i + 1) };
     if (w[i] === '-C' || w[i] === '-c') i++;
   }
   return null;
+}
+/** Arguments after `push` when the segment is a `git … push` invocation. */
+function pushArguments(segment: string) {
+  const git = gitCommand(segment);
+  return git?.sub === 'push' ? git.args : null;
+}
+const isDefault = (ref: string) => defaultBranches.includes(ref.replace(/^refs\/heads\//, ''));
+/**
+ * #43: a run stays on its own `crewfloor/<run id>` branch. Checking out, recreating or moving the
+ * default branch is refused; restoring files from it (`git checkout main -- path`) is not.
+ */
+function movesDefaultBranch(segment: string) {
+  const git = gitCommand(segment);
+  if (!git) return false;
+  const { sub, args } = git;
+  const names = args.filter((a) => !a.startsWith('-'));
+  if (sub === 'checkout' || sub === 'switch') {
+    if (args.includes('--')) return false;
+    return names.length > 0 && isDefault(names[0]);
+  }
+  if (sub === 'branch') {
+    const flags = args.filter((a) => a.startsWith('-')).join(' ');
+    // -m/-c rename or copy: either name may be the default; -f/-d forces or deletes the first.
+    if (/(^|\s)(-[a-zA-Z]*[mMcC]|--(move|copy))\b/.test(flags)) return names.some(isDefault);
+    if (/(^|\s)(-[a-zA-Z]*[fdD]|--(force|delete))\b/.test(flags))
+      return names.length > 0 && isDefault(names[0]);
+    return false;
+  }
+  if (sub === 'update-ref') return names.some((n) => isDefault(n) && n.startsWith('refs/heads/'));
+  return false;
 }
 
 export function classifyCommand(command: string): PermissionCategory[] {
@@ -55,6 +84,8 @@ export function alwaysDenied(command: string): string | null {
     const args = pushArguments(segment);
     if (/\bgit\b/.test(segment) && words(segment).includes('--no-verify'))
       return 'Skipping Git hooks with --no-verify is never allowed';
+    if (movesDefaultBranch(segment))
+      return 'Runs work on their own branch: checking out or moving the default branch is never allowed';
     if (!args) continue;
     if (args.some((a) => forceFlag.test(a))) return 'Force-pushing is never allowed';
     // --all and --mirror include the default branch.

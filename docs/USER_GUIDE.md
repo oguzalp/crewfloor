@@ -222,6 +222,8 @@ To stop being asked, choose **Always allow <category> for <agent>** and confirm.
 
 Keyboard: click or Tab to a card, then press **A** to approve, **R** to reject, **Shift+A** for always allow, and **↑**/**↓** to move between cards. On a budget card, **A** allows the run and **R** keeps it waiting. On a workflow card, **A** starts or tries the step again and **R** skips it or stops the workflow.
 
+Some commands are refused whatever the agent's permissions say: pushing to `main` or `master`, force-pushing, skipping Git hooks with `--no-verify`, and checking out, recreating or moving the default branch. A run works on its own `crewfloor/<run id>` branch; restoring a file from the default branch (`git checkout main -- path`) is still allowed.
+
 An approval decision cannot be changed after submission. Scheduled runs use the same approval process, so they may pause until you respond. Worktree isolation does not replace provider permission controls.
 
 To stop an active run, select **Cancel run** and wait for its status to update. Cancellation does not undo changes already made.
