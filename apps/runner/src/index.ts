@@ -75,7 +75,8 @@ try {
 }
 await fs.writeFile(pidFile, String(process.pid), { flag: 'wx', mode: 0o600 });
 const runs = createRunRegistry();
-const decisions = new Map<string, (yes: boolean) => void>();
+type Decision = { yes: boolean; answers?: Record<string, string> };
+const decisions = new Map<string, (decision: Decision) => void>();
 const executing = new Set<string>();
 const observationFile = path.join(cfg.state, 'observed-projects.json');
 const observedProjects = new Set<string>(
@@ -245,28 +246,34 @@ async function execute(command: any) {
           await emit(input.id, 'error', {
             message: `Plugin ${name} is not installed on this host`,
           });
+        // One inbox item per request; an answered question also carries the user's answers (#42).
+        const ask = async (request: Record<string, unknown>): Promise<Decision> => {
+          if (controller.signal.aborted) return { yes: false };
+          const approvalId = randomUUID();
+          const decision = new Promise<Decision>((resolve) => {
+            const onAbort = () => {
+              decisions.delete(approvalId);
+              resolve({ yes: false });
+            };
+            controller.signal.addEventListener('abort', onAbort, { once: true });
+            decisions.set(approvalId, (d) => {
+              controller.signal.removeEventListener('abort', onAbort);
+              decisions.delete(approvalId);
+              resolve(d);
+            });
+          });
+          await emit(input.id, 'approval', { approvalId, ...request });
+          const result = await decision;
+          if (!controller.signal.aborted) await emit(input.id, 'status', { status: 'running' });
+          return result;
+        };
         const context = withPermissions(input.permissions, {
           signal: controller.signal,
           emit: (type, data) => emit(input.id, type, data),
-          approve: async (request) => {
-            if (controller.signal.aborted) return false;
-            const approvalId = randomUUID();
-            const decision = new Promise<boolean>((resolve) => {
-              const onAbort = () => {
-                decisions.delete(approvalId);
-                resolve(false);
-              };
-              controller.signal.addEventListener('abort', onAbort, { once: true });
-              decisions.set(approvalId, (yes) => {
-                controller.signal.removeEventListener('abort', onAbort);
-                decisions.delete(approvalId);
-                resolve(yes);
-              });
-            });
-            await emit(input.id, 'approval', { approvalId, ...request });
-            const yes = await decision;
-            if (!controller.signal.aborted) await emit(input.id, 'status', { status: 'running' });
-            return yes;
+          approve: async (request) => (await ask(request)).yes,
+          answer: async (request) => {
+            const { yes, answers } = await ask(request);
+            return yes && answers ? answers : null;
           },
         });
         const adapter = loop
@@ -315,7 +322,10 @@ async function execute(command: any) {
             'Cancel found no live execution for this run on the runner; review its worktree before retrying.',
         });
     } else if (command.type === 'approval') {
-      decisions.get(command.payload.approvalId)?.(command.payload.decision === 'allow');
+      decisions.get(command.payload.approvalId)?.({
+        yes: command.payload.decision === 'allow',
+        ...(command.payload.answers ? { answers: command.payload.answers } : {}),
+      });
     } else if (command.type === 'discover-skills') await api('catalog', await discoverSkills());
     else if (command.type === 'discover-mcp')
       await api('mcp-catalog', await discoverMcp(cfg.roots));

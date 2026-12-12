@@ -11,6 +11,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 import type { AdapterContext, AgentAdapter, RunInput } from '@crewfloor/shared';
 import { createEventState, emitProviderEvent, emitResult } from './claude-events.js';
+import { toolDecision } from './claude-permission.js';
 import { providerEnvironment, runMcpServers, type ResolvedMcpServer } from './config.js';
 import { pluginMcpServers } from './plugin-mcp.js';
 
@@ -115,9 +116,7 @@ const mcpGate =
 const approvals =
   (context: AdapterContext): CanUseTool =>
   async (toolName, toolInput, { toolUseID, decisionReason }) =>
-    (await context.approve({ toolName, input: toolInput, toolUseId: toolUseID, decisionReason }))
-      ? { behavior: 'allow', updatedInput: toolInput, toolUseID }
-      : { behavior: 'deny', message: 'Denied by the user in Crewfloor', toolUseID };
+    toolDecision(context, { toolName, input: toolInput, toolUseId: toolUseID, decisionReason });
 
 async function sdkOptions(
   input: RunInput,

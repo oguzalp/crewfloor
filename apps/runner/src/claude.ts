@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import type { AdapterContext, AgentAdapter, RunInput } from '@crewfloor/shared';
 import { createEventState, emitProviderEvent, emitResult } from './claude-events.js';
+import { toolDecision } from './claude-permission.js';
 import {
   agentMcpServers,
   claudeMcpServers,
@@ -155,31 +156,21 @@ async function runCli(
             !toolName.startsWith('mcp__crewfloor__') &&
             !mcpToolGranted(toolName, input.mcpServers, input.plugins);
           if (ungranted) await denyMcpTool(context, toolName);
-          const yes =
-            !ungranted &&
-            (await context.approve({
-              toolName: message.request.tool_name,
-              input: message.request.input,
-              toolUseId: message.request.tool_use_id,
-              decisionReason: message.request.decision_reason,
-            }));
+          const response = ungranted
+            ? {
+                behavior: 'deny' as const,
+                message: 'Denied by the user in Crewfloor',
+                toolUseID: message.request.tool_use_id,
+              }
+            : await toolDecision(context, {
+                toolName,
+                input: message.request.input,
+                toolUseId: message.request.tool_use_id,
+                decisionReason: message.request.decision_reason,
+              });
           write(child, {
             type: 'control_response',
-            response: {
-              subtype: 'success',
-              request_id: message.request_id,
-              response: yes
-                ? {
-                    behavior: 'allow',
-                    updatedInput: message.request.input,
-                    toolUseID: message.request.tool_use_id,
-                  }
-                : {
-                    behavior: 'deny',
-                    message: 'Denied by the user in Crewfloor',
-                    toolUseID: message.request.tool_use_id,
-                  },
-            },
+            response: { subtype: 'success', request_id: message.request_id, response },
           });
           return;
         }

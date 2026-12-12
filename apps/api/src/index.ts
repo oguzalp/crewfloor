@@ -68,6 +68,7 @@ import {
   maintenanceSchema,
   sealKeySchema,
   captureLevelSchema,
+  questionAnswersSchema,
 } from '@crewfloor/shared';
 assertSecrets();
 await migrate();
@@ -269,9 +270,13 @@ app.post('/api/v1/runs/:id/retry', async (req, res) => {
 app.post('/api/v1/approvals/:id', async (req, res) => {
   const id = z.guid().parse(req.params.id);
   const body = z
-    .object({ decision: z.enum(['allow', 'deny']), always: z.literal(true).optional() })
+    .object({
+      decision: z.enum(['allow', 'deny']),
+      always: z.literal(true).optional(),
+      answers: questionAnswersSchema.optional(),
+    })
     .parse(req.body);
-  await resolveApproval(id, body.decision, body.always);
+  await resolveApproval(id, body.decision, body.always, body.answers);
   res.json({ ok: true });
 });
 app.post('/api/v1/skills', async (req, res) => {

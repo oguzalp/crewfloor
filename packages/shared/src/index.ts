@@ -38,6 +38,7 @@ export * from './doctor/fix';
 export * from './doctor/project-files';
 export * from './external-sessions';
 export * from './patch';
+export * from './questions';
 
 export const providerSchema = z.enum(['codex', 'claude', 'openrouter']);
 export type Provider = z.infer<typeof providerSchema>;
@@ -252,6 +253,11 @@ export type RunMcpServer = Pick<
 export interface AdapterContext {
   emit: (type: AgentEvent['type'], data: Record<string, unknown>) => Promise<void>;
   approve: (request: Record<string, unknown>) => Promise<boolean>;
+  /**
+   * Shows an AskUserQuestion request to the user and resolves with their answers, or null when
+   * they dismiss it (#42). Optional: a context without it falls back to `approve`.
+   */
+  answer?: (request: Record<string, unknown>) => Promise<Record<string, string> | null>;
   signal: AbortSignal;
 }
 export interface AgentAdapter {

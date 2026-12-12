@@ -222,6 +222,8 @@ To stop being asked, choose **Always allow <category> for <agent>** and confirm.
 
 Keyboard: click or Tab to a card, then press **A** to approve, **R** to reject, **Shift+A** for always allow, and **↑**/**↓** to move between cards. On a budget card, **A** allows the run and **R** keeps it waiting. On a workflow card, **A** starts or tries the step again and **R** skips it or stops the workflow.
 
+When a Claude agent asks you a question (its AskUserQuestion tool), the card shows the question and its choices instead of Approve and Reject. Pick an option, or type your own answer, then press **Send answers**: the agent receives the text of your answer. **Dismiss** tells the agent you won't answer, and it carries on without one.
+
 An approval decision cannot be changed after submission. Scheduled runs use the same approval process, so they may pause until you respond. Worktree isolation does not replace provider permission controls.
 
 To stop an active run, select **Cancel run** and wait for its status to update. Cancellation does not undo changes already made.
