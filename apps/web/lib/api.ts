@@ -4,7 +4,12 @@ export type ApiIssue = { path: (string | number)[]; message: string };
 // Verbatim from classic/manager.tsx: keeps the launch/continue/retry Idempotency-Key stable
 // across an uncertain response and a reload (the am-intent-<sha256> sessionStorage key).
 // Chat messages are runs too, so they share it.
-export async function request(url: string, body?: unknown, method?: string) {
+export async function request(
+  url: string,
+  body?: unknown,
+  method?: string,
+  init?: { signal?: AbortSignal },
+) {
   const encoded = body === undefined ? undefined : JSON.stringify(body);
   const isLaunch =
     body !== undefined &&
@@ -26,6 +31,7 @@ export async function request(url: string, body?: unknown, method?: string) {
     method: method || (body === undefined ? 'GET' : 'POST'),
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': id },
     ...(encoded !== undefined ? { body: encoded } : {}),
+    ...(init?.signal ? { signal: init.signal } : {}),
   });
   // A proxy or a crashed server can answer with HTML or nothing; say what happened instead of
   // surfacing a JSON parse error.

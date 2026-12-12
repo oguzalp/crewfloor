@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { request } from '../../lib/api';
 import { useVoice } from '../voice/use-voice';
 import { useEventStream } from './use-event-stream';
+import { useStateRefresh } from './use-state-refresh';
 import { setPanelOpen } from './lib/shell-prefs';
 import type { EventRow } from './lib/activity';
 import { emptySnapshot, type Snapshot } from './lib/snapshot';
@@ -75,15 +76,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const [now, setNow] = useState(0);
 
-  const refresh = useCallback(async () => {
-    try {
-      setSnapshot(await request('/state'));
-      setAuth(true);
-    } catch (e: any) {
-      if (e.status === 401) setAuth(false);
-      else setError(e.message);
-    }
-  }, []);
+  const { refresh, mount: mountRefresh } = useStateRefresh({ setSnapshot, setAuth, setError });
 
   const refreshRef = useRef(refresh);
   useEffect(() => {
@@ -101,11 +94,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setNow(Date.now());
       void refresh();
     }, 5000);
+    const unmount = mountRefresh();
     return () => {
       clearTimeout(initial);
       clearInterval(timer);
+      unmount();
     };
-  }, [refresh]);
+  }, [refresh, mountRefresh]);
 
   useEffect(() => {
     if (!notice) return;
