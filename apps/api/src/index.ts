@@ -47,7 +47,8 @@ import { mcpRoute } from './mcp/route.js';
 import { createTask } from './tasks.js';
 import { errorHandler } from './errors.js';
 import { hookRoute } from './webhooks.js';
-import { authRoutes, publicAuthRoutes, requireAuth } from './auth-routes.js';
+import { authRoutes, currentSessionId, publicAuthRoutes, requireAuth } from './auth-routes.js';
+import { eventStreams } from './request-limits.js';
 import { auditRoutes, auditWrites } from './roles.js';
 import { memberRoutes, publicInviteRoutes } from './member-routes.js';
 import { expireConfirmations } from './routines.js';
@@ -449,13 +450,21 @@ app.get('/api/v1/events', async (req, res) => {
     const tail = z.coerce.number().int().min(1).max(500).parse(req.query.tail);
     cursor = await tailStartCursor(tail);
   }
+  let closed = false;
+  // Capped per session and in total (#54); a new tab past the cap closes the session's oldest.
+  const release = eventStreams.admit(currentSessionId(req), () => {
+    closed = true;
+    res.end();
+  });
+  if (!release)
+    return res.set('Retry-After', '30').status(503).json({ error: 'Too many live streams' });
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders();
-  let closed = false;
   req.on('close', () => {
     closed = true;
+    release();
   });
   while (!closed) {
     try {
@@ -465,13 +474,14 @@ app.get('/api/v1/events', async (req, res) => {
         .where(gt(s.events.cursor, cursor))
         .orderBy(s.events.cursor)
         .limit(200);
+      if (closed) break;
       for (const event of rows) {
         res.write(`id: ${event.cursor}\ndata: ${JSON.stringify(event)}\n\n`);
         cursor = event.cursor;
       }
       if (!rows.length) res.write(': heartbeat\n\n');
     } catch {
-      res.write('event: unavailable\ndata: {}\n\n');
+      if (!closed) res.write('event: unavailable\ndata: {}\n\n');
     }
     await new Promise((r) => setTimeout(r, 500));
   }
