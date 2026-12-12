@@ -100,7 +100,9 @@ export const outboxPayloadSchemas = {
 };
 
 /** Why a whole sync attempt failed (as opposed to one outbox item). */
-export const taskSourceFailureSchema = z.object({ error: z.string().min(1).max(1000) });
+/** Names the sync lease a page or failure belongs to (#53); runners from before it send none. */
+const leaseId = z.guid().optional();
+export const taskSourceFailureSchema = z.object({ error: z.string().min(1).max(1000), leaseId });
 
 export const taskSourceSyncCommandSchema = z.object({
   sourceId: z.guid(),
@@ -119,10 +121,12 @@ export const taskSourceSyncCommandSchema = z.object({
   pickedSince: z.string().datetime().nullable().default(null),
   // Tasks of this source a webhook named (#68): re-read with their comments ahead of the list pass.
   hinted: z.array(z.string().min(1).max(200)).max(100).default([]),
+  leaseId,
 });
 export type TaskSourceSyncCommand = z.infer<typeof taskSourceSyncCommandSchema>;
 
 export const taskSourceSyncResultSchema = syncPageSchema.extend({
+  leaseId,
   delivered: z.array(z.guid()).max(50).default([]),
   failed: z
     .array(z.object({ id: z.guid(), error: z.string().max(1000) }))

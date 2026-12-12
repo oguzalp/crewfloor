@@ -417,6 +417,66 @@ describe.skipIf(!enabled)('Task sources on PostgreSQL', () => {
     ).toBeNull();
   });
 
+  it('renews the lease on each page and ignores an expired sync except what it pushed (#53)', async () => {
+    const id = await newSource();
+    const [task] =
+      await sql`INSERT INTO tasks(title,source_id,external_id,external_url) VALUES('Leased',${id},'ISSUE-53','https://tracker.test/53') RETURNING id`;
+    await send('PATCH', `/tasks/${task.id}`, { status: 'review' });
+    const latest = async () =>
+      (
+        await sql`SELECT payload FROM commands WHERE payload->>'sourceId'=${id} ORDER BY created_at DESC LIMIT 1`
+      )[0]?.payload;
+    const state = async () =>
+      (
+        await sql`SELECT cursor,sync_lease_id,sync_started_at,last_error FROM task_sources WHERE id=${id}`
+      )[0];
+    const page = { tasks: [], cursor: null, done: false, delivered: [], failed: [] };
+
+    await sql`UPDATE task_sources SET next_sync_at=now() WHERE id=${id}`;
+    await api.taskSourceTick();
+    const first = await latest();
+    expect(first.leaseId).toEqual((await state()).sync_lease_id);
+    // A page after 9 quiet minutes renews the lease, so the tick starts no second sync.
+    await sql`UPDATE task_sources SET sync_started_at=now() - interval '9 minutes' WHERE id=${id}`;
+    await api.applySyncResult(id, { ...page, leaseId: first.leaseId, cursor: 'c1' });
+    await sql`UPDATE task_sources SET next_sync_at=now() - interval '1 second' WHERE id=${id}`;
+    await api.taskSourceTick();
+    expect((await latest()).leaseId).toBe(first.leaseId);
+
+    // Silent past the lease: another sync takes over.
+    await sql`UPDATE task_sources SET sync_started_at=now() - interval '11 minutes' WHERE id=${id}`;
+    await api.taskSourceTick();
+    const second = await latest();
+    expect(second.leaseId).not.toBe(first.leaseId);
+    expect(second.outbox).toHaveLength(1);
+
+    // The expired sync's late report settles its push, but not the cursor, lease or error.
+    await api.applySyncResult(id, {
+      ...page,
+      leaseId: first.leaseId,
+      cursor: 'stale',
+      done: true,
+      delivered: [second.outbox[0].id],
+    });
+    await api.recordSyncFailure(id, { error: 'late failure', leaseId: first.leaseId });
+    expect(await pendingOutbox(task.id)).toEqual([]);
+    expect(await state()).toMatchObject({
+      cursor: 'c1',
+      sync_lease_id: second.leaseId,
+      last_error: null,
+    });
+    expect((await state()).sync_started_at).not.toBeNull();
+
+    // The current holder finishes and releases the lease.
+    await api.applySyncResult(id, { ...page, leaseId: second.leaseId, cursor: 'c2', done: true });
+    expect(await state()).toMatchObject({
+      cursor: 'c2',
+      sync_lease_id: null,
+      sync_started_at: null,
+    });
+    await sql`UPDATE commands SET status='done' WHERE payload->>'sourceId'=${id}`;
+  });
+
   it('keeps the delivery report when the tracker list fails', async () => {
     const sourceId = await newSource();
     const [task] =

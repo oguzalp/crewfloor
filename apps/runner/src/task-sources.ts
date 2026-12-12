@@ -34,7 +34,7 @@ const MAX_PAGES = 20;
 // Covers clock skew and Notion's edit times, which are rounded down to the minute.
 const PICK_OVERLAP_MS = 120_000;
 type Post = (sourceId: string, body: TaskSourceSyncResult) => Promise<unknown>;
-type Fail = (sourceId: string, error: string) => Promise<unknown>;
+type Fail = (sourceId: string, error: string, leaseId?: string) => Promise<unknown>;
 type PostComments = (sourceId: string, body: TaskCommentsSync) => Promise<unknown>;
 
 async function push(source: TaskSource, item: OutboxItem) {
@@ -147,12 +147,14 @@ async function pullMatching(
  */
 export async function syncTaskSource(
   raw: unknown,
-  post: Post,
+  postPage: Post,
   fail: Fail,
   postComments: PostComments,
   factories: Record<string, TaskSourceFactory> = taskSourceFactories,
 ) {
   const command = taskSourceSyncCommandSchema.parse(raw);
+  // Every page names the lease, so the API can tell an expired sync's late pages apart (#53).
+  const post: Post = (id, body) => postPage(id, { ...body, leaseId: command.leaseId });
   try {
     const factory = factories[command.kind];
     if (!factory) throw new Error(`Unknown task source kind "${command.kind}"`);
@@ -187,6 +189,6 @@ export async function syncTaskSource(
     if (!command.pickOnly) await pullMatching(source, command, post, threads);
     await syncComments(source, command.sourceId, threads, postComments);
   } catch (e) {
-    await fail(command.sourceId, message(e));
+    await fail(command.sourceId, message(e), command.leaseId);
   }
 }

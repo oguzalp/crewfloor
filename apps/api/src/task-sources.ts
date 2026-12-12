@@ -26,7 +26,7 @@ import {
 import { applyComments, listTaskComments, MAX_ATTEMPTS, postComment } from './task-comments.js';
 import { failedPushes, retryPushes } from './task-pushes.js';
 
-// shortcut: fixed lease (retry cap in task-comments.ts); raise it if a sync ever outlives it.
+// A sync holds its source for 10 minutes after its last page (#53): each page renews it.
 const LEASE = dsql`now() + interval '10 minutes'`;
 // "Sync now" during a sync leaves it due, so another follows; otherwise the interval applies.
 // While webhooks arrive (a verified delivery within 24 h, #68) polling is only a 30-min backstop.
@@ -135,7 +135,7 @@ export async function taskSourceTick() {
     if (!runnerOnline(runner?.value as { lastSeen?: string } | undefined)) return;
     const due = await tx
       .update(s.taskSources)
-      .set({ nextSyncAt: LEASE, syncStartedAt: dsql`now()` })
+      .set({ nextSyncAt: LEASE, syncStartedAt: dsql`now()`, syncLeaseId: dsql`gen_random_uuid()` })
       .where(
         and(
           ne(s.taskSources.kind, 'local'),
@@ -200,12 +200,14 @@ export async function taskSourceTick() {
         active: active.flatMap((t) => (t.externalId ? [t.externalId] : [])),
         hinted: await consumeHints(tx, source.id),
         ...(await picksOf(tx, source)),
+        leaseId: source.syncLeaseId ?? undefined,
       });
       if (!parsed.success) {
         await tx
           .update(s.taskSources)
           .set({
             syncStartedAt: null,
+            syncLeaseId: null,
             lastError: redact(parsed.error.issues.map((x) => x.message).join('; ')).slice(0, 1000),
             lastErrorAt: new Date(),
           })
@@ -218,17 +220,28 @@ export async function taskSourceTick() {
   });
 }
 
+/** A report names a lease that is no longer the source's; reports without one are trusted. */
+const isStale = (reported: string | undefined, current: string | null) =>
+  !!reported && reported !== current;
+
 /** Settles the outbox report, upserts one page and moves the cursor, all in one transaction. */
 export async function applySyncResult(sourceId: string, raw: unknown) {
   const result = taskSourceSyncResultSchema.parse(raw);
   await db.transaction(async (tx) => {
     const [source] = await tx
-      .select({ kind: s.taskSources.kind, importMode: s.taskSources.importMode })
+      .select({
+        kind: s.taskSources.kind,
+        importMode: s.taskSources.importMode,
+        leaseId: s.taskSources.syncLeaseId,
+      })
       .from(s.taskSources)
       .where(eq(s.taskSources.id, sourceId))
       .for('update');
     if (!source) throw new NotFoundError('Task source not found');
     if (source.kind === 'local') throw new Error('The local task source does not sync');
+    // A page from a sync whose lease another one took over (#53) still settles what it pushed,
+    // so nothing is pushed twice, but leaves the tasks, cursor and lease to the newer sync.
+    const stale = isStale(result.leaseId, source.leaseId);
     const ownRow = dsql`${s.taskOutbox.taskId} IN (SELECT id FROM tasks WHERE source_id = ${sourceId})`;
     const pending = and(isNull(s.taskOutbox.doneAt), ownRow);
     if (result.delivered.length)
@@ -241,6 +254,7 @@ export async function applySyncResult(sourceId: string, raw: unknown) {
         .update(s.taskOutbox)
         .set({ attempts: dsql`${s.taskOutbox.attempts} + 1`, lastError: redact(error) })
         .where(and(eq(s.taskOutbox.id, id), pending));
+    if (stale) return;
     // One row per external id, or ON CONFLICT would touch the same row twice.
     let tasks = [...new Map(result.tasks.map((t) => [t.externalId, t])).values()];
     // A sync leased before the source switched to `pick` must not import the rest.
@@ -294,8 +308,13 @@ export async function applySyncResult(sourceId: string, raw: unknown) {
         lastError,
         lastErrorAt: lastError ? new Date() : null,
         ...(result.done
-          ? { syncedAt: dsql`now()`, nextSyncAt: NEXT_SYNC, syncStartedAt: null }
-          : {}),
+          ? { syncedAt: dsql`now()`, nextSyncAt: NEXT_SYNC, syncStartedAt: null, syncLeaseId: null }
+          : // Still working: renew the lease so no second sync starts meanwhile (#53). A due
+            // time already reached is a "Sync now" or filter-reset mark and stays as it is.
+            {
+              syncStartedAt: dsql`now()`,
+              nextSyncAt: dsql`CASE WHEN next_sync_at > now() THEN ${LEASE} ELSE next_sync_at END`,
+            }),
       })
       .where(eq(s.taskSources.id, sourceId));
   });
@@ -303,13 +322,23 @@ export async function applySyncResult(sourceId: string, raw: unknown) {
 
 /** The runner could not run a sync; keep the reason on the source. The lease already delays the retry. */
 export async function recordSyncFailure(sourceId: string, raw: unknown) {
-  const { error } = taskSourceFailureSchema.parse(raw);
-  const updated = await db
+  const { error, leaseId } = taskSourceFailureSchema.parse(raw);
+  const [source] = await db
+    .select({ leaseId: s.taskSources.syncLeaseId })
+    .from(s.taskSources)
+    .where(eq(s.taskSources.id, sourceId));
+  if (!source) throw new NotFoundError('Task source not found');
+  // An expired sync's failure must not release the lease of the sync that took over (#53).
+  if (isStale(leaseId, source.leaseId)) return;
+  await db
     .update(s.taskSources)
-    .set({ lastError: redact(error), lastErrorAt: new Date(), syncStartedAt: null })
-    .where(eq(s.taskSources.id, sourceId))
-    .returning({ id: s.taskSources.id });
-  if (!updated.length) throw new NotFoundError('Task source not found');
+    .set({
+      lastError: redact(error),
+      lastErrorAt: new Date(),
+      syncStartedAt: null,
+      syncLeaseId: null,
+    })
+    .where(eq(s.taskSources.id, sourceId));
 }
 
 /** Board edits. A tracker owns its task's brief, so only status (pushed back) and goal change here. */

@@ -476,6 +476,8 @@ export const taskSources = pgTable('task_sources', {
   nextSyncAt: created('next_sync_at'),
   syncIntervalMinutes: integer('sync_interval_minutes').notNull().default(5),
   syncStartedAt: timestamp('sync_started_at', { withTimezone: true }),
+  // #53: the sync holding the lease; its pages echo it.
+  syncLeaseId: uuid('sync_lease_id'),
   importMode: text('import_mode', { enum: ['filter', 'pick'] })
     .notNull()
     .default('filter'),
