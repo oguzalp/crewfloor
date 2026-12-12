@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { codexAdapter } from '../apps/runner/src/codex';
+import { CodexRPC, codexAdapter } from '../apps/runner/src/codex';
 import { codexMcpLaunch } from '../apps/runner/src/codex-mcp';
 import type { RunMcpServer } from '../packages/shared/src/index';
 import { runnerConfig } from '../apps/runner/src/config';
@@ -27,6 +27,12 @@ const input = (prompt: string) => ({
   skills: [],
 });
 describe('Codex stdio protocol fixtures', () => {
+  it('survives EPIPE on the app-server stdin (#50)', () => {
+    const rpc = new CodexRPC();
+    const epipe = Object.assign(new Error('write EPIPE'), { code: 'EPIPE' });
+    expect(() => rpc.child.stdin.emit('error', epipe)).not.toThrow();
+    rpc.close();
+  });
   it('waits for its own root turn, not a subagent completion', async () => {
     const messages: string[] = [];
     await codexAdapter.run(input('success'), {

@@ -75,6 +75,18 @@ describe('Claude CLI protocol fixtures (no provider calls)', () => {
     ).rejects.toThrow('without a final result');
   });
 
+  it('survives EPIPE on the CLI stdin and reports the run through its exit (#50)', async () => {
+    const adapter = createClaudeCliAdapter((command, argv, options) => {
+      const child = spawn(command, argv, options);
+      const epipe = Object.assign(new Error('write EPIPE'), { code: 'EPIPE' });
+      setImmediate(() => child.stdin.emit('error', epipe));
+      return child;
+    });
+    await expect(adapter.run({ ...input, prompt: 'EOF' }, context(true).ctx)).rejects.toThrow(
+      'without a final result',
+    );
+  });
+
   it('passes the run cap to the CLI and reports its budget stop with usage', async () => {
     let args: string[] = [];
     const adapter = createClaudeCliAdapter((command, argv, options) => {
