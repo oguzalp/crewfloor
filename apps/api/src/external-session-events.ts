@@ -159,6 +159,10 @@ export async function listSessionEvents(sessionId: string, after: number, limit:
  * its largest report, since transcript lines of one message repeat its usage. Null when no item
  * reported tokens (hook-only capture). Items removed by retention no longer count.
  */
+/** A stored token count, or NULL when an older row holds anything but digits (#48: no 22P02). */
+const count = (key: string) =>
+  dsql.raw(`CASE WHEN data->>'${key}' ~ '^[0-9]{1,18}$' THEN (data->>'${key}')::bigint END`);
+
 export async function sessionUsage(sessionId: string): Promise<ExternalSessionUsage | null> {
   const [row] = await db.execute<{ messages: number } & ExternalSessionUsage>(dsql`
     SELECT count(*)::int AS messages,
@@ -166,8 +170,8 @@ export async function sessionUsage(sessionId: string): Promise<ExternalSessionUs
       coalesce(sum(cr), 0)::float8 AS "cacheRead", coalesce(sum(cc), 0)::float8 AS "cacheCreation"
     FROM (
       SELECT max(input_tokens) AS i, max(output_tokens) AS o,
-        max((data->>'cacheReadTokens')::bigint) AS cr,
-        max((data->>'cacheCreationTokens')::bigint) AS cc
+        max(${count('cacheReadTokens')}) AS cr,
+        max(${count('cacheCreationTokens')}) AS cc
       FROM external_session_events
       WHERE session_id = ${sessionId} AND (input_tokens IS NOT NULL OR output_tokens IS NOT NULL)
       GROUP BY coalesce(data->>'messageId', id::text)

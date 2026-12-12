@@ -79,6 +79,16 @@ describe.skipIf(!enabled)('external session content (#236)', () => {
     );
   });
 
+  it('refuses a malformed session observation instead of coercing it (#48)', async () => {
+    for (const data of [{ nativeId: 42 }, { provider: 'other' }, { status: { x: 1 } }])
+      await expect(service.ingest(hook('codex', randomUUID(), data))).rejects.toThrow();
+    const nativeId = randomUUID();
+    await service.ingest(hook('codex', nativeId, { title: 'Fix it', extra: 'kept' }));
+    const [row] = await sql`SELECT title, data FROM sessions WHERE id = ${'codex:' + nativeId}`;
+    expect(row.title).toBe('Fix it');
+    expect(row.data.extra).toBe('kept');
+  });
+
   it('trims the oldest bodies over the per-session cap', async () => {
     const nativeId = randomUUID();
     const id = `codex:${nativeId}`;
@@ -243,6 +253,25 @@ describe.skipIf(!enabled)('external session content (#236)', () => {
       const page = await content.listSessionEvents(id, 0, 1);
       expect(page.next).toBe(1);
       expect(page.usage).toEqual({ input: 13, output: 97, cacheRead: 1100, cacheCreation: 2 });
+    });
+
+    it('refuses a text token count and still reads usage over a bad stored row (#48)', async () => {
+      const nativeId = randomUUID();
+      const id = `claude:${nativeId}`;
+      const bad = { ...usage('msg_x', 1, 1), data: { messageId: 'msg_x', cacheReadTokens: 'abc' } };
+      await expect(
+        service.ingest(tail(nativeId, { content: [{ kind: 'assistant', text: 'x', ...bad }] })),
+      ).rejects.toThrow();
+      await service.ingest(
+        tail(nativeId, {
+          content: [{ kind: 'assistant', text: 'a', key: 'k1', ...usage('msg_1', 5, 6, 7) }],
+        }),
+      );
+      // A row written before validation existed: the read skips the bad count instead of failing.
+      await sql`UPDATE external_session_events SET data = data || '{"cacheReadTokens":"abc"}'
+        WHERE session_id = ${id}`;
+      const page = await content.listSessionEvents(id, 0, 10);
+      expect(page.usage).toEqual({ input: 5, output: 6, cacheRead: 0, cacheCreation: 1 });
     });
   });
 });
