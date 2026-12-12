@@ -19,6 +19,8 @@ services:
       DATABASE_URL: postgres://agent:agent@db:5432/${DB_NAME:-crewfloor}
       APP_TOKEN: ${APP_TOKEN:?Run pnpm setup}
       RUNNER_TOKEN: ${RUNNER_TOKEN:?Run pnpm setup}
+      # Seals tracker webhook secrets (#68); pnpm setup writes it to .env.
+      CREWFLOOR_SECRET_KEY: ${CREWFLOOR_SECRET_KEY:-}
       WEB_ORIGIN: http://127.0.0.1:4311
     ports: ['127.0.0.1:4310:4310']
     depends_on:

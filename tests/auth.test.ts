@@ -10,7 +10,7 @@ import {
   sessionState,
   verifyPassword,
 } from '../apps/api/src/auth';
-import { assertSecrets, config } from '../apps/api/src/config';
+import { assertSecrets, config, secretKeyWarning } from '../apps/api/src/config';
 
 const now = new Date('2026-12-06T12:00:00Z');
 const ago = (ms: number) => new Date(now.getTime() - ms);
@@ -92,5 +92,15 @@ describe('assertSecrets (#69)', () => {
     ['a short APP_TOKEN', 'a'.repeat(23), ''],
   ])('refuses %s', (_name, appToken, runnerToken) => {
     expect(check(appToken, runnerToken)).toThrow();
+  });
+});
+
+describe('secretKeyWarning (#47)', () => {
+  it('is quiet for a 32-byte base64 key', () => {
+    expect(secretKeyWarning(Buffer.alloc(32, 7).toString('base64'))).toBeUndefined();
+  });
+  it('names the variable when the key is missing or the wrong size', () => {
+    expect(secretKeyWarning('')).toMatch(/CREWFLOOR_SECRET_KEY is not set/);
+    expect(secretKeyWarning(Buffer.alloc(16).toString('base64'))).toMatch(/not 32 bytes/);
   });
 });
