@@ -42,7 +42,7 @@ const cookieOptions = {
 };
 export const tooMany = (res: express.Response) =>
   res.status(429).json({ error: 'Too many attempts; try again later' });
-const currentSessionId = (req: express.Request) => hashToken(readSessionToken(req) ?? '');
+export const currentSessionId = (req: express.Request) => hashToken(readSessionToken(req) ?? '');
 
 export async function startSession(
   req: express.Request,

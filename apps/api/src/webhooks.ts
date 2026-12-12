@@ -5,6 +5,7 @@ import { db } from './db.js';
 import * as s from './schema.js';
 import { NotFoundError } from './agents.js';
 import { MissingSecretKeyError, seal, tryOpen } from './secret-box.js';
+import { hookThrottled } from './request-limits.js';
 import {
   deliveryId,
   extractIds,
@@ -70,6 +71,9 @@ async function handshake(
  * makes the source due. A retry of the same delivery answers 200 and changes nothing.
  */
 export async function hookRoute(req: express.Request, res: express.Response) {
+  // Counted before any database read, so a flood costs no queries (#54).
+  if (hookThrottled(req.ip || 'local', String(req.params.sourceId)))
+    return res.set('Retry-After', '60').status(429).json({ error: 'Too many deliveries' });
   const id = z.guid().safeParse(req.params.sourceId);
   const [source] = id.success
     ? await db
