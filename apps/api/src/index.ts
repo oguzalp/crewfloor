@@ -62,6 +62,7 @@ import {
   usageQuerySchema,
   agentMetricsQuerySchema,
   permissionDefaultsSchema,
+  commandRulesSchema,
   agentSettingsSchema,
   concurrencySchema,
   backupEntrySchema,
@@ -269,9 +270,14 @@ app.post('/api/v1/runs/:id/retry', async (req, res) => {
 app.post('/api/v1/approvals/:id', async (req, res) => {
   const id = z.guid().parse(req.params.id);
   const body = z
-    .object({ decision: z.enum(['allow', 'deny']), always: z.literal(true).optional() })
+    .object({
+      decision: z.enum(['allow', 'deny']),
+      always: z.literal(true).optional(),
+      // #26: add `<first word>:*` to the agent's allowed commands instead of a whole category.
+      alwaysCommand: z.literal(true).optional(),
+    })
     .parse(req.body);
-  await resolveApproval(id, body.decision, body.always);
+  await resolveApproval(id, body.decision, body.always, body.alwaysCommand);
   res.json({ ok: true });
 });
 app.post('/api/v1/skills', async (req, res) => {
@@ -386,6 +392,15 @@ app.put('/api/v1/settings/permission-defaults', async (req, res) => {
   await db
     .insert(s.settings)
     .values({ key: 'permissionDefaults', value })
+    .onConflictDoUpdate({ target: s.settings.key, set: { value } });
+  res.json({ ok: true });
+});
+// #26: the command rules a newly hired Claude agent starts with.
+app.put('/api/v1/settings/command-rule-defaults', async (req, res) => {
+  const value = commandRulesSchema.parse(req.body);
+  await db
+    .insert(s.settings)
+    .values({ key: 'commandRuleDefaults', value })
     .onConflictDoUpdate({ target: s.settings.key, set: { value } });
   res.json({ ok: true });
 });

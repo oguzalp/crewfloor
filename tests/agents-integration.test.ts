@@ -638,6 +638,35 @@ describe.skipIf(!enabled)('Agent configuration on PostgreSQL', () => {
           expect((await sql`SELECT decision FROM approvals WHERE id=${id}`)[0].decision).toBeNull();
         expect(await permissionsOf(agent.id)).toMatchObject({ bash: 'ask', push: 'deny' });
       });
+      it('adds the command prefix to the agent allow list (#26)', async () => {
+        const agent = await agents.createAgent({
+          name: 'Rules',
+          runtime: 'claude',
+          commandRules: { allow: [], deny: ['curl:*'] },
+        });
+        const { run, id } = await asked(agent.id, bash);
+        await service.resolveApproval(id, 'allow', false, true);
+        await service.resolveApproval(id, 'allow', false, true);
+        const [row] = await sql`SELECT command_rules, permissions FROM agents WHERE id=${agent.id}`;
+        expect(row.command_rules).toEqual({ allow: ['pnpm:*'], deny: ['curl:*'] });
+        expect(row.permissions.bash).toBe('ask');
+        expect(
+          await sql`SELECT 1 FROM commands WHERE run_id=${run.id} AND type='approval'`,
+        ).toHaveLength(1);
+        expect(await resolved(id)).toMatchObject([
+          { data: { decision: 'allow', rule: 'pnpm:*', agentName: 'Rules' } },
+        ]);
+        const later = await service.enqueueRun({ projectId, prompt: 'Fixture', agentId: agent.id });
+        expect(later.input.allowedTools).toEqual(['Bash(pnpm:*)']);
+        expect(later.input.disallowedTools).toContain('Bash(curl:*)');
+        // Risky or chained commands are never offered.
+        for (const command of ['rm -rf dist', 'pnpm test && git push', 'sf org list']) {
+          const risky = await asked(agent.id, { toolName: 'Bash', input: { command } });
+          await expect(service.resolveApproval(risky.id, 'allow', false, true)).rejects.toThrow(
+            'first word',
+          );
+        }
+      });
       it('records one event for a plain decision', async () => {
         const { id } = await asked(undefined, bash);
         await service.resolveApproval(id, 'deny');

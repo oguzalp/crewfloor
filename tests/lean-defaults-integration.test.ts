@@ -115,6 +115,47 @@ describe.skipIf(!enabled)('Lean defaults at run start on PostgreSQL (#144)', () 
     expect((await resolve(codex.id)).carry.disallowedTools).toEqual([]);
   });
 
+  it('passes command rules to Claude runs and hashes them (#26)', async () => {
+    const commandRules = { allow: ['pnpm test:*', 'git diff:*'], deny: ['sf:*'] };
+    const agent = await agents.createAgent({ name: unique('R'), runtime: 'claude' });
+    const plain = (await resolve(agent.id)).carry;
+    expect(plain.allowedTools).toEqual([]);
+    await agents.updateAgent(agent.id, { commandRules });
+    const { carry } = await resolve(agent.id);
+    expect(carry.allowedTools).toEqual(['Bash(git diff:*)', 'Bash(pnpm test:*)']);
+    expect(carry.disallowedTools).toContain('Bash(sf:*)');
+    expect(carry.configHash).not.toBe(plain.configHash);
+    // Run commands blocked: Bash is gone and the rules are ignored.
+    const blocked = await agents.createAgent({
+      name: unique('B'),
+      runtime: 'claude',
+      commandRules,
+      permissions: {
+        read: 'allow',
+        write: 'allow',
+        bash: 'deny',
+        push: 'deny',
+        merge: 'deny',
+        external: 'ask',
+      },
+    });
+    const off = (await resolve(blocked.id)).carry;
+    expect(off.allowedTools).toEqual([]);
+    expect(off.disallowedTools).not.toContain('Bash(sf:*)');
+    const codex = await agents.createAgent({ name: unique('X'), runtime: 'codex', commandRules });
+    expect((await resolve(codex.id)).carry).toMatchObject({
+      allowedTools: [],
+      disallowedTools: [],
+    });
+    await expect(
+      agents.createAgent({
+        name: unique('Y'),
+        runtime: 'claude',
+        commandRules: { allow: ['Bash(ls)'], deny: [] },
+      }),
+    ).rejects.toThrow();
+  });
+
   it('rolls 0029 back and forward on a populated database', async () => {
     const agent = await agents.createAgent({
       name: unique('M'),

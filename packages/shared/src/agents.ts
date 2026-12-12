@@ -122,6 +122,69 @@ export function trimmedTools(permissions: Permissions, extra: string[] = []) {
   return [...new Set([...denied, ...extra])].sort();
 }
 
+/**
+ * #26: Claude Code Bash rule bodies, passed through unchanged as `Bash(<rule>)`: `npm test:*`,
+ * `git diff:*`, `sf:*`. Deny wins over allow; an allowed command never reaches the approval inbox.
+ */
+export const commandRuleSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(200)
+  .regex(/^[^()\n]+$/, 'Write a rule like npm test:*, without parentheses');
+export const commandRulesSchema = z
+  .object({
+    allow: z.array(commandRuleSchema).max(50).default([]),
+    deny: z.array(commandRuleSchema).max(50).default([]),
+  })
+  .strict();
+export type CommandRules = z.infer<typeof commandRulesSchema>;
+export const emptyCommandRules: CommandRules = { allow: [], deny: [] };
+/** Runtimes whose runs take command rules; Codex has no per-command allow list in exec mode. */
+export const commandRuleRuntimes: readonly Runtime[] = ['claude'];
+/**
+ * The `Bash(...)` rules a Claude run gets. With Run commands set to deny, Bash is removed and the
+ * rules are ignored.
+ */
+export function commandRuleTools(permissions: Permissions, rules: CommandRules | undefined) {
+  if (!rules || permissions.bash === 'deny') return { allowed: [], denied: [] };
+  const bash = (list: string[]) => [...new Set(list)].sort().map((r) => `Bash(${r})`);
+  return { allowed: bash(rules.allow), denied: bash(rules.deny) };
+}
+/** Commands an approval card never offers to always allow by prefix. */
+const riskyCommands = new Set([
+  'rm',
+  'sudo',
+  'su',
+  'curl',
+  'wget',
+  'sf',
+  'sfdx',
+  'ssh',
+  'scp',
+  'chmod',
+  'chown',
+  'dd',
+  'eval',
+  'bash',
+  'sh',
+  'zsh',
+  'env',
+  'xargs',
+]);
+/**
+ * The `<first word>:*` rule an approval card offers for a shell command, or null when the
+ * command is risky, chained, or a push or merge.
+ */
+export function commandShortcut(command: string): string | null {
+  const text = command.trim();
+  if (!text || /[;&|`$<>\n]/.test(text)) return null;
+  const word = text.split(/\s+/)[0];
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(word) || riskyCommands.has(word)) return null;
+  if (/\b(push|merge)\b/.test(text)) return null;
+  return `${word}:*`;
+}
+
 /** MCP tool search: `auto` loads schemas on demand when they would crowd the context. */
 export const toolSearchModeSchema = z.enum(['auto', 'on', 'off']);
 export type ToolSearchMode = z.infer<typeof toolSearchModeSchema>;
@@ -187,6 +250,8 @@ export const agentFieldsSchema = z.object({
   disabledSkillIds: z.array(z.guid()).max(50).default([]),
   /** Built-in tools removed from every run beyond those its denied permissions remove. */
   extraDisabledTools: z.array(z.string().trim().min(1).max(200)).max(30).default([]),
+  /** #26: Bash rule bodies for Claude runs; see commandRulesSchema. */
+  commandRules: commandRulesSchema.default(emptyCommandRules),
 });
 /** Longest agent name; the org chart cards are sized for it. */
 export const agentNameMaxLength = 16;
