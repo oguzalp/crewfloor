@@ -44,6 +44,7 @@ export function AgentEditor({ agent, onClose }: { agent: AgentRow | null; onClos
     connections: snapshot.connections,
     mcpServers: snapshot.mcpServers,
     permissionDefaults: snapshot.settings.permissionDefaults,
+    commandRuleDefaults: snapshot.settings.commandRuleDefaults,
   } as FormContext;
   const [initial] = useState(() =>
     agent

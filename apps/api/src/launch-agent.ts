@@ -3,7 +3,9 @@ import {
   agentSettingsSchema,
   effortAllowed,
   parseSkill,
+  commandRuleTools,
   trimmedTools,
+  type CommandRules,
   type Launch,
   type Permissions,
   type Provider,
@@ -193,6 +195,10 @@ export async function resolveLaunch(tx: TransactionSql, input: Launch) {
   );
   const claude = provider === 'claude';
   const mcpServers = mcpGrants.filter(configured);
+  // #26: Claude Code Bash rules; denied ones join the deny list, allowed ones skip the inbox.
+  const rules = claude
+    ? commandRuleTools(agent.permissions as Permissions, agent.command_rules as CommandRules)
+    : { allowed: [], denied: [] };
   const lean = {
     instructions: agent.instructions as string,
     skills: await snapshotSkills(tx, launch.skillIds, pins),
@@ -200,8 +206,12 @@ export async function resolveLaunch(tx: TransactionSql, input: Launch) {
     plugins: claude ? [...(await effectivePlugins(tx, agent.id, agent.department_id))] : [],
     // Only Claude runs take a tool deny list (--disallowedTools / disallowedTools).
     disallowedTools: claude
-      ? trimmedTools(agent.permissions as Permissions, agent.extra_disabled_tools as string[])
+      ? [
+          ...trimmedTools(agent.permissions as Permissions, agent.extra_disabled_tools as string[]),
+          ...rules.denied,
+        ]
       : [],
+    allowedTools: rules.allowed,
     toolSearch: claude && mcpServers.length ? await toolSearchMode(tx) : null,
   };
   return {

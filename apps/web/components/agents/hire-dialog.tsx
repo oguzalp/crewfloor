@@ -26,6 +26,7 @@ export function HireDialog({ onClose }: { onClose: () => void }) {
     connections: snapshot.connections,
     mcpServers: snapshot.mcpServers,
     permissionDefaults: snapshot.settings.permissionDefaults,
+    commandRuleDefaults: snapshot.settings.commandRuleDefaults,
   } as FormContext;
   const agents = snapshot.agents as AgentRow[];
   const planFor = (choice: string) => hirePlan(choice, saved, ctx);

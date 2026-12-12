@@ -220,6 +220,8 @@ Opening a run shows its workspace at `/runs/<id>`, next to the run list:
 
 To stop being asked, choose **Always allow <category> for <agent>** and confirm. This approves the request and sets those categories from Ask to Allow in the agent's editor. It applies to runs started afterwards; runs already queued or running keep their rules and may ask again. Push and merge are never remembered this way, and the button does not appear for launches without an agent. Change it back in the agent's editor.
 
+For a shell command on a Claude agent, **Always allow `<command> …`** approves the request and adds `<command>:*` (for example `pnpm:*`) to the agent's **Always allow commands**, so only commands starting with that word stop asking. It is not offered for chained commands, push or merge, or commands such as `rm`, `sudo`, `curl` and `sf`.
+
 Keyboard: click or Tab to a card, then press **A** to approve, **R** to reject, **Shift+A** for always allow, and **↑**/**↓** to move between cards. On a budget card, **A** allows the run and **R** keeps it waiting. On a workflow card, **A** starts or tries the step again and **R** skips it or stops the workflow.
 
 When a Claude agent asks you a question (its AskUserQuestion tool), the card shows the question and its choices instead of Approve and Reject. Pick an option, or type your own answer, then press **Send answers**: the agent receives the text of your answer. **Dismiss** tells the agent you won't answer, and it carries on without one.
@@ -258,6 +260,15 @@ The app does not automatically merge or push completed work and has no merge but
 3. Choose the agent under **Agent** in a future launch or schedule form.
 
 Use instructions for repeated preferences, such as “Explain findings with file references and prioritize correctness.” Put the particular job in **What should the agent do?** Agent presets are gone: each former preset is an agent with the same name, and schedules saved with a preset keep running through that agent.
+
+### Allow or block specific commands
+
+Under **Permissions → Run commands** in a Claude agent's editor, write one rule per line, as in Claude Code's `settings.json`:
+
+- **Always allow commands**: matching commands run without an approval card, for example `pnpm test:*` or `git diff:*`.
+- **Never allow commands**: matching commands are refused even when Run commands is Allow, for example `sf:*`.
+
+`pnpm test:*` matches any command that starts with `pnpm test`. Never allow wins over Always allow; anything else follows the Run commands setting. With Run commands set to **Block**, the rules are ignored. Changes apply to runs started afterwards. Codex and OpenRouter agents do not use these rules. **Settings → Policies → Default command rules for new Claude agents** sets the rules new agents start with; existing agents keep theirs. The project's own committed `.claude/settings.json` rules apply too.
 
 ### Hire from a template
 

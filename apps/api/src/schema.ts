@@ -290,6 +290,7 @@ export const agents = pgTable('agents', {
   voice: text('voice'),
   avatarColor: text('avatar_color').notNull().default('teal'),
   extraDisabledTools: text('extra_disabled_tools').array().notNull().default([]),
+  commandRules: jsonb('command_rules').notNull().default({ allow: [], deny: [] }),
   sourcePresetId: uuid('source_preset_id').unique(),
   archivedAt: timestamp('archived_at', { withTimezone: true }),
   createdAt: created(),

@@ -1,4 +1,10 @@
-import type { Permissions } from '@crewfloor/shared';
+import { useState } from 'react';
+import {
+  commandRuleRuntimes,
+  type CommandRules,
+  type Permissions,
+  type Runtime,
+} from '@crewfloor/shared';
 import { permissionLabels } from '../shell/lib/format';
 import { Section, type SectionProps } from './editor-field';
 
@@ -55,7 +61,82 @@ export function PermissionGrid({
   ));
 }
 
+const lines = (text: string) =>
+  text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+/** One rule per line; keeps the typed text so a trailing newline is not swallowed. */
+function RuleList({
+  label,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  value: string[];
+  onChange: (next: string[]) => void;
+  disabled: boolean;
+}) {
+  const [text, setText] = useState(value.join('\n'));
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <textarea
+        aria-label={label}
+        rows={3}
+        value={lines(text).join('\n') === value.join('\n') ? text : value.join('\n')}
+        disabled={disabled}
+        placeholder={label.startsWith('Never') ? 'sf:*' : 'pnpm test:*\ngit diff:*'}
+        onChange={(e) => {
+          setText(e.target.value);
+          onChange(lines(e.target.value));
+        }}
+      />
+    </label>
+  );
+}
+
+/**
+ * #26: Claude Code Bash rules (`npm test:*`) under Run commands; the agent editor and
+ * Settings → Policies share it. Deny wins; an allowed command never reaches the approval inbox.
+ */
+export function CommandRulesFields({
+  value,
+  onChange,
+  bash,
+}: {
+  value: CommandRules;
+  onChange: (next: CommandRules) => void;
+  bash: Permissions['bash'];
+}) {
+  const off = bash === 'deny';
+  return (
+    <div className="mb-2 grid gap-2">
+      <small className="text-xs text-faint">
+        {off
+          ? 'Run commands is blocked, so these rules are ignored.'
+          : 'One rule per line, as in Claude Code: pnpm test:* matches any command starting with pnpm test. Never allow wins over Always allow.'}
+      </small>
+      <RuleList
+        label="Always allow commands"
+        value={value.allow}
+        disabled={off}
+        onChange={(allow) => onChange({ ...value, allow })}
+      />
+      <RuleList
+        label="Never allow commands"
+        value={value.deny}
+        disabled={off}
+        onChange={(deny) => onChange({ ...value, deny })}
+      />
+    </div>
+  );
+}
+
 export function PermissionsSection({ form, set, errors }: SectionProps) {
+  const rules = commandRuleRuntimes.includes(form.runtime as Runtime);
   return (
     <Section id="agent-permissions" title="Permissions">
       <PermissionGrid
@@ -64,6 +145,18 @@ export function PermissionsSection({ form, set, errors }: SectionProps) {
         onChange={(permissions) => set({ permissions })}
       />
       {errors.permissions && <small className="error-text">{errors.permissions}</small>}
+      {rules ? (
+        <CommandRulesFields
+          value={form.commandRules}
+          bash={form.permissions.bash}
+          onChange={(commandRules) => set({ commandRules })}
+        />
+      ) : (
+        <small className="text-xs text-faint">
+          Command rules apply to Claude agents only; this runtime follows Run commands alone.
+        </small>
+      )}
+      {errors.commandRules && <small className="error-text">{errors.commandRules}</small>}
     </Section>
   );
 }

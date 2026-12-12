@@ -45,7 +45,7 @@ describe.skipIf(!enabled)('Answering an agent question (#42)', () => {
 
   it('sends the answers to the runner and records them', async () => {
     const { run, id } = await asked(question);
-    await service.resolveApproval(id, 'allow', false, { 'Open the PR?': 'No' });
+    await service.resolveApproval(id, 'allow', false, false, { 'Open the PR?': 'No' });
     expect(await commands(run.id)).toMatchObject([
       { payload: { approvalId: id, decision: 'allow', answers: { 'Open the PR?': 'No' } } },
     ]);
@@ -62,15 +62,15 @@ describe.skipIf(!enabled)('Answering an agent question (#42)', () => {
     const { run, id } = await asked(question);
     await expect(service.resolveApproval(id, 'allow')).rejects.toThrow('Answer the question');
     await expect(
-      service.resolveApproval(id, 'allow', false, { 'Something else?': 'Yes' }),
+      service.resolveApproval(id, 'allow', false, false, { 'Something else?': 'Yes' }),
     ).rejects.toThrow('does not match');
     await expect(
-      service.resolveApproval(id, 'deny', false, { 'Open the PR?': 'No' }),
+      service.resolveApproval(id, 'deny', false, false, { 'Open the PR?': 'No' }),
     ).rejects.toThrow('dismissed');
     const bash = await asked({ toolName: 'Bash', input: { command: 'pnpm test' } });
-    await expect(service.resolveApproval(bash.id, 'allow', false, { x: 'y' })).rejects.toThrow(
-      'Only a question',
-    );
+    await expect(
+      service.resolveApproval(bash.id, 'allow', false, false, { x: 'y' }),
+    ).rejects.toThrow('Only a question');
     expect(await commands(run.id)).toEqual([]);
     expect(await commands(bash.run.id)).toEqual([]);
   });

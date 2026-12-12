@@ -7,7 +7,7 @@ import { ConflictError, ForbiddenError } from './errors.js';
 import { runnerReports } from './runners.js';
 import { recordUsage } from './usage.js';
 import { blockRun, expireBudgetApprovals, reserve, settleRun, stopIfOverCap } from './budgets.js';
-import { allowCategories } from './agents.js';
+import { allowCategories, allowCommandRule } from './agents.js';
 import {
   askToRun,
   dropRoutineTask,
@@ -40,6 +40,8 @@ import {
   canTransition,
   classifyRequest,
   rememberable,
+  bashCommand,
+  commandShortcut,
   agentQuestions,
   checkAnswers,
   type QuestionAnswers,
@@ -384,6 +386,7 @@ export async function resolveApproval(
   id: string,
   decision: 'allow' | 'deny',
   always = false,
+  alwaysCommand = false,
   answers?: QuestionAnswers,
 ) {
   // A request's kind never changes, so reading it before the transaction is safe. Workflow and batch
@@ -393,7 +396,8 @@ export async function resolveApproval(
     .from(s.approvals)
     .where(eq(s.approvals.id, id));
   if (kind?.kind === 'workflow' || kind?.kind === 'batch') {
-    if (always) throw new Error('Only a permission request can be allowed for good');
+    if (always || alwaysCommand)
+      throw new Error('Only a permission request can be allowed for good');
     return kind.kind === 'batch'
       ? resolveBatchApproval(id, decision)
       : resolveWorkflowApproval(id, decision);
@@ -421,7 +425,7 @@ export async function resolveApproval(
     const request = approval.request as Record<string, unknown>;
     const budget = request.kind === 'budget';
     const routine = request.kind === 'routine';
-    if (always && (decision !== 'allow' || budget || routine))
+    if ((always || alwaysCommand) && (decision !== 'allow' || budget || routine))
       throw new Error('Only a permission request can be allowed for good');
     // #42: a question is answered, never just approved; dismissing it is a deny.
     const question = !!agentQuestions(request);
@@ -429,7 +433,8 @@ export async function resolveApproval(
     if (answers) checkAnswers(request, answers);
     else if (question && decision === 'allow')
       throw new Error('Answer the question before sending');
-    if (question && always) throw new Error('A question cannot be allowed for good');
+    if (question && (always || alwaysCommand))
+      throw new Error('A question cannot be allowed for good');
     // Lock order: run row, then the agents advisory lock (updateAgent takes only the latter).
     let remembered: string[] = [];
     let agentName: string | null = null;
@@ -442,6 +447,14 @@ export async function resolveApproval(
         run.agentId,
         categories,
       ));
+    }
+    let rule: string | null = null;
+    if (alwaysCommand) {
+      const command = bashCommand(request);
+      rule = command ? commandShortcut(command) : null;
+      if (!rule) throw new Error('This command cannot be allowed for good by its first word');
+      if (!run.agentId) throw new Error('This run has no agent');
+      agentName = (await allowCommandRule(tx, run.agentId, rule)).name;
     }
     if (budget) await resolveBudgetApproval(tx, run, id, decision);
     else if (routine) await resolveRoutineApproval(tx, run, id, decision);
@@ -472,6 +485,7 @@ export async function resolveApproval(
           title: String(request.title ?? request.toolName ?? request.method ?? 'Request'),
           categories: budget || routine ? [] : classifyRequest(request),
           remembered,
+          ...(rule ? { rule } : {}),
           ...(answers ? { answers } : {}),
           agentId: run.agentId,
           agentName,

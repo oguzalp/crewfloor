@@ -233,6 +233,8 @@ export interface RunInput extends Launch {
   plugins?: RunPlugin[];
   // Built-in tools left out of a Claude run: denied permissions plus the agent's extras (#144).
   disallowedTools?: string[];
+  // #26: the agent's `Bash(<rule>)` allow rules for a Claude run; they skip the approval inbox.
+  allowedTools?: string[];
   // MCP tool search for Claude runs with granted servers; absent = the runtime default.
   toolSearch?: ToolSearchMode | null;
   // SHA-256 of the run's configuration (#144); equal hashes mean the same cacheable context.

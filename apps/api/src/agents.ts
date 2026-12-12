@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   agentFieldsSchema,
   agentSchema,
+  commandRulesSchema,
   parseAgentUpdate,
   runtimeCatalog,
   type AgentInput,
@@ -305,6 +306,26 @@ export async function allowCategories(tx: Tx, agentId: string, categories: Permi
       })
       .where(eq(s.agents.id, agentId));
   return { name: agent.name, changed };
+}
+
+/**
+ * #26: "Always allow `<word> …`" from an approval adds the rule to the agent's allowed commands,
+ * unless it is already there or a deny rule names it.
+ */
+export async function allowCommandRule(tx: Tx, agentId: string, rule: string) {
+  await lockAgents(tx);
+  const [agent] = await tx.select().from(s.agents).where(eq(s.agents.id, agentId));
+  if (!agent || agent.archivedAt) throw new Error('This agent is archived');
+  const rules = commandRulesSchema.parse(agent.commandRules ?? {});
+  if (rules.deny.includes(rule)) throw new Error(`${agent.name} never allows ${rule}`);
+  if (!rules.allow.includes(rule)) {
+    if (rules.allow.length >= 50) throw new Error(`${agent.name} already has 50 allowed commands`);
+    await tx
+      .update(s.agents)
+      .set({ commandRules: { ...rules, allow: [...rules.allow, rule] }, updatedAt: new Date() })
+      .where(eq(s.agents.id, agentId));
+  }
+  return { name: agent.name };
 }
 
 /** Runs reference agents, so delete only archives. */

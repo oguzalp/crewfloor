@@ -1,7 +1,9 @@
 'use client';
 import { useState } from 'react';
 import {
+  emptyCommandRules,
   permissionsFor,
+  type CommandRules,
   type PermissionDefaults,
   type Runtime,
   type ToolSearchMode,
@@ -9,7 +11,7 @@ import {
 import { Button } from '../ui/button';
 import { PanelHeading, Policy } from '../shell/common';
 import { useWorkspace } from '../shell/workspace';
-import { PermissionGrid } from '../agents/editor-permissions';
+import { CommandRulesFields, PermissionGrid } from '../agents/editor-permissions';
 import { runtimes } from '../agents/editor-runtime';
 import { SelectField } from '../ui/select-field';
 
@@ -30,6 +32,13 @@ export function PoliciesPanel() {
       setDraft(({ [runtime]: _, ...rest }) => rest);
     }, message);
   const { [runtime]: _, ...withoutRuntime } = saved;
+  const savedRules: CommandRules = snapshot.settings.commandRuleDefaults ?? emptyCommandRules;
+  const [rules, setRules] = useState<CommandRules | null>(null);
+  const saveRules = (next: CommandRules, message: string) =>
+    act(async () => {
+      await request('/settings/command-rule-defaults', next, 'PUT');
+      setRules(null);
+    }, message);
   return (
     <section className="panel">
       <PanelHeading title="Policies" />
@@ -66,6 +75,24 @@ export function PoliciesPanel() {
           </Button>
         </div>
         <p className="subtle">Existing agents keep their own permissions.</p>
+        <div className="field">
+          <span>Default command rules for new Claude agents</span>
+        </div>
+        <CommandRulesFields
+          key={JSON.stringify(savedRules)}
+          value={rules ?? savedRules}
+          bash="ask"
+          onChange={setRules}
+        />
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void saveRules(rules ?? savedRules, 'Command rules saved')}
+          >
+            Save command rules
+          </Button>
+        </div>
         <Policy name="Event retention" value={`${days} days`} />
         <form
           className="inline-form"

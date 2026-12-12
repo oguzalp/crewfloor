@@ -161,3 +161,9 @@ export async function emitResult(
   if (message.subtype === 'error_max_budget_usd') return new BudgetStop(text);
   return message.is_error ? new Error(text) : undefined;
 }
+
+/** Tools a run allows without asking: the platform tools and the agent's Bash rules (#26). */
+export const allowed = (input: Pick<RunInput, 'platformToken' | 'allowedTools'>) => [
+  ...(input.platformToken ? ['mcp__crewfloor'] : []),
+  ...(input.allowedTools ?? []),
+];

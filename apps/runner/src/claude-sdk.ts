@@ -10,7 +10,7 @@ import {
   type SDKMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 import type { AdapterContext, AgentAdapter, RunInput } from '@crewfloor/shared';
-import { createEventState, emitProviderEvent, emitResult } from './claude-events.js';
+import { allowed, createEventState, emitProviderEvent, emitResult } from './claude-events.js';
 import { toolDecision } from './claude-permission.js';
 import { providerEnvironment, runMcpServers, type ResolvedMcpServer } from './config.js';
 import { pluginMcpServers } from './plugin-mcp.js';
@@ -157,7 +157,8 @@ async function sdkOptions(
       ? { plugins: input.plugins.map((p) => ({ type: 'local' as const, path: p.path })) }
       : {}),
     // The platform tools act only on this run and are gated by the API, so they never prompt.
-    ...(input.platformToken ? { allowedTools: ['mcp__crewfloor'] } : {}),
+    // #26: plus the agent's Bash allow rules, which skip canUseTool.
+    ...(allowed(input).length ? { allowedTools: allowed(input) } : {}),
     hooks: {
       PreToolUse: [{ matcher: '^mcp__', hooks: [mcpGate(mcpServers, input.plugins, context)] }],
     },

@@ -90,6 +90,7 @@ const expected: Record<string, Role | 'public'> = {
   'PUT /settings/agents': 'admin',
   'PUT /settings/concurrency': 'admin',
   'PUT /settings/permission-defaults': 'admin',
+  'PUT /settings/command-rule-defaults': 'admin',
   'POST /settings/retention': 'admin',
   'POST /budgets': 'admin',
   'PATCH /budgets/:id': 'admin',
