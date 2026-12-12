@@ -25,7 +25,11 @@ export function TaskDialog({
       onClose={onClose}
       title={task ? 'Edit task' : 'New task'}
       onSubmit={(form) => {
-        const body = { title: form.get('title'), description: form.get('description') };
+        const labels = String(form.get('labels') ?? '')
+          .split(',')
+          .map((x) => x.trim())
+          .filter(Boolean);
+        const body = { title: form.get('title'), description: form.get('description'), labels };
         return task ? request(`/tasks/${task.id}`, body, 'PATCH') : request('/tasks', body);
       }}
     >
@@ -44,6 +48,13 @@ export function TaskDialog({
           rows={6}
           defaultValue={task?.description}
           placeholder="Describe the outcome you’re looking for. Markdown works: lists, checkboxes, code."
+        />
+      </Field>
+      <Field label="Labels">
+        <input
+          name="labels"
+          defaultValue={(task?.labels ?? []).join(', ')}
+          placeholder="Comma separated, e.g. ready, needs-scoping"
         />
       </Field>
     </FormDialog>
