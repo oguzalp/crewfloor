@@ -30,6 +30,27 @@ export const externalEventKinds = [
 export const EXTERNAL_TEXT_MAX_BYTES = 32 * 1024;
 
 const token = z.number().int().nonnegative().optional();
+/** Item `data` keys the API sums as token counts (#48): they must be numbers, never text. */
+export const externalTokenDataKeys = ['cacheReadTokens', 'cacheCreationTokens'] as const;
+const itemData = z
+  .record(z.string(), z.union([z.string().max(300), z.number().int().nonnegative(), z.boolean()]))
+  .refine(
+    (d) => externalTokenDataKeys.every((k) => d[k] === undefined || typeof d[k] === 'number'),
+    {
+      message: 'Token counts must be non-negative integers',
+    },
+  );
+
+/** The fields of a `session` event the API files a session from (#48); other keys are kept. */
+export const sessionObservationSchema = z.looseObject({
+  provider: localProviderSchema,
+  nativeId: z.string().min(1).max(300),
+  parentId: z.string().min(1).max(300).nullish(),
+  title: z.string().nullish(),
+  path: z.string().max(4096).nullish(),
+  status: z.string().max(50).nullish(),
+  evidence: z.string().max(50).nullish(),
+});
 /** One content item a session event carries to the API at activity or full level. */
 export const externalContentItemSchema = z.object({
   kind: z.enum(externalEventKinds),
@@ -37,9 +58,7 @@ export const externalContentItemSchema = z.object({
   text: z.string().max(EXTERNAL_TEXT_MAX_BYTES).optional(),
   toolName: z.string().max(100).optional(),
   toolUseId: z.string().max(300).optional(),
-  data: z
-    .record(z.string(), z.union([z.string().max(300), z.number().int().nonnegative(), z.boolean()]))
-    .optional(),
+  data: itemData.optional(),
   inputTokens: token,
   outputTokens: token,
   /** Stable source key (#238): the API stores an item once per session and key. */

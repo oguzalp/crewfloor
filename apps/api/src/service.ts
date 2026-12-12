@@ -50,6 +50,7 @@ import {
   concurrencySchema,
   goalContextLine,
   foreignRunError,
+  sessionObservationSchema,
   type TaskStatus,
 } from '@crewfloor/shared';
 
@@ -282,24 +283,20 @@ export async function ingest(raw: unknown, runnerId?: string) {
     }
     // OpenRouter runs report effort in a session event but have no provider session to file.
     if (e.type === 'session' && e.data.provider !== 'openrouter') {
-      const d = e.data;
-      if (
-        typeof d.nativeId !== 'string' ||
-        !['codex', 'claude', 'cursor'].includes(String(d.provider))
-      )
-        throw new Error('Invalid session');
+      // Validated, not coerced: a malformed observation is refused instead of filed as text (#48).
+      const d = sessionObservationSchema.parse(e.data);
       const session = {
         id: `${d.provider}:${d.nativeId}`,
-        provider: String(d.provider),
+        provider: d.provider,
         parentId: d.parentId ? `${d.provider}:${d.parentId}` : null,
         runId: e.runId,
-        title: String(d.title || 'Agent session').slice(0, 200),
-        path: d.path ? String(d.path) : null,
+        title: (d.title || 'Agent session').slice(0, 200),
+        path: d.path || null,
         managed: !!e.runId,
-        status: String(d.status || 'unknown'),
-        evidence: String(d.evidence || 'history'),
+        status: d.status || 'unknown',
+        evidence: d.evidence || 'history',
         lastSeen: new Date(e.at),
-        data: d,
+        data: d as Record<string, unknown>,
         hiddenAt: null as Date | null,
       };
       // Serialize session observations, including first insert and delayed hook delivery.
