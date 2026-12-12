@@ -274,14 +274,14 @@ Each adapter implements the same contract as today (`AgentAdapter` in `packages/
 
 Per agent, six capabilities, each `allow | ask | deny`:
 
-| Capability      | Default (coding) | Default (OpenRouter loop) | Notes                                                                          |
-| --------------- | ---------------- | ------------------------- | ------------------------------------------------------------------------------ |
-| Read files      | allow            | allow (via MCP only)      | Project folder only                                                            |
-| Write files     | allow            | deny                      | Only inside the run's own worktree                                             |
-| Run commands    | ask              | deny                      |                                                                                |
-| Push branch     | allow            | deny                      | Push to `main`/default branch, force-push and `--no-verify` are always blocked |
-| Merge PR        | ask              | deny                      | Project policy may switch to automatic after a passing review                  |
-| External action | ask              | ask                       | Email, posts, payments, deletion                                               |
+| Capability      | Default (coding) | Default (OpenRouter loop) | Notes                                                                                                                            |
+| --------------- | ---------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Read files      | allow            | allow (via MCP only)      | Project folder only                                                                                                              |
+| Write files     | allow            | deny                      | Only inside the run's own worktree                                                                                               |
+| Run commands    | ask              | deny                      |                                                                                                                                  |
+| Push branch     | allow            | deny                      | Push to `main`/default branch, force-push, `--no-verify`, and checking out or moving the default branch (#43) are always blocked |
+| Merge PR        | ask              | deny                      | Project policy may switch to automatic after a passing review                                                                    |
+| External action | ask              | ask                       | Email, posts, payments, deletion                                                                                                 |
 
 The runner answers each provider permission request with `decide()` (`packages/shared`): `allow` answers the provider directly, `deny` refuses and records the reason as an `error` event, `ask` goes to the approval inbox. Launches without an agent, and requests outside the six categories, ask. Push and merge are recognised from shell commands (`git push`, `gh pr merge`, `gh api …/merge`) on a best-effort basis; the always-blocked pushes assume the default branch is `main` or `master`. Provider permission modes stay as they are, so a provider can still refuse on its own.
 

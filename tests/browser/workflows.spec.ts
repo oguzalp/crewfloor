@@ -108,3 +108,45 @@ async function workflowId(page: Page, name: string) {
   ).json();
   return all.find((w) => w.name === name)!.id;
 }
+
+test('saves a branch-on-label step that runs no agent (#27)', async ({ page }) => {
+  const suffix = Date.now().toString(36);
+  await page.goto('/workflows');
+  await signIn(page);
+  await expect(page.getByRole('heading', { name: 'Workflows', exact: true })).toBeVisible();
+  const { project, role } = await fixtures(page, suffix);
+  await page.reload();
+
+  const name = `Branch ${suffix}`;
+  await page.getByRole('button', { name: 'New workflow' }).click();
+  const drawer = page.getByRole('dialog', { name: 'New workflow' });
+  await drawer.getByLabel('Name', { exact: true }).fill(name);
+  await choose(drawer.getByLabel('Project'), { label: project.name });
+  await drawer.getByRole('button', { name: 'Add step' }).click();
+  await step(page, 1).getByLabel('Step 1 name').fill('Triage');
+  await choose(step(page, 1).getByLabel('Runs on'), { label: 'Branch on a label (no agent)' });
+  await expect(step(page, 1).getByLabel('Prompt template')).toHaveCount(0);
+  await step(page, 1).getByLabel('Task has the label').fill('needs-scoping');
+  await step(page, 2).getByLabel('Step 2 name').fill('Develop');
+  await step(page, 2).getByRole('combobox', { name: /^Role/ }).fill(role);
+  await step(page, 2).getByLabel('Prompt template').fill('Workflow e2e fixture; do not execute');
+  await choose(step(page, 1).getByLabel('If not'), { label: 'Next: Develop' });
+  await drawer.getByRole('button', { name: 'Create workflow' }).click();
+  await expect(drawer).toBeHidden();
+
+  await page.reload();
+  const card = page.getByRole('article', { name: `Workflow ${name}` });
+  await expect(card.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveText([
+    'TriageLabel: needs-scoping',
+    `Develop${role}`,
+  ]);
+  const saved: { steps: { targetKind: string; transition: object }[] } = (
+    await (await page.request.get('/api/v1/workflows')).json()
+  ).find((w: { name: string }) => w.name === name);
+  expect(saved.steps[0]).toMatchObject({
+    targetKind: 'branch',
+    transition: {
+      on_label: { label: 'needs-scoping', yes: { end: true }, no: { step: 'Develop' } },
+    },
+  });
+});

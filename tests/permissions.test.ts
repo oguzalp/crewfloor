@@ -92,6 +92,39 @@ describe('decide()', () => {
     );
   });
 
+  it('never lets a run check out or move the default branch (#43)', () => {
+    const p = all('allow');
+    for (const command of [
+      'git checkout main',
+      'git switch master',
+      'git checkout -B main',
+      'git switch -c main',
+      'git -C /wt checkout main',
+      'pnpm test && git checkout main',
+      'git branch -f main HEAD~1',
+      'git branch -D main',
+      'git branch -M main',
+      'git branch -m old main',
+      'git update-ref refs/heads/main HEAD',
+    ])
+      expect(decide(p, bash(command)), command).toMatchObject({
+        decision: 'deny',
+        reason: expect.stringContaining('own branch'),
+      });
+    for (const command of [
+      'git checkout main -- src/a.ts',
+      'git checkout -b feature main',
+      'git switch -c alp-127 origin/main',
+      'git branch feature main',
+      'git branch -f feature main',
+      'git diff main',
+      'git log main..HEAD',
+      'git rebase main',
+      'git checkout crewfloor/123',
+    ])
+      expect(decide(p, bash(command)).decision, command).toBe('allow');
+  });
+
   it('takes the strictest category of a compound command', () => {
     const p = { ...all('allow'), merge: 'deny' as const };
     expect(decide(p, bash('git push origin feature && gh pr merge 1')).decision).toBe('deny');

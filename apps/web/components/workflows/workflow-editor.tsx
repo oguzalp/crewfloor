@@ -33,6 +33,8 @@ export function WorkflowEditor(props: {
   const agents = snapshot.agents.filter((a) => !a.archivedAt);
   const roles = [...new Set(agents.map((a) => a.role as string).filter(Boolean))];
   const names = form.steps.map((s) => s.name);
+  // #27: every label on the tasks, suggested for branch steps.
+  const labels = [...new Set(snapshot.tasks.flatMap((t) => t.labels ?? []))].sort();
   const setStep = (i: number, patch: Partial<WorkflowStep>) =>
     set({ steps: form.steps.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
   const move = (i: number, delta: -1 | 1) => {
@@ -156,6 +158,7 @@ export function WorkflowEditor(props: {
               names={names}
               agents={agents}
               roles={roles}
+              labels={labels}
               pick={
                 step.targetKind === 'role'
                   ? rolePick(step.target, agents, snapshot.runs, snapshot.settings.killSwitch)
