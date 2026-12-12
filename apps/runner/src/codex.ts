@@ -21,6 +21,8 @@ export class CodexRPC {
       stdio: 'pipe',
       env,
     });
+    // A write after the app-server exited fails with EPIPE; the exit handler reports it (#50).
+    this.child.stdin.on('error', () => {});
     createInterface({ input: this.child.stdout }).on('line', (line) => {
       try {
         this.receive(JSON.parse(line));

@@ -118,6 +118,9 @@ async function runCli(
     env,
     stdio: 'pipe',
   });
+  // The CLI can exit before a write lands; EPIPE then must not crash the runner (#50). The exit
+  // handler below reports the run.
+  child.stdin.on('error', () => {});
   const state = createEventState();
   let sawResult = false;
   let resultError: Error | undefined;
