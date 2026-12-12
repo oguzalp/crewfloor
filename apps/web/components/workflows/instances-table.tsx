@@ -67,7 +67,12 @@ export function InstancesTable(props: {
               <td className="font-mono">{loops}</td>
               <td>
                 <StatusBadge status={i.status} />
-                {i.reason && <span className="ml-2 text-xs text-muted">{i.reason}</span>}
+                {i.reason && (
+                  <span className="ml-2 text-xs text-muted">
+                    {/* #66: a merge gate retrying while the pull request's checks run. */}
+                    {i.reason === 'checks' ? 'waiting for checks' : i.reason}
+                  </span>
+                )}
               </td>
               <td>
                 {i.currentRunId ? (

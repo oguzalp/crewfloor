@@ -28,6 +28,8 @@ export type Instance = {
   current_step_id: string;
   current_run_id: string | null;
   worktree: string | null;
+  status: string;
+  reason: string | null;
 };
 type Picked = { id: string; pick: AgentPick };
 

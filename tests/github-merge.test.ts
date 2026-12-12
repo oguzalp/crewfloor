@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { CHECKS_PENDING, isChecksPending } from '../packages/shared/src/index';
 import { findRevert, mergePullRequest } from '../apps/runner/src/github-merge';
 
 const TOKEN = 'ghp_FAKEtoken0123456789abcdefABCDEF';
@@ -35,6 +36,7 @@ const command = (extra = {}) => ({
   connection: null,
   worktree: dir,
   trustHead: false,
+  waitForChecks: false,
   ...extra,
 });
 const pull = (head: string, extra = {}) => ({
@@ -165,6 +167,54 @@ describe('mergePullRequest', () => {
     await expect(
       mergePullRequest(command({ requiredChecks: ['sf-validate'] }), TOKEN, request),
     ).rejects.toThrow(/checks are not green: sf-validate/);
+  });
+
+  it('#66: with waitForChecks, running and not-started checks end as checks_pending, without merging', async () => {
+    const running = fake(reviewed, {
+      'GET /repos/o/r/pulls/7': { body: pull(reviewed) },
+      'GET /repos/o/r/commits/HEAD/check-runs?per_page=100': {
+        body: { check_runs: [{ name: 'ci', status: 'in_progress', conclusion: null }] },
+      },
+      'GET /repos/o/r/commits/HEAD/status': { body: { state: 'pending', total_count: 0 } },
+    });
+    const error = await mergePullRequest(
+      command({ waitForChecks: true, requiredChecks: ['sf-validate'] }),
+      TOKEN,
+      running.request,
+    ).catch((e: Error) => e.message);
+    expect(error).toBe(`${CHECKS_PENDING}ci, sf-validate (not started)`);
+    expect(isChecksPending(error as string)).toBe(true);
+    expect(running.calls.some((c) => c.startsWith('PUT'))).toBe(false);
+  });
+
+  it('#66: a pending combined status waits; a red check refuses even while others run', async () => {
+    const status = fake(reviewed, {
+      'GET /repos/o/r/pulls/7': { body: pull(reviewed) },
+      ...green,
+      'GET /repos/o/r/commits/HEAD/status': { body: { state: 'pending', total_count: 2 } },
+    });
+    await expect(
+      mergePullRequest(command({ waitForChecks: true }), TOKEN, status.request),
+    ).rejects.toThrow(`${CHECKS_PENDING}commit status`);
+    const red = fake(reviewed, {
+      'GET /repos/o/r/pulls/7': { body: pull(reviewed) },
+      'GET /repos/o/r/commits/HEAD/check-runs?per_page=100': {
+        body: {
+          check_runs: [
+            { name: 'lint', status: 'completed', conclusion: 'failure' },
+            { name: 'ci', status: 'queued', conclusion: null },
+          ],
+        },
+      },
+      'GET /repos/o/r/commits/HEAD/status': { body: { state: 'pending', total_count: 0 } },
+    });
+    const error = await mergePullRequest(
+      command({ waitForChecks: true }),
+      TOKEN,
+      red.request,
+    ).catch((e: Error) => e.message);
+    expect(error).toMatch(/checks are not green: lint/);
+    expect(isChecksPending(error as string)).toBe(false);
   });
 
   it('reports GitHub 409 (head moved while merging) as a reason to ask', async () => {

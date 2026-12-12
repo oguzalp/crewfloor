@@ -85,6 +85,8 @@ export const projectMergeSchema = z
     mergePolicy: mergePolicySchema,
     mergeMethod: mergeMethodSchema,
     requiredChecks: requiredChecksSchema,
+    // #66: 0 = refuse a merge while checks run, as before; at most a day.
+    checksTimeoutMinutes: z.number().int().min(0).max(1440),
     autoConfirmPlans: z.boolean(),
     planTaskLimit: z.number().int().min(1).max(20),
     runnerId: z.guid(),

@@ -335,8 +335,16 @@ export const mergeCommandSchema = z.object({
   worktree: z.string().nullable(),
   // A person approved this merge: take the pull request's current head instead of the reviewed one.
   trustHead: z.boolean(),
+  // #66: checks still running (or a required one not started) end the run as `checks_pending`
+  // instead of refusing; the API tries again until the project's timeout.
+  waitForChecks: z.boolean().default(false),
 });
 export type MergeCommand = z.infer<typeof mergeCommandSchema>;
+
+/** #66: the error prefix of a merge run that stopped only because checks are still running. */
+export const CHECKS_PENDING = 'checks_pending: ';
+export const isChecksPending = (error: string | null | undefined) =>
+  !!error?.startsWith(CHECKS_PENDING);
 
 /** Merged pull requests the runner checks for a revert (#174); at most 50 per command. */
 export const revertCheckCommandSchema = z.object({

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { z } from 'zod';
-import type { MergeCommand, RevertCheckItem } from '@crewfloor/shared';
+import { CHECKS_PENDING, type MergeCommand, type RevertCheckItem } from '@crewfloor/shared';
 import { githubCall } from './github.js';
 import { parseReply } from './tracker-http.js';
 
@@ -29,8 +29,9 @@ const mergedSchema = z.object({ sha: z.string() }).passthrough();
 const GOOD = new Set(['success', 'neutral', 'skipped']);
 
 /**
- * Reasons the checks on `sha` block a merge: each required check that never ran, then each check
- * that is not green. Empty when all passed (or none exist and none are required).
+ * Why the checks on `sha` block a merge: `bad` = completed and not green (or a failed combined
+ * status), `pending` = still queued or running (or a pending combined status), `missing` = a
+ * required check that never ran. All empty when all passed (or none exist and none are required).
  */
 async function failingChecks(
   call: ReturnType<typeof githubCall>,
@@ -46,9 +47,10 @@ async function failingChecks(
   );
   // shortcut: first 100 check runs and check runs only (not commit-status contexts); page or widen if a required check is ever missed.
   const ran = new Set(runs.check_runs.map((x) => x.name));
-  const missing = required.filter((n) => !ran.has(n)).map((n) => `Check ${n} has not run`);
+  const missing = required.filter((n) => !ran.has(n));
+  const pending = runs.check_runs.filter((x) => x.status !== 'completed').map((x) => x.name);
   const bad = runs.check_runs
-    .filter((x) => x.status !== 'completed' || !GOOD.has(x.conclusion ?? ''))
+    .filter((x) => x.status === 'completed' && !GOOD.has(x.conclusion ?? ''))
     .map((x) => x.name);
   const combined = parseReply(
     'GitHub',
@@ -57,8 +59,9 @@ async function failingChecks(
     'commit status',
   );
   // `pending` with no statuses is GitHub's answer for a commit that has none.
-  if (combined.total_count > 0 && combined.state !== 'success') bad.push('commit status');
-  return { missing, bad };
+  if (combined.total_count > 0 && combined.state === 'pending') pending.push('commit status');
+  else if (combined.total_count > 0 && combined.state !== 'success') bad.push('commit status');
+  return { missing, bad, pending };
 }
 
 /** The commit the reviewer had checked out; null when the folder is gone or not a Git folder. */
@@ -100,9 +103,23 @@ export async function mergePullRequest(
         `The pull request head ${pull.head.sha.slice(0, 7)} is not the reviewed commit ${reviewed.slice(0, 7)}; approve the merge to continue`,
       );
   }
-  const { missing, bad } = await failingChecks(call, repo, pull.head.sha, command.requiredChecks);
-  if (missing.length) throw new Error(missing.slice(0, 5).join('; '));
-  if (bad.length) throw new Error(`Required checks are not green: ${bad.slice(0, 5).join(', ')}`);
+  const checks = await failingChecks(call, repo, pull.head.sha, command.requiredChecks);
+  if (checks.bad.length)
+    throw new Error(`Required checks are not green: ${checks.bad.slice(0, 5).join(', ')}`);
+  // #66: nothing red, only checks still running or not started yet: the API asks again later.
+  if (command.waitForChecks && (checks.pending.length || checks.missing.length)) {
+    const names = [...checks.pending, ...checks.missing.map((n) => `${n} (not started)`)];
+    throw new Error(`${CHECKS_PENDING}${names.slice(0, 5).join(', ')}`);
+  }
+  if (checks.missing.length)
+    throw new Error(
+      checks.missing
+        .slice(0, 5)
+        .map((n) => `Check ${n} has not run`)
+        .join('; '),
+    );
+  if (checks.pending.length)
+    throw new Error(`Required checks are not green: ${checks.pending.slice(0, 5).join(', ')}`);
   try {
     const { json } = await call('PUT', `${pullPath}/merge`, {
       merge_method: command.method,

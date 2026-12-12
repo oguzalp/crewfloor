@@ -115,6 +115,11 @@ describe('itemStatusOf', () => {
   it('maps instance states; a wait for a human is an escalation', () => {
     expect(itemStatusOf({ status: 'running', reason: null }).status).toBe('running');
     expect(itemStatusOf({ status: 'waiting', reason: 'no_agent' }).status).toBe('waiting');
+    // #66: a merge gate waiting for running checks tries again on its own.
+    expect(itemStatusOf({ status: 'waiting', reason: 'checks' })).toEqual({
+      status: 'waiting',
+      reason: 'checks',
+    });
     expect(itemStatusOf({ status: 'waiting', reason: 'budget' })).toEqual({
       status: 'escalated',
       reason: 'budget',

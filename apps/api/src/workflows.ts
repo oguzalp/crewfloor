@@ -1,9 +1,16 @@
 import type { TransactionSql, Sql } from 'postgres';
-import { nextStep, parseVerdict, transitionSchema, type KillSwitch } from '@crewfloor/shared';
+import {
+  isChecksPending,
+  nextStep,
+  parseVerdict,
+  transitionSchema,
+  type KillSwitch,
+} from '@crewfloor/shared';
 import { db, sql } from './db.js';
 import { NotFoundError } from './agents.js';
 import { ConflictError } from './errors.js';
 import { finalAnswer, recordedHandoff } from './run-result.js';
+import { waitForChecks } from './workflow-merge.js';
 import {
   errorText,
   escalate,
@@ -98,6 +105,8 @@ async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) 
   // OpenRouter steps have no worktree; the first one a step reports is shared by later steps.
   if (f.worktree)
     await tx`UPDATE workflow_instances SET worktree=${f.worktree} WHERE id=${f.id} AND worktree IS NULL`;
+  // #66: a merge that stopped only because checks are still running waits and tries again.
+  if (f.status === 'failed' && isChecksPending(f.error)) return waitForChecks(tx, f.id, f.error!);
   switch (next.kind) {
     case 'step':
     case 'escalate':
@@ -121,7 +130,8 @@ async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) 
 /**
  * Called by the worker's manager tick before dispatch(). Phase 1 starts instances for tasks that
  * match an enabled trigger; phase 2 advances instances whose step run ended; phase 3 retries
- * instances waiting on a busy task, a missing agent or dependencies that are now done. Each instance fails on its own.
+ * instances waiting on a busy task, a missing agent, running checks whose retry is due (#66) or
+ * dependencies that are now done. Each instance fails on its own.
  */
 export async function workflowTick() {
   await sql.begin(async (tx) => {
@@ -143,7 +153,8 @@ export async function workflowTick() {
     }
     // Dependency waits are picked up only once all are done, so they never crowd out the others.
     const waiting = await tx<{ id: string }[]>`SELECT i.id FROM workflow_instances i
-      WHERE i.status='waiting' AND (i.reason IN ('task_busy','no_agent') OR i.reason='dependencies'
+      WHERE i.status='waiting' AND (i.reason IN ('task_busy','no_agent')
+        OR i.reason='checks' AND i.retry_at <= now() OR i.reason='dependencies'
         AND NOT EXISTS (SELECT 1 FROM task_dependencies d LEFT JOIN tasks t ON t.id = d.depends_on_task_id
           WHERE d.task_id = i.task_id AND (t.id IS NULL OR t.status <> 'done')))
       ORDER BY i.updated_at LIMIT 50`;
