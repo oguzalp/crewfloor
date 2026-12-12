@@ -21,16 +21,29 @@ export const transitionSchema = z
     on_complete: targetSchema.optional(),
     on_verdict: z.object({ pass: targetSchema, fail: targetSchema }).strict().optional(),
     on_handoff: targetSchema.optional(),
+    // #27: only on a `branch` step; `yes` when the task has the label (case-insensitive).
+    on_label: z
+      .object({
+        label: z.string().trim().min(1, 'Name the label').max(100),
+        yes: targetSchema,
+        no: targetSchema,
+      })
+      .strict()
+      .optional(),
   })
   .strict()
-  .refine((t) => t.on_complete || t.on_verdict || t.on_handoff, 'A step needs a transition');
+  .refine(
+    (t) => t.on_complete || t.on_verdict || t.on_handoff || t.on_label,
+    'A step needs a transition',
+  );
 export type Transition = z.infer<typeof transitionSchema>;
 
 export const workflowStepSchema = z.object({
   name: stepName,
   // `merge_gate` merges the task's pull request under the project's merge policy (#49); it runs
-  // no agent, so its target and prompt are unused.
-  targetKind: z.enum(['agent', 'role', 'merge_gate']),
+  // no agent, so its target and prompt are unused. `branch` (#27) runs nothing either: it goes to
+  // `on_label.yes` or `.no` by the task's labels at the moment it is reached.
+  targetKind: z.enum(['agent', 'role', 'merge_gate', 'branch']),
   // An agent id for 'agent', a role name for 'role'.
   target: z.string().trim().min(1).max(100),
   promptTemplate: z.string().trim().max(30000),
@@ -45,9 +58,14 @@ export const workflowTriggerSchema = z
   .strict();
 
 const targetsOf = (t: Transition) =>
-  [t.on_complete, t.on_verdict?.pass, t.on_verdict?.fail, t.on_handoff].filter(
-    (x): x is Target => !!x,
-  );
+  [
+    t.on_complete,
+    t.on_verdict?.pass,
+    t.on_verdict?.fail,
+    t.on_handoff,
+    t.on_label?.yes,
+    t.on_label?.no,
+  ].filter((x): x is Target => !!x);
 const targetName = (x: Target) => ('step' in x ? x.step : 'back' in x ? x.back : null);
 const targetNames = (t: Transition) =>
   targetsOf(t).flatMap((x) => (targetName(x) === null ? [] : [targetName(x)!]));
@@ -67,7 +85,21 @@ export const workflowSchema = z
     if (new Set(names).size !== names.length)
       c.addIssue({ code: 'custom', path: ['steps'], message: 'Step names must be unique' });
     w.steps.forEach((s, i) => {
-      if (s.targetKind !== 'merge_gate' && !s.promptTemplate)
+      const branch = s.targetKind === 'branch';
+      const { on_label, ...others } = s.transition;
+      if (branch && (!on_label || Object.values(others).some(Boolean) || s.approvalBefore))
+        c.addIssue({
+          code: 'custom',
+          path: ['steps', i, 'transition'],
+          message: 'A branch step goes only by its label',
+        });
+      if (!branch && on_label)
+        c.addIssue({
+          code: 'custom',
+          path: ['steps', i, 'transition'],
+          message: 'Only a branch step goes by a label',
+        });
+      if (s.targetKind !== 'merge_gate' && !branch && !s.promptTemplate)
         c.addIssue({
           code: 'custom',
           path: ['steps', i, 'promptTemplate'],
@@ -192,6 +224,10 @@ export function findCycle(
   return walk(to, [from, to]);
 }
 
+/** #27: whether a task's labels include `label`, ignoring case and surrounding spaces. */
+export const hasLabel = (labels: readonly string[], label: string) =>
+  labels.some((l) => l.trim().toLowerCase() === label.trim().toLowerCase());
+
 export type FlowStep = { id: string; name: string; transition: Transition };
 export type FlowState = {
   currentStepId: string;
@@ -206,6 +242,8 @@ export type StepOutcome = {
   verdict?: Verdict | null;
   // Recorded by the platform `handoff` tool; `toStep` must be a target this step already has.
   handoff?: { toStep?: string } | null;
+  // #27: a branch step's result, whether the task has its label.
+  label?: boolean;
 };
 type Counters = { stepId: string; loops: Record<string, number>; depth: number };
 export type NextStep =
@@ -245,7 +283,9 @@ export function nextStep(state: FlowState, steps: FlowStep[], outcome: StepOutco
   });
   let target: Target;
   const toStep = outcome.handoff?.toStep;
-  if (toStep) {
+  if (transition.on_label) {
+    target = outcome.label ? transition.on_label.yes : transition.on_label.no;
+  } else if (toStep) {
     const named = targetsOf(transition).find((t) => !('end' in t) && targetName(t) === toStep);
     if (!named) return stay(`The hand-off names step "${toStep}", which this step cannot go to`);
     target = named;

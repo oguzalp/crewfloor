@@ -112,7 +112,8 @@ export function describeEvent(event: EventRow, runs: RunLike[]): Activity | null
       // A workflow's start has no previous agent: "Workflow → Ada: Develop (idle)".
       return {
         ...base,
-        text: `${data.fromAgentName || 'Workflow'} → ${data.toAgentName}: ${data.toStep} (${data.pick})`,
+        // #27: a branch step in between shows its label check: "needs-scoping: yes → Scope".
+        text: `${data.branch ? `${data.branch.label}: ${data.branch.matched ? 'yes' : 'no'} · ` : ''}${data.fromAgentName || 'Workflow'} → ${data.toAgentName}: ${data.toStep} (${data.pick})`,
         tags: ['handoff'],
       };
     }

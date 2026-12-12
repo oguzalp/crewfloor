@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   findCycle,
+  hasLabel,
   nextStep,
   parseDependsOn,
   parseVerdict,
@@ -115,6 +116,84 @@ describe('merge_gate step (#49)', () => {
     expect(workflowSchema.safeParse(flow({ approvalBefore: true })).success).toBe(false);
     const verdict = { on_verdict: { pass: { end: true }, fail: { end: true } } };
     expect(workflowSchema.safeParse(flow({ transition: verdict })).success).toBe(false);
+  });
+});
+
+describe('branch step (#27)', () => {
+  const flow = (branch: object) => ({
+    name: 'Triage',
+    projectId,
+    steps: [
+      {
+        name: 'Triage',
+        targetKind: 'branch',
+        target: 'branch',
+        promptTemplate: '',
+        transition: {
+          on_label: { label: 'needs-scoping', yes: { step: 'Scope' }, no: { step: 'Develop' } },
+        },
+        ...branch,
+      },
+      step('Scope', { on_complete: { step: 'Develop' } }),
+      step('Develop', { on_complete: { end: true } }),
+    ],
+  });
+  it('needs no prompt and goes only by its label', () => {
+    expect(workflowSchema.safeParse(flow({})).success).toBe(true);
+    expect(workflowSchema.safeParse(flow({ approvalBefore: true })).success).toBe(false);
+    const both = {
+      on_label: { label: 'x', yes: { end: true }, no: { end: true } },
+      on_complete: { end: true },
+    };
+    expect(workflowSchema.safeParse(flow({ transition: both })).success).toBe(false);
+    expect(
+      workflowSchema.safeParse(flow({ transition: { on_complete: { end: true } } })).success,
+    ).toBe(false);
+  });
+  it('refuses an unknown target, a forward back, an empty label and a label on another step', () => {
+    const to = (yes: object) => ({
+      transition: { on_label: { label: 'x', yes, no: { end: true } } },
+    });
+    expect(workflowSchema.safeParse(flow(to({ step: 'Nope' }))).success).toBe(false);
+    expect(workflowSchema.safeParse(flow(to({ back: 'Develop' }))).success).toBe(false);
+    expect(
+      workflowSchema.safeParse(
+        flow({ transition: { on_label: { label: ' ', yes: { end: true }, no: { end: true } } } }),
+      ).success,
+    ).toBe(false);
+    const labelled = flow({});
+    (labelled.steps[1] as any).transition = {
+      on_label: { label: 'x', yes: { end: true }, no: { end: true } },
+    };
+    expect(workflowSchema.safeParse(labelled).success).toBe(false);
+  });
+  it('matches labels without regard to case and goes yes or no', () => {
+    expect(hasLabel(['Needs-Scoping', 'ui'], 'needs-scoping ')).toBe(true);
+    expect(hasLabel([], 'needs-scoping')).toBe(false);
+    const steps = [
+      {
+        id: 't',
+        name: 'Triage',
+        transition: {
+          on_label: {
+            label: 'needs-scoping',
+            yes: { step: 'Scope' },
+            no: { end: true as const },
+          },
+        },
+      },
+      { id: 's', name: 'Scope', transition: { on_complete: { end: true as const } } },
+    ];
+    const state = { currentStepId: 't', loops: {}, depth: 0, loopLimit: 3, maxDepth: 8 };
+    const done = { status: 'completed' as const, reason: null };
+    expect(nextStep(state, steps, { ...done, label: true })).toEqual({
+      kind: 'step',
+      back: false,
+      stepId: 's',
+      loops: {},
+      depth: 1,
+    });
+    expect(nextStep(state, steps, { ...done, label: false })).toEqual({ kind: 'end' });
   });
 });
 

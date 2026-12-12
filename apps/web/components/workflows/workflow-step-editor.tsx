@@ -15,6 +15,8 @@ type StepProps = {
   names: string[];
   agents: Row[];
   roles: string[];
+  /** #27: labels on the project's tasks, suggested for a branch step. */
+  labels: string[];
   pick: string | null;
   error?: string;
   onChange: (patch: Partial<WorkflowStep>) => void;
@@ -27,6 +29,8 @@ export function StepEditor(props: StepProps) {
   const { step, index, count, agents, roles, pick, error, onChange } = props;
   const label = `Step ${index + 1}`;
   const merge = step.targetKind === 'merge_gate';
+  const branch = step.targetKind === 'branch';
+  const noAgent = merge || branch;
   return (
     <fieldset
       aria-label={label}
@@ -74,22 +78,38 @@ export function StepEditor(props: StepProps) {
         <EditorField label="Runs on">
           <SelectField
             value={step.targetKind}
-            onChange={(e) =>
+            onChange={(e) => {
+              const kind = e.target.value as WorkflowStep['targetKind'];
               onChange({
-                targetKind: e.target.value as WorkflowStep['targetKind'],
-                target: e.target.value === 'merge_gate' ? 'merge' : '',
-                ...(e.target.value === 'merge_gate'
+                targetKind: kind,
+                target: kind === 'merge_gate' ? 'merge' : kind === 'branch' ? 'branch' : '',
+                ...(kind === 'merge_gate'
                   ? { approvalBefore: false, transition: { on_complete: { end: true } } }
-                  : {}),
-              })
-            }
+                  : kind === 'branch'
+                    ? {
+                        approvalBefore: false,
+                        promptTemplate: '',
+                        transition: {
+                          on_label: { label: '', yes: { end: true }, no: { end: true } },
+                        },
+                      }
+                    : step.targetKind === 'branch'
+                      ? { transition: { on_complete: { end: true } } }
+                      : {}),
+              });
+            }}
           >
             <option value="role">Any agent with a role</option>
             <option value="agent">A fixed agent</option>
             <option value="merge_gate">Merge the pull request (no agent)</option>
+            <option value="branch">Branch on a label (no agent)</option>
           </SelectField>
         </EditorField>
-        {merge ? (
+        {branch ? (
+          <p className="self-end pb-2 text-sm text-muted">
+            Goes to the next step by whether the task has a label, without starting a run.
+          </p>
+        ) : merge ? (
           <p className="self-end pb-2 text-sm text-muted">
             Merges the previous step&apos;s pull request under the project&apos;s merge policy.
           </p>
@@ -122,7 +142,7 @@ export function StepEditor(props: StepProps) {
           </EditorField>
         )}
       </div>
-      {!merge && (
+      {!noAgent && (
         <EditorField
           label="Prompt template"
           hint="Placeholders: {{task.title}}, {{task.description}}, {{task.url}}, {{handoff}} (the previous step's summary)"
@@ -134,8 +154,8 @@ export function StepEditor(props: StepProps) {
           />
         </EditorField>
       )}
-      <TransitionFields step={step} names={props.names} onChange={onChange} />
-      {!merge && (
+      <TransitionFields step={step} names={props.names} labels={props.labels} onChange={onChange} />
+      {!noAgent && (
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
