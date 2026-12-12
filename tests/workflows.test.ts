@@ -309,6 +309,36 @@ describe('nextStep', () => {
     ).toMatchObject({ kind: 'escalate', reason: 'loop_limit', stepId: 'd', loops: { Develop: 4 } });
   });
 
+  it('escalates on the same step for an escalate target, keeping the counters (#78)', () => {
+    const dev = [
+      {
+        id: 'd',
+        name: 'Develop',
+        transition: { on_verdict: { pass: { step: 'QA' }, fail: { escalate: true as const } } },
+      },
+      { id: 'q', name: 'QA', transition: { on_complete: { end: true as const } } },
+    ];
+    const at = state('d', { loops: { Develop: 1 }, depth: 2 });
+    expect(nextStep(at, dev, { ...done, verdict: 'fail' })).toEqual({
+      kind: 'escalate',
+      reason: 'agent_declined',
+      stepId: 'd',
+      loops: { Develop: 1 },
+      depth: 2,
+    });
+    expect(nextStep(at, dev, { ...done, verdict: 'pass' })).toMatchObject({
+      kind: 'step',
+      stepId: 'q',
+    });
+    expect(
+      workflowSchema.safeParse({
+        name: 'E',
+        projectId,
+        steps: dev.map((x) => step(x.name, x.transition)),
+      }).success,
+    ).toBe(true);
+  });
+
   it('escalates the hand-off above max depth', () => {
     expect(nextStep(state('d', { depth: 3, maxDepth: 4 }), steps, done)).toMatchObject({
       kind: 'step',

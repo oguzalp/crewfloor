@@ -96,6 +96,7 @@ const openDependencies = (tx: TransactionSql, taskId: string) => tx<{ name: stri
 const stopTitles: Record<string, (step: string) => string> = {
   loop_limit: (step) => `Loop limit reached before ${step}`,
   max_depth: (step) => `Hand-off limit reached before ${step}`,
+  agent_declined: (step) => `${step} handed the task back to you`,
   budget: (step) => `${step} was stopped by its budget`,
   interrupted: (step) => `${step} was interrupted`,
 };
@@ -131,7 +132,7 @@ export async function escalate(
   const action =
     reason === 'interrupted'
       ? 'interrupted'
-      : reason === 'loop_limit' || reason === 'max_depth'
+      : reason === 'loop_limit' || reason === 'max_depth' || reason === 'agent_declined'
         ? 'escalated'
         : 'step_failed';
   await askInbox(tx, inst.current_run_id, {

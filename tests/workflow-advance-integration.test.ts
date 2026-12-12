@@ -191,6 +191,34 @@ describe.skipIf(!enabled)('Workflow advance on PostgreSQL (#46c)', () => {
     await expect(service.resolveApproval(item.id, 'deny')).rejects.toThrow(/already resolved/);
   });
 
+  it('escalates to a human on an escalate target and "Try again" re-runs the same step (#78)', async () => {
+    const flow = [
+      ['Develop', { on_verdict: { pass: { step: 'QA' }, fail: { escalate: true } } }, false],
+      ['QA', { on_complete: { end: true } }, false],
+    ];
+    const { taskId, instanceId } = await start({ flow });
+    const dev = await lastRun(taskId);
+    await finish(dev.id, 'completed', { text: 'Nothing left to build.\nVERDICT: fail' });
+    await workflows.workflowTick();
+    expect(await runsOf(taskId)).toHaveLength(1); // QA never starts
+    expect(await instance(instanceId)).toMatchObject({
+      status: 'escalated',
+      reason: 'agent_declined',
+      depth: 0,
+    });
+    expect(await taskStatus(taskId)).toBe('blocked'); // never 'done' as `end` would set
+    const [item] = await inbox(dev.id);
+    expect(item.request).toMatchObject({
+      action: 'escalated',
+      stepName: 'Develop',
+      reason: 'agent_declined',
+      title: 'Develop handed the task back to you',
+    });
+    await service.resolveApproval(item.id, 'allow');
+    expect(await lastRun(taskId)).toMatchObject({ step: 'Develop', status: 'queued' });
+    expect(await instance(instanceId)).toMatchObject({ status: 'running' });
+  });
+
   it('escalates the 5th hand-off with max depth 4', async () => {
     const { taskId, instanceId } = await start({ loopLimit: 10, maxDepth: 4 });
     await loop(taskId, 'fail');

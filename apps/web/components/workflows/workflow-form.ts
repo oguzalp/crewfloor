@@ -96,17 +96,27 @@ export function validateForm(f: WorkflowForm) {
   return { body: null, errors };
 }
 
-/** A transition target as one select value: '' (none), 'end', 'step:<name>' or 'back:<name>'. */
+/** A transition target as one select value: '' (none), 'end', 'escalate', 'step:<n>' or 'back:<n>'. */
 export const encodeTarget = (t: Target | undefined) =>
-  !t ? '' : 'end' in t ? 'end' : 'step' in t ? `step:${t.step}` : `back:${t.back}`;
+  !t
+    ? ''
+    : 'end' in t
+      ? 'end'
+      : 'escalate' in t
+        ? 'escalate'
+        : 'step' in t
+          ? `step:${t.step}`
+          : `back:${t.back}`;
 export const decodeTarget = (v: string): Target | undefined =>
   v === 'end'
     ? { end: true }
-    : v.startsWith('step:')
-      ? { step: v.slice(5) }
-      : v.startsWith('back:')
-        ? { back: v.slice(5) }
-        : undefined;
+    : v === 'escalate'
+      ? { escalate: true }
+      : v.startsWith('step:')
+        ? { step: v.slice(5) }
+        : v.startsWith('back:')
+          ? { back: v.slice(5) }
+          : undefined;
 
 const ACTIVE = ['queued', 'dispatching', 'running', 'waiting_approval'];
 

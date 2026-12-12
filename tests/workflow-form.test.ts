@@ -59,7 +59,12 @@ describe('workflow editor validation', () => {
   });
 
   it('round-trips every target through the select value', () => {
-    for (const t of [{ end: true as const }, { step: 'QA' }, { back: 'Develop' }])
+    for (const t of [
+      { end: true as const },
+      { escalate: true as const },
+      { step: 'QA' },
+      { back: 'Develop' },
+    ])
       expect(decodeTarget(encodeTarget(t))).toEqual(t);
     expect(encodeTarget(undefined)).toBe('');
   });
