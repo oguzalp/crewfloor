@@ -391,6 +391,14 @@ describe('Claude adapter selection and MCP grants', () => {
     const plain = fakeQuery(conversation);
     await createClaudeSdkAdapter(plain.query).run(input, context(true).ctx);
     expect(plain.calls[0].disallowedTools).toBeUndefined();
+    expect(plain.calls[0].allowedTools).toBeUndefined();
+    // #26: the agent's Bash allow rules skip canUseTool.
+    const ruled = fakeQuery(conversation);
+    await createClaudeSdkAdapter(ruled.query).run(
+      { ...input, allowedTools: ['Bash(pnpm test:*)'] },
+      context(true).ctx,
+    );
+    expect(ruled.calls[0].allowedTools).toEqual(['Bash(pnpm test:*)']);
   });
 
   it('configures only registry servers, over initialize, with resolved env and headers', async () => {

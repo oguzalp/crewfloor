@@ -75,6 +75,12 @@ export function alwaysDenied(command: string): string | null {
 const text = (value: unknown) =>
   Array.isArray(value) ? value.join(' ') : typeof value === 'string' ? value : '';
 
+/** The shell command of a Claude Bash permission request, else null. */
+export function bashCommand(request: Record<string, unknown>): string | null {
+  if (request.toolName !== 'Bash') return null;
+  return text((request.input as { command?: unknown } | null)?.command) || null;
+}
+
 /** Maps a Claude (`toolName`) or Codex (`method`) permission request to its categories. */
 export function classifyRequest(request: Record<string, unknown>): PermissionCategory[] {
   if (typeof request.toolName === 'string') {

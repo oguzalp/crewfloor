@@ -222,6 +222,8 @@ Opening a run shows its workspace at `/runs/<id>`, next to the run list:
 
 To stop being asked, choose **Always allow <category> for <agent>** and confirm. This approves the request and sets those categories from Ask to Allow in the agent's editor. It applies to runs started afterwards; runs already queued or running keep their rules and may ask again. Push and merge are never remembered this way, and the button does not appear for launches without an agent. Change it back in the agent's editor.
 
+For a shell command on a Claude agent, **Always allow `<command> …`** approves the request and adds `<command>:*` (for example `pnpm:*`) to the agent's **Always allow commands**, so only commands starting with that word stop asking. It is not offered for chained commands, push or merge, or commands such as `rm`, `sudo`, `curl` and `sf`.
+
 Keyboard: click or Tab to a card, then press **A** to approve, **R** to reject, **Shift+A** for always allow, and **↑**/**↓** to move between cards. On a budget card, **A** allows the run and **R** keeps it waiting. On a workflow card, **A** starts or tries the step again and **R** skips it or stops the workflow.
 
 An approval decision cannot be changed after submission. Scheduled runs use the same approval process, so they may pause until you respond. Worktree isolation does not replace provider permission controls.
@@ -258,6 +260,15 @@ The app does not automatically merge or push completed work and has no merge but
 3. Choose the agent under **Agent** in a future launch or schedule form.
 
 Use instructions for repeated preferences, such as “Explain findings with file references and prioritize correctness.” Put the particular job in **What should the agent do?** Agent presets are gone: each former preset is an agent with the same name, and schedules saved with a preset keep running through that agent.
+
+### Allow or block specific commands
+
+Under **Permissions → Run commands** in a Claude agent's editor, write one rule per line, as in Claude Code's `settings.json`:
+
+- **Always allow commands**: matching commands run without an approval card, for example `pnpm test:*` or `git diff:*`.
+- **Never allow commands**: matching commands are refused even when Run commands is Allow, for example `sf:*`.
+
+`pnpm test:*` matches any command that starts with `pnpm test`. Never allow wins over Always allow; anything else follows the Run commands setting. With Run commands set to **Block**, the rules are ignored. Changes apply to runs started afterwards. Codex and OpenRouter agents do not use these rules. **Settings → Policies → Default command rules for new Claude agents** sets the rules new agents start with; existing agents keep theirs. The project's own committed `.claude/settings.json` rules apply too.
 
 ### Hire from a template
 
@@ -396,6 +407,10 @@ A workflow sends a task through ordered steps, such as Developer then QA, with o
 - A task waits to start its workflow until every task it depends on is done; the workflow then starts within a few seconds. A GitHub issue lists them in its description as `Depends on #12, #13`; a Linear issue uses its "blocked by" relations. Set a local task's dependencies under **Depends on** in its drawer (add a task it waits for, remove one with ×), or with `PUT /api/v1/tasks/<id>/dependencies` and `{"refs": ["<task id>", …]}`; a tracker task's list shows there read-only. The waiting instance names what it waits for, for example `#12` for an issue that is not imported yet. A dependency cycle is refused; in a tracker sync the edge that closes it is skipped and shown as the source's last error.
 - Each workflow card shows its steps, with the current step of every running task highlighted within a couple of seconds of a hand-off, and a table of the tasks it ran: current step, loops used, status and a link to the current run. **Cancel instance** ends the workflow for that task and cancels its current step run; the task keeps its status (`POST /api/v1/workflows/<id>/instances/<instance id>/cancel`). **Run again** on a task's latest ended instance (done, failed or cancelled) starts the workflow on that task once more as a new instance; the old one stays as history. A trigger still starts a workflow only once per task, and a task is never in two open workflows at a time.
 - A task runs a given workflow once. A workflow that has run keeps its history: disable it instead of deleting it.
+
+### Branch on a task label
+
+Add a step with **Runs on → Branch on a label (no agent)** to route a task by one of its labels, for example `needs-scoping` to an Architect step first and everything else straight to Developer. Fill in **Task has the label**, then where to go **If it has it** and **If not** (a later step, back to an earlier one, or the end). The branch starts no run: when the workflow reaches it, it reads the task's labels at that moment (ignoring case) and goes on in the same tick. Activity shows the check on the next hand-off, for example "needs-scoping: yes · Workflow → Ada: Scope (idle)". Labels come from the tracker (GitHub and Linear); a local task has none and takes **If not**. A branch counts toward the hand-off limit like any other step. To test several labels, chain two branch steps.
 
 ### Let agents push and open pull requests
 

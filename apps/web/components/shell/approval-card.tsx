@@ -2,7 +2,13 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, ShieldCheck } from 'lucide-react';
-import { classifyRequest, rememberable, requestPreview } from '@crewfloor/shared';
+import {
+  bashCommand,
+  classifyRequest,
+  commandShortcut,
+  rememberable,
+  requestPreview,
+} from '@crewfloor/shared';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
@@ -46,6 +52,20 @@ export function PermissionCard({ approval: a, decide, disabled }: Card) {
   // Offered only when it would change something; the API derives the categories again.
   const canRemember = !!remember && remember.some((c) => agent?.permissions?.[c] === 'ask');
   const names = categoryNames(remember ?? []);
+  // #26: a Claude agent can allow this command's first word for good instead of the category.
+  const command = bashCommand(a.request);
+  const rule = command ? commandShortcut(command) : null;
+  const canRule =
+    !!rule &&
+    agent?.runtime === 'claude' &&
+    agent.permissions?.bash !== 'deny' &&
+    !agent.commandRules?.allow?.includes(rule) &&
+    !agent.commandRules?.deny?.includes(rule);
+  const allowRule = () =>
+    void act(
+      () => request(`/approvals/${a.id}`, { decision: 'allow', alwaysCommand: true }),
+      `${name} will run ${rule} without asking`,
+    );
 
   const always = () => {
     setConfirming(false);
@@ -83,6 +103,17 @@ export function PermissionCard({ approval: a, decide, disabled }: Card) {
             onClick={() => setConfirming(true)}
           >
             Always allow {names} for {name}
+          </Button>
+        )}
+        {canRule && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className={canRemember ? undefined : 'mr-auto'}
+            disabled={disabled}
+            onClick={allowRule}
+          >
+            Always allow <code>{rule!.replace(/:\*$/, ' …')}</code>
           </Button>
         )}
         <Button

@@ -98,9 +98,11 @@ export function WorkflowCard(props: {
               <span className="text-xs font-normal opacity-70">
                 {s.targetKind === 'merge_gate'
                   ? mergeSummary(findProject(snapshot, w.projectId))
-                  : s.targetKind === 'role'
-                    ? s.target
-                    : (snapshot.agents.find((a) => a.id === s.target)?.name ?? 'agent')}
+                  : s.targetKind === 'branch'
+                    ? `Label: ${s.transition.on_label?.label ?? ''}`
+                    : s.targetKind === 'role'
+                      ? s.target
+                      : (snapshot.agents.find((a) => a.id === s.target)?.name ?? 'agent')}
               </span>
             </span>
           </li>

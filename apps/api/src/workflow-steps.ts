@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { TransactionSql } from 'postgres';
 import {
+  hasLabel,
   heldBy,
+  nextStep,
   killSwitchSchema,
   launchSchema,
   pickReason,
@@ -146,12 +148,17 @@ export async function escalate(
  * any open run on it makes the instance wait `task_busy`). Writes the hand-off row and its event.
  * A step with `approval_before` gets its run queued with reason `confirm` and an inbox item.
  */
+/** #27: how a branch step was decided, shown on the hand-off into the step it chose. */
+type Branched = { step: string; label: string; matched: boolean };
+type BranchStep = { id: string; name: string; workflow_id: string };
+
 export async function startStep(
   tx: TransactionSql,
   instanceId: string,
   killSwitch: KillSwitch,
   human = false,
-) {
+  branched: Branched | null = null,
+): Promise<unknown> {
   const [inst] = await tx<
     Instance[]
   >`SELECT * FROM workflow_instances WHERE id=${instanceId} FOR UPDATE`;
@@ -169,6 +176,8 @@ export async function startStep(
   const [step] =
     await tx`SELECT s.*, w.project_id FROM workflow_steps s JOIN workflows w ON w.id = s.workflow_id
     WHERE s.id = ${inst.current_step_id}`;
+  if (step.target_kind === 'branch')
+    return takeBranch(tx, inst, step as unknown as BranchStep, killSwitch, human);
   if (step.target_kind === 'merge_gate')
     return startMerge(tx, inst, task as { id: string; title: string }, step as MergeStep, human);
   const agent: Picked | undefined =
@@ -208,8 +217,72 @@ export async function startStep(
       reason: null,
       title: `Start ${step.name}?`,
     });
-  await recordHandoff(tx, inst, { id: step.id, name: step.name }, run.id, agent.id, agent.pick);
+  await recordHandoff(
+    tx,
+    inst,
+    { id: step.id, name: step.name },
+    run.id,
+    agent.id,
+    agent.pick,
+    branched,
+  );
   await tx`UPDATE workflow_instances SET status='running', reason=NULL, error=NULL, current_run_id=${run.id}, updated_at=now() WHERE id=${inst.id}`;
+}
+
+/**
+ * #27: a branch step runs nothing. It reads the task's labels now, moves the instance to the step
+ * it names (counting depth and loops like any hand-off) and starts that step in the same tick.
+ */
+async function takeBranch(
+  tx: TransactionSql,
+  inst: Instance,
+  step: BranchStep,
+  killSwitch: KillSwitch,
+  human: boolean,
+): Promise<unknown> {
+  const [state] = await tx`SELECT i.loops, i.depth, w.loop_limit, w.max_depth
+    FROM workflow_instances i JOIN workflows w ON w.id = i.workflow_id WHERE i.id=${inst.id}`;
+  const [task] = await tx`SELECT labels FROM tasks WHERE id=${inst.task_id}`;
+  const rows =
+    await tx`SELECT id, name, transition FROM workflow_steps WHERE workflow_id=${step.workflow_id}`;
+  const steps = rows.map((x) => ({
+    id: x.id as string,
+    name: x.name as string,
+    transition: transitionSchema.parse(x.transition),
+  }));
+  const label = steps.find((x) => x.id === step.id)!.transition.on_label!.label;
+  const matched = hasLabel(task.labels as string[], label);
+  const next = nextStep(
+    {
+      currentStepId: step.id,
+      loops: state.loops,
+      depth: state.depth,
+      loopLimit: state.loop_limit,
+      maxDepth: state.max_depth,
+    },
+    steps,
+    { status: 'completed', reason: null, label: matched },
+  );
+  switch (next.kind) {
+    case 'end':
+      // The run before the branch (if any) ends the workflow; a start without one ends without.
+      if (inst.current_run_id)
+        await tx`INSERT INTO handoffs(instance_id,from_run_id,reason,payload)
+          VALUES(${inst.id},${inst.current_run_id},'end',${tx.json({ branch: step.name, label, matched })})
+          ON CONFLICT DO NOTHING`;
+      await tx`UPDATE workflow_instances SET status='done', reason=NULL, error=NULL, updated_at=now() WHERE id=${inst.id}`;
+      return setTaskStatus(tx, inst.task_id, 'done');
+    case 'step':
+      await tx`UPDATE workflow_instances SET current_step_id=${next.stepId},
+        loops=${tx.json(next.loops)}, depth=${next.depth}, updated_at=now() WHERE id=${inst.id}`;
+      return startStep(tx, inst.id, killSwitch, human, { step: step.name, label, matched });
+    case 'escalate':
+      await tx`UPDATE workflow_instances SET current_step_id=${next.stepId},
+        loops=${tx.json(next.loops)}, depth=${next.depth}, updated_at=now() WHERE id=${inst.id}`;
+      return escalate(tx, inst.id, 'escalated', next.reason, next.error ?? null);
+    default:
+      throw new Error(`Branch step "${step.name}" could not decide`);
+  }
 }
 
 export async function recordHandoff(
@@ -219,6 +292,7 @@ export async function recordHandoff(
   runId: string,
   agentId: string | null,
   pick: AgentPick,
+  branched: Branched | null = null,
 ) {
   const [from] = inst.current_run_id
     ? await tx`SELECT r.agent_id, a.name AS agent_name, s.name FROM runs r
@@ -243,6 +317,7 @@ export async function recordHandoff(
     toAgentName: toAgent.name,
     pick,
     reason,
+    ...(branched ? { branch: branched } : {}),
   };
   await tx`INSERT INTO events(id,run_id,source_id,sequence,type,data) VALUES(${randomUUID()},${runId},${'handoff:' + handoff.id},0,'handoff',${tx.json(data)}) ON CONFLICT DO NOTHING`;
 }

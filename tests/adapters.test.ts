@@ -282,6 +282,19 @@ describe('Claude CLI MCP grants (no provider calls)', () => {
     vi.unstubAllEnvs();
   });
 
+  it('passes the agent Bash allow rules as one --allowedTools value (#26)', async () => {
+    vi.stubEnv('CREWFLOOR_CLI_DOCS_REF', 'cli-docs-secret');
+    const { adapter, seen } = capture();
+    const allowedTools = ['Bash(git diff:*)', 'Bash(pnpm test:*)'];
+    await adapter.run({ ...agentRun('Fixture only'), allowedTools }, context(true).ctx);
+    const at = seen.args.indexOf('--allowedTools');
+    expect(seen.args[at + 1]).toBe('Bash(git diff:*),Bash(pnpm test:*)');
+    const plain = capture();
+    await plain.adapter.run(agentRun('Fixture only'), context(true).ctx);
+    expect(plain.seen.args).not.toContain('--allowedTools');
+    vi.unstubAllEnvs();
+  });
+
   it('fails before spawning when an MCP env ref is missing', async () => {
     vi.stubEnv('CREWFLOOR_CLI_DOCS_REF', '');
     const { adapter, seen } = capture();
