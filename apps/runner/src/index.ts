@@ -397,7 +397,7 @@ async function execute(command: any) {
       await syncTaskSource(
         command.payload,
         (id, body) => api(`task-sources/${id}/sync`, body),
-        (id, error) => api(`task-sources/${id}/failure`, { error }),
+        (id, error, leaseId) => api(`task-sources/${id}/failure`, { error, leaseId }),
         (id, body) => api(`task-sources/${id}/comments`, body),
       );
     else if (command.type === 'restore')

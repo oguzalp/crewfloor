@@ -82,6 +82,33 @@ describe('syncTaskSource', () => {
     expect(posts[1].delivered).toBeUndefined();
   });
 
+  it('names the lease on every page and on a failure (#53)', async () => {
+    const leaseId = randomUUID();
+    const posts: any[] = [];
+    await syncTaskSource(
+      command([item('status', { status: 'review' })], { leaseId }),
+      async (_id, body) => {
+        posts.push(body);
+      },
+      noFail,
+      noComments,
+      { fake: () => fakeSource([], 2) },
+    );
+    expect(posts.length).toBeGreaterThan(1);
+    expect(posts.every((p) => p.leaseId === leaseId)).toBe(true);
+    const leases: (string | undefined)[] = [];
+    await syncTaskSource(
+      command([], { kind: 'nope', leaseId }),
+      async () => {},
+      async (_id, _error, lease) => {
+        leases.push(lease);
+      },
+      noComments,
+      {},
+    );
+    expect(leases).toEqual([leaseId]);
+  });
+
   it('stops after 20 pages', async () => {
     const log: string[] = [];
     let posts = 0;
