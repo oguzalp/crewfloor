@@ -34,7 +34,8 @@ export async function setProjectArchived(id: string, archived: boolean) {
         `${busy.instances} workflow(s) are still open here; cancel them first`,
       );
     await tx`UPDATE workflows SET enabled=false WHERE project_id=${id}`;
-    await tx`UPDATE schedules SET enabled=false WHERE data->>'projectId' = ${id}`;
+    // A schedule names its project in data.launch (#49); older rows had it at the top level.
+    await tx`UPDATE schedules SET enabled=false WHERE coalesce(data->'launch'->>'projectId', data->>'projectId') = ${id}`;
     await tx`UPDATE projects SET archived_at=coalesce(archived_at, now()) WHERE id=${id}`;
   });
 }
@@ -50,7 +51,7 @@ export async function deleteProject(id: string) {
         (SELECT count(*)::int FROM workflows WHERE project_id=${id}) +
         (SELECT count(*)::int FROM batches WHERE project_id=${id}) +
         (SELECT count(*)::int FROM ceo_plans WHERE project_id=${id}) +
-        (SELECT count(*)::int FROM schedules WHERE data->>'projectId' = ${id}) +
+        (SELECT count(*)::int FROM schedules WHERE coalesce(data->'launch'->>'projectId', data->>'projectId') = ${id}) +
         (SELECT count(*)::int FROM budgets WHERE scope='project' AND scope_id=${id}) AS n`;
     if (use.n) throw new ConflictError('This project has history; archive it instead');
     await tx`DELETE FROM projects WHERE id=${id}`;
