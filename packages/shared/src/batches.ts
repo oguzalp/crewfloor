@@ -22,6 +22,8 @@ export const batchCreateSchema = z.object({
   maxParallel: z.number().int().min(1).max(10).default(2),
   maxEscalations: z.number().int().min(1).max(20).default(2),
   excludeLabels: z.array(label).max(20).default(['manual', 'gate']),
+  // #65: stay open and append tasks that match later; ends only by Cancel.
+  rolling: z.boolean().default(false),
   start: z.boolean().default(false),
 });
 export type BatchCreate = z.input<typeof batchCreateSchema>;

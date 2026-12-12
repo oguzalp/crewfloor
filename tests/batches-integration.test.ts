@@ -21,10 +21,16 @@ describe.skipIf(!enabled)('Backlog batches on PostgreSQL (#133)', () => {
   };
 
   /** A tracker source fed one page the way the runner reports a GitHub sync. */
-  const source = async (issues: { n: number; labels?: string[]; body?: string; m?: number }[]) => {
+  type Issue = { n: number; labels?: string[]; body?: string; m?: number };
+  const source = async (issues: Issue[]) => {
     const [row] =
       await sql`INSERT INTO task_sources(name,kind,next_sync_at) VALUES(${'Src ' + randomUUID()},'fake','infinity') RETURNING id`;
-    await sources.applySyncResult(row.id, {
+    await feed(row.id, issues);
+    return row.id as string;
+  };
+  /** Another sync page of the source: new issues are imported, known ones updated. */
+  const feed = (sourceId: string, issues: Issue[]) =>
+    sources.applySyncResult(sourceId, {
       tasks: issues.map((i) => ({
         externalId: String(i.n),
         url: `https://github.com/o/r/issues/${i.n}`,
@@ -37,8 +43,6 @@ describe.skipIf(!enabled)('Backlog batches on PostgreSQL (#133)', () => {
       cursor: null,
       done: true,
     });
-    return row.id as string;
-  };
   const workflow = async () => {
     const [w] =
       await sql`INSERT INTO workflows(name,project_id,enabled) VALUES(${'Batch ' + randomUUID()},${projectId},true) RETURNING id`;
@@ -90,6 +94,7 @@ describe.skipIf(!enabled)('Backlog batches on PostgreSQL (#133)', () => {
     expect(await advance.batchesToAdvance(false)).toContain(batchId);
     await advance.advanceBatch(batchId);
   };
+  const batchesToAdvanceAll = () => advance.batchesToAdvance(true);
   const inbox = (batchId: string) =>
     sql`SELECT * FROM approvals WHERE decision IS NULL AND request->>'batchId'=${batchId}`;
 
@@ -269,5 +274,71 @@ describe.skipIf(!enabled)('Backlog batches on PostgreSQL (#133)', () => {
       ['2', 'pending', null],
       ['1', 'skipped', 'in_batch'],
     ]);
+  });
+
+  describe('rolling batches (#65)', () => {
+    it('stays running when empty and starts issues imported later, in order', async () => {
+      const sourceId = await source([{ n: 1 }]);
+      const { id } = await create(sourceId, { start: true, rolling: true, maxParallel: 1 });
+      expect(await batchRow(id)).toMatchObject({ status: 'running', rolling: true });
+      expect(await byStatus(id, 'running')).toEqual(['1']);
+      await finish(id, '1');
+      await advance.advanceBatch(id);
+      expect(await batchRow(id)).toMatchObject({ status: 'running' });
+      expect(await batchesToAdvanceAll()).toContain(id);
+
+      // Two new issues (one depends on the other) and a manual one arrive with the next sync.
+      await feed(sourceId, [
+        { n: 1 },
+        { n: 3, body: 'Depends on #4' },
+        { n: 4 },
+        { n: 5, labels: ['manual'] },
+        { n: 6, m: 8 },
+      ]);
+      await advance.advanceBatch(id);
+      expect(await byStatus(id, 'running')).toEqual(['4']);
+      expect(await byStatus(id, 'pending')).toEqual(['3']);
+      expect((await items(id)).map((x: any) => x.n)).toEqual(['1', '4', '3']);
+      await finish(id, '4');
+      expect(await byStatus(id, 'running')).toEqual(['3']);
+      await finish(id, '3');
+      await advance.advanceBatch(id);
+      expect(await batchRow(id)).toMatchObject({ status: 'running' });
+      expect(await byStatus(id, 'done')).toEqual(['1', '4', '3']);
+    });
+
+    it('may start empty; a label removed later lets a skipped issue join; Cancel ends it', async () => {
+      const sourceId = await source([{ n: 1, labels: ['manual'] }]);
+      const { id } = await create(sourceId, { start: true, rolling: true });
+      expect(await byStatus(id, 'skipped')).toEqual(['1']);
+      await advance.advanceBatch(id);
+      expect(await batchRow(id)).toMatchObject({ status: 'running' });
+
+      await feed(sourceId, [{ n: 1 }]);
+      await advance.advanceBatch(id);
+      expect(await byStatus(id, 'running')).toEqual(['1']);
+      expect(await items(id)).toHaveLength(1);
+
+      await batches.moveBatch(id, 'cancel');
+      await feed(sourceId, [{ n: 1 }, { n: 2 }]);
+      await advance.advanceBatch(id);
+      expect(await items(id)).toHaveLength(1);
+    });
+
+    it('a paused rolling batch takes nothing new until Resume', async () => {
+      const sourceId = await source([{ n: 1 }]);
+      const { id } = await create(sourceId, { start: true, rolling: true });
+      await batches.moveBatch(id, 'pause');
+      await feed(sourceId, [{ n: 1 }, { n: 2 }]);
+      await advance.advanceBatch(id);
+      expect(await byStatus(id, 'pending')).toEqual([]);
+      await batches.moveBatch(id, 'resume');
+      expect(await byStatus(id, 'running')).toEqual(['1', '2']);
+    });
+
+    it('a non-rolling batch still refuses an empty selection', async () => {
+      const sourceId = await source([{ n: 1, labels: ['manual'] }]);
+      await expect(create(sourceId)).rejects.toThrow(/No open task/);
+    });
   });
 });

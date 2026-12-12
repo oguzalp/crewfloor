@@ -24,6 +24,7 @@ function batchBody(form: FormData, sources: Row[], projectId: string) {
     projectId,
     workflowId: form.get('workflowId'),
     maxParallel: Number(form.get('maxParallel')),
+    rolling: form.get('rolling') === 'on',
     filter: { ...(milestone && { milestone }), ...(label && { labels: [label] }) },
   };
 }
@@ -149,6 +150,10 @@ export function RunBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
               <input name="maxParallel" type="number" min={1} max={10} defaultValue={2} required />
             </Field>
           </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="rolling" className="size-3.5 accent-accent" />
+            Keep picking up new issues that match
+          </label>
           <div className="dialog-actions">
             <Button type="button" variant="ghost" onClick={close}>
               Cancel

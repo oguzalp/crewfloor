@@ -21,6 +21,7 @@ export function BatchPreview({ batch }: { batch: Row }) {
     <div className="flex flex-col gap-3 text-label">
       <p className="text-muted">
         {queued.length} to run, up to {batch.parallelism} at a time · {skipped.length} skipped
+        {batch.rolling && ' · new matching issues join as they are imported'}
       </p>
       <ol aria-label="Start order" className="flex list-decimal flex-col gap-1 pl-5">
         {queued.map((item: Row) => (

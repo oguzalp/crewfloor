@@ -59,6 +59,15 @@ function BatchRow({ batch, onChange }: { batch: Row; onChange: (batch: Row) => v
         {count('done')}/{total} done · {count('running')} running · {count('waiting')} waiting ·{' '}
         {count('escalated')} escalated
       </span>
+      {batch.rolling && batch.status === 'running' && (
+        <span className="text-muted">
+          Rolling
+          {!count('running') &&
+            !count('waiting') &&
+            !count('pending') &&
+            ' · waiting for new issues'}
+        </span>
+      )}
       {batch.status === 'paused' && (
         <span className="text-status-paused">
           {batchPauseTitles[batch.pause_reason as BatchPauseReason] ?? 'Batch paused'}

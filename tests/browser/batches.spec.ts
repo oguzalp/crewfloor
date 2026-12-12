@@ -116,3 +116,30 @@ test('Run backlog previews the order and skips, starts a batch, and the strip pa
   await expect(strip.getByRole('button')).toHaveCount(0);
   await post(page, `/workflows/${workflow.id}/disable`, {});
 });
+
+test('#65: a rolling batch says so in the preview and on the strip', async ({ page }) => {
+  const suffix = `r${Date.now().toString(36)}`;
+  await page.goto('/tasks');
+  await signIn(page);
+  await expect(page.getByRole('heading', { name: 'Tasks', exact: true })).toBeVisible();
+  const { project, source, workflow } = await fixtures(page, suffix);
+  await page.reload();
+
+  await page.getByRole('button', { name: 'Run backlog' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Run backlog' });
+  await choose(dialog.getByLabel('Task source', { exact: true }), { label: source.name });
+  await dialog.getByLabel('Milestone number').fill('4');
+  await choose(dialog.getByLabel('Project', { exact: true }), { label: project.name });
+  await choose(dialog.getByLabel('Workflow', { exact: true }), { label: workflow.name });
+  await dialog.getByLabel('Keep picking up new issues that match').check();
+  await dialog.getByRole('button', { name: 'Preview' }).click();
+  await expect(dialog).toContainText('new matching issues join as they are imported');
+  await dialog.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  const strip = page.getByRole('article', { name: `Batch ${source.name} · milestone 4` });
+  await expect(strip).toContainText('Rolling');
+  await strip.getByRole('button', { name: 'Cancel batch' }).click();
+  await expect(strip).toContainText('cancelled');
+  await post(page, `/workflows/${workflow.id}/disable`, {});
+});
