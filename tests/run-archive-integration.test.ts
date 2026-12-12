@@ -83,8 +83,10 @@ describe.skipIf(!enabled)('run archive (#286)', () => {
     await sql`INSERT INTO projects(id,name,path) VALUES(${id},'to archive',${'/test/' + id})`;
     const [wf] = await sql`INSERT INTO workflows(name,project_id,enabled)
       VALUES(${'wf ' + id.slice(0, 8)},${id},true) RETURNING id`;
+    // The shape scheduleSchema stores: the project sits in data.launch (#49).
+    const launch = { projectId: id, provider: 'claude', prompt: 'x' };
     const [sched] = await sql`INSERT INTO schedules(name,data,next_at)
-      VALUES('nightly',${sql.json({ projectId: id, prompt: 'x' })},now()) RETURNING id`;
+      VALUES('nightly',${sql.json({ name: 'nightly', kind: 'cron', launch })},now()) RETURNING id`;
     const [active] = await sql`INSERT INTO runs(project_id,provider,prompt,input,status)
       VALUES(${id},'claude','fixture',${sql.json({ projectId: id })},'running') RETURNING id`;
 
@@ -104,6 +106,13 @@ describe.skipIf(!enabled)('run archive (#286)', () => {
     expect((await sql`SELECT archived_at FROM projects WHERE id=${id}`)[0].archived_at).toBeNull();
     // Restore leaves workflows and schedules off.
     expect((await sql`SELECT enabled FROM workflows WHERE id=${wf.id}`)[0].enabled).toBe(false);
+
+    // A project whose only history is a schedule is archived, not deleted (#49).
+    const scheduled = randomUUID();
+    await sql`INSERT INTO projects(id,name,path) VALUES(${scheduled},'scheduled',${'/test/' + scheduled})`;
+    await sql`INSERT INTO schedules(name,data,next_at) VALUES('weekly',
+      ${sql.json({ name: 'weekly', kind: 'cron', launch: { ...launch, projectId: scheduled } })},now())`;
+    await expect(projects.deleteProject(scheduled)).rejects.toThrow(/history/);
 
     const unused = randomUUID();
     await sql`INSERT INTO projects(id,name,path) VALUES(${unused},'unused',${'/test/' + unused})`;
