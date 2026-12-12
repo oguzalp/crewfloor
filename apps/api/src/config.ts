@@ -23,3 +23,10 @@ export function assertSecrets() {
   if (runnerToken && (runnerToken.length < 24 || runnerToken === appToken))
     throw new Error('RUNNER_TOKEN must be 24+ chars and differ from APP_TOKEN');
 }
+/** Why webhook secrets cannot be sealed with this key, or undefined when it is usable. Logged at boot. */
+export function secretKeyWarning(key = config.secretKey) {
+  if (Buffer.from(key, 'base64').length === 32) return undefined;
+  return key
+    ? 'CREWFLOOR_SECRET_KEY is not 32 bytes of base64: tracker webhook secrets cannot be stored'
+    : 'CREWFLOOR_SECRET_KEY is not set: tracker webhook secrets cannot be stored (run pnpm setup)';
+}

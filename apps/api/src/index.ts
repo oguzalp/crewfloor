@@ -1,7 +1,7 @@
 import express from 'express';
 import { z } from 'zod';
 import { desc, eq, gt, and, isNull, isNotNull } from 'drizzle-orm';
-import { config, assertSecrets } from './config.js';
+import { config, assertSecrets, secretKeyWarning } from './config.js';
 import { db, sql, closeDatabase } from './db.js';
 import * as s from './schema.js';
 import { migrate } from './migrate.js';
@@ -72,6 +72,8 @@ import {
   questionAnswersSchema,
 } from '@crewfloor/shared';
 assertSecrets();
+const keyWarning = secretKeyWarning();
+if (keyWarning) console.warn(keyWarning);
 await migrate();
 await seedPriceBook();
 // The CEO exists from the first start, so the Office and Agents show it before any CEO message (#282).
