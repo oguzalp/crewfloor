@@ -72,6 +72,7 @@ describe('connectEventStream', () => {
       onEvent: () => {},
       onStatus: (s) => statuses.push(s),
       EventSourceImpl: ctor(),
+      random: () => 0,
     });
     const first = FakeEventSource.instances[0];
     first.emit(7, { n: 1 });
@@ -140,5 +141,63 @@ describe('connectEventStream', () => {
     FakeEventSource.instances[0].fail();
     vi.advanceTimersByTime(1000);
     expect(FakeEventSource.instances[1].url).toBe('/api/v1/events?tail=200');
+  });
+
+  it('skips an unreadable frame and keeps delivering (#51)', () => {
+    const seen: unknown[] = [];
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    connectEventStream({
+      url: '/api/v1/events',
+      onEvent: (e) => seen.push(e),
+      onStatus: () => {},
+      EventSourceImpl: ctor(),
+    });
+    const source = FakeEventSource.instances[0];
+    source.onmessage?.({ data: '{not json', lastEventId: '4' });
+    source.emit(5, { n: 5 });
+    expect(seen).toEqual([{ n: 5 }]);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it('reports reconnecting while the browser retries in CONNECTING (#51)', () => {
+    const statuses: string[] = [];
+    connectEventStream({
+      url: '/api/v1/events',
+      onEvent: () => {},
+      onStatus: (s) => statuses.push(s),
+      EventSourceImpl: ctor(),
+    });
+    const source = FakeEventSource.instances[0];
+    source.onopen?.({});
+    source.readyState = 0;
+    source.onerror?.({});
+    expect(statuses).toEqual(['live', 'reconnecting']);
+    expect(FakeEventSource.instances).toHaveLength(1);
+  });
+
+  it('grows the backoff across short-lived opens, resets after a stable one, adds jitter (#51)', () => {
+    connectEventStream({
+      url: '/api/v1/events',
+      onEvent: () => {},
+      onStatus: () => {},
+      EventSourceImpl: ctor(),
+      random: () => 0.5,
+    });
+    const last = () => FakeEventSource.instances[FakeEventSource.instances.length - 1];
+    last().fail();
+    vi.advanceTimersByTime(875); // 1000 less 12.5% jitter
+    expect(FakeEventSource.instances).toHaveLength(2);
+    last().onopen?.({});
+    last().fail(); // open for 0 ms: not stable, so the next wait is longer
+    vi.advanceTimersByTime(1749);
+    expect(FakeEventSource.instances).toHaveLength(2);
+    vi.advanceTimersByTime(1);
+    expect(FakeEventSource.instances).toHaveLength(3);
+    last().onopen?.({});
+    vi.advanceTimersByTime(30000);
+    last().fail(); // stable: start over at 1 s
+    vi.advanceTimersByTime(875);
+    expect(FakeEventSource.instances).toHaveLength(4);
   });
 });
