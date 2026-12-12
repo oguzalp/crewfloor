@@ -341,4 +341,70 @@ describe.skipIf(!enabled)('Backlog batches on PostgreSQL (#133)', () => {
       await expect(create(sourceId)).rejects.toThrow(/No open task/);
     });
   });
+
+  describe('local task labels (#70)', () => {
+    const LOCAL = '00000000-0000-0000-0000-000000000001';
+    let taskApi: any;
+    beforeAll(async () => {
+      taskApi = await import('../apps/api/src/tasks');
+    });
+
+    it('stores labels on a local task, edits them, and refuses them on a tracker task', async () => {
+      const { db } = await import('../apps/api/src/db');
+      const task = await taskApi.createTask(db, {
+        title: 'Local ' + randomUUID(),
+        labels: [' ready ', 'Ready', 'needs-scoping'],
+      });
+      expect(task.labels).toEqual(['ready', 'needs-scoping']);
+      expect((await sources.patchTask(task.id, { labels: ['done-later'] })).labels).toEqual([
+        'done-later',
+      ]);
+      // A patch without labels keeps them.
+      expect((await sources.patchTask(task.id, { status: 'in_progress' })).labels).toEqual([
+        'done-later',
+      ]);
+      const sourceId = await source([{ n: 1, labels: ['bug'] }]);
+      const [tracked] = await sql`SELECT id FROM tasks WHERE source_id=${sourceId}`;
+      await expect(sources.patchTask(tracked.id, { labels: ['x'] })).rejects.toThrow(
+        'Labels come from the tracker',
+      );
+    });
+
+    it('a rolling batch over the local source takes a task once it gets the label, through a branch step', async () => {
+      const { db } = await import('../apps/api/src/db');
+      const label = 'ready-' + randomUUID().slice(0, 6);
+      const [w] =
+        await sql`INSERT INTO workflows(name,project_id,enabled) VALUES(${'Local ' + randomUUID()},${projectId},true) RETURNING id`;
+      const steps = [
+        [
+          'Triage',
+          'branch',
+          '',
+          { on_label: { label: 'needs-scoping', yes: { step: 'Scope' }, no: { step: 'Develop' } } },
+        ],
+        ['Scope', 'role', role, { on_complete: { step: 'Develop' } }],
+        ['Develop', 'role', role, { on_complete: { end: true } }],
+      ] as const;
+      for (const [i, [name, kind, target, transition]] of steps.entries())
+        await sql`INSERT INTO workflow_steps(workflow_id,position,name,target_kind,target,prompt_template,transition) VALUES(${w.id},${i},${name},${kind},${target},${kind === 'branch' ? '' : 'Do it'},${sql.json(transition)})`;
+      const task = await taskApi.createTask(db, { title: 'Scope me ' + label });
+      const batch = await batches.createBatch({
+        sourceId: LOCAL,
+        projectId,
+        workflowId: w.id,
+        filter: { labels: [label] },
+        rolling: true,
+        start: true,
+      });
+      expect(await byStatus(batch.id, 'running')).toEqual([]);
+      await sources.patchTask(task.id, { labels: [label, 'needs-scoping'] });
+      await advance.advanceBatch(batch.id);
+      const [item] = await items(batch.id);
+      expect(item).toMatchObject({ task_id: task.id, status: 'running' });
+      const [inst] =
+        await sql`SELECT s.name FROM workflow_instances i JOIN workflow_steps s ON s.id = i.current_step_id WHERE i.id=${item.instance_id}`;
+      expect(inst.name).toBe('Scope');
+      await batches.moveBatch(batch.id, 'cancel');
+    });
+  });
 });

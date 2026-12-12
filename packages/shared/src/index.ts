@@ -62,6 +62,14 @@ export const taskSchema = z.object({
   description: z.string().max(30000).default(''),
   status: taskStatusSchema.default('new'),
   goalId: z.guid().nullable().optional(),
+  // #70: a local task's own labels (a tracker sets its tasks' labels); first spelling kept.
+  labels: z
+    .array(z.string().trim().min(1).max(50))
+    .max(20)
+    .transform((names) =>
+      names.filter((n, i) => names.findIndex((m) => m.toLowerCase() === n.toLowerCase()) === i),
+    )
+    .default([]),
 });
 export const projectSchema = z.object({
   name: z.string().trim().min(1).max(100),

@@ -36,17 +36,21 @@ export function RunBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
   const [workflows, setWorkflows] = useState<Row[]>([]);
   const [projectId, setProjectId] = useState('');
   const [preview, setPreview] = useState<Row | null>(null);
+  const [sourceId, setSourceId] = useState('');
 
   useEffect(() => {
     if (!open) return;
     Promise.all([request('/task-sources'), request('/workflows')])
       .then(([s, w]: Row[][]) => {
-        setSources(s.filter((x) => x.kind !== 'local' && !x.archivedAt));
+        // #70: local tasks can carry labels, so the local source runs a backlog too.
+        setSources(s.filter((x) => !x.archivedAt));
         setWorkflows(w.filter((x) => x.enabled));
       })
       .catch((e: Error) => setError(e.message));
   }, [open, request, setError]);
 
+  // #70: local tasks have no milestone; only the label filter applies to them.
+  const local = sources.find((s) => s.id === (sourceId || sources[0]?.id))?.kind === 'local';
   const project = projectId || selectedProject || snapshot.projects[0]?.id || '';
   const projectWorkflows = workflows.filter((w) => w.projectId === project);
 
@@ -103,7 +107,12 @@ export function RunBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
             label="Task source"
             hint={sources.length ? undefined : 'Add a GitHub source first.'}
           >
-            <SelectField name="sourceId" aria-label="Task source" required>
+            <SelectField
+              name="sourceId"
+              aria-label="Task source"
+              required
+              onChange={(e) => setSourceId(e.target.value)}
+            >
               {sources.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -112,9 +121,11 @@ export function RunBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
             </SelectField>
           </Field>
           <div className="form-row">
-            <Field label="Milestone number">
-              <input name="milestone" type="number" min={1} placeholder="Any" />
-            </Field>
+            {!local && (
+              <Field label="Milestone number">
+                <input name="milestone" type="number" min={1} placeholder="Any" />
+              </Field>
+            )}
             <Field label="Label">
               <input name="label" maxLength={50} placeholder="Any" />
             </Field>

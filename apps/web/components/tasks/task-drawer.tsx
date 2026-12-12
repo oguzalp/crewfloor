@@ -95,6 +95,19 @@ export function TaskDrawer({ task, onClose }: { task: Row | null; onClose: () =>
                 {task.labels.map((l: string) => (
                   <span key={l} className="task-chip">
                     {l}
+                    {/* #70: a local task's labels are its own; a tracker owns the others. */}
+                    {!task.externalId && (
+                      <button
+                        type="button"
+                        className="ml-1 text-muted hover:text-foreground"
+                        aria-label={`Remove label ${l}`}
+                        onClick={() =>
+                          patch({ labels: task.labels.filter((x: string) => x !== l) })
+                        }
+                      >
+                        ×
+                      </button>
+                    )}
                   </span>
                 ))}
               </div>

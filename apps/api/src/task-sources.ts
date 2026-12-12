@@ -341,7 +341,7 @@ export async function recordSyncFailure(sourceId: string, raw: unknown) {
     .where(eq(s.taskSources.id, sourceId));
 }
 
-/** Board edits. A tracker owns its task's brief, so only status (pushed back) and goal change here. */
+/** Board edits. A tracker owns its task's brief and labels, so only status (pushed back) and goal change here. */
 export async function patchTask(id: string, raw: unknown) {
   const patch = patchSchema(taskSchema).parse(raw);
   return db.transaction(async (tx) => {
@@ -354,6 +354,8 @@ export async function patchTask(id: string, raw: unknown) {
     if (!task) throw new NotFoundError('Task not found');
     if (task.kind !== 'local' && (patch.title !== undefined || patch.description !== undefined))
       throw new Error('Title and description come from the tracker; edit them there.');
+    if (task.kind !== 'local' && patch.labels !== undefined)
+      throw new Error('Labels come from the tracker; edit them there.');
     if (patch.goalId) await assertGoal(tx, patch.goalId);
     const [row] = await tx.update(s.tasks).set(patch).where(eq(s.tasks.id, id)).returning();
     // An unchanged status pushes nothing, so repeating the same edit changes nothing.

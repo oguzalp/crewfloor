@@ -143,3 +143,30 @@ test('#65: a rolling batch says so in the preview and on the strip', async ({ pa
   await expect(strip).toContainText('cancelled');
   await post(page, `/workflows/${workflow.id}/disable`, {});
 });
+
+test('#70: a local task with a label runs through Run backlog over the local source', async ({
+  page,
+}) => {
+  const suffix = `l${Date.now().toString(36)}`;
+  await page.goto('/tasks');
+  await signIn(page);
+  await expect(page.getByRole('heading', { name: 'Tasks', exact: true })).toBeVisible();
+  const { project, workflow } = await fixtures(page, suffix);
+  await post(page, '/tasks', { title: `Local labelled ${suffix}`, labels: [`ready-${suffix}`] });
+  await post(page, '/tasks', { title: `Local plain ${suffix}` });
+  await page.reload();
+
+  await page.getByRole('button', { name: 'Run backlog' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Run backlog' });
+  await choose(dialog.getByLabel('Task source', { exact: true }), { label: 'Local' });
+  await expect(dialog.getByLabel('Milestone number')).toHaveCount(0);
+  await dialog.getByLabel('Label', { exact: true }).fill(`ready-${suffix}`);
+  await choose(dialog.getByLabel('Project', { exact: true }), { label: project.name });
+  await choose(dialog.getByLabel('Workflow', { exact: true }), { label: workflow.name });
+  await dialog.getByRole('button', { name: 'Preview' }).click();
+  const order = dialog.getByRole('list', { name: 'Start order' }).getByRole('listitem');
+  await expect(order).toHaveCount(1);
+  await expect(order).toContainText(`Local labelled ${suffix}`);
+  await dialog.getByRole('button', { name: 'Back' }).click();
+  await post(page, `/workflows/${workflow.id}/disable`, {});
+});

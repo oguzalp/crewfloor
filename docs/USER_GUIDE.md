@@ -156,7 +156,7 @@ To retire a project, open it in **Settings → Projects** and select **Archive p
 3. Fill in **Context and acceptance criteria** with the desired result.
 4. Select **Save**. The task appears in **New**.
 
-Open a task to **Edit** its title and context (local tasks; a tracker owns its own), **Archive** it (it leaves the board, workflow triggers and batches; its runs and comments stay), or **Delete** a local task that never ran. The archive button on the **Done** column archives every done task that nothing is still working on. **Archived** in the header lists archived tasks with **Restore**. Archiving is refused while a run or workflow is still working on the task, and a tracker sync never brings an archived task back.
+Open a task to **Edit** its title, context and labels (local tasks; a tracker owns its own), **Archive** it (it leaves the board, workflow triggers and batches; its runs and comments stay), or **Delete** a local task that never ran. The archive button on the **Done** column archives every done task that nothing is still working on. **Archived** in the header lists archived tasks with **Restore**. Archiving is refused while a run or workflow is still working on the task, and a tracker sync never brings an archived task back.
 
 Example context:
 
@@ -414,7 +414,7 @@ A workflow sends a task through ordered steps, such as Developer then QA, with o
 
 ### Branch on a task label
 
-Add a step with **Runs on → Branch on a label (no agent)** to route a task by one of its labels, for example `needs-scoping` to an Architect step first and everything else straight to Developer. Fill in **Task has the label**, then where to go **If it has it** and **If not** (a later step, back to an earlier one, or the end). The branch starts no run: when the workflow reaches it, it reads the task's labels at that moment (ignoring case) and goes on in the same tick. Activity shows the check on the next hand-off, for example "needs-scoping: yes · Workflow → Ada: Scope (idle)". Labels come from the tracker (GitHub and Linear); a local task has none and takes **If not**. A branch counts toward the hand-off limit like any other step. To test several labels, chain two branch steps.
+Add a step with **Runs on → Branch on a label (no agent)** to route a task by one of its labels, for example `needs-scoping` to an Architect step first and everything else straight to Developer. Fill in **Task has the label**, then where to go **If it has it** and **If not** (a later step, back to an earlier one, or the end). The branch starts no run: when the workflow reaches it, it reads the task's labels at that moment (ignoring case) and goes on in the same tick. Activity shows the check on the next hand-off, for example "needs-scoping: yes · Workflow → Ada: Scope (idle)". Labels come from the tracker (GitHub and Linear); a local task has the labels you gave it (#70), and one without labels takes **If not**. A branch counts toward the hand-off limit like any other step. To test several labels, chain two branch steps.
 
 ### Let agents push and open pull requests
 
@@ -441,6 +441,7 @@ A strip above the board shows each running or paused batch, and for a day each f
 
 The same works through the API: `POST /api/v1/batches` with `{"sourceId", "projectId", "workflowId", "filter": {"milestone": 3}}` (or `labels`, or issue `numbers`) returns the preview, `POST /api/v1/batches/<id>/start` starts it (or add `"start": true`), and `GET /api/v1/batches` lists the latest batches with their counts.
 
+- The **Local** source works too (#70): give local tasks labels in **New task** or **Edit** (comma separated; remove one with × in the task drawer, or `PATCH /api/v1/tasks/<id>` with `{"labels": […]}`), then filter the batch by a label. Local tasks have no milestone, so the field is hidden for that source; they keep their creation order unless **Depends on** says otherwise. Patching a tracker task's labels is refused: change them in the tracker.
 - At most two tasks of the batch run at a time (`maxParallel`); the next starts when one ends. A task starts only after the tasks it depends on are done.
 - The batch pauses after two escalations (`maxEscalations`), when the kill switch holds its agents, when one of its runs hits a budget, or when every remaining task waits on a dependency that is not done. A **Batch paused** card in Approvals offers Resume (allow) and Cancel (reject); `POST /api/v1/batches/<id>/pause`, `/resume` and `/cancel` do the same. Cancel starts nothing new; tasks already running finish unless you stop them.
 - An issue labelled after the batch was created keeps its place; new issues do not join a running batch, unless it is rolling (below).
