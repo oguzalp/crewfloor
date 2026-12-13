@@ -11,6 +11,8 @@ const PRESETS: Record<Preset, { rate: number; pitch: number; voices: string[] }>
   formal: { rate: 0.9, pitch: 0.9, voices: ['Daniel', 'Google UK English Male'] },
 };
 const GAP_MS = 10_000;
+/** Event ids remembered so a replayed event is never spoken twice (#79). */
+const SEEN = 200;
 
 export const presetOf = (voice: unknown): Preset | null =>
   voice === 'silent' ? null : voice === 'energetic' || voice === 'formal' ? voice : 'calm';
@@ -32,13 +34,16 @@ export const browserSpeak: Speak = (text, preset) => {
 type Context = { on: boolean; runs: RunLike[]; agents: Record<string, any>[] };
 
 /**
- * Turns events into speech: voice off and Silent agents stay quiet, and each agent speaks at most
- * once per 10 s, except approvals, which are always spoken. Returns the text it spoke.
+ * Turns events into speech: voice off and Silent agents stay quiet, an event id is spoken once, and
+ * each agent speaks at most once per 10 s, except approvals, which are always spoken. Returns the text it spoke.
  */
 export function createSpeaker(speak: Speak, now: () => number = Date.now) {
   const lastSpoken = new Map<string | null, number>();
+  const seen = new Set<string>();
   return (event: EventRow, { on, runs, agents }: Context): string | null => {
-    if (!on) return null;
+    if (!on || seen.has(event.id)) return null;
+    seen.add(event.id);
+    if (seen.size > SEEN) seen.delete(seen.values().next().value!);
     const phrase = phraseFor(event, runs, agents);
     if (!phrase) return null;
     const preset = presetOf(agents.find((a) => a.id === phrase.agentId)?.voice);

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { EventRow } from '../apps/web/components/shell/lib/activity';
 import { phraseFor } from '../apps/web/components/voice/phrases';
+import { holdVoiceLock } from '../apps/web/components/voice/leader';
 import { createSpeaker, type Preset } from '../apps/web/components/voice/speaker';
 
 const agents = [
@@ -14,8 +15,9 @@ const runs = [
   { id: 'r-mute', agentId: 'a-mute' },
   { id: 'r-none', agentId: null },
 ];
+let ids = 0;
 const event = (type: string, data: Record<string, any>, runId = 'r-sage'): EventRow => ({
-  id: 'e',
+  id: `e${++ids}`,
   runId,
   type,
   data,
@@ -103,5 +105,66 @@ describe('createSpeaker', () => {
     tick(10_000);
     speaker(event('status', { status: 'completed' }), on);
     expect(spoken).toHaveLength(5);
+  });
+});
+
+describe('one voice per browser (#79)', () => {
+  it('speaks the same event id once, even if the stream replays it', () => {
+    const { spoken, speaker, on } = setup();
+    const e = event('approval', {});
+    speaker(e, on);
+    speaker({ ...e }, on);
+    expect(spoken).toHaveLength(1);
+  });
+
+  /** A fake Web Locks manager: one holder, the rest wait in order; abort drops a waiter. */
+  function fakeLocks() {
+    let held = false;
+    const queue: { cb: () => Promise<void>; signal: AbortSignal }[] = [];
+    const grant = () => {
+      const next = queue.shift();
+      if (!next) return;
+      held = true;
+      void next.cb().then(() => {
+        held = false;
+        grant();
+      });
+    };
+    return {
+      request(_name: string, { signal }: { signal: AbortSignal }, cb: () => Promise<void>) {
+        return new Promise((resolve, reject) => {
+          const entry = { cb: () => cb().finally(() => resolve(undefined)), signal };
+          signal.addEventListener('abort', () => {
+            const i = queue.indexOf(entry);
+            if (i < 0) return;
+            queue.splice(i, 1);
+            reject(new Error('aborted'));
+          });
+          queue.push(entry);
+          if (!held) grant();
+        });
+      },
+    };
+  }
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  it('lets one tab lead and hands over when it closes', async () => {
+    const locks = fakeLocks();
+    const state = { a: false, b: false };
+    const closeA = holdVoiceLock(locks, (v) => (state.a = v));
+    const closeB = holdVoiceLock(locks, (v) => (state.b = v));
+    await flush();
+    expect(state).toEqual({ a: true, b: false });
+    closeA();
+    await flush();
+    expect(state).toEqual({ a: false, b: true });
+    closeB();
+    expect(state.b).toBe(false);
+  });
+
+  it('lets every tab speak without Web Locks', () => {
+    let leader = false;
+    holdVoiceLock(undefined, (v) => (leader = v));
+    expect(leader).toBe(true);
   });
 });
