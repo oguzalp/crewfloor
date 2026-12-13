@@ -130,6 +130,20 @@ describe.skipIf(!enabled)('Workflows core on PostgreSQL (#46b)', () => {
     expect(put.status).toBe(200);
     expect(put.body.steps.map((s: any) => s.name)).toEqual(['QA', 'Develop']);
     expect(put.body.steps[1].id).toBe(developId);
+    // An edit keeps the step id and changes every field, not only position and transition.
+    const edited = structuredClone(reordered);
+    edited.steps[1] = {
+      ...edited.steps[1],
+      promptTemplate: 'Edited {{task.title}}',
+      approvalBefore: true,
+    } as any;
+    const again = await api('PUT', `/workflows/${created.id}`, edited);
+    expect(again.status).toBe(200);
+    expect(again.body.steps[1]).toMatchObject({
+      id: developId,
+      promptTemplate: 'Edited {{task.title}}',
+      approvalBefore: true,
+    });
     expect((await api('GET', '/workflows')).body.some((w: any) => w.id === created.id)).toBe(true);
 
     const missingStep = definition(role);

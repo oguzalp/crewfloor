@@ -77,16 +77,16 @@ async function saveSteps(tx: Tx, workflowId: string, steps: WorkflowInput['steps
     .values(rows)
     .onConflictDoUpdate({
       target: [s.workflowSteps.workflowId, s.workflowSteps.name],
-      set: Object.fromEntries(
-        [
-          'position',
-          'target_kind',
-          'target',
-          'prompt_template',
-          'transition',
-          'approval_before',
-        ].map((c) => [c, dsql.raw(`excluded.${c}`)]),
-      ),
+      // Drizzle's `set` takes property names; a column name key is silently dropped, which left
+      // edited prompts, target kinds and approval flags unchanged.
+      set: {
+        position: dsql.raw('excluded.position'),
+        targetKind: dsql.raw('excluded.target_kind'),
+        target: dsql.raw('excluded.target'),
+        promptTemplate: dsql.raw('excluded.prompt_template'),
+        transition: dsql.raw('excluded.transition'),
+        approvalBefore: dsql.raw('excluded.approval_before'),
+      },
     });
 }
 
