@@ -4,12 +4,16 @@ import { taskStatusSchema } from './task-sources';
 
 const stepName = z.string().trim().min(1).max(60);
 
-/** Where a transition goes: a later step, back to an earlier one, or the end of the workflow. */
+/**
+ * Where a transition goes: a later step, back to an earlier one, the end of the workflow, or a
+ * human (#78: the instance escalates on the same step, so "Try again" re-runs it).
+ */
 export const targetSchema = z.union(
   [
     z.object({ step: stepName }).strict(),
     z.object({ back: stepName }).strict(),
     z.object({ end: z.literal(true) }).strict(),
+    z.object({ escalate: z.literal(true) }).strict(),
   ],
   { error: 'Choose where this goes' },
 );
@@ -251,7 +255,7 @@ export type NextStep =
   | { kind: 'end' }
   | ({
       kind: 'escalate';
-      reason: 'loop_limit' | 'max_depth' | 'step_failed';
+      reason: 'loop_limit' | 'max_depth' | 'step_failed' | 'agent_declined';
       error?: string;
     } & Counters)
   | { kind: 'wait'; reason: 'step_failed' | 'budget' | 'interrupted' }
@@ -286,7 +290,7 @@ export function nextStep(state: FlowState, steps: FlowStep[], outcome: StepOutco
   if (transition.on_label) {
     target = outcome.label ? transition.on_label.yes : transition.on_label.no;
   } else if (toStep) {
-    const named = targetsOf(transition).find((t) => !('end' in t) && targetName(t) === toStep);
+    const named = targetsOf(transition).find((t) => targetName(t) === toStep);
     if (!named) return stay(`The hand-off names step "${toStep}", which this step cannot go to`);
     target = named;
   } else if (outcome.handoff && transition.on_handoff) target = transition.on_handoff;
@@ -296,6 +300,14 @@ export function nextStep(state: FlowState, steps: FlowStep[], outcome: StepOutco
   } else if (transition.on_complete) target = transition.on_complete;
   else return stay('The step has no transition for a completed run');
   if ('end' in target) return { kind: 'end' };
+  if ('escalate' in target)
+    return {
+      kind: 'escalate',
+      reason: 'agent_declined',
+      stepId: state.currentStepId,
+      loops: state.loops,
+      depth: state.depth,
+    };
   const back = 'back' in target;
   const name = targetName(target)!;
   const to = find((s) => s.name === name, name);

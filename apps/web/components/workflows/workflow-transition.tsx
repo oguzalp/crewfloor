@@ -18,6 +18,7 @@ function TargetSelect(props: {
       >
         <option value="">Choose…</option>
         <option value="end">End the workflow</option>
+        <option value="escalate">Escalate to me</option>
         {props.names.map((n) => (
           <option key={`step:${n}`} value={`step:${n}`}>
             Next: {n}

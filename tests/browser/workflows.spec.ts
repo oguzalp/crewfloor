@@ -131,6 +131,8 @@ test('saves a branch-on-label step that runs no agent (#27)', async ({ page }) =
   await step(page, 2).getByRole('combobox', { name: /^Role/ }).fill(role);
   await step(page, 2).getByLabel('Prompt template').fill('Workflow e2e fixture; do not execute');
   await choose(step(page, 1).getByLabel('If not'), { label: 'Next: Develop' });
+  // #78: a human is a target like End.
+  await choose(step(page, 2).getByLabel('Then'), { label: 'Escalate to me' });
   await drawer.getByRole('button', { name: 'Create workflow' }).click();
   await expect(drawer).toBeHidden();
 
@@ -149,4 +151,5 @@ test('saves a branch-on-label step that runs no agent (#27)', async ({ page }) =
       on_label: { label: 'needs-scoping', yes: { end: true }, no: { step: 'Develop' } },
     },
   });
+  expect(saved.steps[1].transition).toEqual({ on_complete: { escalate: true } });
 });
