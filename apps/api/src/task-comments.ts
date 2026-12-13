@@ -11,7 +11,7 @@ const THREAD_LIMIT = 200;
 /** How often one outbound row is tried before it is given up. */
 export const MAX_ATTEMPTS = 5;
 const USER_KEY = 'user:comment:';
-const userCommentSchema = z.object({
+export const userCommentSchema = z.object({
   id: z.guid(),
   body: z
     .string()
