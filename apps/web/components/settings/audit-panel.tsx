@@ -52,7 +52,12 @@ export function AuditPanel() {
               {entries.map((e) => (
                 <tr key={e.id} data-testid="audit-row">
                   <td className="nowrap">{new Date(e.createdAt).toLocaleString()}</td>
-                  <td>{e.username}</td>
+                  <td>
+                    {e.username}
+                    {e.apiToken && (
+                      <span className="block text-xs text-muted">via token {e.apiToken.name}</span>
+                    )}
+                  </td>
                   <td className="font-mono">
                     {e.method} {e.path}
                   </td>

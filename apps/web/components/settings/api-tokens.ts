@@ -2,8 +2,8 @@ import { apiTokenScopes, type ApiToken, type ApiTokenScope } from '@crewfloor/sh
 
 export const scopeLabels: Record<ApiTokenScope, string> = {
   read: 'Read projects, agents, tasks, runs and approvals',
-  'tasks:write': 'Create, update and comment on tasks',
-  'runs:write': 'Start tasks and workflows, cancel runs',
+  'tasks:write': 'Create, update and comment on tasks; manage goals',
+  'runs:write': 'Start, retry and cancel runs, workflows and batches',
   'approvals:decide': 'Allow or deny approval requests',
 };
 /** Ticked on a new token; `approvals:decide` stays opt-in. */

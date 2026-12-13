@@ -88,16 +88,22 @@ export async function revokeApiToken(id: string, userId: string) {
 }
 
 /**
- * The token row behind a raw bearer token and its owner's role, while it may be used and the
+ * The token row behind a raw bearer token with its owner's role, workspace and username, while it may be used and the
  * owner is a member; anything else is 401. Touches
  * `last_used_at` at most once a minute so busy clients do not write on every call.
  */
 export async function authenticateApiToken(raw: string | undefined, now = new Date()) {
   const [found] = raw?.startsWith('cf_pat_')
     ? await db
-        .select({ token: s.apiTokens, role: s.memberships.role })
+        .select({
+          token: s.apiTokens,
+          role: s.memberships.role,
+          workspaceId: s.memberships.workspaceId,
+          username: s.users.username,
+        })
         .from(s.apiTokens)
         .innerJoin(s.memberships, eq(s.memberships.userId, s.apiTokens.userId))
+        .innerJoin(s.users, eq(s.users.id, s.apiTokens.userId))
         .where(eq(s.apiTokens.tokenHash, hashToken(raw)))
     : [];
   const row = found?.token;
@@ -114,5 +120,10 @@ export async function authenticateApiToken(raw: string | undefined, now = new Da
         ),
       ),
     );
-  return { ...row, role: roleSchema.parse(found.role) };
+  return {
+    ...row,
+    role: roleSchema.parse(found.role),
+    workspaceId: found.workspaceId,
+    username: found.username,
+  };
 }

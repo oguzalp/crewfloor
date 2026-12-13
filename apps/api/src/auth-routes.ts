@@ -29,7 +29,9 @@ import {
   setPassword,
 } from './auth.js';
 import * as s from './schema.js';
-import { requiredRole, roleAllows } from './roles.js';
+import { requiredRole, roleAllows, tokenScopeFor } from './roles.js';
+import { authenticateApiToken } from './api-tokens.js';
+import { takeCall } from './request-limits.js';
 import { resolveRunner, runnerMayCall } from './runners.js';
 
 export const ipAttempts = attemptLimiter(10, 60_000);
@@ -63,7 +65,10 @@ export async function startSession(
  */
 export const requireAuth: express.RequestHandler = async (req, res, next) => {
   const header = req.headers.authorization || '';
-  const runner = header.startsWith('Bearer ') ? await resolveRunner(header.slice(7)) : undefined;
+  const runner =
+    header.startsWith('Bearer ') && !header.startsWith('Bearer cf_pat_')
+      ? await resolveRunner(header.slice(7))
+      : undefined;
   if (req.path.startsWith('/runner/')) {
     if (!runner) return res.status(401).json({ error: 'Authentication required' });
     if (!runnerMayCall(runner, req.path))
@@ -73,6 +78,7 @@ export const requireAuth: express.RequestHandler = async (req, res, next) => {
   }
   // A runner token also reads the doctor (#145): exact GET path only, so no case or slash variant widens it.
   if (req.method === 'GET' && req.path === '/doctor' && runner) return next();
+  if (header.startsWith('Bearer cf_pat_')) return tokenAuth(req, res, next, header.slice(7));
   const user = await sessionUser(readSessionToken(req));
   if (!user) return res.status(401).json({ error: 'Authentication required' });
   // A disallowed Origin is refused earlier; a cookie write must prove it comes from the app itself.
@@ -88,6 +94,52 @@ export const requireAuth: express.RequestHandler = async (req, res, next) => {
   req.user = user;
   next();
 };
+
+/**
+ * A personal API token on `/api/v1` (#83). The cookie is ignored; there is no ambient credential,
+ * so writes need no Origin. The token's scope and its owner's role must both allow the request.
+ */
+async function tokenAuth(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction,
+  raw: string,
+) {
+  let row;
+  try {
+    row = await authenticateApiToken(raw);
+  } catch (e) {
+    if (!(e instanceof UnauthorizedError)) throw e;
+    res.setHeader('WWW-Authenticate', 'Bearer');
+    return res.status(401).json({ error: 'A valid Crewfloor API token is required' });
+  }
+  const needed = tokenScopeFor(req.method, req.path);
+  if (needed === 'never')
+    return res.status(403).json({ error: 'API tokens cannot make this request' });
+  // A viewer's token keeps only `read`, whatever scopes it was created with (#66).
+  const scopes = row.role === 'viewer' ? row.scopes.filter((x) => x === 'read') : row.scopes;
+  if (!scopes.includes(needed))
+    return res.status(403).json({ error: `This API token needs the ${needed} scope` });
+  const user: AuthUser = {
+    id: row.userId!,
+    username: row.username,
+    role: row.role,
+    workspaceId: row.workspaceId,
+  };
+  if (demoRefuses(user, req.method, req.path))
+    return res.status(403).json({ error: 'This is a read-only demo' });
+  if (!roleAllows(user.role, requiredRole(req.method, req.path)))
+    return res.status(403).json({ error: `Your role (${user.role}) cannot do this` });
+  const retryIn = takeCall(row.id);
+  if (retryIn)
+    return res
+      .set('Retry-After', String(retryIn))
+      .status(429)
+      .json({ error: `Rate limit, retry in ${retryIn} s` });
+  req.user = user;
+  req.apiToken = { id: row.id, name: row.name };
+  next();
+}
 
 /** In a demo, a viewer may only read and sign out (sign-out ends its own session only). */
 export function demoRefuses(

@@ -11,7 +11,7 @@ import { tokenStatus } from './api-tokens';
 
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : 'Never');
 
-/** Personal tokens that let agents outside Crewfloor use its `/mcp` endpoint (#177). */
+/** Personal tokens for the REST API (#83) and the `/mcp` endpoint (#177). */
 export function ApiTokensPanel() {
   const { request, act } = useWorkspace();
   const [rows, setRows] = useState<ApiToken[] | null>(null);
@@ -54,7 +54,7 @@ export function ApiTokensPanel() {
         <Empty
           icon={KeySquare}
           title="No API tokens"
-          description="Create one to connect Claude Code, Codex or Cursor to Crewfloor."
+          description="Create one to call the Crewfloor REST API from scripts, or to connect Claude Code, Codex or Cursor over MCP."
         />
       )}
       {!!rows?.length && (
@@ -104,7 +104,9 @@ export function ApiTokensPanel() {
         </div>
       )}
       <div className="panel-footer">
-        A token works only on <code>http://localhost:4310/mcp</code>, never on the Crewfloor API.
+        Send a token as <code>Authorization: Bearer …</code> to the REST API (<code>/api/v1</code>,
+        see docs/API.md) or to <code>/mcp</code>. Tokens cannot manage tokens, members, sign-in or
+        backups.
       </div>
       <CreateTokenDialog
         open={creating}

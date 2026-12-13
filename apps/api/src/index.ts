@@ -44,6 +44,7 @@ import { externalSessionRoutes } from './external-session-routes.js';
 import { assertRebindable, runnerRoutes } from './runner-routes.js';
 import { assertLiveRunner, commandForRunner } from './runners.js';
 import { mcpRoute } from './mcp/route.js';
+import { buildOpenApi } from './openapi.js';
 import { createTask } from './tasks.js';
 import { errorHandler } from './errors.js';
 import { hookRoute } from './webhooks.js';
@@ -100,6 +101,11 @@ app.all('/mcp', mcpRoute);
 app.get('/api/v1/health', async (_req, res) => {
   await sql`SELECT 1`;
   res.json({ ok: true, protocolVersion: 1 });
+});
+// The REST API reference (#82): public, it describes routes and holds no data.
+let openApiDocument: ReturnType<typeof buildOpenApi> | undefined;
+app.get('/api/v1/openapi.json', (_req, res) => {
+  res.json((openApiDocument ??= buildOpenApi()));
 });
 app.use('/api/v1', publicAuthRoutes);
 // Invite tokens sit in the path, so these stay before requireAuth and auditWrites.
@@ -452,10 +458,13 @@ app.get('/api/v1/events', async (req, res) => {
   }
   let closed = false;
   // Capped per session and in total (#54); a new tab past the cap closes the session's oldest.
-  const release = eventStreams.admit(currentSessionId(req), () => {
-    closed = true;
-    res.end();
-  });
+  const release = eventStreams.admit(
+    req.apiToken ? `token:${req.apiToken.id}` : currentSessionId(req),
+    () => {
+      closed = true;
+      res.end();
+    },
+  );
   if (!release)
     return res.set('Retry-After', '30').status(503).json({ error: 'Too many live streams' });
   res.setHeader('Content-Type', 'text/event-stream');

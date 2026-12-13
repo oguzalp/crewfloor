@@ -1,13 +1,13 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { roles, type Role } from '../packages/shared/src';
 import { requiredRole, roleAllows } from '../apps/api/src/roles';
+import { scannedRoutes } from './route-scan';
 
 // Every route in apps/api/src with the role it needs (#66). `public` and `/runner/` routes never
 // reach the role check. A new route fails the scan below until it is added here.
 const expected: Record<string, Role | 'public'> = {
   'GET /health': 'public',
+  'GET /openapi.json': 'public',
   'GET /auth/status': 'public',
   'POST /auth/setup': 'public',
   'POST /auth/login': 'public',
@@ -175,18 +175,6 @@ const expected: Record<string, Role | 'public'> = {
   'POST /api-tokens': 'member',
   'DELETE /api-tokens/:id': 'member',
 };
-
-const sourceDir = path.resolve(import.meta.dirname, '../apps/api/src');
-function scannedRoutes() {
-  const routes = new Set<string>();
-  for (const file of readdirSync(sourceDir, { recursive: true }) as string[]) {
-    if (!file.endsWith('.ts')) continue;
-    const text = readFileSync(path.join(sourceDir, file), 'utf8');
-    for (const m of text.matchAll(/\b\w+\.(get|post|put|patch|delete)\(\s*'(\/[^']*)'/g))
-      routes.add(`${m[1].toUpperCase()} ${m[2].replace(/^\/api\/v1(?=\/)/, '')}`);
-  }
-  return routes;
-}
 
 describe('role policy', () => {
   it('has an expected role for every route in apps/api/src', () => {

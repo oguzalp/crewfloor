@@ -36,6 +36,7 @@ export function CreateTokenDialog({
       open={open}
       onClose={onClose}
       title="Create API token"
+      description="Use it as a Bearer token for the REST API and the MCP endpoint. It is shown once."
       submitLabel="Create token"
       message="Token created"
       onSubmit={submit}
@@ -43,17 +44,21 @@ export function CreateTokenDialog({
       <Field label="Name" hint="Where you use it, for example: Claude Code on my laptop.">
         <input name="name" required maxLength={80} autoComplete="off" />
       </Field>
-      <fieldset className="flex flex-col gap-1 text-sm">
-        <legend className="mb-1">Scopes</legend>
+      <fieldset className="flex flex-col gap-2 text-sm">
+        <legend className="mb-2 font-medium">Scopes</legend>
         {apiTokenScopes.map((scope) => (
-          <label key={scope} className="flex items-center gap-2">
+          <label key={scope} className="flex items-start gap-3">
             <input
               type="checkbox"
               name="scopes"
               value={scope}
+              className="mt-0.5 size-4 accent-accent"
               defaultChecked={defaultScopes.includes(scope)}
             />
-            <code>{scope}</code> {scopeLabels[scope]}
+            <span className="flex flex-col">
+              <code>{scope}</code>
+              <span className="text-muted">{scopeLabels[scope]}</span>
+            </span>
           </label>
         ))}
       </fieldset>

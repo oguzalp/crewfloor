@@ -56,3 +56,21 @@ export function streamRegistry(perKey: number, total: number) {
 }
 
 export const eventStreams = streamRegistry(6, 1000);
+
+/** Calls one personal API token may make a minute, over `/mcp` and the REST API together (#177, #83). */
+export const CALLS_PER_MINUTE = 120;
+
+// shortcut: per-process memory, resets on restart; move to PostgreSQL if the API ever scales out.
+const windows = new Map<string, { start: number; count: number }>();
+
+/** Counts one call; 0 when allowed, else the seconds until the token's minute window resets. */
+export function takeCall(tokenId: string, now = Date.now(), limit = CALLS_PER_MINUTE) {
+  const window = windows.get(tokenId);
+  if (!window || now - window.start >= 60_000) {
+    windows.set(tokenId, { start: now, count: 1 });
+    return 0;
+  }
+  if (window.count >= limit) return Math.ceil((window.start + 60_000 - now) / 1000);
+  window.count++;
+  return 0;
+}

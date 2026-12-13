@@ -489,6 +489,8 @@ To check it, open a run of an agent and look at its events: the tool calls show 
 
 ## Connect other agents
 
+The same personal token also calls the Crewfloor REST API from scripts and CI (`Authorization: Bearer $CREWFLOOR_TOKEN`); see [API.md](API.md) for scopes, limits and examples.
+
 Agents you run outside Crewfloor, such as Claude Code, Codex or Cursor in your own terminal, can create, read and start Crewfloor tasks through its MCP endpoint at `http://localhost:4310/mcp`. Each agent signs in with a personal API token. The endpoint is reachable from this computer only.
 
 ### Create a token
