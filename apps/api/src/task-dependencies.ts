@@ -99,7 +99,7 @@ export async function syncDependencies(tx: Tx, sourceId: string, tasks: External
   return Promise.all(cycles.map((c) => cycleText(tx, c)));
 }
 
-const dependenciesSchema = z.object({ refs: z.array(z.guid()).max(50) });
+export const dependenciesSchema = z.object({ refs: z.array(z.guid()).max(50) });
 
 /** Local tasks only: `refs` are task ids. A cycle refuses the whole change and names it. */
 export async function putDependencies(taskId: string, raw: unknown) {

@@ -10,6 +10,7 @@ import {
 import { and, eq } from 'drizzle-orm';
 import { db } from '../db.js';
 import * as s from '../schema.js';
+import { takeCall } from '../request-limits.js';
 import type { ApiTokenRow } from '../api-tokens.js';
 import { getRun, getTask, listTasks } from './tools/work.js';
 import { commentTask, createTask, reusedRequest, updateTask } from './tools/tasks.js';
@@ -24,7 +25,7 @@ import {
 
 /** The exact @modelcontextprotocol/server version this endpoint is tested with (#177). */
 export const MCP_SERVER_TESTED_VERSION = '2.4.0';
-export const CALLS_PER_MINUTE = 120;
+export { CALLS_PER_MINUTE, takeCall } from '../request-limits.js';
 
 export type McpToken = Pick<ApiTokenRow, 'id' | 'name' | 'scopes'>;
 type Handler = (args: never, token: McpToken) => Promise<unknown>;
@@ -79,21 +80,6 @@ const tools: Record<ExternalToolName, { description: string; run: Handler }> = {
     run: decideApproval,
   },
 };
-
-// shortcut: per-process memory, resets on restart; move to PostgreSQL if the API ever scales out.
-const windows = new Map<string, { start: number; count: number }>();
-
-/** Counts one call; 0 when allowed, else the seconds until the token's minute window resets. */
-export function takeCall(tokenId: string, now = Date.now(), limit = CALLS_PER_MINUTE) {
-  const window = windows.get(tokenId);
-  if (!window || now - window.start >= 60_000) {
-    windows.set(tokenId, { start: now, count: 1 });
-    return 0;
-  }
-  if (window.count >= limit) return Math.ceil((window.start + 60_000 - now) / 1000);
-  window.count++;
-  return 0;
-}
 
 /**
  * One `external` audit event; `outcome` is `ok` or why the call failed. The first successful call

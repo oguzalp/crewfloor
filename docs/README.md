@@ -18,6 +18,7 @@ These documents are written for **people and coding agents alike**. An agent sta
 | [ROADMAP.md](ROADMAP.md)                         | You pick work, scope an issue, or write new issues                           |
 | [DECISIONS.md](DECISIONS.md)                     | You are about to change something that looks like an established choice      |
 | [USER_GUIDE.md](USER_GUIDE.md)                   | You change user-visible behaviour (and must update the guide)                |
+| [API.md](API.md)                                 | You call or change the REST API (tokens, scopes, conventions, OpenAPI)       |
 | [OPERATIONS.md](OPERATIONS.md)                   | You touch backups, restore, recovery or the API contracts                    |
 | [DEPLOYMENT.md](DEPLOYMENT.md)                   | You deploy, upgrade or release the hosted control plane                      |
 | [GLOSSARY.md](GLOSSARY.md)                       | You meet a domain term (run, session, task, runner) and need its meaning     |

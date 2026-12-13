@@ -13,14 +13,14 @@ import {
 /** External session content (#236): capture level, paged reading and deletion per provider. */
 export const externalSessionRoutes = Router();
 
-const pageSchema = z.object({
+export const sessionEventsPageSchema = z.object({
   after: z.coerce.number().int().min(0).default(0),
   limit: z.coerce.number().int().min(1).max(500).default(200),
 });
 
 externalSessionRoutes.get('/sessions/:id/events', async (req, res) => {
   const id = z.string().min(1).max(400).parse(req.params.id);
-  const { after, limit } = pageSchema.parse(req.query);
+  const { after, limit } = sessionEventsPageSchema.parse(req.query);
   res.json(await listSessionEvents(id, after, limit));
 });
 

@@ -52,7 +52,7 @@ runArchiveRoutes.get('/runs-archived', async (_req, res) => {
       .limit(200),
   );
 });
-const pageQuery = z.object({
+export const runsPageQuerySchema = z.object({
   archived: z.enum(['true', 'false']).default('false'),
   projectId: z.guid().optional(),
   conversationId: z.guid().optional(),
@@ -67,7 +67,7 @@ const pageQuery = z.object({
  * conversation or task. `nextCursor` is null on the last page.
  */
 export async function runsPage(raw: unknown) {
-  const q = pageQuery.parse(raw);
+  const q = runsPageQuerySchema.parse(raw);
   const [after] = q.cursor
     ? await db
         .select({ createdAt: s.runs.createdAt, id: s.runs.id })

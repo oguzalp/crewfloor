@@ -2,8 +2,8 @@ import { apiTokenScopes, type ApiToken, type ApiTokenScope } from '@crewfloor/sh
 
 export const scopeLabels: Record<ApiTokenScope, string> = {
   read: 'Read projects, agents, tasks, runs and approvals',
-  'tasks:write': 'Create, update and comment on tasks',
-  'runs:write': 'Start tasks and workflows, cancel runs',
+  'tasks:write': 'Create, update and comment on tasks; manage goals',
+  'runs:write': 'Start, retry and cancel runs, workflows and batches',
   'approvals:decide': 'Allow or deny approval requests',
 };
 /** Ticked on a new token; `approvals:decide` stays opt-in. */
@@ -18,10 +18,21 @@ export function tokenStatus(t: Pick<ApiToken, 'expiresAt' | 'revokedAt'>, now = 
   return 'active';
 }
 
-// The API publishes port 4310 on localhost only (compose.yaml), so the URL is fixed.
-const mcpUrl = 'http://localhost:4310/mcp';
+/**
+ * The MCP endpoint for the app at `origin`. Locally the web app (4311) does not proxy `/mcp`, so
+ * agents use the API's own port, published on localhost only; a hosted instance serves `/mcp` on
+ * the app's own origin (Caddy routes it to the API).
+ */
+export function mcpUrlFor(origin: string) {
+  const { hostname, protocol, host } = new URL(origin);
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
+  return local ? 'http://localhost:4310/mcp' : `${protocol}//${host}/mcp`;
+}
 /** Setup that reads the token from CREWFLOOR_TOKEN, so the token never sits in a config file. */
-export const setupSnippets = {
-  claude: `claude mcp add --transport http crewfloor ${mcpUrl} --header "Authorization: Bearer $CREWFLOOR_TOKEN"`,
-  codex: `[mcp_servers.crewfloor]\nurl = "${mcpUrl}"\nbearer_token_env_var = "CREWFLOOR_TOKEN"`,
-};
+export function setupSnippets(origin: string) {
+  const url = mcpUrlFor(origin);
+  return {
+    claude: `claude mcp add --transport http crewfloor ${url} --header "Authorization: Bearer $CREWFLOOR_TOKEN"`,
+    codex: `[mcp_servers.crewfloor]\nurl = "${url}"\nbearer_token_env_var = "CREWFLOOR_TOKEN"`,
+  };
+}

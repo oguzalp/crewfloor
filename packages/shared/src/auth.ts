@@ -69,6 +69,8 @@ export interface AuditEntry {
   id: number;
   userId: string | null;
   username: string;
+  /** The personal API token the write was made with (#83); null for the browser session. */
+  apiToken: { id: string; name: string } | null;
   method: string;
   path: string;
   status: number;

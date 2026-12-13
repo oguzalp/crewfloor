@@ -13,6 +13,7 @@ export function FormDialog({
   open,
   onClose,
   title,
+  description,
   submitLabel = 'Save',
   disabled = false,
   message = 'Saved',
@@ -22,6 +23,8 @@ export function FormDialog({
   open: boolean;
   onClose: () => void;
   title: string;
+  /** One line under the title; the dialog's generic line is used without it. */
+  description?: string;
   submitLabel?: ReactNode;
   disabled?: boolean;
   message?: string;
@@ -30,7 +33,12 @@ export function FormDialog({
 }) {
   const { act, error, loading } = useWorkspace();
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()} title={title}>
+    <Dialog
+      open={open}
+      onOpenChange={(v) => !v && onClose()}
+      title={title}
+      description={description}
+    >
       {error && (
         <div className="alert error" role="alert">
           {error}

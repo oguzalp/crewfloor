@@ -15,6 +15,8 @@ declare global {
       user?: AuthUser;
       /** The runner behind a `/runner/*` request or the doctor read (#67). */
       runner?: CallingRunner;
+      /** The personal API token behind a `/api/v1` request made with one (#83). */
+      apiToken?: { id: string; name: string };
     }
   }
 }

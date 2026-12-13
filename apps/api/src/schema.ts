@@ -731,6 +731,8 @@ export const auditLog = pgTable('audit_log', {
     .references(() => workspaces.id, { onDelete: 'cascade' }),
   userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
   username: text('username').notNull(),
+  // #83: the personal token behind a write made with one; null for the browser session.
+  apiTokenId: uuid('api_token_id').references(() => apiTokens.id, { onDelete: 'set null' }),
   method: text('method').notNull(),
   path: text('path').notNull(),
   status: integer('status').notNull(),

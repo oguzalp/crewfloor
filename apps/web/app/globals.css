@@ -103,6 +103,13 @@ select {
   max-width: 100%;
   width: 100%;
 }
+/* Native boxes keep their own size; the full-width field rule above would stretch them. */
+input[type='checkbox'],
+input[type='radio'] {
+  width: auto;
+  padding: 0;
+  flex-shrink: 0;
+}
 textarea {
   resize: vertical;
   line-height: 1.65;

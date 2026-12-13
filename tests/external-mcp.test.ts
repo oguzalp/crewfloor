@@ -71,10 +71,11 @@ describe.skipIf(!mcpTestsEnabled)('External MCP endpoint on PostgreSQL (#177)', 
     expect(after.res.headers.get('www-authenticate')).toBe('Bearer');
   });
 
-  it('refuses a token on /api/v1, the cookie or no credential on /mcp, and expired tokens', async () => {
+  it('refuses the cookie or no credential on /mcp, a token on the runner protocol, and expired tokens', async () => {
     const { token, id } = await createToken({ name: 'Reach' });
     const bearer = { authorization: `Bearer ${token}` };
-    expect((await fetch(`${base}/api/v1/state`, { headers: bearer })).status).toBe(401);
+    // Personal tokens work on the REST API since #83 (tests/api-token-rest.test.ts).
+    expect((await fetch(`${base}/api/v1/state`, { headers: bearer })).status).toBe(200);
     expect((await fetch(`${base}/api/v1/runner/commands`, { headers: bearer })).status).toBe(401);
     expect((await raw(null, { method: 'ping' }, { cookie })).res.status).toBe(401);
     expect((await raw(null, { method: 'ping' })).res.status).toBe(401);
