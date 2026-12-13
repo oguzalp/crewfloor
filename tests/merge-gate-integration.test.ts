@@ -376,6 +376,41 @@ describe.skipIf(!enabled)('Merge gate on PostgreSQL (#49)', () => {
       expect(command.payload.checkRemote).toBe(false);
     });
 
+    it('takes the link from an earlier step when the review names the pull request only by number', async () => {
+      const [other] =
+        await sql`INSERT INTO task_sources(name,kind,next_sync_at) VALUES(${'fake ' + randomUUID()},'fake','infinity') RETURNING id`;
+      const [w] =
+        await sql`INSERT INTO workflows(name,project_id,enabled) VALUES(${'Dev merge ' + randomUUID()},${projectId},true) RETURNING id`;
+      const flow = [
+        ['Develop', 'role', role, { on_complete: { step: 'Review' } }],
+        ['Review', 'role', role, { on_verdict: { pass: { step: 'Merge' }, fail: { end: true } } }],
+        ['Merge', 'merge_gate', 'merge', { on_complete: { end: true } }],
+      ] as const;
+      for (const [i, [name, kind, target, transition]] of flow.entries())
+        await sql`INSERT INTO workflow_steps(workflow_id,position,name,target_kind,target,prompt_template,transition) VALUES(${w.id},${i},${name},${kind},${target},${kind === 'role' ? 'Do it' : ''},${sql.json(transition)})`;
+      const [t] =
+        await sql`INSERT INTO tasks(title,description,source_id) VALUES('Fix login','500',${other.id}) RETURNING id`;
+      await workflows.startInstance(w.id, t.id);
+      const step = async (text: string) => {
+        const [run] =
+          await sql`SELECT id FROM runs WHERE task_id=${t.id} ORDER BY created_at DESC LIMIT 1`;
+        await event(run.id, 'status', { status: 'running' }, 1);
+        await event(run.id, 'message', { text }, 2);
+        await event(run.id, 'status', { status: 'completed', worktree: '/wt/merge' }, 3);
+        await sql`UPDATE runs SET updated_at=now() - interval '11 seconds' WHERE id=${run.id}`;
+        await workflows.workflowTick();
+      };
+      await step(`Opened ${PR}.`);
+      await step('PR #12 passes QA.\nVERDICT: pass');
+      const [command] = await commandsOf((await mergeRun(t.id)).id);
+      expect(command.payload).toMatchObject({
+        owner: 'acme',
+        repo: 'app',
+        number: 12,
+        checkRemote: true,
+      });
+    });
+
     it('refuses a review that printed no pull request link', async () => {
       const { taskId, instanceId } = await fromSource('fake');
       const [run] =

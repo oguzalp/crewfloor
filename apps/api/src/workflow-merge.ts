@@ -38,11 +38,14 @@ const HOST_GITHUB_TOKEN = {
 /**
  * Which pull request the gate merges. A retry after a refusal reuses the merge run's own; a task
  * from a GitHub source takes its repository's link (#49); any other task (#69) takes the latest
- * github.com link the previous step printed, and the runner checks it is the project's `origin`.
+ * github.com link, and the runner checks it is the project's `origin`. The link is looked for in
+ * the previous step first, then in the instance's earlier step runs, newest first: a reviewer
+ * that names the pull request only as "#412" leaves it in the Developer's run.
  */
 async function mergeTarget(
   tx: TransactionSql,
   runId: string,
+  instanceId: string,
   github: { owner: string; repo: string } | null,
 ) {
   const [previous] = await tx`SELECT input FROM runs WHERE id=${runId}`;
@@ -54,17 +57,28 @@ async function mergeTarget(
       number: Number(done.number),
       checkRemote: done.checkRemote === true,
     };
+  const earlier = await tx<{ id: string }[]>`SELECT id FROM runs
+    WHERE input->>'workflowInstanceId' = ${instanceId} AND id <> ${runId}
+    ORDER BY created_at DESC, id DESC`;
+  const runs = [runId, ...earlier.map((r) => r.id)];
+  const first = async (find: (id: string) => Promise<string | null>) => {
+    for (const id of runs) {
+      const url = await find(id);
+      if (url) return url;
+    }
+    return null;
+  };
   if (github) {
-    const url = await pullRequestUrl(db, runId, github.owner, github.repo);
+    const url = await first((id) => pullRequestUrl(db, id, github.owner, github.repo));
     if (!url)
       throw new Error(
-        `No pull request of ${github.owner}/${github.repo} was found in the previous step`,
+        `No pull request of ${github.owner}/${github.repo} was found in the workflow's steps`,
       );
     return { ...github, number: Number(url.split('/').at(-1)), checkRemote: false };
   }
-  const link = await anyPullRequestUrl(db, runId);
+  const link = await first((id) => anyPullRequestUrl(db, id));
   const parsed = link && parsePullRequestUrl(link);
-  if (!parsed) throw new Error('No pull request link was found in the previous step');
+  if (!parsed) throw new Error("No pull request link was found in the workflow's steps");
   return { ...parsed, checkRemote: true };
 }
 
@@ -88,7 +102,12 @@ export async function startMerge(
     JOIN task_sources s ON s.id = t.source_id WHERE t.id=${task.id}`;
   const github =
     source.kind === 'github' ? githubSourceConfigSchema.safeParse(source.config) : null;
-  const target = await mergeTarget(tx, inst.current_run_id, github?.success ? github.data : null);
+  const target = await mergeTarget(
+    tx,
+    inst.current_run_id,
+    inst.id,
+    github?.success ? github.data : null,
+  );
   const [connection] =
     github?.success && source.connection_id
       ? await tx<
