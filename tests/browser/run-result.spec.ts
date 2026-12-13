@@ -28,3 +28,33 @@ test('shows the final reply of an ended run', async ({ page }) => {
   await expect(result).toContainText('ALP-1 is done.');
   await expect(result.locator('strong')).toHaveText('PR opened');
 });
+
+// A workflow step's prompt carries the whole issue: it folds, so the Result is on screen.
+test('folds a long prompt so the result is in view, and unfolds on request', async ({ page }) => {
+  const id = randomUUID();
+  const prompt = `Implement this issue.\n\n${'A long issue description line.\n'.repeat(80)}`;
+  const run = {
+    id,
+    projectId: randomUUID(),
+    taskId: null,
+    provider: 'claude',
+    prompt,
+    status: 'completed',
+    input: {},
+    sessionId: null,
+    worktree: null,
+    error: null,
+    reason: null,
+    archivedAt: null,
+    reply: 'Folded fixture result.',
+  };
+  await page.route(`**/api/v1/runs/${id}`, (route) => route.fulfill({ json: { run, events: [] } }));
+  await page.goto(`/runs/${id}`);
+  await expect(page.getByRole('region', { name: 'Result' })).toBeInViewport();
+  const toggle = page.getByRole('button', { name: 'Show full prompt' });
+  await toggle.click();
+  await expect(page.getByRole('button', { name: 'Show less' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+});
