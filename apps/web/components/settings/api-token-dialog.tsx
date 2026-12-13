@@ -114,6 +114,10 @@ export function ShownOnceDialog({
   created: CreatedApiToken | null;
   onClose: () => void;
 }) {
+  // Only rendered with a created token, which happens in the browser after a click.
+  const snippets = setupSnippets(
+    typeof window === 'undefined' ? 'http://localhost' : window.location.origin,
+  );
   return (
     <Dialog
       open={!!created}
@@ -131,8 +135,8 @@ export function ShownOnceDialog({
             Put it in your shell profile as <code>export CREWFLOOR_TOKEN=…</code>, then add
             Crewfloor to your agent:
           </p>
-          <Snippet title="Claude Code" text={setupSnippets.claude} />
-          <Snippet title="Codex (~/.codex/config.toml)" text={setupSnippets.codex} />
+          <Snippet title="Claude Code" text={snippets.claude} />
+          <Snippet title="Codex (~/.codex/config.toml)" text={snippets.codex} />
           <div className="dialog-actions">
             <Button type="button" onClick={onClose}>
               Done
