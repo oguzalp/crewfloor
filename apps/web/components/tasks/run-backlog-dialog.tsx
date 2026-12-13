@@ -14,22 +14,29 @@ type Row = Record<string, any>;
 function batchBody(form: FormData, sources: Row[], projectId: string) {
   const milestone = Number(form.get('milestone')) || undefined;
   const label = String(form.get('label') ?? '').trim() || undefined;
-  const source = sources.find((s) => s.id === form.get('sourceId'));
-  const name = [source?.name, milestone && `milestone ${milestone}`, label && `label ${label}`]
+  const sourceId = String(form.get('sourceId') ?? '') || null;
+  const source = sources.find((s) => s.id === sourceId);
+  const maxTasks = Number(form.get('maxTasks')) || null;
+  const name = [
+    source?.name ?? 'All tasks',
+    milestone && `milestone ${milestone}`,
+    label && `label ${label}`,
+  ]
     .filter(Boolean)
     .join(' · ');
   return {
     name: name.slice(0, 100) || 'Backlog',
-    sourceId: form.get('sourceId'),
+    sourceId,
     projectId,
     workflowId: form.get('workflowId'),
     maxParallel: Number(form.get('maxParallel')),
     rolling: form.get('rolling') === 'on',
+    maxTasks,
     filter: { ...(milestone && { milestone }), ...(label && { labels: [label] }) },
   };
 }
 
-/** Run backlog: pick the issues and a workflow, check the preview (a draft batch), then start it. */
+/** Run backlog: pick the tasks and a workflow, check the preview (a draft batch), then start it. */
 export function RunBacklogDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { act, error, setError, loading, request, snapshot, selectedProject } = useWorkspace();
   const [sources, setSources] = useState<Row[]>([]);
@@ -50,7 +57,7 @@ export function RunBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
   }, [open, request, setError]);
 
   // #70: local tasks have no milestone; only the label filter applies to them.
-  const local = sources.find((s) => s.id === (sourceId || sources[0]?.id))?.kind === 'local';
+  const local = sources.find((s) => s.id === sourceId)?.kind === 'local';
   const project = projectId || selectedProject || snapshot.projects[0]?.id || '';
   const projectWorkflows = workflows.filter((w) => w.projectId === project);
 
@@ -75,7 +82,7 @@ export function RunBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
       open={open}
       onOpenChange={(v) => !v && close()}
       title="Run backlog"
-      description="Run open issues of a task source through a workflow. Check the preview, then start."
+      description="Run open tasks through a workflow, one source or all of them. Check the preview, then start."
     >
       {error && (
         <div className="alert error" role="alert">
@@ -103,16 +110,14 @@ export function RunBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
             void act(async () => setPreview(await request('/batches', body)));
           }}
         >
-          <Field
-            label="Task source"
-            hint={sources.length ? undefined : 'Add a GitHub source first.'}
-          >
+          <Field label="Tasks">
             <SelectField
               name="sourceId"
               aria-label="Task source"
-              required
               onChange={(e) => setSourceId(e.target.value)}
             >
+              {/* #93: every task on the board, local and imported. */}
+              <option value="">All tasks</option>
               {sources.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -161,9 +166,12 @@ export function RunBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
               <input name="maxParallel" type="number" min={1} max={10} defaultValue={2} required />
             </Field>
           </div>
+          <Field label="Stop after" hint="Tasks to take; empty means no limit.">
+            <input name="maxTasks" type="number" min={1} max={500} placeholder="No limit" />
+          </Field>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="rolling" className="size-3.5 accent-accent" />
-            Keep picking up new issues that match
+            Keep picking up new tasks that match
           </label>
           <div className="dialog-actions">
             <Button type="button" variant="ghost" onClick={close}>

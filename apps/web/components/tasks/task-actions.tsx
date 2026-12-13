@@ -8,8 +8,8 @@ import { TaskDialog } from './task-dialog';
 type Row = Record<string, any>;
 
 /**
- * Edit (local tasks: a tracker owns its brief), Archive (off the board, history kept) and Delete
- * (a local task that never ran; the API refuses the rest).
+ * Edit (every task, #93: a sync keeps the board's edits), Archive (off the board, history kept)
+ * and Delete (a local task that never ran; the API refuses the rest).
  */
 export function TaskActions({ task, onClose }: { task: Row; onClose: () => void }) {
   const { snapshot, act, request, loading } = useWorkspace();
@@ -32,11 +32,9 @@ export function TaskActions({ task, onClose }: { task: Row; onClose: () => void 
   };
   return (
     <div className="flex flex-wrap gap-2">
-      {local && (
-        <Button size="sm" variant="outline" disabled={loading} onClick={() => setEditing(true)}>
-          <Pencil size={12} /> Edit
-        </Button>
-      )}
+      <Button size="sm" variant="outline" disabled={loading} onClick={() => setEditing(true)}>
+        <Pencil size={12} /> Edit
+      </Button>
       <Button size="sm" variant="outline" disabled={loading} onClick={archive}>
         <Archive size={12} /> Archive
       </Button>

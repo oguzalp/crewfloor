@@ -131,9 +131,9 @@ test('#65: a rolling batch says so in the preview and on the strip', async ({ pa
   await dialog.getByLabel('Milestone number').fill('4');
   await choose(dialog.getByLabel('Project', { exact: true }), { label: project.name });
   await choose(dialog.getByLabel('Workflow', { exact: true }), { label: workflow.name });
-  await dialog.getByLabel('Keep picking up new issues that match').check();
+  await dialog.getByLabel('Keep picking up new tasks that match').check();
   await dialog.getByRole('button', { name: 'Preview' }).click();
-  await expect(dialog).toContainText('new matching issues join as they are imported');
+  await expect(dialog).toContainText('new matching tasks join as they arrive');
   await dialog.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(dialog).toBeHidden();
 
@@ -167,6 +167,44 @@ test('#70: a local task with a label runs through Run backlog over the local sou
   const order = dialog.getByRole('list', { name: 'Start order' }).getByRole('listitem');
   await expect(order).toHaveCount(1);
   await expect(order).toContainText(`Local labelled ${suffix}`);
+  await dialog.getByRole('button', { name: 'Back' }).click();
+  await post(page, `/workflows/${workflow.id}/disable`, {});
+});
+
+test('#93: an all-tasks batch mixes local and tracker tasks and stops after N', async ({
+  page,
+}) => {
+  const suffix = `a${Date.now().toString(36)}`;
+  await page.goto('/tasks');
+  await signIn(page);
+  await expect(page.getByRole('heading', { name: 'Tasks', exact: true })).toBeVisible();
+  const { project, workflow } = await fixtures(page, suffix);
+  const label = `pick-${suffix}`;
+  await post(page, '/tasks', { title: `Local pick ${suffix}`, labels: [label] });
+  await page.reload();
+
+  // Label a tracker task on the board, through the task drawer's Edit dialog.
+  await page.getByText(`Batch issue 3 ${suffix}`).first().click();
+  const drawer = page.getByRole('dialog', { name: `Batch issue 3 ${suffix}` });
+  await drawer.getByRole('button', { name: 'Edit' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit task' });
+  await edit.getByLabel('Labels').fill(label);
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(edit).toBeHidden();
+  await expect(drawer.getByRole('note')).toContainText('Edited here: labels');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Run backlog' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Run backlog' });
+  await expect(dialog.getByLabel('Task source', { exact: true })).toContainText('All tasks');
+  await dialog.getByLabel('Label', { exact: true }).fill(label);
+  await choose(dialog.getByLabel('Project', { exact: true }), { label: project.name });
+  await choose(dialog.getByLabel('Workflow', { exact: true }), { label: workflow.name });
+  await dialog.getByLabel('Stop after').fill('1');
+  await dialog.getByRole('button', { name: 'Preview' }).click();
+  await expect(dialog).toContainText('stops after 1 task');
+  const order = dialog.getByRole('list', { name: 'Start order' }).getByRole('listitem');
+  await expect(order).toHaveCount(1);
   await dialog.getByRole('button', { name: 'Back' }).click();
   await post(page, `/workflows/${workflow.id}/disable`, {});
 });

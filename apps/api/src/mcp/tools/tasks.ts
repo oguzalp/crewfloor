@@ -48,7 +48,7 @@ export async function createTask(a: ExternalToolArgs<'create_task'>) {
   return task;
 }
 
-/** PATCH /tasks/:id: a tracker keeps its title and description; the same edit again is a no-op. */
+/** PATCH /tasks/:id: any task's brief and labels (#93); the same edit again is a no-op. */
 export async function updateTask({ task_id, goal_id, ...rest }: ExternalToolArgs<'update_task'>) {
   await patchTask(task_id, { ...rest, ...(goal_id !== undefined && { goalId: goal_id }) });
   return getTask({ task_id });

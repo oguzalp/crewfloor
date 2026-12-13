@@ -275,16 +275,23 @@ export async function applySyncResult(sourceId: string, raw: unknown) {
             status: t.status,
             labels: t.labels ?? [],
             milestone: t.milestone ?? null,
+            synced: { title: t.title, description: t.description, labels: t.labels ?? [] },
             syncedAt: new Date(),
           })),
         )
         .onConflictDoUpdate({
           target: [s.tasks.sourceId, s.tasks.externalId],
+          // #93: a field edited on the board keeps the board's value; the rest follow the tracker.
           set: {
-            title: dsql`excluded.title`,
-            description: dsql`excluded.description`,
+            title: dsql`CASE WHEN tasks.synced IS NULL OR tasks.title = tasks.synced->>'title'
+              THEN excluded.title ELSE tasks.title END`,
+            description: dsql`CASE WHEN tasks.synced IS NULL
+              OR tasks.description = tasks.synced->>'description'
+              THEN excluded.description ELSE tasks.description END`,
             externalUrl: dsql`excluded.external_url`,
-            labels: dsql`excluded.labels`,
+            labels: dsql`CASE WHEN tasks.synced IS NULL OR to_jsonb(tasks.labels) = tasks.synced->'labels'
+              THEN excluded.labels ELSE tasks.labels END`,
+            synced: dsql`excluded.synced`,
             milestone: dsql`excluded.milestone`,
             syncedAt: dsql`now()`,
             // The tracker wins unless a local status change is still waiting to be pushed.
@@ -341,7 +348,10 @@ export async function recordSyncFailure(sourceId: string, raw: unknown) {
     .where(eq(s.taskSources.id, sourceId));
 }
 
-/** Board edits. A tracker owns its task's brief and labels, so only status (pushed back) and goal change here. */
+/**
+ * Board edits, for every source (#93). A sync keeps an edited title, description or labels (see
+ * `synced`); status is pushed back to the tracker.
+ */
 export async function patchTask(id: string, raw: unknown) {
   const patch = patchSchema(taskSchema).parse(raw);
   return db.transaction(async (tx) => {
@@ -352,10 +362,6 @@ export async function patchTask(id: string, raw: unknown) {
       .where(eq(s.tasks.id, id))
       .for('update', { of: s.tasks });
     if (!task) throw new NotFoundError('Task not found');
-    if (task.kind !== 'local' && (patch.title !== undefined || patch.description !== undefined))
-      throw new Error('Title and description come from the tracker; edit them there.');
-    if (task.kind !== 'local' && patch.labels !== undefined)
-      throw new Error('Labels come from the tracker; edit them there.');
     if (patch.goalId) await assertGoal(tx, patch.goalId);
     const [row] = await tx.update(s.tasks).set(patch).where(eq(s.tasks.id, id)).returning();
     // An unchanged status pushes nothing, so repeating the same edit changes nothing.

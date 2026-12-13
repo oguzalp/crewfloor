@@ -65,7 +65,7 @@ function BatchRow({ batch, onChange }: { batch: Row; onChange: (batch: Row) => v
           {!count('running') &&
             !count('waiting') &&
             !count('pending') &&
-            ' · waiting for new issues'}
+            ' · waiting for new tasks'}
         </span>
       )}
       {batch.status === 'paused' && (

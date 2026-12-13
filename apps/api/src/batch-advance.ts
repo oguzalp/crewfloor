@@ -14,7 +14,7 @@ import {
 } from '@crewfloor/shared';
 import { sql } from './db.js';
 import { createInstance } from './workflows.js';
-import { refillBatch } from './batches.js';
+import { refillBatch, taken } from './batches.js';
 import { errorText, loadKillSwitch, lockWorkflows, startGuarded } from './workflow-steps.js';
 
 type EventData = Record<string, string | number | null>;
@@ -27,9 +27,10 @@ type Batch = {
   max_escalations: number;
   escalations: number;
   rolling: boolean;
-  source_id: string;
+  source_id: string | null;
   filter: unknown;
   exclude_labels: string[];
+  max_tasks: number | null;
 };
 
 /** Batch events have no run; the source id keeps each one single. */
@@ -190,7 +191,8 @@ export async function advanceBatch(batchId: string) {
     };
     const next = nextItems(state, items, await openDependencies(tx, batchId));
     // #65: an empty rolling batch stays running and waits for matching tasks.
-    if (next.done && batch.rolling) return;
+    // #93: unless it already took its task limit; then it ends like a fixed batch.
+    if (next.done && batch.rolling && !(batch.max_tasks && taken(items) >= batch.max_tasks)) return;
     if (next.done) {
       await tx`UPDATE batches SET status='done', ended_at=now() WHERE id=${batchId}`;
       const counts = Object.fromEntries(

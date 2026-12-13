@@ -237,10 +237,14 @@ describe.skipIf(!enabled)('Task sources on PostgreSQL', () => {
     expect(after).toHaveLength(3);
     expect(after[1]).toMatchObject({ title: 'Renamed upstream', status: 'in_progress' });
     const id = await taskId(sourceId, 'ISSUE-1');
-    const refused = await send('PATCH', `/tasks/${id}`, { title: 'Local edit' });
-    expect(refused.status).toBe(400);
-    expect(refused.json.error).toContain('edit them there');
-    expect((await send('PATCH', `/tasks/${id}`, { description: 'x' })).status).toBe(400);
+    // #93: a board edit is kept by the next sync; an untouched field still follows the tracker.
+    expect((await send('PATCH', `/tasks/${id}`, { title: 'Local edit' })).status).toBe(200);
+    tracker.task(1, { title: 'Renamed again', description: 'new brief' });
+    await sync(sourceId, tracker);
+    expect((await sql`SELECT title, description FROM tasks WHERE id=${id}`)[0]).toMatchObject({
+      title: 'Local edit',
+      description: 'new brief',
+    });
   });
 
   it('pushes a local status change and keeps it while pending', async () => {

@@ -349,7 +349,7 @@ describe.skipIf(!enabled)('Backlog batches on PostgreSQL (#133)', () => {
       taskApi = await import('../apps/api/src/tasks');
     });
 
-    it('stores labels on a local task, edits them, and refuses them on a tracker task', async () => {
+    it('stores labels on a local task and edits them', async () => {
       const { db } = await import('../apps/api/src/db');
       const task = await taskApi.createTask(db, {
         title: 'Local ' + randomUUID(),
@@ -363,11 +363,6 @@ describe.skipIf(!enabled)('Backlog batches on PostgreSQL (#133)', () => {
       expect((await sources.patchTask(task.id, { status: 'in_progress' })).labels).toEqual([
         'done-later',
       ]);
-      const sourceId = await source([{ n: 1, labels: ['bug'] }]);
-      const [tracked] = await sql`SELECT id FROM tasks WHERE source_id=${sourceId}`;
-      await expect(sources.patchTask(tracked.id, { labels: ['x'] })).rejects.toThrow(
-        'Labels come from the tracker',
-      );
     });
 
     it('a rolling batch over the local source takes a task once it gets the label, through a branch step', async () => {
@@ -405,6 +400,82 @@ describe.skipIf(!enabled)('Backlog batches on PostgreSQL (#133)', () => {
         await sql`SELECT s.name FROM workflow_instances i JOIN workflow_steps s ON s.id = i.current_step_id WHERE i.id=${item.instance_id}`;
       expect(inst.name).toBe('Scope');
       await batches.moveBatch(batch.id, 'cancel');
+    });
+  });
+  describe('board tasks for every source (#93)', () => {
+    let taskApi: any;
+    beforeAll(async () => {
+      taskApi = await import('../apps/api/src/tasks');
+    });
+    const tracked = async (sourceId: string, n: number) =>
+      (await sql`SELECT * FROM tasks WHERE source_id=${sourceId} AND external_id=${String(n)}`)[0];
+
+    it('edits a tracker task on the board; a sync keeps the edits and updates the rest', async () => {
+      const sourceId = await source([{ n: 1, labels: ['bug'], body: 'v1' }]);
+      const task = await tracked(sourceId, 1);
+      expect(task.synced).toEqual({ title: 'Issue 1', description: 'v1', labels: ['bug'] });
+      await sources.patchTask(task.id, { title: 'Board title', labels: ['bug', 'manual'] });
+
+      await feed(sourceId, [{ n: 1, labels: ['bug', 'p1'], body: 'v2' }]);
+      const after = await tracked(sourceId, 1);
+      expect(after).toMatchObject({
+        title: 'Board title',
+        labels: ['bug', 'manual'],
+        description: 'v2',
+      });
+      expect(after.synced).toEqual({ title: 'Issue 1', description: 'v2', labels: ['bug', 'p1'] });
+
+      // "Use tracker version": back to the tracker's value, which then follows the tracker again.
+      await sources.patchTask(task.id, { title: after.synced.title });
+      await feed(sourceId, [{ n: 1, labels: ['bug', 'p1'], body: 'v2' }]);
+      expect((await tracked(sourceId, 1)).title).toBe('Issue 1');
+    });
+
+    it('an all-tasks batch mixes local and tracker tasks and skips a label added on the board', async () => {
+      const { db } = await import('../apps/api/src/db');
+      const label = 'all-' + randomUUID().slice(0, 6);
+      const sourceId = await source([
+        { n: 1, labels: [label] },
+        { n: 2, labels: [label] },
+      ]);
+      const local = await taskApi.createTask(db, { title: 'Local ' + label, labels: [label] });
+      await sources.patchTask((await tracked(sourceId, 2)).id, { labels: [label, 'manual'] });
+      const batch = await batches.createBatch({
+        projectId,
+        workflowId: await workflow(),
+        filter: { labels: [label] },
+      });
+      expect(batch.source_id).toBeNull();
+      const rows = await items(batch.id);
+      expect(rows.filter((x: any) => x.status === 'pending').map((x: any) => x.task_id)).toEqual(
+        expect.arrayContaining([local.id, (await tracked(sourceId, 1)).id]),
+      );
+      expect(await byStatus(batch.id, 'pending')).toHaveLength(2);
+      expect(await byStatus(batch.id, 'skipped')).toEqual(['2']);
+      await batches.moveBatch(batch.id, 'cancel');
+    });
+
+    it('stops after maxTasks: a fixed batch takes N, a rolling one ends once its N are done', async () => {
+      const sourceId = await source([{ n: 1 }, { n: 2 }, { n: 3 }]);
+      const fixed = await create(sourceId, { maxTasks: 2 });
+      expect(await byStatus(fixed.id, 'pending')).toEqual(['1', '2']);
+      await batches.moveBatch(fixed.id, 'cancel');
+
+      const { id } = await create(sourceId, {
+        start: true,
+        rolling: true,
+        maxParallel: 1,
+        maxTasks: 2,
+      });
+      expect(await batchRow(id)).toMatchObject({ max_tasks: 2 });
+      expect(await byStatus(id, 'running')).toEqual(['1']);
+      await finish(id, '1');
+      expect(await byStatus(id, 'running')).toEqual(['2']);
+      await feed(sourceId, [{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }]);
+      await finish(id, '2');
+      await advance.advanceBatch(id);
+      expect((await items(id)).map((x: any) => x.n)).toEqual(['1', '2']);
+      expect(await batchRow(id)).toMatchObject({ status: 'done' });
     });
   });
 });

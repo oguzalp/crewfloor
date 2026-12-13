@@ -26,8 +26,10 @@ type Task = {
 
 /** Plain 400s instead of foreign-key 500s; the batch runs in its workflow's project. */
 async function assertReferences(tx: TransactionSql, input: Input) {
-  const [source] = await tx`SELECT id FROM task_sources WHERE id=${input.sourceId}`;
-  if (!source) throw new Error('Task source not found');
+  if (input.sourceId) {
+    const [source] = await tx`SELECT id FROM task_sources WHERE id=${input.sourceId}`;
+    if (!source) throw new Error('Task source not found');
+  }
   const [project] = await tx`SELECT id FROM projects WHERE id=${input.projectId}`;
   if (!project) throw new Error('Project not found');
   const [workflow] =
@@ -38,7 +40,7 @@ async function assertReferences(tx: TransactionSql, input: Input) {
     throw new Error('The workflow works in another project; pick its project');
 }
 
-// shortcut: filters the source's tasks in memory; fine for one user's board, move to SQL past ~10k tasks.
+// shortcut: filters the board's tasks in memory; fine for one user's board, move to SQL past ~10k tasks.
 async function matchingTasks(tx: TransactionSql, input: Input) {
   const tasks = await tx<Task[]>`SELECT t.id, t.title, t.external_id AS "externalId", t.status,
       t.labels, t.milestone,
@@ -47,7 +49,9 @@ async function matchingTasks(tx: TransactionSql, input: Input) {
       EXISTS (SELECT 1 FROM batch_items bi JOIN batches b ON b.id = bi.batch_id
         WHERE bi.task_id=t.id AND b.status IN ('running','paused')
           AND bi.status IN ('pending','waiting','running')) AS "inBatch"
-    FROM tasks t WHERE t.source_id=${input.sourceId} AND t.archived_at IS NULL ORDER BY t.created_at`;
+    FROM tasks t WHERE t.archived_at IS NULL
+      ${input.sourceId ? tx`AND t.source_id=${input.sourceId}` : tx``}
+    ORDER BY t.created_at`;
   const { milestone, labels = [], numbers } = input.filter;
   return tasks.filter(
     (t) =>
@@ -107,6 +111,8 @@ export async function createBatch(raw: unknown) {
     await lockWorkflows(tx);
     await assertReferences(tx, input);
     const picked = await selectTasks(tx, input);
+    if (!('cycle' in picked) && input.maxTasks)
+      picked.order = picked.order.slice(0, input.maxTasks);
     if ('cycle' in picked) {
       const title = (id: string) => picked.tasks.find((t) => t.id === id)!.title;
       throw new Error(
@@ -114,12 +120,16 @@ export async function createBatch(raw: unknown) {
       );
     }
     if (!picked.order.length && !input.rolling)
-      throw new Error('No open task of this source matches the filter');
+      throw new Error(
+        input.sourceId
+          ? 'No open task of this source matches the filter'
+          : 'No open task matches the filter',
+      );
     const [batch] = await tx`INSERT INTO batches(name,source_id,filter,project_id,workflow_id,
-        max_parallel,max_escalations,exclude_labels,rolling)
+        max_parallel,max_escalations,exclude_labels,rolling,max_tasks)
       VALUES(${input.name},${input.sourceId},${tx.json(input.filter)},${input.projectId},
         ${input.workflowId},${input.maxParallel},${input.maxEscalations},${input.excludeLabels},
-        ${input.rolling})
+        ${input.rolling},${input.maxTasks})
       RETURNING id`;
     const rows = [
       ...picked.order.map((taskId) => ({ taskId, status: 'pending', reason: null })),
@@ -136,6 +146,10 @@ export async function createBatch(raw: unknown) {
   return { ...batch, parallelism };
 }
 
+/** The items a batch has taken: every one it did not skip (#93). */
+export const taken = (items: { status: string }[]) =>
+  items.filter((x) => x.status !== 'skipped').length;
+
 /** Skipped items that may still join a rolling batch once the reason is gone (#65). */
 const rejoinable = ['excluded', 'in_batch'];
 
@@ -149,14 +163,18 @@ export async function refillBatch(
   tx: TransactionSql,
   batch: {
     id: string;
-    source_id: string;
+    source_id: string | null;
     workflow_id: string;
     filter: unknown;
     exclude_labels: string[];
+    max_tasks: number | null;
   },
 ) {
   const items = await tx<{ taskId: string; status: string; reason: string | null }[]>`
     SELECT task_id AS "taskId", status, reason FROM batch_items WHERE batch_id=${batch.id}`;
+  // #93: a batch with a task limit takes no more once it has that many.
+  const room = batch.max_tasks ? batch.max_tasks - taken(items) : Infinity;
+  if (room <= 0) return 0;
   const known = new Set(
     items
       .filter((x) => !(x.status === 'skipped' && rejoinable.includes(x.reason ?? '')))
@@ -175,7 +193,7 @@ export async function refillBatch(
   const joining =
     'cycle' in picked
       ? picked.cycle!.map((taskId) => ({ taskId, status: 'skipped', reason: 'cycle' }))
-      : picked.order.map((taskId) => ({ taskId, status: 'pending', reason: null }));
+      : picked.order.slice(0, room).map((taskId) => ({ taskId, status: 'pending', reason: null }));
   if (!joining.length) return 0;
   const [{ last }] =
     await tx`SELECT coalesce(max(position), -1)::int AS last FROM batch_items WHERE batch_id=${batch.id}`;

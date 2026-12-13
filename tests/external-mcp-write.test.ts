@@ -133,9 +133,9 @@ describe.skipIf(!mcpTestsEnabled)('External MCP write tools on PostgreSQL (#177)
     ).toBeGreaterThanOrEqual(7);
   });
 
-  it('update_task follows PATCH: tracker wins for the title; a repeated status change queues nothing', async () => {
+  it('update_task follows PATCH: edits a tracker task (#93); a repeated status change queues nothing', async () => {
     const title = await call('update_task', { task_id: ids.tracker, title: 'Mine now' });
-    expect(title.value.error).toMatch(/come from the tracker/);
+    expect(title.value.title).toBe('Mine now');
     const outbox = () =>
       count(sql`SELECT count(*) n FROM task_outbox WHERE task_id=${ids.tracker} AND op='status'`);
     expect(
