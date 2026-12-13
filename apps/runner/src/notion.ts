@@ -443,6 +443,25 @@ export function notionTaskSource(
         properties: { [config.statusProperty]: { [property.type]: { name } } },
       });
     },
+    // #94: only the title goes back. The description is the page body, not a property, and a
+    // Notion source has no label property; those edits stay on the board and are reported.
+    async updateFields(externalId, fields) {
+      if (fields.title !== undefined) {
+        const page = await getPage(externalId);
+        if (!page) throw new Error(`Notion page ${externalId} was not found`);
+        const name = Object.keys(page.properties).find((k) => page.properties[k].type === 'title');
+        if (!name) throw new Error(`Notion page ${externalId} has no title property`);
+        await call('update page', 'PATCH', `/pages/${encodeURIComponent(page.id)}`, {
+          properties: { [name]: { title: [{ type: 'text', text: { content: fields.title } }] } },
+        });
+      }
+      const kept = [
+        fields.description !== undefined && 'description',
+        (fields.addLabels.length || fields.removeLabels.length) && 'labels',
+      ].filter(Boolean);
+      if (kept.length)
+        throw new Error(`Notion takes only the title; the ${kept.join(' and ')} stay on the board`);
+    },
     comment,
     link: (externalId, url, title, key) => comment(externalId, `[${title}](${url})`, key),
     listComments,

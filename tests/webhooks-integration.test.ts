@@ -130,6 +130,7 @@ describe.skipIf(!enabled)('Tracker webhooks on PostgreSQL (#68)', () => {
       updateStatus: async () => {},
       comment: async () => {},
       link: async () => {},
+      updateFields: async () => {},
       listComments: async () => ({
         comments: [
           {

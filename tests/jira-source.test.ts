@@ -208,6 +208,36 @@ describe('Jira updateStatus', () => {
   });
 });
 
+describe('Jira updateFields (#94)', () => {
+  it('edits summary, ADF description and labels in one PUT and keeps the filter label', async () => {
+    const edits: any[] = [];
+    const { source } = fake({
+      'PUT /rest/api/3/issue/10001': ({ body }) => (edits.push(body), { status: 204 }),
+    });
+    await source.updateFields('10001', {
+      title: 'New summary',
+      description: 'Hello **there**',
+      addLabels: ['manual'],
+      removeLabels: ['agent', 'old'],
+    });
+    expect(edits).toHaveLength(1);
+    expect(edits[0].fields.summary).toBe('New summary');
+    expect(edits[0].fields.description).toMatchObject({ type: 'doc', version: 1 });
+    expect(edits[0].update).toEqual({ labels: [{ add: 'manual' }, { remove: 'old' }] });
+  });
+
+  it('calls nothing for an empty change and names a missing issue', async () => {
+    const { source, calls } = fake({
+      'PUT /rest/api/3/issue/404': { status: 404, body: { errorMessages: ['gone'] } },
+    });
+    await source.updateFields('10001', { addLabels: [], removeLabels: ['agent'] });
+    expect(calls).toEqual([]);
+    await expect(
+      source.updateFields('404', { title: 'x', addLabels: [], removeLabels: [] }),
+    ).rejects.toThrow('was not found');
+  });
+});
+
 describe('Jira comment', () => {
   const COMMENTS = 'GET /rest/api/3/issue/10001/comment';
   const PROPERTIES = 'POST /rest/api/3/comment/list';

@@ -7,7 +7,14 @@ import {
   type TrackerComment,
   type TaskStatus,
 } from '@crewfloor/shared';
-import { newestComments, parseReply, safeJson, send, trackerComment } from './tracker-http.js';
+import {
+  applyLabelChange,
+  newestComments,
+  parseReply,
+  safeJson,
+  send,
+  trackerComment,
+} from './tracker-http.js';
 
 export const API = 'https://api.github.com';
 const PAGE = 100;
@@ -311,6 +318,21 @@ export function githubTaskSource(
           );
       if (target && !current.has(target))
         await call('POST', `${issuePath(externalId)}/labels`, { labels: [target] });
+    },
+    // #94: one PATCH; GitHub creates a missing label. Filter labels are never removed.
+    async updateFields(externalId, fields) {
+      const issue = await readIssue(externalId);
+      if (!issue) throw new Error(`GitHub issue ${repo}#${externalId} was not found`);
+      const labels = applyLabelChange(
+        issue.labels.map((x) => x.name),
+        fields,
+        config.labels,
+      );
+      await call('PATCH', issuePath(externalId), {
+        ...(fields.title !== undefined && { title: fields.title }),
+        ...(fields.description !== undefined && { body: fields.description }),
+        ...(labels && { labels }),
+      });
     },
     comment,
     link: (externalId, url, title, key) => comment(externalId, `[${title}](${url})`, key),

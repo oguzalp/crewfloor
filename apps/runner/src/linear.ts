@@ -8,7 +8,14 @@ import {
   type TaskStatus,
 } from '@crewfloor/shared';
 import { linearCommentId } from '@crewfloor/shared/uuid-from';
-import { newestComments, parseReply, safeJson, send, trackerComment } from './tracker-http.js';
+import {
+  applyLabelChange,
+  newestComments,
+  parseReply,
+  safeJson,
+  send,
+  trackerComment,
+} from './tracker-http.js';
 
 export const API = 'https://api.linear.app/graphql';
 const SINCE_OVERLAP_MS = 60_000;
@@ -41,6 +48,18 @@ const ISSUE_STATES = `query IssueStates($id: ID!) {
 }`;
 const UPDATE_STATE = `mutation UpdateIssueState($id: String!, $stateId: String!) {
   issueUpdate(id: $id, input: { stateId: $stateId }) { success }
+}`;
+// #94: the issue's labels with ids, and the labels it may take (its team's and the workspace's).
+const ISSUE_LABELS = `query IssueLabels($id: ID!) {
+  issues(first: 1, filter: { id: { eq: $id } }) { nodes { id labels(first: 100) { nodes { id name } }
+    team { id labels(first: 250) { nodes { id name } } } } }
+  issueLabels(first: 250, filter: { team: { null: true } }) { nodes { id name } }
+}`;
+const CREATE_LABEL = `mutation CreateLabel($input: IssueLabelCreateInput!) {
+  issueLabelCreate(input: $input) { success issueLabel { id } }
+}`;
+const UPDATE_ISSUE = `mutation UpdateIssue($id: String!, $input: IssueUpdateInput!) {
+  issueUpdate(id: $id, input: $input) { success }
 }`;
 const FIND_COMMENT = `query FindComment($id: ID!) { comments(first: 1, filter: { id: { eq: $id } }) { nodes { id } } }`;
 const ISSUE_COMMENTS = `query IssueComments($id: String!, $after: String) {
@@ -104,6 +123,19 @@ const foundSchema = z.object({
   }),
 });
 const success = z.object({ success: z.boolean() });
+const labelSchema = z.object({ id: z.string(), name: z.string() }).passthrough();
+const issueLabelsSchema = z.object({
+  issues: nodes(
+    z
+      .object({
+        id: z.string(),
+        labels: nodes(labelSchema),
+        team: z.object({ id: z.string(), labels: nodes(labelSchema) }).passthrough(),
+      })
+      .passthrough(),
+  ),
+  issueLabels: nodes(labelSchema),
+});
 const threadSchema = z.object({
   issue: z.object({
     comments: nodes(
@@ -422,6 +454,62 @@ export function linearTaskSource(
       );
       if (!reply.data.issueUpdate.success)
         throw new Error(`Linear did not update the state of ${externalId}`);
+    },
+    // #94: title, description and labels in one issueUpdate; a missing label is created in the
+    // issue's team. Filter labels are never removed.
+    async updateFields(externalId, fields) {
+      const input: Record<string, unknown> = {
+        ...(fields.title !== undefined && { title: fields.title }),
+        ...(fields.description !== undefined && { description: fields.description }),
+      };
+      if (fields.addLabels.length || fields.removeLabels.length) {
+        const { data } = await gql(
+          'IssueLabels',
+          ISSUE_LABELS,
+          { id: externalId },
+          issueLabelsSchema,
+        );
+        const [issue] = data.issues.nodes;
+        if (!issue) throw new Error(`Linear issue ${externalId} was not found`);
+        const names = applyLabelChange(
+          issue.labels.nodes.map((x) => x.name),
+          fields,
+          config.labels,
+        );
+        if (names) {
+          const known = [
+            ...issue.labels.nodes,
+            ...issue.team.labels.nodes,
+            ...data.issueLabels.nodes,
+          ];
+          const labelIds: string[] = [];
+          for (const name of names) {
+            const found = known.find((x) => x.name.toLowerCase() === name.toLowerCase());
+            if (found) {
+              labelIds.push(found.id);
+              continue;
+            }
+            const created = await gql(
+              'CreateLabel',
+              CREATE_LABEL,
+              { input: { name, teamId: issue.team.id } },
+              z.object({
+                issueLabelCreate: success.extend({ issueLabel: z.object({ id: z.string() }) }),
+              }),
+            );
+            labelIds.push(created.data.issueLabelCreate.issueLabel.id);
+          }
+          input.labelIds = [...new Set(labelIds)];
+        }
+      }
+      if (!Object.keys(input).length) return;
+      const reply = await gql(
+        'UpdateIssue',
+        UPDATE_ISSUE,
+        { id: externalId, input },
+        z.object({ issueUpdate: success }),
+      );
+      if (!reply.data.issueUpdate.success) throw new Error(`Linear did not update ${externalId}`);
     },
     comment,
     link,

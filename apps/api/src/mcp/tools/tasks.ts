@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
-import { redact } from '@crewfloor/shared';
+import { LOCAL_TASK_SOURCE_ID, redact } from '@crewfloor/shared';
 import type { ExternalToolArgs } from '@crewfloor/shared/external-mcp';
 import { db } from '../../db.js';
 import * as s from '../../schema.js';
@@ -8,6 +8,7 @@ import { NotFoundError } from '../../agents.js';
 import { ConflictError } from '../../errors.js';
 import { createTask as insertTask } from '../../tasks.js';
 import { setLocalDependencies } from '../../task-dependencies.js';
+import { addLocalComment } from '../../task-comments.js';
 import { enqueueOutbox, patchTask } from '../../task-sources.js';
 import type { McpToken } from '../server.js';
 import { getTask } from './work.js';
@@ -60,7 +61,7 @@ export async function commentTask(a: ExternalToolArgs<'comment_task'>, token: Mc
   const text = redact(a.text) as string;
   await db.transaction(async (tx) => {
     const [task] = await tx
-      .select({ id: s.tasks.id })
+      .select({ id: s.tasks.id, sourceId: s.tasks.sourceId })
       .from(s.tasks)
       .where(eq(s.tasks.id, a.task_id));
     if (!task) throw new NotFoundError('Task not found');
@@ -81,6 +82,9 @@ export async function commentTask(a: ExternalToolArgs<'comment_task'>, token: Mc
     }
     const body = redact(`**${token.name}** (Crewfloor): ${a.text}`);
     await enqueueOutbox(tx, a.task_id, 'comment', { body }, key);
+    // #94: a local task has no tracker; the comment joins its own thread in the drawer.
+    if (task.sourceId === LOCAL_TASK_SOURCE_ID)
+      await addLocalComment(tx, a.task_id, key, token.name, text);
   });
   return { ok: true, task_id: a.task_id };
 }

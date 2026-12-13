@@ -41,6 +41,8 @@ export const externalToolArgs = {
     status: z.enum(taskStatusSchema.options).optional(),
     title: title.optional(),
     description: z.string().max(30000).optional(),
+    // #94: the whole label list; sent back to the task's tracker like a board edit.
+    labels: z.array(z.string().trim().min(1).max(50)).max(20).optional(),
     goal_id: id.nullable().optional(),
   }),
   comment_task: z.object({

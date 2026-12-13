@@ -61,3 +61,22 @@ export function newestComments(read: TrackerComment[], more: boolean): CommentLi
     truncated: more || sorted.length > COMMENT_LIMIT,
   };
 }
+
+/**
+ * #94: the labels after a board edit: `current` minus `removeLabels` (never a `kept` one, such as a
+ * source's filter labels) plus `addLabels`, compared ignoring case. Undefined = nothing changes.
+ */
+export function applyLabelChange(
+  current: string[],
+  change: { addLabels: string[]; removeLabels: string[] },
+  kept: string[] = [],
+): string[] | undefined {
+  const key = (x: string) => x.toLowerCase();
+  const keep = new Set(kept.map(key));
+  const remove = new Set(change.removeLabels.map(key).filter((x) => !keep.has(x)));
+  const next = current.filter((x) => !remove.has(key(x)));
+  for (const label of change.addLabels)
+    if (!next.some((x) => key(x) === key(label))) next.push(label);
+  const same = next.length === current.length && next.every((x, i) => key(x) === key(current[i]));
+  return same ? undefined : next;
+}

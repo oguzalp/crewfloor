@@ -163,6 +163,39 @@ describe('GitHub updateStatus', () => {
   });
 });
 
+describe('GitHub updateFields (#94)', () => {
+  const issue = (labels: string[]) => ({
+    body: { ...fixture('issue-8659'), labels: labels.map((name) => ({ name })) },
+  });
+
+  it('patches title, body and the label list in one call and never drops a filter label', async () => {
+    const patched: unknown[] = [];
+    const { source } = fake({
+      [`GET ${ISSUE}`]: issue(['bug', 'enhancement', 'priority-3']),
+      [`PATCH ${ISSUE}`]: (body) => (patched.push(body), { body: {} }),
+    });
+    await source.updateFields('8659', {
+      title: 'New title',
+      description: 'New body',
+      addLabels: ['manual', 'BUG'],
+      removeLabels: ['priority-3', 'enhancement'],
+    });
+    expect(patched).toEqual([
+      { title: 'New title', body: 'New body', labels: ['bug', 'enhancement', 'manual'] },
+    ]);
+  });
+
+  it('sends no labels when the change is already applied', async () => {
+    const patched: unknown[] = [];
+    const { source } = fake({
+      [`GET ${ISSUE}`]: issue(['bug', 'manual']),
+      [`PATCH ${ISSUE}`]: (body) => (patched.push(body), { body: {} }),
+    });
+    await source.updateFields('8659', { title: 'T', addLabels: ['manual'], removeLabels: [] });
+    expect(patched).toEqual([{ title: 'T' }]);
+  });
+});
+
 describe('GitHub comment', () => {
   const comments = `GET ${ISSUE}/comments?per_page=100&page=1`;
 

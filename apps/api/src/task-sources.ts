@@ -40,7 +40,7 @@ const NEXT_SYNC = dsql`CASE
 async function insertOutbox(
   tx: Tx,
   taskId: string,
-  op: 'status' | 'comment' | 'link',
+  op: 'status' | 'comment' | 'link' | 'fields',
   payload: Record<string, unknown>,
   key: string | null,
 ) {
@@ -67,6 +67,43 @@ export async function enqueueStatus(tx: Tx, taskId: string, status: TaskStatus) 
       ),
     );
   await insertOutbox(tx, taskId, 'status', { status }, null);
+}
+
+type Synced = { title: string; description: string; labels: string[] };
+type Edited = { id: string; title: string; description: string; labels: string[] };
+
+/**
+ * #94: replaces the task's pending field push with the board's edits against the tracker's last
+ * imported values (`synced`): changed title and description, labels added and removed. Nothing
+ * left to send (say, after "Use tracker version") leaves no row. Same row rules as enqueueStatus.
+ */
+export async function enqueueFields(tx: Tx, task: Edited, synced: Synced) {
+  await tx
+    .delete(s.taskOutbox)
+    .where(
+      and(
+        eq(s.taskOutbox.taskId, task.id),
+        eq(s.taskOutbox.op, 'fields'),
+        isNull(s.taskOutbox.doneAt),
+      ),
+    );
+  const lower = (xs: string[]) => new Set(xs.map((x) => x.toLowerCase()));
+  const had = lower(synced.labels);
+  const has = lower(task.labels);
+  const payload = {
+    ...(task.title !== synced.title && { title: task.title }),
+    ...(task.description !== synced.description && { description: task.description }),
+    addLabels: task.labels.filter((l) => !had.has(l.toLowerCase())),
+    removeLabels: synced.labels.filter((l) => !has.has(l.toLowerCase())),
+  };
+  if (
+    payload.title === undefined &&
+    payload.description === undefined &&
+    !payload.addLabels.length &&
+    !payload.removeLabels.length
+  )
+    return;
+  await insertOutbox(tx, task.id, 'fields', payload, null);
 }
 
 /** At most one comment or link per `key`, however often it is called. */
@@ -350,7 +387,7 @@ export async function recordSyncFailure(sourceId: string, raw: unknown) {
 
 /**
  * Board edits, for every source (#93). A sync keeps an edited title, description or labels (see
- * `synced`); status is pushed back to the tracker.
+ * `synced`); they and status are pushed back to the tracker (#94).
  */
 export async function patchTask(id: string, raw: unknown) {
   const patch = patchSchema(taskSchema).parse(raw);
@@ -364,6 +401,10 @@ export async function patchTask(id: string, raw: unknown) {
     if (!task) throw new NotFoundError('Task not found');
     if (patch.goalId) await assertGoal(tx, patch.goalId);
     const [row] = await tx.update(s.tasks).set(patch).where(eq(s.tasks.id, id)).returning();
+    // #94: brief and label edits of an imported task go back to its tracker.
+    const briefEdit =
+      patch.title !== undefined || patch.description !== undefined || patch.labels !== undefined;
+    if (briefEdit && row.synced) await enqueueFields(tx, row, row.synced);
     // An unchanged status pushes nothing, so repeating the same edit changes nothing.
     if (patch.status && patch.status !== task.status) await enqueueStatus(tx, id, patch.status);
     return row;

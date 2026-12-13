@@ -18,8 +18,8 @@ type Comment = {
   error?: string | null;
 };
 
-/** Writes a comment to the tracker; the text stays in the box if the request fails. */
-function CommentForm({ taskId }: { taskId: string }) {
+/** Writes a comment (to the tracker, or the local thread); the text stays in the box if the request fails. */
+function CommentForm({ taskId, local }: { taskId: string; local: boolean }) {
   const { request, act, loading } = useWorkspace();
   const [body, setBody] = useState('');
   // Kept until the request succeeds, so a retry cannot post twice.
@@ -29,11 +29,14 @@ function CommentForm({ taskId }: { taskId: string }) {
       className="flex flex-col items-end gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        void act(async () => {
-          await request(`/tasks/${taskId}/comments`, { id, body });
-          setBody('');
-          setId(crypto.randomUUID());
-        }, 'Comment queued for the next sync');
+        void act(
+          async () => {
+            await request(`/tasks/${taskId}/comments`, { id, body });
+            setBody('');
+            setId(crypto.randomUUID());
+          },
+          local ? 'Comment added' : 'Comment queued for the next sync',
+        );
       }}
     >
       <label className="field w-full">
@@ -52,8 +55,8 @@ function CommentForm({ taskId }: { taskId: string }) {
   );
 }
 
-/** The tracker thread of a task (#220); reloaded on every workspace refresh. */
-export function TaskComments({ taskId }: { taskId: string }) {
+/** The task's thread: the tracker's (#220) or a local task's own (#94); reloaded on every refresh. */
+export function TaskComments({ taskId, local = false }: { taskId: string; local?: boolean }) {
   const { request, now, loading } = useWorkspace();
   const [comments, setComments] = useState<Comment[] | null>(null);
   const [error, setError] = useState('');
@@ -72,13 +75,17 @@ export function TaskComments({ taskId }: { taskId: string }) {
       <h3 className="text-sm font-semibold">Comments</h3>
       {error && <p className="subtle">Could not load comments: {error}</p>}
       {comments?.length === 0 && (
-        <EmptyState icon={MessageSquare} title="No comments in the tracker." className="py-6" />
+        <EmptyState
+          icon={MessageSquare}
+          title={local ? 'No comments yet.' : 'No comments in the tracker.'}
+          className="py-6"
+        />
       )}
       {comments?.map((c) => (
         <article key={c.id} className="flex flex-col gap-1 rounded-md bg-panel-2 p-3">
           <p className="text-xs text-muted">
             <span className="font-medium">{c.author}</span>
-            {c.origin === 'crewfloor' && ' · Crewfloor'} · {relative(c.createdAt)}
+            {c.origin === 'crewfloor' && !local && ' · Crewfloor'} · {relative(c.createdAt)}
             {c.updatedAt !== c.createdAt && ' · edited'}
             {c.unsent === 'sending' && ' · waiting for the next sync'}
             {c.unsent === 'failed' && ` · not sent: ${c.error}`}
@@ -86,7 +93,7 @@ export function TaskComments({ taskId }: { taskId: string }) {
           <Markdown text={c.body} />
         </article>
       ))}
-      <CommentForm key={taskId} taskId={taskId} />
+      <CommentForm key={taskId} taskId={taskId} local={local} />
     </section>
   );
 }

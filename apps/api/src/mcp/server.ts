@@ -61,7 +61,7 @@ const tools: Record<ExternalToolName, { description: string; run: Handler }> = {
   },
   update_task: {
     description:
-      'Change a task status, goal, title or description. A tracker task keeps its own title and description.',
+      "Change a task status, goal, title, description or labels (the whole list). A tracker task's edits are sent back to its tracker.",
     run: updateTask,
   },
   comment_task: {

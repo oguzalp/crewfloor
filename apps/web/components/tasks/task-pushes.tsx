@@ -10,7 +10,9 @@ const label = (p: Push) =>
     ? `Status change to ${p.status.replace('_', ' ')}`
     : p.op === 'link'
       ? 'Pull request link'
-      : 'Comment';
+      : p.op === 'fields'
+        ? 'Title, description or label change'
+        : 'Comment';
 
 /** Changes the tracker refused five times, with one Retry for all of them. */
 export function TaskPushes({ taskId }: { taskId: string }) {

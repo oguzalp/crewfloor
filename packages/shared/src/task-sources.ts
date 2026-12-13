@@ -78,11 +78,16 @@ export interface TaskSource {
   comment(externalId: string, body: string, key: string): Promise<void>;
   /** Must add at most one link per `key`, also when retried after a lost reply. */
   link(externalId: string, url: string, title: string, key: string): Promise<void>;
+  /**
+   * #94: writes board edits back: the given title and description, and adds or removes the given
+   * labels (others stay). Must be safe to repeat. A field the tracker has no place for throws.
+   */
+  updateFields(externalId: string, fields: TaskFields): Promise<void>;
   /** The newest `COMMENT_LIMIT` comments, oldest first; the whole thread each time, so edits and deletes show. */
   listComments(externalId: string): Promise<CommentList>;
 }
 
-export const outboxOps = ['status', 'comment', 'link'] as const;
+export const outboxOps = ['status', 'comment', 'link', 'fields'] as const;
 export const outboxItemSchema = z.object({
   id: z.guid(),
   externalId: z.string().min(1).max(200),
@@ -97,7 +102,15 @@ export const outboxPayloadSchemas = {
   status: z.object({ status: taskStatusSchema }),
   comment: z.object({ body: z.string().min(1).max(30000) }),
   link: z.object({ url: z.string().url().max(1000), title: z.string().max(200).optional() }),
+  // #94: board edits against the tracker's last imported values; labels as a change, not a set.
+  fields: z.object({
+    title: z.string().trim().min(1).max(200).optional(),
+    description: z.string().max(30000).optional(),
+    addLabels: z.array(z.string().trim().min(1).max(100)).max(20).default([]),
+    removeLabels: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
+  }),
 };
+export type TaskFields = z.infer<typeof outboxPayloadSchemas.fields>;
 
 /** Why a whole sync attempt failed (as opposed to one outbox item). */
 /** Names the sync lease a page or failure belongs to (#53); runners from before it send none. */

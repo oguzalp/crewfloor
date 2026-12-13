@@ -287,6 +287,68 @@ describe('Linear updateStatus', () => {
   });
 });
 
+describe('Linear updateFields (#94)', () => {
+  const labelsReply = {
+    body: {
+      data: {
+        issues: {
+          nodes: [
+            {
+              id: ISSUE,
+              labels: {
+                nodes: [
+                  { id: 'l-bug', name: 'Bug' },
+                  { id: 'l-ready', name: 'ready' },
+                ],
+              },
+              team: { id: 'team-1', labels: { nodes: [{ id: 'l-manual', name: 'Manual' }] } },
+            },
+          ],
+        },
+        issueLabels: { nodes: [{ id: 'l-ws', name: 'Workspace' }] },
+      },
+    },
+  };
+  const ok = { body: { data: { issueUpdate: { success: true } } } };
+
+  it('maps label names to ids, creates a missing label in the team, keeps filter labels', async () => {
+    const updates: any[] = [];
+    const created: any[] = [];
+    const { source } = fake(
+      {
+        IssueLabels: labelsReply,
+        CreateLabel: (v) => (
+          created.push(v.input),
+          { body: { data: { issueLabelCreate: { success: true, issueLabel: { id: 'l-new' } } } } }
+        ),
+        UpdateIssue: (v) => (updates.push(v), ok),
+      },
+      { ...config, labels: ['ready'] },
+    );
+    await source.updateFields(ISSUE, {
+      title: 'T',
+      addLabels: ['manual', 'Brand new'],
+      removeLabels: ['Bug', 'ready'],
+    });
+    expect(created).toEqual([{ name: 'Brand new', teamId: 'team-1' }]);
+    expect(updates).toEqual([
+      { id: ISSUE, input: { title: 'T', labelIds: ['l-ready', 'l-manual', 'l-new'] } },
+    ]);
+  });
+
+  it('sends only title and description without a label change, and fails on success false', async () => {
+    const updates: any[] = [];
+    const { source, calls } = fake({ UpdateIssue: (v) => (updates.push(v), ok) });
+    await source.updateFields(ISSUE, { description: 'D', addLabels: [], removeLabels: [] });
+    expect(updates).toEqual([{ id: ISSUE, input: { description: 'D' } }]);
+    expect(calls.map((c) => c.op)).toEqual(['UpdateIssue']);
+    const refused = fake({ UpdateIssue: { body: { data: { issueUpdate: { success: false } } } } });
+    await expect(
+      refused.source.updateFields(ISSUE, { title: 'x', addLabels: [], removeLabels: [] }),
+    ).rejects.toThrow('did not update');
+  });
+});
+
 describe('Linear comment', () => {
   it('derives a stable v4-shaped id per issue and key', () => {
     const a = uuidV4From(`${ISSUE}:run:1:result`);

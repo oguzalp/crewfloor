@@ -97,10 +97,34 @@ export async function postComment(taskId: string, raw: unknown) {
     .innerJoin(s.taskSources, eq(s.taskSources.id, s.tasks.sourceId))
     .where(eq(s.tasks.id, taskId));
   if (!task) throw new NotFoundError('Task not found');
-  if (task.kind === 'local') throw new Error('A local task has no tracker to comment in');
+  // #94: a local task keeps its comments here; the same id twice adds one comment.
+  if (task.kind === 'local') return addLocalComment(db, taskId, USER_KEY + id, 'You', body);
   await db
     .insert(s.taskOutbox)
     .values({ taskId, op: 'comment', payload: { body }, key: USER_KEY + id })
+    .onConflictDoNothing();
+}
+
+/** #94: a comment on a local task, stored as its thread; at most one per `key`. */
+export async function addLocalComment(
+  tx: Tx | typeof db,
+  taskId: string,
+  key: string,
+  author: string,
+  body: string,
+) {
+  const now = new Date();
+  await tx
+    .insert(s.taskComments)
+    .values({
+      taskId,
+      externalId: key,
+      author,
+      body,
+      createdAt: now,
+      updatedAt: now,
+      origin: 'crewfloor',
+    })
     .onConflictDoNothing();
 }
 

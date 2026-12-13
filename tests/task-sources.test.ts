@@ -22,6 +22,9 @@ function fakeSource(log: string[], pages = 1): TaskSource {
     link: async () => {
       throw new Error('link refused');
     },
+    updateFields: async (id) => {
+      log.push(`fields:${id}`);
+    },
     listComments: async (id) => {
       log.push(`comments:${id}`);
       return { comments: [], truncated: false };

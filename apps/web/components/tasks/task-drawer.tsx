@@ -132,9 +132,10 @@ export function TaskDrawer({ task, onClose }: { task: Row | null; onClose: () =>
                 <RefreshCw size={12} /> Sync now
               </Button>
               <TaskPushes key={task.id} taskId={task.id} />
-              <TaskComments taskId={task.id} />
             </>
           )}
+          {/* #94: local tasks keep their own thread; a tracker task's goes to its tracker. */}
+          <TaskComments taskId={task.id} local={!task.externalId} />
           <TaskDependencies key={`deps-${task.id}`} task={task} />
           <TaskWorkflow task={task} />
           <section className="flex flex-col gap-2">

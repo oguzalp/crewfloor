@@ -90,6 +90,7 @@ describe('Asana list', () => {
         title: 'Synthetic task 1',
         description: 'Goal\nSee https://example.com/spec',
         status: 'new',
+        labels: ['agent'],
       },
       expect.objectContaining({ externalId: '1201000000000002', status: 'review' }),
     ]);
@@ -175,6 +176,55 @@ describe('Asana updateStatus', () => {
     await expect(source.updateStatus(TASK, 'blocked')).rejects.toThrow(
       'Asana project has no section named "Blocked"',
     );
+  });
+});
+
+describe('Asana updateFields (#94)', () => {
+  const tagged = (tags: { gid: string; name: string }[]) => ({
+    body: { data: { ...fixture('tasks-first').data[0], tags } },
+  });
+
+  it('updates name and notes, adds a found or new tag, removes a tag, keeps the filter tag', async () => {
+    const writes: unknown[] = [];
+    const log = (call: Call) => (writes.push([call.route, call.body]), { body: { data: {} } });
+    const { source } = fake({
+      [GET]: tagged([
+        { gid: 't-agent', name: 'agent' },
+        { gid: 't-old', name: 'old' },
+      ]),
+      [`PUT /tasks/${TASK}`]: log,
+      [`GET /projects/${PROJECT}`]: { body: { data: { workspace: { gid: 'ws-1' } } } },
+      'GET /workspaces/ws-1/typeahead': ({ url }) => ({
+        body: {
+          data:
+            url.searchParams.get('query') === 'manual' ? [{ gid: 't-manual', name: 'Manual' }] : [],
+        },
+      }),
+      'POST /tags': (call) => (
+        writes.push([call.route, call.body]),
+        { body: { data: { gid: 't-new' } } }
+      ),
+      [`POST /tasks/${TASK}/addTag`]: log,
+      [`POST /tasks/${TASK}/removeTag`]: log,
+    });
+    await source.updateFields(TASK, {
+      title: 'Name',
+      description: 'Notes',
+      addLabels: ['manual', 'fresh'],
+      removeLabels: ['old', 'agent'],
+    });
+    expect(writes).toEqual([
+      [`PUT /tasks/${TASK}`, { data: { name: 'Name', notes: 'Notes' } }],
+      [`POST /tasks/${TASK}/addTag`, { data: { tag: 't-manual' } }],
+      ['POST /tags', { data: { name: 'fresh', workspace: 'ws-1' } }],
+      [`POST /tasks/${TASK}/addTag`, { data: { tag: 't-new' } }],
+      [`POST /tasks/${TASK}/removeTag`, { data: { tag: 't-old' } }],
+    ]);
+  });
+
+  it('imports tags as labels', async () => {
+    const { source } = fake({ [GET]: tagged([{ gid: 't-1', name: 'ready' }]) });
+    expect((await source.get(TASK))?.labels).toEqual(['ready']);
   });
 });
 
