@@ -31,7 +31,7 @@ describe.skipIf(!mcpTestsEnabled)('External MCP write tools on PostgreSQL (#177)
     [{ id: ids.source }] =
       await sql`INSERT INTO task_sources(name,kind,config,next_sync_at) VALUES(${'GH ' + tag},'github',${sql.json({ owner: 'acme', repo: 'app' })},'infinity') RETURNING id`;
     [{ id: ids.tracker }] =
-      await sql`INSERT INTO tasks(title,source_id,external_id,status) VALUES('Tracker task',${ids.source},${tag},'new') RETURNING id`;
+      await sql`INSERT INTO tasks(title,source_id,external_id,status,synced) VALUES('Tracker task',${ids.source},${tag},'new',${sql.json({ title: 'Tracker task', description: '', labels: [] })}) RETURNING id`;
     const token = await api.createToken({ name: 'Autoloop' });
     tokenId = token.id;
     client = await api.connect(token.token, { pin: '2026-07-28' });
@@ -149,6 +149,14 @@ describe.skipIf(!mcpTestsEnabled)('External MCP write tools on PostgreSQL (#177)
     expect(await outbox()).toBe(1);
   });
 
+  it('update_task labels a tracker task and queues the change for its tracker (#94)', async () => {
+    const done = await call('update_task', { task_id: ids.tracker, labels: ['manual'] });
+    expect(done.value.labels ?? done.value.task?.labels).toBeDefined();
+    const [row] =
+      await sql`SELECT payload FROM task_outbox WHERE task_id=${ids.tracker} AND op='fields' AND done_at IS NULL`;
+    expect(row.payload.addLabels).toEqual(['manual']);
+  });
+
   it('comment_task queues one tracker comment, and shows a local comment in get_task', async () => {
     const request_id = randomUUID();
     const args = { task_id: ids.tracker, text: 'Started on it', request_id };
@@ -170,5 +178,9 @@ describe.skipIf(!mcpTestsEnabled)('External MCP write tools on PostgreSQL (#177)
     const view = (await call('get_task', { task_id: local.id })).value;
     expect(view.comments).toEqual([expect.objectContaining({ text: 'Hello', author: 'Autoloop' })]);
     expect(await count(sql`SELECT count(*) n FROM task_outbox WHERE task_id=${local.id}`)).toBe(0);
+    // #94: and in the local task's own thread, shown in the drawer.
+    expect(await count(sql`SELECT count(*) n FROM task_comments WHERE task_id=${local.id}`)).toBe(
+      1,
+    );
   });
 });

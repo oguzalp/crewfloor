@@ -112,3 +112,21 @@ test('a failed push is visible and retryable', async ({ page }) => {
     await sql.end();
   }
 });
+
+// #94: a local task has its own thread in the drawer.
+test('a local task keeps its own comments', async ({ page }) => {
+  const title = `Local thread ${Date.now().toString(36)}`;
+  await page.goto('/tasks');
+  await signIn(page);
+  await expect(page.getByRole('heading', { name: 'Tasks', exact: true })).toBeVisible();
+  const created = await page.request.post('/api/v1/tasks', { data: { title } });
+  expect(created.ok()).toBeTruthy();
+  await page.reload();
+  await page.getByRole('button', { name: `Open task ${title}` }).click();
+  const thread = page.getByRole('region', { name: 'Comments' });
+  await expect(thread.getByText('No comments yet.')).toBeVisible();
+  await thread.getByRole('textbox', { name: 'Add a comment' }).fill('Note to self');
+  await thread.getByRole('button', { name: 'Comment' }).click();
+  await expect(thread.getByText('Note to self')).toBeVisible();
+  await expect(thread.getByText(/waiting for the next sync/)).toHaveCount(0);
+});

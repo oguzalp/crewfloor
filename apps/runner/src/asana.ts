@@ -41,7 +41,9 @@ const taskSchema = z
           .passthrough(),
       )
       .default([]),
-    tags: z.array(z.object({ name: z.string() }).passthrough()).default([]),
+    tags: z
+      .array(z.object({ gid: z.string().optional(), name: z.string() }).passthrough())
+      .default([]),
   })
   .passthrough();
 type Task = z.infer<typeof taskSchema>;
@@ -194,7 +196,44 @@ export function asanaTaskSource(
     title: (task.name ?? '').trim().slice(0, 200) || `Asana task ${task.gid}`,
     description: (task.notes ?? '').slice(0, 30000),
     status: statusOf(task),
+    // #94: tags are the task's labels, so a board label can go back as a tag.
+    labels: task.tags.map((t) => t.name.slice(0, 100)).slice(0, 100),
   });
+
+  /** #94: the gid of the workspace tag with this name, created when the workspace has none. */
+  let workspaceGid: string | undefined;
+  async function tagGid(name: string) {
+    if (!workspaceGid) {
+      const project = await read(
+        await call(
+          'get project',
+          'GET',
+          `/projects/${encodeURIComponent(config.projectGid)}?opt_fields=workspace.gid`,
+        ),
+        z.object({ data: z.object({ workspace: z.object({ gid: z.string() }) }) }),
+        'get project',
+      );
+      workspaceGid = project.data.workspace.gid;
+    }
+    const ws = encodeURIComponent(workspaceGid);
+    const found = await read(
+      await call(
+        'find tag',
+        'GET',
+        `/workspaces/${ws}/typeahead?resource_type=tag&count=50&query=${encodeURIComponent(name)}`,
+      ),
+      z.object({ data: z.array(z.object({ gid: z.string(), name: z.string() }).passthrough()) }),
+      'find tag',
+    );
+    const tag = found.data.find((t) => t.name.toLowerCase() === name.toLowerCase());
+    if (tag) return tag.gid;
+    const created = await read(
+      await call('create tag', 'POST', '/tags', { name, workspace: workspaceGid }),
+      z.object({ data: z.object({ gid: z.string() }) }),
+      'create tag',
+    );
+    return created.data.gid;
+  }
 
   async function getTask(gid: string) {
     const response = await call(
@@ -378,6 +417,30 @@ export function asanaTaskSource(
         await call('update task', 'PUT', `/tasks/${encodeURIComponent(task.gid)}`, {
           completed: status === 'done',
         });
+    },
+    // #94: name and notes in one update; tags added and removed one by one (each step is skipped
+    // when already applied, so a retry is harmless). The filter tag is never removed.
+    async updateFields(externalId, fields) {
+      const task = await getTask(externalId);
+      if (!task) throw new Error(`Asana task ${externalId} was not found`);
+      const gid = encodeURIComponent(task.gid);
+      if (fields.title !== undefined || fields.description !== undefined)
+        await call('update task', 'PUT', `/tasks/${gid}`, {
+          ...(fields.title !== undefined && { name: fields.title }),
+          ...(fields.description !== undefined && { notes: fields.description }),
+        });
+      const key = (x: string) => x.toLowerCase();
+      const has = (name: string) => task.tags.find((t) => key(t.name) === key(name));
+      for (const name of fields.addLabels)
+        if (!has(name))
+          await call('add tag', 'POST', `/tasks/${gid}/addTag`, { tag: await tagGid(name) });
+      for (const name of fields.removeLabels) {
+        const tag = has(name);
+        if (!tag || (config.tag && key(config.tag) === key(name))) continue;
+        await call('remove tag', 'POST', `/tasks/${gid}/removeTag`, {
+          tag: tag.gid ?? (await tagGid(name)),
+        });
+      }
     },
     comment,
     link: (externalId, url, title, key) => comment(externalId, `[${title}](${url})`, key),

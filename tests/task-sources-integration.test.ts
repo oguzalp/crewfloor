@@ -63,6 +63,19 @@ function fakeTracker() {
     link: async (id) => {
       calls.push(`link:${id}`);
     },
+    updateFields: async (id, fields) => {
+      calls.push(`fields:${id}`);
+      const current = items.get(id)!.task;
+      const drop = new Set(fields.removeLabels);
+      const labels = (current.labels ?? []).filter((l) => !drop.has(l));
+      for (const l of fields.addLabels) if (!labels.includes(l)) labels.push(l);
+      put({
+        ...current,
+        ...(fields.title !== undefined && { title: fields.title }),
+        ...(fields.description !== undefined && { description: fields.description }),
+        labels,
+      });
+    },
     listComments: async (id) => {
       const thread = threads.get(id);
       if (thread instanceof Error) throw thread;
@@ -245,6 +258,73 @@ describe.skipIf(!enabled)('Task sources on PostgreSQL', () => {
       title: 'Local edit',
       description: 'new brief',
     });
+  });
+
+  it('#94: writes board edits back as one fields push; the board then follows the tracker again', async () => {
+    const sourceId = await newSource();
+    const tracker = fakeTracker();
+    tracker.task(1, { labels: ['bug', 'p2'] });
+    await sync(sourceId, tracker);
+    const id = await taskId(sourceId, 'ISSUE-1');
+    await send('PATCH', `/tasks/${id}`, { title: 'Board title', labels: ['bug', 'manual'] });
+    await send('PATCH', `/tasks/${id}`, { description: 'Board body' });
+    expect(await pendingOutbox(id)).toMatchObject([
+      {
+        op: 'fields',
+        payload: {
+          title: 'Board title',
+          description: 'Board body',
+          addLabels: ['manual'],
+          removeLabels: ['p2'],
+        },
+      },
+    ]);
+    await sync(sourceId, tracker);
+    expect(tracker.calls).toContain('fields:ISSUE-1');
+    expect(tracker.items.get('ISSUE-1')!.task).toMatchObject({
+      title: 'Board title',
+      description: 'Board body',
+      labels: ['bug', 'manual'],
+    });
+    expect(await pendingOutbox(id)).toHaveLength(0);
+    await sync(sourceId, tracker);
+    const [row] = await sql`SELECT title, labels, synced FROM tasks WHERE id=${id}`;
+    expect(row.synced).toEqual({
+      title: 'Board title',
+      description: 'Board body',
+      labels: ['bug', 'manual'],
+    });
+    // Now unedited, so a tracker change comes through.
+    tracker.task(1, { title: 'Upstream again', labels: ['bug', 'manual'] });
+    await sync(sourceId, tracker);
+    expect((await sql`SELECT title FROM tasks WHERE id=${id}`)[0].title).toBe('Upstream again');
+  });
+
+  it('#94: going back to the tracker version drops the pending fields push', async () => {
+    const sourceId = await newSource();
+    const tracker = fakeTracker();
+    tracker.task(1);
+    await sync(sourceId, tracker);
+    const id = await taskId(sourceId, 'ISSUE-1');
+    await send('PATCH', `/tasks/${id}`, { title: 'Mine' });
+    expect(await pendingOutbox(id)).toHaveLength(1);
+    await send('PATCH', `/tasks/${id}`, { title: 'Issue 1' });
+    expect(await pendingOutbox(id)).toHaveLength(0);
+  });
+
+  it('#94: a local task keeps its own comments, once per id', async () => {
+    const [local] =
+      await sql`INSERT INTO tasks(title) VALUES(${'Local comments ' + randomUUID()}) RETURNING id`;
+    const id = randomUUID();
+    for (let i = 0; i < 2; i++)
+      expect((await send('POST', `/tasks/${local.id}/comments`, { id, body: 'Hi' })).status).toBe(
+        202,
+      );
+    const thread = await send('GET', `/tasks/${local.id}/comments`);
+
+    expect(thread.json).toEqual([
+      expect.objectContaining({ author: 'You', body: 'Hi', origin: 'crewfloor' }),
+    ]);
   });
 
   it('pushes a local status change and keeps it while pending', async () => {

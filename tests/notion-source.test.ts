@@ -194,6 +194,22 @@ describe('Notion get and status', () => {
   });
 });
 
+describe('Notion updateFields (#94)', () => {
+  it('writes the title to the title property and reports a description or labels it cannot take', async () => {
+    const { source, calls } = fake({
+      [PAGE_ROUTE]: pageWith('Done'),
+      [`PATCH /pages/${PAGE}`]: { body: {} },
+    });
+    await source.updateFields(PAGE, { title: 'Renamed', addLabels: [], removeLabels: [] });
+    expect(calls.at(-1)).toMatchObject({
+      body: { properties: { Name: { title: [{ type: 'text', text: { content: 'Renamed' } }] } } },
+    });
+    await expect(
+      source.updateFields(PAGE, { description: 'x', addLabels: ['a'], removeLabels: [] }),
+    ).rejects.toThrow('Notion takes only the title; the description and labels stay on the board');
+  });
+});
+
 describe('Notion comments', () => {
   const COMMENTS = 'GET /comments';
   it('posts once per key and skips when the ref line is already there', async () => {

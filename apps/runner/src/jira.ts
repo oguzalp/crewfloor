@@ -513,6 +513,35 @@ export function jiraTaskSource(
         transition: { id: target.id },
       });
     },
+    // #94: summary, description (Markdown to ADF) and label add/remove in one edit; Jira creates
+    // a label on first use. Filter labels are never removed.
+    async updateFields(externalId, fields) {
+      const keep = new Set(config.labels.map((x) => x.toLowerCase()));
+      const update = [
+        ...fields.addLabels.map((x) => ({ add: x })),
+        ...fields.removeLabels
+          .filter((x) => !keep.has(x.toLowerCase()))
+          .map((x) => ({ remove: x })),
+      ];
+      const edit = {
+        fields: {
+          ...(fields.title !== undefined && { summary: fields.title }),
+          ...(fields.description !== undefined && {
+            description: markdownToAdf(fields.description),
+          }),
+        },
+        ...(update.length && { update: { labels: update } }),
+      };
+      if (!Object.keys(edit.fields).length && !update.length) return;
+      const response = await call(
+        'edit issue',
+        'PUT',
+        `/rest/api/3/issue/${encodeURIComponent(externalId)}`,
+        edit,
+        true,
+      );
+      if (response.status === 404) throw new Error(`Jira issue ${externalId} was not found`);
+    },
     comment,
     link,
     listComments,

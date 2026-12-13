@@ -42,6 +42,8 @@ async function push(source: TaskSource, item: OutboxItem) {
     const { status } = outboxPayloadSchemas.status.parse(item.payload);
     return source.updateStatus(item.externalId, status);
   }
+  if (item.op === 'fields')
+    return source.updateFields(item.externalId, outboxPayloadSchemas.fields.parse(item.payload));
   if (!item.key) throw new Error(`An outbound ${item.op} needs an idempotency key`);
   if (item.op === 'comment') {
     const { body } = outboxPayloadSchemas.comment.parse(item.payload);
