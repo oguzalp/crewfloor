@@ -3,7 +3,7 @@ import { findCycle } from './workflows';
 
 const label = z.string().trim().min(1).max(50);
 
-/** Narrows the source's imported tasks; every given field must match. */
+/** Narrows the batch's tasks; every given field must match. */
 export const batchFilterSchema = z
   .object({
     milestone: z.number().int().positive().optional(),
@@ -15,7 +15,8 @@ export type BatchFilter = z.infer<typeof batchFilterSchema>;
 
 export const batchCreateSchema = z.object({
   name: z.string().trim().min(1).max(100).default('Backlog'),
-  sourceId: z.guid(),
+  // #93: omitted or null = every task on the board, from every source.
+  sourceId: z.guid().nullable().default(null),
   filter: batchFilterSchema.default({}),
   projectId: z.guid(),
   workflowId: z.guid(),
@@ -24,6 +25,8 @@ export const batchCreateSchema = z.object({
   excludeLabels: z.array(label).max(20).default(['manual', 'gate']),
   // #65: stay open and append tasks that match later; ends only by Cancel.
   rolling: z.boolean().default(false),
+  // #93: take at most this many tasks (skipped ones do not count); null = no limit.
+  maxTasks: z.number().int().min(1).max(500).nullable().default(null),
   start: z.boolean().default(false),
 });
 export type BatchCreate = z.input<typeof batchCreateSchema>;

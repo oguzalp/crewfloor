@@ -6,7 +6,7 @@ import { MarkdownEditor } from '../ui/markdown-editor';
 
 type Row = Record<string, any>;
 
-// Ported from the classic "New task" dialog; with `task` it edits a local task's brief.
+// Ported from the classic "New task" dialog; with `task` it edits any task's brief (#93).
 export function TaskDialog({
   open,
   onClose,

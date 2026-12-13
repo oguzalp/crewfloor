@@ -73,6 +73,8 @@ export const tasks = pgTable(
     goalId: uuid('goal_id').references((): AnyPgColumn => goals.id, { onDelete: 'set null' }),
     labels: text('labels').array().notNull().default([]),
     milestone: integer('milestone'),
+    // #93: the tracker's last imported title, description and labels; null for local tasks.
+    synced: jsonb('synced').$type<{ title: string; description: string; labels: string[] }>(),
     parentId: uuid('parent_id').references((): AnyPgColumn => tasks.id, { onDelete: 'set null' }),
     // Archived by the user: off the board, triggers and batches; runs and history stay (0055).
     archivedAt: timestamp('archived_at', { withTimezone: true }),

@@ -15,6 +15,7 @@ import { mergeRuns, useRunsPage } from '../runs/use-runs-page';
 import { TaskActions } from './task-actions';
 import { TaskDependencies } from './task-dependencies';
 import { TaskWorkflow } from './task-workflow';
+import { EditedHere } from './edited-here';
 import { taskKey } from './task-key';
 
 type Row = Record<string, any>;
@@ -95,23 +96,20 @@ export function TaskDrawer({ task, onClose }: { task: Row | null; onClose: () =>
                 {task.labels.map((l: string) => (
                   <span key={l} className="task-chip">
                     {l}
-                    {/* #70: a local task's labels are its own; a tracker owns the others. */}
-                    {!task.externalId && (
-                      <button
-                        type="button"
-                        className="ml-1 text-muted hover:text-foreground"
-                        aria-label={`Remove label ${l}`}
-                        onClick={() =>
-                          patch({ labels: task.labels.filter((x: string) => x !== l) })
-                        }
-                      >
-                        ×
-                      </button>
-                    )}
+                    {/* #93: every task's labels are edited on the board. */}
+                    <button
+                      type="button"
+                      className="ml-1 text-muted hover:text-foreground"
+                      aria-label={`Remove label ${l}`}
+                      onClick={() => patch({ labels: task.labels.filter((x: string) => x !== l) })}
+                    >
+                      ×
+                    </button>
                   </span>
                 ))}
               </div>
             )}
+            <EditedHere task={task} onReset={patch} />
             {task.description ? (
               <Markdown text={task.description} />
             ) : (
