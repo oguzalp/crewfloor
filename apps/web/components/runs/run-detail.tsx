@@ -10,6 +10,7 @@ import { ended, short } from '../shell/lib/format';
 import { useOpenApprovals } from '../shell/side-panel';
 import { useWorkspace } from '../shell/workspace';
 import { ContinueForm } from './continue-form';
+import { RunPrompt } from './run-prompt';
 import { RunSections } from './run-sections';
 import { Markdown } from '../ui/markdown';
 import { findProject } from '../shell/lib/snapshot';
@@ -77,7 +78,7 @@ export function RunDetail({ id }: { id: string }) {
       <div className="run-detail-header">
         <ProviderIcon name={run.provider} />
         <div>
-          <h3>{run.prompt}</h3>
+          <RunPrompt prompt={run.prompt} />
           <small>
             {projectName} · {short(run.id)}
           </small>

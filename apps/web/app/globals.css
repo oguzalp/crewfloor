@@ -1296,6 +1296,13 @@ button.task-card .task-meta .badge {
   line-height: 1.6;
   white-space: pre-wrap;
 }
+.run-detail-header h3.run-prompt-folded {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
 .run-detail-header small {
   color: var(--faint);
   font-size: var(--text-sm);
