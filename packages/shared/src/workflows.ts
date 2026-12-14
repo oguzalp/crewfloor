@@ -189,7 +189,11 @@ export type Verdict = 'pass' | 'fail';
 
 /** The last line that reads `VERDICT: pass|fail` (markdown emphasis allowed); null when none. */
 export function parseVerdict(text: string): Verdict | null {
-  const lines = text.matchAll(/^[\s>*_`]*verdict[\s*_`]*:[\s*_`]*(pass|fail)[\s*_`.!]*$/gim);
+  // The verdict may close its line, or be followed by a reason after punctuation
+  // ("VERDICT: fail. Finding 2 is open"), as agents often write it.
+  const lines = text.matchAll(
+    /^[\s>*_`]*verdict[\s*_`]*:[\s*_`]*(pass|fail)\b[*_`]*(?:[\s.!]*$|\s*[.:;,(—–-]\s.*$)/gim,
+  );
   const last = [...lines].at(-1)?.[1]?.toLowerCase();
   return last === 'pass' || last === 'fail' ? last : null;
 }
