@@ -18,6 +18,8 @@ export type Snapshot = {
   agentTemplates: Row[];
   goals: Row[];
   hostPlugins: HostPluginRow[];
+  /** #100: plan usage per sign-in (Claude's 5-hour window), as the provider last reported it. */
+  providerLimits?: Row[];
 };
 export const emptySnapshot: Snapshot = {
   projects: [],
@@ -36,6 +38,7 @@ export const emptySnapshot: Snapshot = {
   agentTemplates: [],
   goals: [],
   hostPlugins: [],
+  providerLimits: [],
 };
 
 /** A project by id, archived ones included, for names on history (runs, chats, workflows). */

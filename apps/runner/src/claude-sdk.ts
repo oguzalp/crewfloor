@@ -200,7 +200,12 @@ export function createClaudeSdkAdapter(query: QueryFn = sdkQuery): AgentAdapter 
           await emitProviderEvent(message, context, state, input);
           if (message.type === 'result') {
             sawResult = true;
-            resultError = await emitResult(message, context, { costSource: 'provider_estimate' });
+            resultError = await emitResult(
+              message,
+              context,
+              { costSource: 'provider_estimate' },
+              state,
+            );
           }
         }
       } catch (error) {

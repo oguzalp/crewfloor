@@ -8,8 +8,16 @@ export function createEventState() {
     streamed: new Set<string>(),
     baselineSent: false,
     taskTitles: new Map<string, string>(),
+    // #100: the last plan rate-limit status Claude reported (subscription sign-in only).
+    rateLimit: null as RateLimitInfo | null,
   };
 }
+type RateLimitInfo = {
+  status?: string;
+  resetsAt?: number;
+  rateLimitType?: string;
+  utilization?: number;
+};
 export type EventState = ReturnType<typeof createEventState>;
 
 /** Init frames that publish `effort` carry the level after model downgrades; else the sent one. */
@@ -24,6 +32,18 @@ export async function emitProviderEvent(
   state: EventState,
   input: RunInput,
 ) {
+  // #100: plan usage (5-hour, 7-day windows) as Claude reports it; the API keeps the latest per sign-in.
+  if (message.type === 'rate_limit_event' && message.rate_limit_info) {
+    const info = message.rate_limit_info as RateLimitInfo;
+    state.rateLimit = info;
+    await context.emit('rate_limit', {
+      status: info.status ?? null,
+      window: info.rateLimitType ?? null,
+      utilization: typeof info.utilization === 'number' ? info.utilization : null,
+      resetsAt: resetIso(info.resetsAt),
+    });
+    return;
+  }
   if (message.type === 'stream_event' && message.event?.type === 'message_start')
     state.streamingMessageId = message.event.message?.id || '';
   if (
@@ -145,11 +165,38 @@ export async function emitProviderEvent(
 /** Claude stopped itself at the run's `maxBudgetUsd`; the runner reports it as `reason: budget`. */
 export class BudgetStop extends Error {}
 
+/**
+ * #100: the provider refused the run because a plan usage limit is used up. Not a failure of the
+ * work: the runner reports `reason: provider_limit` and the API holds and resumes at `resetsAt`.
+ */
+export class ProviderLimitStop extends Error {
+  constructor(
+    message: string,
+    readonly resetsAt: string | null = null,
+  ) {
+    super(message);
+  }
+}
+// Claude: "You've hit your 5-hour limit · resets 9pm"; Codex: "You've hit your usage limit".
+const limitText = /hit your [\w\s-]*limit|usage limit|limit reached|rate[ _-]?limit/i;
+/** A provider error that is a usage limit, or null. */
+export function providerLimitFrom(error: unknown, resetsAt: string | null = null) {
+  if (error instanceof ProviderLimitStop) return error;
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return limitText.test(message) ? new ProviderLimitStop(message, resetsAt) : null;
+}
+// Claude sends epoch seconds; a value that looks like milliseconds is taken as is.
+function resetIso(value: unknown) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return null;
+  return new Date(value < 1e12 ? value * 1000 : value).toISOString();
+}
+
 /** Emits the run's reported usage; returns the run's failure, or undefined on success. */
 export async function emitResult(
   message: any,
   context: AdapterContext,
   extra: Record<string, unknown> = {},
+  state?: EventState,
 ) {
   await context.emit('usage', {
     ...message.usage,
@@ -159,7 +206,10 @@ export async function emitResult(
   });
   const text = (message.errors || [message.result || 'Claude run failed']).join('; ');
   if (message.subtype === 'error_max_budget_usd') return new BudgetStop(text);
-  return message.is_error ? new Error(text) : undefined;
+  if (!message.is_error) return undefined;
+  const resetsAt = resetIso(state?.rateLimit?.resetsAt);
+  if (state?.rateLimit?.status === 'rejected') return new ProviderLimitStop(text, resetsAt);
+  return providerLimitFrom(new Error(text), resetsAt) ?? new Error(text);
 }
 
 /** Tools a run allows without asking: the platform tools and the agent's Bash rules (#26). */

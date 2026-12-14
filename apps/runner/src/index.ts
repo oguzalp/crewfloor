@@ -19,7 +19,7 @@ import { prepareWorkspace, exec, githubRepo, validateProject } from './workspace
 import { runSetupCommand } from './setup-command.js';
 import { codexAdapter, discoverCodex, CODEX_TESTED_VERSION } from './codex.js';
 import { claudeAdapter, CLAUDE_TESTED_VERSION } from './claude.js';
-import { BudgetStop } from './claude-events.js';
+import { BudgetStop, providerLimitFrom } from './claude-events.js';
 import { claudeSdkAdapter, CLAUDE_SDK_TESTED_VERSION, usesClaudeSdk } from './claude-sdk.js';
 import { openrouterAdapter } from './openrouter.js';
 import { discoverSkills, readDiscoveredSkill, installHooks } from './observe.js';
@@ -303,11 +303,14 @@ async function execute(command: any) {
             ...(await workspace.diff().catch(() => ({ text: 'Diff unavailable' }))),
             path: workspace.cwd,
           });
+        // #100: a used-up plan limit holds the work until the reset; it is not a failure of the work.
+        const limit = controller.signal.aborted ? null : providerLimitFrom(e);
         await emit(input.id, 'status', {
           status: controller.signal.aborted ? 'cancelled' : 'failed',
           error: e.message,
           // A budget stop is final: the API marks the run, it is never retried.
           ...(e instanceof BudgetStop ? { reason: 'budget' } : {}),
+          ...(limit ? { reason: 'provider_limit', resetsAt: limit.resetsAt } : {}),
         });
       } finally {
         await workspace?.release();

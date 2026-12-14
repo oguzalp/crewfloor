@@ -1,4 +1,5 @@
 'use client';
+import { ProviderLimitAlert } from '../settings/plan-usage';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -169,6 +170,7 @@ export function RunDetail({ id }: { id: string }) {
           Waiting for a free slot: the parallel run limit in Settings is reached.
         </div>
       )}
+      <ProviderLimitAlert run={run} />
       {run.status === 'queued' && run.reason === 'agent_busy' && (
         <div className="alert">Waiting for its agent: the agent is at its parallel run limit.</div>
       )}

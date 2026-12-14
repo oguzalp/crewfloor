@@ -1,3 +1,4 @@
+import { listProviderLimits } from './provider-limits.js';
 import express from 'express';
 import { z } from 'zod';
 import { desc, eq, gt, and, isNull, isNotNull } from 'drizzle-orm';
@@ -134,6 +135,7 @@ app.get('/api/v1/state', async (_req, res) => {
     agentTemplates,
     goals,
     hostPlugins,
+    providerLimits,
   ] = await Promise.all([
     db.select().from(s.projects),
     db.select().from(s.tasks).where(isNull(s.tasks.archivedAt)).orderBy(desc(s.tasks.createdAt)),
@@ -160,6 +162,7 @@ app.get('/api/v1/state', async (_req, res) => {
     db.select().from(s.agentTemplates).orderBy(s.agentTemplates.name),
     listGoals(),
     listHostPlugins(),
+    listProviderLimits(),
   ]);
   res.json({
     // Pickers read `projects`; archived ones are only for names and the Settings list.
@@ -179,6 +182,8 @@ app.get('/api/v1/state', async (_req, res) => {
     agentTemplates,
     goals,
     hostPlugins,
+    // #100: plan usage per sign-in, as the providers last reported it.
+    providerLimits,
   });
 });
 app.use('/api/v1', agentRoutes);

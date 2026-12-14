@@ -3,6 +3,7 @@ import { ShieldCheck } from 'lucide-react';
 import { PanelHeading, ProviderIcon, StatusBadge } from '../shell/common';
 import { relative, runnerOnline } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
+import { PlanUsage } from './plan-usage';
 
 type Row = Record<string, any>;
 
@@ -44,6 +45,7 @@ export function ProvidersPanel() {
           </div>
         ))}
       </div>
+      <PlanUsage />
       <div className="policy-list">
         <h3 className="text-sm font-medium">Project roots</h3>
         {runner?.projectRoots?.length ? (

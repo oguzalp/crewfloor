@@ -189,7 +189,7 @@ export async function startStep(
       : await pickAgent(tx, step.target, killSwitch);
   if (!agent) return wait(tx, inst.id, 'no_agent');
   // Committed events of a finished run; read on the ORM pool, which handoffFor() is written for.
-  const handoff = inst.current_run_id ? await handoffFor(db, inst.current_run_id) : '';
+  const handoff = inst.current_run_id ? await stepInput(tx, inst) : '';
   const prompt = renderStepPrompt(
     step.prompt_template,
     { title: task.title, description: task.description, url: task.external_url },
@@ -230,6 +230,32 @@ export async function startStep(
     branched,
   );
   await tx`UPDATE workflow_instances SET status='running', reason=NULL, error=NULL, current_run_id=${run.id}, updated_at=now() WHERE id=${inst.id}`;
+}
+
+/**
+ * What a step is handed. Normally the previous step's answer. When the step runs again after its
+ * own run stopped (a provider limit, #100, or Try again), it gets what that run was handed, not
+ * the stopped run's own answer, plus a note that earlier work may be in the worktree.
+ */
+async function stepInput(tx: TransactionSql, inst: Instance) {
+  const chain = await tx<{ id: string; stepId: string | null; reason: string | null }[]>`
+    WITH RECURSIVE back AS (
+      SELECT r.id, r.input->>'stepId' AS step_id, r.reason, 0 AS n FROM runs r
+      WHERE r.id = ${inst.current_run_id}
+      UNION ALL
+      SELECT h.from_run_id, r.input->>'stepId', r.reason, b.n + 1 FROM back b
+      JOIN handoffs h ON h.to_run_id = b.id JOIN runs r ON r.id = h.from_run_id
+      WHERE b.step_id = ${inst.current_step_id} AND b.n < 20
+    )
+    SELECT id, step_id AS "stepId", reason FROM back ORDER BY n`;
+  const [last] = chain;
+  if (!last || last.stepId !== inst.current_step_id) return handoffFor(db, inst.current_run_id!);
+  const source = chain.find((x) => x.stepId !== inst.current_step_id);
+  const handed = source ? await handoffFor(db, source.id) : '';
+  const why =
+    last.reason === 'provider_limit' ? "it reached the provider's usage limit" : 'it stopped';
+  const note = `An earlier attempt at this step did not finish (${why}). Its work may already be in the worktree or on the branch: check it and continue from there.`;
+  return handed ? `${handed}\n\n${note}` : note;
 }
 
 /**

@@ -181,7 +181,7 @@ async function runCli(
         await emitProviderEvent(message, context, state, input);
         if (message.type === 'result') {
           sawResult = true;
-          resultError = await emitResult(message, context);
+          resultError = await emitResult(message, context, {}, state);
           child.stdin.end();
         }
       })
