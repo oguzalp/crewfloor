@@ -255,12 +255,20 @@ export function jiraTaskSource(
       .slice(0, 50),
   });
 
+  const listed = new Set(config.statuses.map((x) => x.toLowerCase()));
+  const inFilter = (issue: Issue) =>
+    !listed.size ||
+    listed.has(issue.fields.status.name.toLowerCase()) ||
+    issue.fields.status.statusCategory.key === 'done';
+
   function jql(minutes: number | null) {
     const clauses = [
       `project = ${quote(config.projectKey)}`,
       ...config.labels.map((x) => `labels = ${quote(x)}`),
       // Done stays visible, so an issue that leaves the listed statuses by closing still syncs.
-      ...(config.statuses.length
+      // Later passes read every status: an issue moved out of them (To Do → In Progress) still
+      // updates its task, marked `updateOnly` so it is never imported.
+      ...(config.statuses.length && minutes === null
         ? [`(status in (${config.statuses.map(quote).join(', ')}) OR statusCategory = Done)`]
         : []),
       // The first pass imports open issues; later passes re-read every status since.
@@ -448,7 +456,9 @@ export function jiraTaskSource(
         cursor.after === null
           ? (Number.isNaN(date.getTime()) ? new Date() : date).toISOString()
           : cursor.passStart;
-      const tasks = data.issues.map(toTask);
+      const tasks = data.issues.map((issue) =>
+        inFilter(issue) ? toTask(issue) : { ...toTask(issue), updateOnly: true },
+      );
       if (data.nextPageToken && data.isLast !== true)
         return {
           tasks,

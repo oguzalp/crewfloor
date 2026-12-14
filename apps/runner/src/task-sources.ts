@@ -135,7 +135,8 @@ async function pullMatching(
   for (let page = 0; page < MAX_PAGES; page++) {
     const result = await source.list(cursor);
     await post(command.sourceId, result);
-    for (const task of result.tasks) threads.add(task.externalId);
+    // An item outside the filter only updates a task; active ones have their comments read anyway.
+    for (const task of result.tasks) if (!task.updateOnly) threads.add(task.externalId);
     cursor = result.cursor;
     if (result.done) break;
   }

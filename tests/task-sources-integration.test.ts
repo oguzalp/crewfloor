@@ -260,6 +260,19 @@ describe.skipIf(!enabled)('Task sources on PostgreSQL', () => {
     });
   });
 
+  it('updates a known task that left the filter, and never imports an unknown one', async () => {
+    const sourceId = await newSource();
+    const tracker = fakeTracker();
+    tracker.task(1);
+    await sync(sourceId, tracker);
+    // Moved out of the filter (Todo → In Progress); another issue outside it was never imported.
+    tracker.task(1, { status: 'in_progress', updateOnly: true });
+    tracker.task(2, { status: 'in_progress', updateOnly: true });
+    await sync(sourceId, tracker);
+    const rows = await tasksOf(sourceId);
+    expect(rows.map((x: any) => [x.external_id, x.status])).toEqual([['ISSUE-1', 'in_progress']]);
+  });
+
   it('#94: writes board edits back as one fields push; the board then follows the tracker again', async () => {
     const sourceId = await newSource();
     const tracker = fakeTracker();

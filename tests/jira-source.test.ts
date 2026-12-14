@@ -127,6 +127,18 @@ describe('Jira list', () => {
     );
   });
 
+  it('re-reads every status on a later pass and marks issues outside the list update-only', async () => {
+    const { source, calls } = fake(
+      { [SEARCH]: { body: fixture('search-last') } },
+      { ...config, labels: [], statuses: ['To Do'] },
+    );
+    const first = await source.list(null);
+    const later = await source.list(first.cursor);
+    expect(calls[1].url.searchParams.get('jql')).not.toContain('status in');
+    // "Doing" left the list; "Won't do" is done, which stays visible.
+    expect(later.tasks.map((x) => x.updateOnly ?? false)).toEqual([true, false]);
+  });
+
   it('starts a new pass from an unreadable cursor', async () => {
     const { source, calls } = fake({ [SEARCH]: { body: fixture('search-last') } });
     await source.list('{"broken"');

@@ -268,6 +268,15 @@ export function linearTaskSource(
       : []),
     ...(config.excludeStates.length ? [{ state: { name: { nin: config.excludeStates } } }] : []),
   ];
+  /** Whether an issue passes the source's own filter (labels, excluded labels and states). */
+  const matches = (issue: Issue) => {
+    const names = (issue.labels?.nodes ?? []).map((x) => x.name);
+    return (
+      config.labels.every((x) => names.includes(x)) &&
+      !names.some((x) => config.excludeLabels.includes(x)) &&
+      !config.excludeStates.includes(issue.state.name)
+    );
+  };
   const findIssues = async (filter: object, first: number, after: string | null) =>
     (await gql('FindIssues', FIND_ISSUES, { filter, first, after }, foundSchema)).data.issues;
 
@@ -365,21 +374,24 @@ export function linearTaskSource(
     search,
     async list(rawCursor) {
       const cursor = parseCursor(rawCursor);
-      const filter = {
-        team: { key: { eq: config.teamKey } },
-        project: { id: { eq: config.projectId } },
-        ...(config.labels.length || excluded.length
+      // The first pass imports open issues that match the filter. Later passes re-read every
+      // issue updated since, filter or not: one that left it (Todo → In Progress while only Todo
+      // is imported) must still update its task, or a status trigger never sees the move.
+      const narrow =
+        config.labels.length || excluded.length
           ? {
               and: [
                 ...config.labels.map((name) => ({ labels: { some: { name: { eq: name } } } })),
                 ...excluded,
               ],
             }
-          : {}),
-        // The first pass imports open issues only; later passes re-read every state since.
+          : {};
+      const filter = {
+        team: { key: { eq: config.teamKey } },
+        project: { id: { eq: config.projectId } },
         ...(cursor.since
           ? { updatedAt: { gte: cursor.since } }
-          : { state: { type: { nin: CLOSED_TYPES } } }),
+          : { ...narrow, state: { type: { nin: CLOSED_TYPES } } }),
       };
       const { data, response } = await gql(
         'ListIssues',
@@ -393,7 +405,9 @@ export function linearTaskSource(
         cursor.after === null
           ? (Number.isNaN(date.getTime()) ? new Date() : date).toISOString()
           : cursor.passStart;
-      const tasks = data.issues.nodes.map(toTask);
+      const tasks = data.issues.nodes.map((issue) =>
+        matches(issue) ? toTask(issue) : { ...toTask(issue), updateOnly: true },
+      );
       const { hasNextPage, endCursor } = data.issues.pageInfo;
       // Pages follow `createdAt`, which never changes; the next pass re-reads anything updated
       // since this one started, so an issue edited mid-pass is not lost.
