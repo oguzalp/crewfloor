@@ -228,6 +228,25 @@ export async function listBatches() {
   return Promise.all(rows.map((r) => getBatch(r.id)));
 }
 
+/**
+ * Deletes an ended (done or cancelled) batch and its item list. Its tasks, workflow instances
+ * and runs stay; only the batch record goes. An open batch must be cancelled first.
+ */
+export async function deleteBatch(id: string) {
+  const [gone] = await sql`DELETE FROM batches WHERE id=${id} AND status IN ('done','cancelled')
+    RETURNING id`;
+  if (gone) return;
+  const [batch] = await sql`SELECT status FROM batches WHERE id=${id}`;
+  if (!batch) throw new NotFoundError('Batch not found');
+  throw new ConflictError(`A ${batch.status} batch cannot be deleted; cancel it first`);
+}
+
+/** Deletes every ended batch (the "past batches" list); returns how many went. */
+export async function deleteEndedBatches() {
+  const gone = await sql`DELETE FROM batches WHERE status IN ('done','cancelled') RETURNING id`;
+  return gone.length;
+}
+
 /** Answers the batch's open inbox item, if any: Resume allows it, Cancel denies it. */
 async function settleInbox(tx: TransactionSql, batchId: string, decision: 'allow' | 'deny') {
   const answered = await tx`UPDATE approvals SET decision=${decision}, resolved_at=now()

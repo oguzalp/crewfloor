@@ -210,6 +210,26 @@ describe.skipIf(!enabled)('Backlog batches on PostgreSQL (#133)', () => {
     await expect(batches.moveBatch(id, 'resume')).rejects.toThrow(/cancelled batch cannot resume/);
   });
 
+  it('deletes only ended batches; their tasks stay', async () => {
+    const sourceId = await source([1, 2].map((n) => ({ n })));
+    const { id } = await create(sourceId, { start: true });
+    await expect(batches.deleteBatch(id)).rejects.toThrow(/running batch cannot be deleted/);
+    await batches.moveBatch(id, 'cancel');
+    const taskIds = (await items(id)).map((x: any) => x.task_id);
+    await batches.deleteBatch(id);
+    expect(await sql`SELECT id FROM batches WHERE id=${id}`).toHaveLength(0);
+    expect(await sql`SELECT id FROM tasks WHERE id = ANY(${taskIds})`).toHaveLength(2);
+    await expect(batches.deleteBatch(id)).rejects.toThrow(/not found/);
+
+    const open = await create(await source([3].map((n) => ({ n }))), { start: true });
+    const ended = await create(await source([4].map((n) => ({ n }))), { start: true });
+    await batches.moveBatch(ended.id, 'cancel');
+    expect(await batches.deleteEndedBatches()).toBeGreaterThanOrEqual(1);
+    expect(await sql`SELECT id FROM batches WHERE id=${ended.id}`).toHaveLength(0);
+    expect(await batchRow(open.id)).toMatchObject({ status: 'running' });
+    await batches.moveBatch(open.id, 'cancel');
+  });
+
   it('pauses at once when a run of the batch hits its budget', async () => {
     const sourceId = await source([1, 2, 3].map((n) => ({ n })));
     const { id } = await create(sourceId, { start: true, maxEscalations: 5 });

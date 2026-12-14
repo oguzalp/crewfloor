@@ -117,7 +117,10 @@ test('Run backlog previews the order and skips, starts a batch, and the strip pa
   await past.click();
   await expect(strip).toContainText('cancelled');
   await expect(strip).toContainText('0/1 done');
-  await expect(strip.getByRole('button')).toHaveCount(0);
+  // An ended batch offers only Delete; deleting it removes the record, not its tasks.
+  await expect(strip.getByRole('button')).toHaveCount(1);
+  await strip.getByRole('button', { name: `Delete batch ${source.name} · milestone 4` }).click();
+  await expect(strip).toHaveCount(0);
   await post(page, `/workflows/${workflow.id}/disable`, {});
 });
 
