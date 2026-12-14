@@ -288,9 +288,12 @@ export function parseSkill(content: string) {
     .parse(parse(match[1]));
   return { slug: meta.name, description: meta.description };
 }
+// Everything redact returns is stored, and PostgreSQL text and jsonb refuse the NUL character
+// (an agent that reads a binary file puts it in tool output), so it is dropped here too.
 export function redact(value: unknown): any {
   if (typeof value === 'string')
     return value
+      .replaceAll('\0', '')
       .replace(
         /\b(?:sk-(?:ant-)?[\w-]{12,}|cf_run_[\w-]{20,}|lin_api_[A-Za-z0-9]{20,}|ATATT[\w=-]{20,}|[12]\/\d{4,}(?:\/\d{4,})?:[0-9a-f]{16,}|ntn_[A-Za-z0-9]{20,}|secret_[A-Za-z0-9]{30,}|(?:Bearer|Basic)\s+[\w.+/=-]{16,})/g,
         '[REDACTED]',
@@ -300,7 +303,7 @@ export function redact(value: unknown): any {
   if (value && typeof value === 'object')
     return Object.fromEntries(
       Object.entries(value).map(([k, v]) => [
-        k,
+        k.replaceAll('\0', ''),
         /^(authorization|api[_-]?key|password|secret|access_token|refresh_token)$/i.test(k)
           ? '[REDACTED]'
           : redact(v),
