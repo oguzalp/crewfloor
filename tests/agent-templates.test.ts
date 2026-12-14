@@ -40,9 +40,9 @@ describe('built-in templates', () => {
       for (const key of pack.templates) expect(agentTemplates[key]).toBeDefined();
   });
 
-  it('refuse an off-catalog model and a pack naming an unknown template', () => {
+  it('refuse a malformed model id and a pack naming an unknown template', () => {
     const bad = structuredClone(builtIn);
-    bad.templates.developer.fields.model = 'gpt-6.2-astra';
+    bad.templates.developer.fields.model = 'gpt 6.2';
     bad.packs.engineering.templates.push('missing');
     const issues = builtInTemplatesSchema.safeParse(bad).error!.issues;
     expect(issues.map((x) => x.path.join('.'))).toEqual([

@@ -62,6 +62,8 @@ const expected: Record<string, ReturnType<typeof tokenScopeFor>> = {
   'PATCH /connections/:id': 'never',
   'DELETE /connections/:id': 'never',
   'POST /connections/:id/test': 'never',
+  'GET /model-catalog': 'read',
+  'POST /model-catalog/refresh': 'never',
   'POST /mcp-servers': 'never',
   'PATCH /mcp-servers/:id': 'never',
   'DELETE /mcp-servers/:id': 'never',

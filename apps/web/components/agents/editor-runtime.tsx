@@ -6,6 +6,7 @@ import { useWorkspace } from '../shell/workspace';
 import { applyRuntime, type FormContext } from './agent-form';
 import { EditorField, Section, type SectionProps } from './editor-field';
 import { SelectField } from '../ui/select-field';
+import { ModelCombobox } from './model-combobox';
 
 /** `runtimeLabel` bound to the workspace's connections. */
 export function useRuntimeLabel() {
@@ -77,26 +78,14 @@ export function RuntimeSection({ form, set, errors }: SectionProps) {
           </SelectField>
         </EditorField>
         <EditorField label="Model" error={errors.model}>
-          {catalog.models ? (
-            <SelectField value={form.model} onChange={(e) => set({ model: e.target.value })}>
-              {catalog.models.map((m) => (
-                <option key={m} value={m}>
-                  {m || 'Runtime default'}
-                </option>
-              ))}
-            </SelectField>
-          ) : (
-            <>
-              <input
-                value={form.model}
-                list="openrouter-models"
-                onChange={(e) => set({ model: e.target.value })}
-              />
-              <datalist id="openrouter-models">
-                <option value="openrouter/auto" />
-              </datalist>
-            </>
-          )}
+          <ModelCombobox
+            label="Model"
+            runtime={form.runtime}
+            connectionId={form.connectionId}
+            value={form.model}
+            emptyLabel={form.runtime === 'openrouter' ? undefined : 'Runtime default'}
+            onChange={(model) => set({ model })}
+          />
         </EditorField>
         <EditorField
           label="Max parallel runs"

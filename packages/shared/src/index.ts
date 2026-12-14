@@ -8,6 +8,7 @@ import type { RunPlugin } from './plugins';
 import type { HistoryMessage } from './conversations';
 import type { CredentialCarrier } from './sealed';
 export * from './agents';
+export * from './models';
 export * from './sealed';
 export * from './agent-templates';
 export * from './budgets';

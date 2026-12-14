@@ -103,6 +103,8 @@ agentRoutes.patch('/connections/:id', async (req, res) => {
         dsql`${s.commands.payload}->>'connectionId' = ${connectionId}`,
       ),
     );
+  // #103: a model list belongs to the old key too; the next open loads it again.
+  await db.delete(s.modelCatalogs).where(eq(s.modelCatalogs.connectionId, connectionId));
   res.json(row);
 });
 // Refused while an active agent uses it: clearing it would silently switch that agent to the

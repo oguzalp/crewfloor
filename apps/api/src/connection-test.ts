@@ -53,7 +53,7 @@ connectionTestRoutes.post('/connections/:id/test', async (req, res) => {
  * #55: a key sealed to a project runner's key is tested on that runner, which alone can open it.
  * Anything else goes to the default runner (null target).
  */
-async function sealedTo(keyId: string | null) {
+export async function sealedTo(keyId: string | null) {
   if (!keyId) return null;
   for (const [runnerId, report] of await runnerReports())
     if (report.sealKey?.keyId === keyId) {

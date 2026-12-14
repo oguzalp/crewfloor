@@ -26,17 +26,18 @@ const errors = (raw: unknown) => {
 };
 
 describe('runtime catalog', () => {
-  it('limits claude and codex to their lists and lets openrouter take free text', () => {
+  it('accepts any well-formed id, listed or not (#103)', () => {
     expect(modelAllowed('claude', 'sonnet')).toBe(true);
     expect(modelAllowed('claude', '')).toBe(true);
-    expect(modelAllowed('claude', 'gpt-5.5')).toBe(false);
-    expect(modelAllowed('codex', 'opus')).toBe(false);
-    expect(modelAllowed('claude', 'fable')).toBe(true);
-    expect(modelAllowed('codex', 'gpt-6.2-sol')).toBe(true);
+    expect(modelAllowed('claude', 'claude-next-7')).toBe(true);
+    expect(modelAllowed('codex', 'gpt-7-new')).toBe(true);
+    expect(modelAllowed('codex', '')).toBe(true);
     expect(modelAllowed('openrouter', 'anthropic/claude-sonnet')).toBe(true);
+    expect(modelAllowed('openrouter', 'meta-llama/llama-3.1-8b-instruct:free')).toBe(true);
     expect(modelAllowed('openrouter', '')).toBe(false);
+    expect(modelAllowed('claude', 'two words')).toBe(false);
     expect(modelAllowed('openrouter', 'x'.repeat(201))).toBe(false);
-    expect(runtimeCatalog.openrouter.models).toBeNull();
+    expect(runtimeCatalog.openrouter.models).toEqual(['openrouter/auto']);
   });
 });
 
@@ -52,18 +53,18 @@ describe('agent contracts', () => {
       mcpGrants: [],
     });
   });
-  it('rejects unknown runtimes, off-list models and efforts', () => {
+  it('rejects unknown runtimes, malformed model ids and off-list efforts', () => {
     expect(errors(agent({ runtime: 'gemini' })).length).toBeGreaterThan(0);
-    expect(errors(agent({ model: 'gpt-5.5' }))).toContain(
-      'Model "gpt-5.5" is not available for claude',
+    expect(errors(agent({ model: 'gpt 5.5' }))).toContain(
+      'Model "gpt 5.5" is not available for claude',
     );
     expect(errors(agent({ effort: 'minimal' }))).toContain(
       'Effort "minimal" is not available for claude',
     );
     expect(errors(agent({ runtime: 'openrouter', model: 'any/model' }))).toEqual([]);
     expect(
-      errors(agent({ subagents: [{ slug: 'explorer', description: 'Looks', model: 'gpt-5.5' }] })),
-    ).toContain('Subagent model "gpt-5.5" is not available for claude');
+      errors(agent({ subagents: [{ slug: 'explorer', description: 'Looks', model: 'gpt 5.5' }] })),
+    ).toContain('Subagent model "gpt 5.5" is not available for claude');
   });
   it('rejects negative budgets and a run cap above the monthly budget', () => {
     expect(errors(agent({ budgetMonthlyUsd: -1 }))).toContain('Budgets cannot be negative');
@@ -100,7 +101,7 @@ describe('agent updates', () => {
     });
   });
   it('still checks values the patch sets, other refinements and a runtime change', () => {
-    expect(() => parseAgentUpdate(stored, { model: 'gpt-5.5' })).toThrow('not available');
+    expect(() => parseAgentUpdate(stored, { model: 'gpt 5.5' })).toThrow('not available');
     expect(() => parseAgentUpdate(stored, { budgetMonthlyUsd: 1, runCapUsd: 2 })).toThrow(
       'run cap',
     );

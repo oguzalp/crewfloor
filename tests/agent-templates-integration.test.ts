@@ -61,7 +61,7 @@ describe.skipIf(!enabled)('Agent templates and hiring on PostgreSQL', () => {
     await expect(
       templates.hireAgents({
         department,
-        agents: [{ name: 'X', runtime: 'claude', model: 'nope' }],
+        agents: [{ name: 'X', runtime: 'claude', model: 'no pe' }],
       }),
     ).rejects.toThrow('not available for claude');
     expect(await departmentCount(department)).toBe(0);

@@ -29,6 +29,7 @@ import { projectFilesReport } from './project-files.js';
 import { createRunRegistry } from './run-registry.js';
 import { checkMcp } from './mcp-health.js';
 import { testConnection } from './connection-test.js';
+import { listModels } from './models-list.js';
 import {
   localProviders,
   normalizeHook,
@@ -48,6 +49,7 @@ import {
   maintenanceSchema,
   mcpCheckCommandSchema,
   connectionTestCommandSchema,
+  modelsListCommandSchema,
   localCaptureSchema,
   type MaintenanceResult,
   type RunInput,
@@ -342,6 +344,9 @@ async function execute(command: any) {
       const test = connectionTestCommandSchema.parse(command.payload);
       const result = await testConnection(test);
       await api(`connections/${test.connectionId}/test`, { commandId: command.id, ...result });
+    } else if (command.type === 'models.list') {
+      const list = modelsListCommandSchema.parse(command.payload);
+      await api('model-catalog', { commandId: command.id, ...(await listModels(list)) });
     } else if (command.type === 'import-skill')
       await api('import', {
         source: command.payload.path,

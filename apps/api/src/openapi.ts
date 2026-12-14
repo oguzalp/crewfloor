@@ -58,6 +58,7 @@ import {
   trackerSearchSchema,
   usageQuerySchema,
   workflowSchema,
+  modelCatalogQuerySchema,
 } from '@crewfloor/shared';
 import { requiredRole, tokenScopeFor } from './roles.js';
 import { runsPageQuerySchema } from './run-archive.js';
@@ -344,6 +345,16 @@ const sections: Section[] = [
       'DELETE /connections/{id}': { summary: 'Delete a connection' },
       'POST /connections/{id}/test': {
         summary: 'Test a connection on the runner',
+        queued: true,
+      },
+      'GET /model-catalog': {
+        summary:
+          'Models for a runtime and connection: the cached provider list, else the built-in one; loads a missing or day-old list in the background',
+        query: modelCatalogQuerySchema,
+      },
+      'POST /model-catalog/refresh': {
+        summary: 'Reload the provider model list on the runner',
+        body: modelCatalogQuerySchema,
         queued: true,
       },
     },
