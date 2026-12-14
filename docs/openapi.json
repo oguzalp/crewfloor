@@ -3383,6 +3383,32 @@
             "$ref": "#/components/responses/Error"
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "Batches"
+        ],
+        "summary": "Delete every done or cancelled batch",
+        "operationId": "deleteBatches",
+        "x-required-role": "member",
+        "x-token-scope": "runs:write",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
       }
     },
     "/batches/{id}": {
@@ -3394,6 +3420,42 @@
         "operationId": "getBatchesId",
         "x-required-role": "viewer",
         "x-token-scope": "read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Batches"
+        ],
+        "summary": "Delete a done or cancelled batch",
+        "operationId": "deleteBatchesId",
+        "x-required-role": "member",
+        "x-token-scope": "runs:write",
         "parameters": [
           {
             "name": "id",

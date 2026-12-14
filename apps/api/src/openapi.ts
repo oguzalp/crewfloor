@@ -263,6 +263,8 @@ const sections: Section[] = [
       },
       'GET /batches/{id}': { summary: 'A batch and its items' },
       'POST /batches/{id}/{action}': { summary: 'start, pause, resume or cancel a batch' },
+      'DELETE /batches': { summary: 'Delete every done or cancelled batch' },
+      'DELETE /batches/{id}': { summary: 'Delete a done or cancelled batch' },
     },
   },
   {

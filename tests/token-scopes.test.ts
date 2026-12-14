@@ -157,6 +157,8 @@ const expected: Record<string, ReturnType<typeof tokenScopeFor>> = {
   'POST /ceo/plans/:id/undo': 'never',
   'POST /batches': 'runs:write',
   'POST /batches/:id/:action': 'runs:write',
+  'DELETE /batches': 'runs:write',
+  'DELETE /batches/:id': 'runs:write',
   'POST /goals': 'tasks:write',
   'PATCH /goals/:id': 'tasks:write',
   'DELETE /goals/:id': 'tasks:write',

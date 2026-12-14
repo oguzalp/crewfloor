@@ -1,7 +1,7 @@
 'use client';
 import { resetTime } from '../settings/plan-usage';
 import { useEffect, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Trash2 } from 'lucide-react';
 import { batchPauseTitles, type BatchPauseReason } from '@crewfloor/shared';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -18,7 +18,7 @@ const isOpen = (batch: Row) => batch.status === 'running' || batch.status === 'p
  * batch_* event of the stream, because batches are not part of /state.
  */
 export function BatchStrip() {
-  const { request, now, activity, setError } = useWorkspace();
+  const { act, request, loading, now, activity, setError } = useWorkspace();
   const [batches, setBatches] = useState<Row[]>([]);
   const lastBatchEvent = activity.find((e) => e.type.startsWith('batch_'))?.id;
   useEffect(() => {
@@ -32,6 +32,17 @@ export function BatchStrip() {
   const past = batches.filter((b) => !isOpen(b));
   if (!batches.length) return null;
   const replace = (next: Row) => setBatches((all) => all.map((b) => (b.id === next.id ? next : b)));
+  const drop = (id: string) => setBatches((all) => all.filter((b) => b.id !== id));
+  const clearPast = () => {
+    const n = past.length;
+    if (!confirm(`Delete ${n} past ${n === 1 ? 'batch' : 'batches'}? Their tasks and runs stay.`))
+      return;
+    void act(async () => {
+      await request('/batches', undefined, 'DELETE');
+      setBatches((all) => all.filter(isOpen));
+      setPastOpen(false);
+    }, 'Past batches deleted');
+  };
   return (
     <section aria-label="Backlog batches" className="flex flex-col gap-1.5">
       {active.map((batch) => (
@@ -56,8 +67,17 @@ export function BatchStrip() {
           {pastOpen && (
             <div id="past-batches" className="flex flex-col gap-1.5">
               {past.map((batch) => (
-                <BatchRow key={batch.id} batch={batch} onChange={replace} />
+                <BatchRow key={batch.id} batch={batch} onChange={replace} onDelete={drop} />
               ))}
+              <Button
+                size="sm"
+                variant="ghost"
+                className="w-fit"
+                disabled={loading}
+                onClick={clearPast}
+              >
+                <Trash2 size={14} /> Clear past batches
+              </Button>
             </div>
           )}
         </>
@@ -73,7 +93,15 @@ function summary(count: (status: string) => number, total: number) {
   return parts.join(' · ');
 }
 
-function BatchRow({ batch, onChange }: { batch: Row; onChange: (batch: Row) => void }) {
+function BatchRow({
+  batch,
+  onChange,
+  onDelete,
+}: {
+  batch: Row;
+  onChange: (batch: Row) => void;
+  onDelete?: (id: string) => void;
+}) {
   const { act, request, loading, snapshot, now } = useWorkspace();
   const count = (status: string) => batch.counts[status] ?? 0;
   // #100: an item waits for a provider limit; the latest reset any sign-in reported is when.
@@ -131,6 +159,23 @@ function BatchRow({ batch, onChange }: { batch: Row; onChange: (batch: Row) => v
         <span className="text-status-paused">
           {batchPauseTitles[batch.pause_reason as BatchPauseReason] ?? 'Batch paused'}
         </span>
+      )}
+      {!open && onDelete && (
+        <Button
+          size="icon"
+          variant="ghost"
+          className="ml-auto"
+          aria-label={`Delete batch ${batch.name}`}
+          disabled={loading}
+          onClick={() =>
+            void act(async () => {
+              await request(`/batches/${batch.id}`, undefined, 'DELETE');
+              onDelete(batch.id);
+            })
+          }
+        >
+          <Trash2 size={14} />
+        </Button>
       )}
       {open && (
         <span className="ml-auto flex gap-2">

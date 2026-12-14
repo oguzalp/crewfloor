@@ -1,6 +1,13 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { createBatch, getBatch, listBatches, moveBatch } from './batches.js';
+import {
+  createBatch,
+  deleteBatch,
+  deleteEndedBatches,
+  getBatch,
+  listBatches,
+  moveBatch,
+} from './batches.js';
 
 export const batchRoutes = Router();
 const uuid = (raw: string) => z.guid().parse(raw);
@@ -14,6 +21,14 @@ batchRoutes.post('/batches', async (req, res) => {
 });
 batchRoutes.get('/batches/:id', async (req, res) => {
   res.json(await getBatch(uuid(req.params.id)));
+});
+// Clears the past: deletes every done or cancelled batch. Open batches are never touched.
+batchRoutes.delete('/batches', async (_req, res) => {
+  res.json({ deleted: await deleteEndedBatches() });
+});
+batchRoutes.delete('/batches/:id', async (req, res) => {
+  await deleteBatch(uuid(req.params.id));
+  res.json({ ok: true });
 });
 batchRoutes.post('/batches/:id/:action', async (req, res) => {
   const action = z.enum(['start', 'pause', 'resume', 'cancel']).parse(req.params.action);
