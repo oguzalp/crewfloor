@@ -2,6 +2,7 @@ import { beforeAll, afterAll, beforeEach, describe, it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
+import { UNATTENDED_NOTE } from '../packages/shared/src/index';
 // Opt-in like integration.test.ts: needs the dedicated _test database.
 const enabled = !!process.env.TEST_DATABASE_URL;
 if (enabled) {
@@ -181,10 +182,11 @@ describe.skipIf(!enabled)('Workflows core on PostgreSQL (#46b)', () => {
     const [run] = await runsOf(tasks[0]);
     expect(await runsOf(tasks[0])).toHaveLength(1);
     expect(run).toMatchObject({ agent_id: ada, status: 'queued' });
-    expect(run.prompt).toBe('Work on Fix login: Users see a 500');
+    expect(run.prompt).toBe(`Work on Fix login: Users see a 500\n\n${UNATTENDED_NOTE}`);
     expect(run.input).toMatchObject({
       workflowInstanceId: rows[0].id,
       stepId: workflow.steps[0].id,
+      unattended: true,
     });
     expect(run.input.worktree).toBeUndefined();
     expect(rows[0]).toMatchObject({ status: 'running', current_run_id: run.id, depth: 0 });

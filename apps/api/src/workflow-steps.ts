@@ -11,6 +11,7 @@ import {
   redact,
   renderStepPrompt,
   transitionSchema,
+  UNATTENDED_NOTE,
   type AgentPick,
   type KillSwitch,
   type TaskStatus,
@@ -190,12 +191,13 @@ export async function startStep(
   if (!agent) return wait(tx, inst.id, 'no_agent');
   // Committed events of a finished run; read on the ORM pool, which handoffFor() is written for.
   const handoff = inst.current_run_id ? await stepInput(tx, inst) : '';
-  const prompt = renderStepPrompt(
+  // Nobody answers a step while it runs: the agent is told to decide, note it and finish.
+  const prompt = `${renderStepPrompt(
     step.prompt_template,
     { title: task.title, description: task.description, url: task.external_url },
     handoff,
     transitionSchema.parse(step.transition),
-  );
+  )}\n\n${UNATTENDED_NOTE}`;
   // An archived or missing fixed agent throws here; the caller escalates the instance.
   const { launch, agentId, carry } = await resolveLaunch(
     tx,
@@ -206,6 +208,7 @@ export async function startStep(
     ...carry,
     workflowInstanceId: inst.id,
     stepId: step.id,
+    unattended: true,
     ...(inst.worktree ? { worktree: inst.worktree } : {}),
   };
   const confirm = step.approval_before ? 'confirm' : null;

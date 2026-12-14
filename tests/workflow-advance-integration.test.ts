@@ -1,5 +1,6 @@
 import { beforeAll, afterAll, beforeEach, describe, it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { finishPrompt, VERDICT_LINE } from '../packages/shared/src/index';
 // Opt-in like integration.test.ts: needs the dedicated _test database.
 const enabled = !!process.env.TEST_DATABASE_URL;
 if (enabled) {
@@ -270,6 +271,85 @@ describe.skipIf(!enabled)('Workflow advance on PostgreSQL (#46c)', () => {
     expect((await lastRun(noVerdict.taskId)).step).toBe('QA');
     expect(await instance(stopped.instanceId)).toMatchObject({ status: 'cancelled' });
     expect(await inbox(stoppedRun.id)).toHaveLength(0);
+  });
+
+  it('asks a step without its verdict to finish in the same session twice, then escalates', async () => {
+    const { taskId, instanceId } = await start();
+    await finish((await lastRun(taskId)).id, 'completed');
+    await workflows.workflowTick();
+    const qa = await lastRun(taskId);
+    await sql`UPDATE runs SET session_id='sess-qa' WHERE id=${qa.id}`;
+    // The agent asked instead of answering: no VERDICT line.
+    await finish(qa.id, 'completed', { text: 'Should I also check the logout flow?' });
+    await workflows.workflowTick();
+    const nudge = await lastRun(taskId);
+    expect(nudge).toMatchObject({ step: 'QA', status: 'queued', agent_id: qa.agent_id });
+    expect(nudge.prompt).toBe(finishPrompt(VERDICT_LINE));
+    expect(nudge.input).toMatchObject({ sessionId: 'sess-qa', worktree: '/wt/flow', nudge: 1 });
+    expect(nudge.input.platformTokenHash).toBeUndefined();
+    expect(await instance(instanceId)).toMatchObject({
+      status: 'running',
+      current_run_id: nudge.id,
+    });
+    const [handoff] = await sql`SELECT * FROM handoffs WHERE from_run_id=${qa.id}`;
+    expect(handoff).toMatchObject({ reason: 'nudge', to_run_id: nudge.id });
+    await sql`UPDATE runs SET session_id='sess-qa' WHERE id=${nudge.id}`;
+    await finish(nudge.id, 'completed', { text: 'Still unsure.' });
+    await workflows.workflowTick();
+    const second = await lastRun(taskId);
+    expect(second.input.nudge).toBe(2);
+    await sql`UPDATE runs SET session_id='sess-qa' WHERE id=${second.id}`;
+    await finish(second.id, 'completed', { text: 'Still unsure.' });
+    await workflows.workflowTick();
+    expect(await runsOf(taskId)).toHaveLength(4);
+    expect(await instance(instanceId)).toMatchObject({
+      status: 'escalated',
+      error: expect.stringMatching(/VERDICT/),
+    });
+  });
+
+  it('moves on after a nudge that gives the verdict', async () => {
+    const { taskId } = await start();
+    await finish((await lastRun(taskId)).id, 'completed');
+    await workflows.workflowTick();
+    const qa = await lastRun(taskId);
+    await sql`UPDATE runs SET session_id='sess-qa2' WHERE id=${qa.id}`;
+    await finish(qa.id, 'completed', { text: 'Which browser?' });
+    await workflows.workflowTick();
+    await finish((await lastRun(taskId)).id, 'completed', {
+      text: 'Assumptions: Chrome.\nVERDICT: pass',
+    });
+    await workflows.workflowTick();
+    expect((await lastRun(taskId)).step).toBe('Review');
+  });
+
+  it('a Continue of the run a step stopped on rejoins the workflow and moves it on', async () => {
+    const { taskId, instanceId } = await start();
+    await finish((await lastRun(taskId)).id, 'completed');
+    await workflows.workflowTick();
+    const qa = await lastRun(taskId);
+    // No session: no nudge, the step escalates for a human.
+    await finish(qa.id, 'completed', { text: 'Which browser should I test?' });
+    await workflows.workflowTick();
+    expect(await instance(instanceId)).toMatchObject({ status: 'escalated' });
+    expect(await inbox(qa.id)).toHaveLength(1);
+    const flow = await workflows.workflowToContinue(qa.id);
+    expect(flow).toMatchObject({ instanceId, owesVerdict: true });
+    // What POST /runs/:id/continue queues: the same session, carrying the step.
+    const [next] = await sql`INSERT INTO runs(project_id,task_id,provider,prompt,input,agent_id)
+      VALUES(${projectId},${taskId},'claude','Chrome only',${sql.json({ ...qa.input, workflowInstanceId: instanceId, stepId: flow.stepId })},${qa.agent_id}) RETURNING id`;
+    expect(await workflows.continueInWorkflow(qa.id, next.id, flow)).toBe(true);
+    expect(await inbox(qa.id)).toHaveLength(0);
+    expect(await instance(instanceId)).toMatchObject({
+      status: 'running',
+      current_run_id: next.id,
+    });
+    // Only once: the workflow has moved on to the continuation.
+    expect(await workflows.workflowToContinue(qa.id)).toBeNull();
+    expect(await workflows.continueInWorkflow(qa.id, next.id, flow)).toBe(false);
+    await finish(next.id, 'completed', { text: 'Tested in Chrome.\nVERDICT: pass' });
+    await workflows.workflowTick();
+    expect((await lastRun(taskId)).step).toBe('Review');
   });
 
   it('asks before an approval_before step; deny cancels the instance and keeps the task', async () => {
