@@ -525,7 +525,13 @@ async function loop() {
       }
       await hooks();
       await transcriptFollowUp();
-      await flush();
+      // An event the API cannot store must not take the heartbeat down with it: the runner
+      // would show offline while it keeps working. The files stay and are retried.
+      await flush().catch((e: Error) => {
+        console.error(redact(e.message));
+        errors.push(redact(`Events not delivered, retrying: ${e.message}`));
+        if (errors.length > 10) errors.shift();
+      });
       ({ credentialRefs, isDefault = false } = await api('heartbeat', {
         protocolVersion: 1,
         providers,

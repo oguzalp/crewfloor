@@ -70,6 +70,10 @@ describe('domain boundaries', () => {
     expect(r.nested[0].text).toBe('api_key=[REDACTED]');
     expect(r.output).toBe('[REDACTED]');
   });
+  it('drops the NUL character, which PostgreSQL refuses to store', () => {
+    const r = redact({ ['a\0b']: [{ result: 'PK\u0003\u0004\0\0zip' }] });
+    expect(r).toEqual({ ab: [{ result: 'PK\u0003\u0004zip' }] });
+  });
   it('treats stale observations separately from status', () => {
     expect(
       observationFresh('2026-09-11T00:00:00Z', new Date('2026-09-11T00:02:00Z').getTime()),
