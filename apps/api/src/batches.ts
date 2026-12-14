@@ -44,8 +44,9 @@ async function assertReferences(tx: TransactionSql, input: Input) {
 async function matchingTasks(tx: TransactionSql, input: Input) {
   const tasks = await tx<Task[]>`SELECT t.id, t.title, t.external_id AS "externalId", t.status,
       t.labels, t.milestone,
-      EXISTS (SELECT 1 FROM workflow_instances i
-        WHERE i.workflow_id=${input.workflowId} AND i.task_id=t.id) AS ran,
+      -- #100: a stopped (cancelled) instance never finished, so a new batch may try the task again.
+      EXISTS (SELECT 1 FROM workflow_instances i WHERE i.workflow_id=${input.workflowId}
+        AND i.task_id=t.id AND i.status <> 'cancelled') AS ran,
       EXISTS (SELECT 1 FROM batch_items bi JOIN batches b ON b.id = bi.batch_id
         WHERE bi.task_id=t.id AND b.status IN ('running','paused')
           AND bi.status IN ('pending','waiting','running')) AS "inBatch"

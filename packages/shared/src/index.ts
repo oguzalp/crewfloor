@@ -206,6 +206,8 @@ export const eventSchema = z.object({
     'budget_warning',
     'budget_stopped',
     'approval_resolved',
+    // #100: a provider's plan usage (status, window, utilization, reset) as the run saw it.
+    'rate_limit',
     // An external MCP call (#177): every write and every refused call.
     'external',
   ]),

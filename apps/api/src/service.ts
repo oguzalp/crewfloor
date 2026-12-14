@@ -6,6 +6,7 @@ import { resolveLaunch } from './launch-agent.js';
 import { ConflictError, ForbiddenError } from './errors.js';
 import { runnerReports } from './runners.js';
 import { recordUsage } from './usage.js';
+import { heldRuns, holdForLimit, recordRateLimit } from './provider-limits.js';
 import { blockRun, expireBudgetApprovals, reserve, settleRun, stopIfOverCap } from './budgets.js';
 import { allowCategories, allowCommandRule } from './agents.js';
 import {
@@ -186,8 +187,12 @@ export async function ingest(raw: unknown, runnerId?: string) {
           ].includes(status)
         )
           throw new Error('Invalid status');
-        // 39b's runner reports a provider budget stop as a status with reason 'budget'.
-        const reason = e.data.reason === 'budget' ? 'budget' : run.reason;
+        // 39b's runner reports a provider budget stop as a status with reason 'budget'; #100 a
+        // used-up plan limit as 'provider_limit' (held until its reset, never a plain failure).
+        const limited = status === 'failed' && e.data.reason === 'provider_limit';
+        const reason =
+          e.data.reason === 'budget' ? 'budget' : limited ? 'provider_limit' : run.reason;
+        if (limited) await holdForLimit(tx, e.runId, e.data.resetsAt);
         await tx
           .update(s.runs)
           .set({
@@ -247,6 +252,7 @@ export async function ingest(raw: unknown, runnerId?: string) {
             );
         }
       }
+      if (e.type === 'rate_limit') await recordRateLimit(tx, e.runId, e.data);
       if (e.type === 'approval' && !terminal(run.status)) {
         const approvalId = String(e.data.approvalId);
         if (!/^[0-9a-f-]{36}$/i.test(approvalId)) throw new Error('Invalid approval ID');
@@ -559,7 +565,7 @@ export const runnerOnline = (runner: { lastSeen?: string } | undefined, now = Da
   !!runner?.lastSeen && now - new Date(runner.lastSeen).getTime() < 20000;
 
 // Transient wait reasons only: 'budget' is owned by blockRun()/allowBudget(). Writes only on change.
-type WaitReason = 'runner_offline' | 'slots_full' | 'agent_busy' | null;
+type WaitReason = 'runner_offline' | 'slots_full' | 'agent_busy' | 'provider_limit' | null;
 const markWaiting = (tx: Tx, reason: WaitReason, only?: SQL) =>
   tx
     .update(s.runs)
@@ -567,7 +573,7 @@ const markWaiting = (tx: Tx, reason: WaitReason, only?: SQL) =>
     .where(
       and(
         eq(s.runs.status, 'queued'),
-        dsql`(${s.runs.reason} IS NULL OR ${s.runs.reason} IN ('runner_offline','slots_full','agent_busy'))`,
+        dsql`(${s.runs.reason} IS NULL OR ${s.runs.reason} IN ('runner_offline','slots_full','agent_busy','provider_limit'))`,
         dsql`${s.runs.reason} IS DISTINCT FROM ${reason}`,
         only,
       ),
@@ -629,14 +635,25 @@ export async function dispatch(now = new Date()) {
       .limit(50)
       .for('update', { of: s.runs, skipLocked: true });
     const busyAgents = await activeByAgent(tx);
+    // #100: a sign-in at its plan limit holds its runs until the reset; the others still launch.
+    const limited = await heldRuns(
+      tx,
+      ready.map((x) => x.run.id),
+      now,
+    );
     const busyRuns: string[] = [];
     const offlineRuns: string[] = [];
+    const limitedRuns: string[] = [];
     for (const { run, path, runnerId, setupCommand, departmentId, agentCap, goal } of ready) {
       if (slots <= 0) break;
       if (run.reason === 'confirm') continue;
       // Only this run waits: runs for online runners behind it still launch.
       if (!online.has(runnerId)) {
         offlineRuns.push(run.id);
+        continue;
+      }
+      if (limited.has(run.id)) {
+        limitedRuns.push(run.id);
         continue;
       }
       // Checked before reserve() so a held or busy run never gets a budget card.
@@ -686,7 +703,9 @@ export async function dispatch(now = new Date()) {
     if (busyRuns.length) await markWaiting(tx, 'agent_busy', inArray(s.runs.id, busyRuns));
     if (offlineRuns.length)
       await markWaiting(tx, 'runner_offline', inArray(s.runs.id, offlineRuns));
-    const parked = [...busyRuns, ...offlineRuns];
+    if (limitedRuns.length)
+      await markWaiting(tx, 'provider_limit', inArray(s.runs.id, limitedRuns));
+    const parked = [...busyRuns, ...offlineRuns, ...limitedRuns];
     await markWaiting(
       tx,
       slots <= 0 ? 'slots_full' : null,

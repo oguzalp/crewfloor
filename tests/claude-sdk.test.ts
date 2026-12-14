@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { createClaudeCliAdapter } from '../apps/runner/src/claude';
-import { BudgetStop } from '../apps/runner/src/claude-events';
+import { BudgetStop, ProviderLimitStop, providerLimitFrom } from '../apps/runner/src/claude-events';
 import {
   createClaudeSdkAdapter,
   mcpToolGranted,
@@ -245,6 +245,51 @@ describe('Claude Agent SDK adapter (no provider calls)', () => {
       input_tokens: 40,
       costUsd: 2.6,
     });
+  });
+
+  it('reports plan usage and ends a refused run as a ProviderLimitStop with its reset (#100)', async () => {
+    vi.stubEnv('CREWFLOOR_SDK_TEST_KEY', SENTINEL);
+    const resetsAt = 1_765_746_000;
+    const { query } = fakeQuery(async function* () {
+      yield init;
+      yield {
+        type: 'rate_limit_event',
+        rate_limit_info: {
+          status: 'rejected',
+          resetsAt,
+          rateLimitType: 'five_hour',
+          utilization: 100,
+        },
+      };
+      yield result({
+        is_error: true,
+        result: "You've hit your 5-hour limit · resets 9pm (Europe/Berlin)",
+        usage: { input_tokens: 1 },
+        total_cost_usd: 0,
+      });
+    });
+    const { ctx, events } = context(true);
+    const run = createClaudeSdkAdapter(query).run(input, ctx);
+    await expect(run).rejects.toBeInstanceOf(ProviderLimitStop);
+    await expect(run).rejects.toMatchObject({ resetsAt: new Date(resetsAt * 1000).toISOString() });
+    expect(events.find((e) => e.type === 'rate_limit')?.data).toEqual({
+      status: 'rejected',
+      window: 'five_hour',
+      utilization: 100,
+      resetsAt: new Date(resetsAt * 1000).toISOString(),
+    });
+  });
+
+  it('recognises a usage limit from the error text alone (#100)', () => {
+    expect(
+      providerLimitFrom(new Error("You've hit your 5-hour limit · resets 9pm")),
+    ).toBeInstanceOf(ProviderLimitStop);
+    expect(
+      providerLimitFrom(new Error("You've hit your usage limit. Try again later.")),
+    ).not.toBeNull();
+    expect(providerLimitFrom(new Error('Rate limit reached for requests'))).not.toBeNull();
+    expect(providerLimitFrom(new Error('Claude run failed: tool error'))).toBeNull();
+    expect(providerLimitFrom(new BudgetStop('Reached maximum budget'))).toBeNull();
   });
 
   it('fails before any provider call when the credential is missing', async () => {

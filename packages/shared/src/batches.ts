@@ -121,7 +121,8 @@ export function nextItems(
 }
 
 // #66: `checks` = a merge gate waiting for running checks; it tries again on its own.
-const automaticWaits = ['task_busy', 'no_agent', 'dependencies', 'checks'];
+// #100: `provider_limit` = a step waiting for the provider's usage limit to reset.
+const automaticWaits = ['task_busy', 'no_agent', 'dependencies', 'checks', 'provider_limit'];
 
 /** The batch item's status for its workflow instance; a wait for a human counts as escalated. */
 export function itemStatusOf(instance: { status: string; reason: string | null }): {

@@ -70,7 +70,11 @@ export function InstancesTable(props: {
                 {i.reason && (
                   <span className="ml-2 text-xs text-muted">
                     {/* #66: a merge gate retrying while the pull request's checks run. */}
-                    {i.reason === 'checks' ? 'waiting for checks' : i.reason}
+                    {i.reason === 'checks'
+                      ? 'waiting for checks'
+                      : i.reason === 'provider_limit'
+                        ? 'waiting for the usage limit to reset'
+                        : i.reason}
                   </span>
                 )}
               </td>

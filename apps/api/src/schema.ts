@@ -100,6 +100,8 @@ export const runs = pgTable('runs', {
   agentId: uuid('agent_id').references(() => agents.id),
   // 'budget': blocked while queued, stopped by a budget once terminal.
   reason: text('reason'),
+  // #100: when the provider limit that refused this run resets.
+  limitedUntil: timestamp('limited_until', { withTimezone: true }),
   conversationId: uuid('conversation_id').references(() => conversations.id),
   // #286: archived by the user (finished runs only); out of the snapshot, still in usage.
   archivedAt: timestamp('archived_at', { withTimezone: true }),
@@ -271,6 +273,18 @@ export const connections = pgTable('connections', {
   checkedAt: timestamp('checked_at', { withTimezone: true }),
   lastError: text('last_error'),
   createdAt: created(),
+});
+// #100: a provider plan limit per sign-in or connection (`claude:local`, `connection:<id>`).
+export const providerLimits = pgTable('provider_limits', {
+  key: text('key').primaryKey(),
+  provider: text('provider').notNull(),
+  label: text('label').notNull(),
+  status: text('status'),
+  window: text('limit_window'),
+  utilization: numeric('utilization', { precision: 6, scale: 2, mode: 'number' }),
+  resetsAt: timestamp('resets_at', { withTimezone: true }),
+  limitedUntil: timestamp('limited_until', { withTimezone: true }),
+  updatedAt: created('updated_at'),
 });
 // What routes return: the ciphertext stays in the database.
 const { sealedSecret: _sealedSecret, ...connectionView } = getTableColumns(connections);

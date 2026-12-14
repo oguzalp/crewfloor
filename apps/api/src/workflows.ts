@@ -11,6 +11,7 @@ import { NotFoundError } from './agents.js';
 import { ConflictError } from './errors.js';
 import { finalAnswer, recordedHandoff } from './run-result.js';
 import { waitForChecks } from './workflow-merge.js';
+import { FALLBACK_WAIT_MS } from './provider-limits.js';
 import {
   errorText,
   escalate,
@@ -67,6 +68,7 @@ type Finished = {
   reason: string | null;
   error: string | null;
   worktree: string | null;
+  limitedUntil: Date | null;
 };
 
 /**
@@ -76,7 +78,8 @@ type Finished = {
 const finishedSteps = (tx: TransactionSql) => tx<Finished[]>`
   SELECT i.id, i.workflow_id AS "workflowId", i.task_id AS "taskId",
     i.current_step_id AS "currentStepId", r.id AS "runId", i.loops, i.depth,
-    w.loop_limit AS "loopLimit", w.max_depth AS "maxDepth", r.status, r.reason, r.error, r.worktree
+    w.loop_limit AS "loopLimit", w.max_depth AS "maxDepth", r.status, r.reason, r.error, r.worktree,
+    r.limited_until AS "limitedUntil"
   FROM workflow_instances i JOIN workflows w ON w.id = i.workflow_id
   JOIN runs r ON r.id = i.current_run_id
   WHERE i.status = 'running' AND r.status IN ('completed','failed','cancelled','interrupted')
@@ -107,6 +110,10 @@ async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) 
     await tx`UPDATE workflow_instances SET worktree=${f.worktree} WHERE id=${f.id} AND worktree IS NULL`;
   // #66: a merge that stopped only because checks are still running waits and tries again.
   if (f.status === 'failed' && isChecksPending(f.error)) return waitForChecks(tx, f.id, f.error!);
+  // #100: a provider plan limit is not a failure of the step: it runs again after the reset,
+  // without a card and without counting a loop.
+  if (f.status === 'failed' && f.reason === 'provider_limit')
+    return waitForLimit(tx, f.id, f.limitedUntil);
   switch (next.kind) {
     case 'step':
     case 'escalate':
@@ -125,6 +132,14 @@ async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) 
       await tx`UPDATE workflow_instances SET status='done', reason=NULL, updated_at=now() WHERE id=${f.id}`;
       return setTaskStatus(tx, f.taskId, 'done');
   }
+}
+
+/** #100: the step waits for the provider limit to reset; the tick starts it again then. */
+async function waitForLimit(tx: TransactionSql, instanceId: string, until: Date | null) {
+  const at = until ?? new Date(Date.now() + FALLBACK_WAIT_MS);
+  await tx`UPDATE workflow_instances SET status='waiting', reason='provider_limit',
+    error=${`Waiting for the provider's usage limit to reset at ${at.toISOString()}`},
+    retry_at=${at}, updated_at=now() WHERE id=${instanceId}`;
 }
 
 /**
@@ -154,7 +169,7 @@ export async function workflowTick() {
     // Dependency waits are picked up only once all are done, so they never crowd out the others.
     const waiting = await tx<{ id: string }[]>`SELECT i.id FROM workflow_instances i
       WHERE i.status='waiting' AND (i.reason IN ('task_busy','no_agent')
-        OR i.reason='checks' AND i.retry_at <= now() OR i.reason='dependencies'
+        OR i.reason IN ('checks','provider_limit') AND i.retry_at <= now() OR i.reason='dependencies'
         AND NOT EXISTS (SELECT 1 FROM task_dependencies d LEFT JOIN tasks t ON t.id = d.depends_on_task_id
           WHERE d.task_id = i.task_id AND (t.id IS NULL OR t.status <> 'done')))
       ORDER BY i.updated_at LIMIT 50`;

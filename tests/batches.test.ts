@@ -120,6 +120,11 @@ describe('itemStatusOf', () => {
       status: 'waiting',
       reason: 'checks',
     });
+    // #100: a step waiting for the provider's usage limit resumes on its own.
+    expect(itemStatusOf({ status: 'waiting', reason: 'provider_limit' })).toEqual({
+      status: 'waiting',
+      reason: 'provider_limit',
+    });
     expect(itemStatusOf({ status: 'waiting', reason: 'budget' })).toEqual({
       status: 'escalated',
       reason: 'budget',

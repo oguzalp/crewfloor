@@ -215,6 +215,12 @@ Opening a run shows its workspace at `/runs/<id>`, next to the run list:
 | **cancelled**      | The run was cancelled; inspect any work already produced.                                            |
 | **interrupted**    | Execution ended without a confirmed successful result. Inspect the workspace before another attempt. |
 
+### Usage limits (#100)
+
+A Claude subscription (local sign-in) has a 5-hour and a weekly usage limit. When a run reaches it, the run fails with **Stopped at the provider's usage limit** and the time it resets; nothing escalates. Runs that would start on the same sign-in or connection wait as **queued** with that reason, and a workflow step that stopped this way runs again by itself after the reset. The new attempt gets the step's original input plus a note that an earlier attempt may have left work in the worktree or on the branch, so the agent continues instead of starting over. When Claude reports no reset time, Crewfloor waits an hour and tries again.
+
+**Settings → Runtimes → Plan usage** shows what Claude last reported per sign-in or connection: allowed, close to the limit (with the share used, when Claude sends it) or limited, the window (for example 5-hour) and when it resets. Crewfloor only shows these numbers; it does not stop runs before the limit.
+
 ### Respond to a permission request
 
 1. Open the request from the approvals bell in the top bar (side panel → **Approvals**), **Open approvals** in the ⌘K palette, or **Review approvals** inside its run.
@@ -448,6 +454,7 @@ The same works through the API: `POST /api/v1/batches` with `{"sourceId", "proje
 - The **Local** source works too (#70): give local tasks labels in **New task** or **Edit** (comma separated; remove one with × in the task drawer, or `PATCH /api/v1/tasks/<id>` with `{"labels": […]}`), then filter the batch by a label. Local tasks have no milestone, so the field is hidden for that source; they keep their creation order unless **Depends on** says otherwise. Imported tasks take labels the same way (#93), so you can, for example, add `manual` to a Linear issue on the board to keep it out of batches.
 - At most two tasks of the batch run at a time (`maxParallel`); the next starts when one ends. A task starts only after the tasks it depends on are done.
 - The batch pauses after two escalations (`maxEscalations`), when the kill switch holds its agents, when one of its runs hits a budget, or when every remaining task waits on a dependency that is not done. A **Batch paused** card in Approvals offers Resume (allow) and Cancel (reject); `POST /api/v1/batches/<id>/pause`, `/resume` and `/cancel` do the same. Cancel starts nothing new; tasks already running finish unless you stop them.
+- A task whose run stopped at the provider's usage limit (#100) waits instead of escalating: the strip shows **Waiting for the usage limit to reset at …**, and the batch picks the task up again after the reset, even when the earlier attempt was cancelled.
 - An issue labelled after the batch was created keeps its place; new issues do not join a running batch, unless it is rolling (below).
 - **Keep picking up new issues that match** (`"rolling": true`, #65) makes the batch stay open: within about a minute after a sync imports a new matching issue (or one that now matches, such as an issue whose `manual` label was removed), it joins at the end in dependency order and starts when a slot is free. A rolling batch may start empty, shows **Rolling · waiting for new issues** on the strip when idle and never ends `done`; only **Cancel batch** ends it. Pause, Resume, escalations, budget and the kill switch work as above. With a parallel limit of 1, a rolling batch over a label such as `ready` works through your issues one by one, unattended: label an issue `ready` to feed it. To check it works: start a rolling batch, open a matching issue on GitHub and watch it appear on the strip after the next sync.
 

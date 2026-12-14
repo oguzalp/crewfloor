@@ -1,4 +1,5 @@
 'use client';
+import { resetTime } from '../settings/plan-usage';
 import { useEffect, useState } from 'react';
 import { batchPauseTitles, type BatchPauseReason } from '@crewfloor/shared';
 import { Badge } from '../ui/badge';
@@ -42,8 +43,17 @@ export function BatchStrip() {
 }
 
 function BatchRow({ batch, onChange }: { batch: Row; onChange: (batch: Row) => void }) {
-  const { act, request, loading } = useWorkspace();
+  const { act, request, loading, snapshot, now } = useWorkspace();
   const count = (status: string) => batch.counts[status] ?? 0;
+  // #100: an item waits for a provider limit; the latest reset any sign-in reported is when.
+  const limited = batch.items.some((x: Row) => x.reason === 'provider_limit');
+  const limitedUntil = limited
+    ? (snapshot.providerLimits ?? [])
+        .map((l) => l.limitedUntil as string | null)
+        .filter((x): x is string => !!x && Date.parse(x) > now)
+        .sort()
+        .at(-1)
+    : undefined;
   const total = batch.items.length - count('skipped');
   const move = (action: string) =>
     void act(async () => onChange(await request(`/batches/${batch.id}/${action}`, {})));
@@ -66,6 +76,11 @@ function BatchRow({ batch, onChange }: { batch: Row; onChange: (batch: Row) => v
             !count('waiting') &&
             !count('pending') &&
             ' · waiting for new tasks'}
+        </span>
+      )}
+      {limitedUntil && (
+        <span className="text-status-paused">
+          Waiting for the usage limit to reset at {resetTime(limitedUntil, now)}
         </span>
       )}
       {batch.status === 'paused' && (
