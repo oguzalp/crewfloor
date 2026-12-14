@@ -160,7 +160,7 @@ describe('Linear list', () => {
     expect(next.tasks.map((x) => x.status)).toEqual(['done', 'done', 'done', 'blocked']);
   });
 
-  it('leaves out excluded labels and states on every pass and in search, and maps labels (#24)', async () => {
+  it('leaves out excluded labels and states on the first pass and in search, and maps labels (#24)', async () => {
     const page = fixture('list-first');
     page.data.issues.nodes[0] = {
       ...page.data.issues.nodes[0],
@@ -193,13 +193,34 @@ describe('Linear list', () => {
     ]);
     expect(result.tasks[0].labels).toEqual(['ai', 'ui']);
     expect(result.tasks[1].labels).toEqual([]);
-    await source.list(result.cursor);
-    expect(calls[1].variables.filter.and).toEqual([
-      { labels: { some: { name: { eq: 'ai' } } } },
-      ...excluded,
-    ]);
+    // Later passes read every updated issue; those outside the filter only update known tasks.
+    const later = await source.list(result.cursor);
+    expect(calls[1].variables.filter.and).toBeUndefined();
+    expect(calls[1].variables.filter.updatedAt).toBeDefined();
+    expect(later.tasks.map((x) => x.updateOnly ?? false)).toEqual([false, true, true, true, true]);
     await source.search('retry', null);
     expect(calls[2].variables.filter.and).toEqual(excluded);
+  });
+
+  it('marks an issue that left the excluded-states filter as update-only on a later pass', async () => {
+    const { source, calls } = fake(
+      { ListIssues: { body: fixture('list-first') } },
+      { ...config, excludeStates: ['In Progress', 'In Review', 'Backlog', 'Triage'] },
+    );
+    const first = await source.list(null);
+    expect(calls[0].variables.filter.and).toEqual([
+      { state: { name: { nin: ['In Progress', 'In Review', 'Backlog', 'Triage'] } } },
+    ]);
+    const later = await source.list(first.cursor);
+    expect(calls[1].variables.filter.and).toBeUndefined();
+    // Todo matches; In Progress, In Review, Backlog and Triage still reach Crewfloor, update-only.
+    expect(later.tasks.map((x) => [x.status, x.updateOnly ?? false])).toEqual([
+      ['new', false],
+      ['in_progress', true],
+      ['review', true],
+      ['new', true],
+      ['new', true],
+    ]);
   });
 
   it('restarts the pass from a garbage cursor', async () => {

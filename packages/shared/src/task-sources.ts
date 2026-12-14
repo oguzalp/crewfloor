@@ -19,6 +19,9 @@ export const externalTaskSchema = z.object({
   // GitHub and Linear (#24); a batch filters and excludes by them (#133).
   labels: z.array(z.string().max(100)).max(100).optional(),
   milestone: z.number().int().positive().nullable().optional(),
+  // A known task that left the source's filter (say, moved from Todo to In Progress): Crewfloor
+  // updates it when it already has it, and never imports it as a new task.
+  updateOnly: z.boolean().optional(),
 });
 export type ExternalTask = z.infer<typeof externalTaskSchema>;
 

@@ -299,6 +299,19 @@ export async function applySyncResult(sourceId: string, raw: unknown) {
       const picked = new Set(await pickedIds(tx, sourceId));
       tasks = tasks.filter((t) => picked.has(t.externalId));
     }
+    // An item that left the filter still updates its task (status, title, labels), never imports.
+    const outside = tasks.filter((t) => t.updateOnly).map((t) => t.externalId);
+    if (outside.length) {
+      const known = new Set(
+        (
+          await tx
+            .select({ externalId: s.tasks.externalId })
+            .from(s.tasks)
+            .where(and(eq(s.tasks.sourceId, sourceId), inArray(s.tasks.externalId, outside)))
+        ).map((x) => x.externalId),
+      );
+      tasks = tasks.filter((t) => !t.updateOnly || known.has(t.externalId));
+    }
     if (tasks.length)
       await tx
         .insert(s.tasks)
