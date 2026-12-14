@@ -281,7 +281,11 @@ app.post('/api/v1/runs/:id/continue', async (req, res) => {
       skills,
       conversationId: run.conversationId,
       ...(flow
-        ? { workflowInstanceId: flow.instanceId, stepId: flow.stepId, unattended: true }
+        ? {
+            workflowInstanceId: flow.instanceId,
+            stepId: flow.stepId,
+            ...(flow.unattended ? { unattended: true } : {}),
+          }
         : {}),
     },
   );

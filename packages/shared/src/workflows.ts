@@ -82,6 +82,8 @@ export const workflowSchema = z
     enabled: z.boolean().default(false),
     loopLimit: z.number().int().min(1).max(10).default(3),
     maxDepth: z.number().int().min(1).max(50).default(8),
+    // An autonomous loop: steps decide instead of asking, and `ask` permissions are refused.
+    unattended: z.boolean().default(false),
     steps: z.array(workflowStepSchema).min(1).max(20),
   })
   .superRefine((w, c) => {

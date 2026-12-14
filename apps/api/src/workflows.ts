@@ -72,6 +72,7 @@ type Finished = {
   error: string | null;
   worktree: string | null;
   limitedUntil: Date | null;
+  unattended: boolean;
 };
 
 /**
@@ -82,7 +83,7 @@ const finishedSteps = (tx: TransactionSql) => tx<Finished[]>`
   SELECT i.id, i.workflow_id AS "workflowId", i.task_id AS "taskId",
     i.current_step_id AS "currentStepId", r.id AS "runId", i.loops, i.depth,
     w.loop_limit AS "loopLimit", w.max_depth AS "maxDepth", r.status, r.reason, r.error, r.worktree,
-    r.limited_until AS "limitedUntil"
+    r.limited_until AS "limitedUntil", w.unattended
   FROM workflow_instances i JOIN workflows w ON w.id = i.workflow_id
   JOIN runs r ON r.id = i.current_run_id
   WHERE i.status = 'running' AND r.status IN ('completed','failed','cancelled','interrupted')
@@ -117,10 +118,10 @@ async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) 
   // without a card and without counting a loop.
   if (f.status === 'failed' && f.reason === 'provider_limit')
     return waitForLimit(tx, f.id, f.limitedUntil);
-  // A step that owes a verdict and ended without one (often a question nobody can answer) is
-  // asked to finish in the same session before anyone is bothered.
+  // In an unattended workflow, a step that owes a verdict and ended without one (often a
+  // question nobody can answer) is asked to finish in the same session before anyone is bothered.
   const owesVerdict = steps.find((x) => x.id === f.currentStepId)?.transition.on_verdict;
-  if (f.status === 'completed' && !verdict && !handoff && owesVerdict)
+  if (f.unattended && f.status === 'completed' && !verdict && !handoff && owesVerdict)
     if (await nudgeStep(tx, f)) return;
   switch (next.kind) {
     case 'step':
@@ -265,21 +266,27 @@ export async function startInstance(workflowId: string, taskId: string) {
   });
 }
 
-type Continued = { instanceId: string; stepId: string; owesVerdict: boolean };
+type Continued = {
+  instanceId: string;
+  stepId: string;
+  owesVerdict: boolean;
+  unattended: boolean;
+};
 
 /**
  * The workflow a run-page "Continue" rejoins: the instance stopped on this very run (a failed or
  * escalated step, or a step that ended without its verdict). Null for any other run.
  */
 export async function workflowToContinue(runId: string): Promise<Continued | null> {
-  const [row] = await sql`SELECT i.id, i.current_step_id AS "stepId", s.transition
-    FROM workflow_instances i JOIN workflow_steps s ON s.id = i.current_step_id
+  const [row] = await sql`SELECT i.id, i.current_step_id AS "stepId", s.transition, w.unattended
+    FROM workflow_instances i JOIN workflows w ON w.id = i.workflow_id
+    JOIN workflow_steps s ON s.id = i.current_step_id
     JOIN runs r ON r.id = i.current_run_id AND r.input->>'stepId' = i.current_step_id::text
     WHERE i.current_run_id = ${runId} AND i.status IN ('waiting','escalated')
       AND i.reason IN ('step_failed','interrupted','agent_declined')`;
   if (!row) return null;
   const owesVerdict = !!transitionSchema.parse(row.transition).on_verdict;
-  return { instanceId: row.id, stepId: row.stepId, owesVerdict };
+  return { instanceId: row.id, stepId: row.stepId, owesVerdict, unattended: row.unattended };
 }
 
 /**

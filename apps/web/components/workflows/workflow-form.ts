@@ -19,6 +19,7 @@ export type WorkflowRow = {
   enabled: boolean;
   loopLimit: number;
   maxDepth: number;
+  unattended?: boolean;
   steps: StepRow[];
   /** #285: archived workflows are off and listed apart. */
   archivedAt?: string | null;
@@ -32,6 +33,7 @@ export type WorkflowForm = {
   enabled: boolean;
   loopLimit: number;
   maxDepth: number;
+  unattended: boolean;
   steps: WorkflowStep[];
 };
 
@@ -54,6 +56,7 @@ export function workflowToForm(w: WorkflowRow | null, projectId: string): Workfl
       enabled: false,
       loopLimit: 3,
       maxDepth: 8,
+      unattended: false,
       steps: [newStep(1)],
     };
   return {
@@ -64,6 +67,7 @@ export function workflowToForm(w: WorkflowRow | null, projectId: string): Workfl
     enabled: w.enabled,
     loopLimit: w.loopLimit,
     maxDepth: w.maxDepth,
+    unattended: w.unattended ?? false,
     steps: w.steps.map(({ id: _id, position: _p, ...step }) => step),
   };
 }
@@ -76,7 +80,7 @@ export function validateForm(f: WorkflowForm) {
   const trigger = f.status
     ? { status: f.status, ...(f.sourceId && { sourceId: f.sourceId }) }
     : null;
-  const { name, projectId, enabled, loopLimit, maxDepth, steps } = f;
+  const { name, projectId, enabled, loopLimit, maxDepth, unattended, steps } = f;
   const parsed = workflowSchema.safeParse({
     name,
     projectId,
@@ -84,6 +88,7 @@ export function validateForm(f: WorkflowForm) {
     enabled,
     loopLimit,
     maxDepth,
+    unattended,
     steps,
   });
   if (parsed.success) return { body: parsed.data, errors: null };

@@ -261,7 +261,7 @@ export interface RunInput extends Launch {
   setupCommand?: string | null;
   // Earlier chat turns an OpenRouter conversation replays after the system message (#122).
   history?: HistoryMessage[];
-  // Workflow step runs: nobody can answer a question, so the agent is told to decide and go on.
+  // Steps of an unattended workflow: no questions, `ask` permissions refused (decide and go on).
   unattended?: boolean;
 }
 export type RunMcpServer = Pick<
@@ -276,7 +276,7 @@ export interface AdapterContext {
    * they dismiss it (#42). Optional: a context without it falls back to `approve`.
    */
   answer?: (request: Record<string, unknown>) => Promise<Record<string, string> | null>;
-  // A workflow step run: a question from the agent is refused at once with UNATTENDED_ANSWER.
+  // An unattended workflow step: questions and `ask` permissions are refused at once.
   unattended?: boolean;
   signal: AbortSignal;
 }

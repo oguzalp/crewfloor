@@ -12,13 +12,12 @@ import { newStep, rolePick, validateForm, workflowToForm } from './workflow-form
 import type { WorkflowForm, WorkflowRow } from './workflow-form';
 import { StepEditor } from './workflow-step-editor';
 import { SelectField } from '../ui/select-field';
-
-type Row = Record<string, any>;
+import { UnattendedField } from './unattended-field';
 
 /** DESIGN "Workflows": create (`workflow: null`) or edit one workflow, validated by the shared contract. */
 export function WorkflowEditor(props: {
   workflow: WorkflowRow | null;
-  sources: Row[];
+  sources: Record<string, any>[];
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
@@ -147,6 +146,7 @@ export function WorkflowEditor(props: {
               />
             </EditorField>
           </div>
+          <UnattendedField checked={form.unattended} onChange={(v) => set({ unattended: v })} />
           <h3 className="text-md font-medium">Steps</h3>
           {errors.steps && <small className="error-text">{errors.steps}</small>}
           {form.steps.map((step, i) => (

@@ -1,4 +1,4 @@
-import { decide, type AdapterContext, type RunInput } from '@crewfloor/shared';
+import { decide, UNATTENDED_DENIAL, type AdapterContext, type RunInput } from '@crewfloor/shared';
 
 /**
  * Answers `allow` and `deny` from the agent's permissions; only `ask` reaches `context.approve`
@@ -13,6 +13,14 @@ export function withPermissions(
     approve: async (request) => {
       if (context.signal.aborted) return false;
       const { decision, reason } = decide(permissions, request);
+      // An unattended workflow never waits in the inbox: what would ask is refused, visibly.
+      if (decision === 'ask' && context.unattended) {
+        await context.emit('error', {
+          message: UNATTENDED_DENIAL,
+          toolName: request.toolName ?? request.method,
+        });
+        return false;
+      }
       if (decision === 'ask') return context.approve(request);
       if (decision === 'allow') return true;
       await context.emit('error', {

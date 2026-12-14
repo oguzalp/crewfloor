@@ -1,6 +1,6 @@
 import { beforeAll, afterAll, beforeEach, describe, it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { finishPrompt, VERDICT_LINE } from '../packages/shared/src/index';
+import { finishPrompt, UNATTENDED_NOTE, VERDICT_LINE } from '../packages/shared/src/index';
 // Opt-in like integration.test.ts: needs the dedicated _test database.
 const enabled = !!process.env.TEST_DATABASE_URL;
 if (enabled) {
@@ -27,9 +27,11 @@ describe.skipIf(!enabled)('Workflow advance on PostgreSQL (#46c)', () => {
     ['Review', { on_complete: { end: true } }, false],
   ];
   /** Inserts an enabled, API-only workflow and starts it on a new task. */
-  const start = async (opts: { loopLimit?: number; maxDepth?: number; flow?: any[] } = {}) => {
+  const start = async (
+    opts: { loopLimit?: number; maxDepth?: number; flow?: any[]; unattended?: boolean } = {},
+  ) => {
     const [w] =
-      await sql`INSERT INTO workflows(name,project_id,enabled,loop_limit,max_depth) VALUES(${'Adv ' + randomUUID()},${projectId},true,${opts.loopLimit ?? 3},${opts.maxDepth ?? 8}) RETURNING id`;
+      await sql`INSERT INTO workflows(name,project_id,enabled,loop_limit,max_depth,unattended) VALUES(${'Adv ' + randomUUID()},${projectId},true,${opts.loopLimit ?? 3},${opts.maxDepth ?? 8},${opts.unattended ?? false}) RETURNING id`;
     for (const [i, [name, transition, approvalBefore]] of (opts.flow ?? steps()).entries())
       await sql`INSERT INTO workflow_steps(workflow_id,position,name,target_kind,target,prompt_template,transition,approval_before) VALUES(${w.id},${i},${name},'role',${role},${'Do ' + name + ' for {{task.title}}. Before: {{handoff}}'},${sql.json(transition)},${approvalBefore})`;
     const [t] =
@@ -274,7 +276,7 @@ describe.skipIf(!enabled)('Workflow advance on PostgreSQL (#46c)', () => {
   });
 
   it('asks a step without its verdict to finish in the same session twice, then escalates', async () => {
-    const { taskId, instanceId } = await start();
+    const { taskId, instanceId } = await start({ unattended: true });
     await finish((await lastRun(taskId)).id, 'completed');
     await workflows.workflowTick();
     const qa = await lastRun(taskId);
@@ -285,7 +287,13 @@ describe.skipIf(!enabled)('Workflow advance on PostgreSQL (#46c)', () => {
     const nudge = await lastRun(taskId);
     expect(nudge).toMatchObject({ step: 'QA', status: 'queued', agent_id: qa.agent_id });
     expect(nudge.prompt).toBe(finishPrompt(VERDICT_LINE));
-    expect(nudge.input).toMatchObject({ sessionId: 'sess-qa', worktree: '/wt/flow', nudge: 1 });
+    expect(nudge.input).toMatchObject({
+      sessionId: 'sess-qa',
+      worktree: '/wt/flow',
+      nudge: 1,
+      unattended: true,
+    });
+    expect(qa.prompt).toContain(UNATTENDED_NOTE);
     expect(nudge.input.platformTokenHash).toBeUndefined();
     expect(await instance(instanceId)).toMatchObject({
       status: 'running',
@@ -308,8 +316,21 @@ describe.skipIf(!enabled)('Workflow advance on PostgreSQL (#46c)', () => {
     });
   });
 
+  it('does not nudge a workflow that is not unattended: the step stops for a person', async () => {
+    const { taskId, instanceId } = await start();
+    expect((await lastRun(taskId)).input.unattended).toBeUndefined();
+    await finish((await lastRun(taskId)).id, 'completed');
+    await workflows.workflowTick();
+    const qa = await lastRun(taskId);
+    await sql`UPDATE runs SET session_id='sess-qa3' WHERE id=${qa.id}`;
+    await finish(qa.id, 'completed', { text: 'Which browser?' });
+    await workflows.workflowTick();
+    expect(await runsOf(taskId)).toHaveLength(2);
+    expect(await instance(instanceId)).toMatchObject({ status: 'escalated' });
+  });
+
   it('moves on after a nudge that gives the verdict', async () => {
-    const { taskId } = await start();
+    const { taskId } = await start({ unattended: true });
     await finish((await lastRun(taskId)).id, 'completed');
     await workflows.workflowTick();
     const qa = await lastRun(taskId);
@@ -334,7 +355,7 @@ describe.skipIf(!enabled)('Workflow advance on PostgreSQL (#46c)', () => {
     expect(await instance(instanceId)).toMatchObject({ status: 'escalated' });
     expect(await inbox(qa.id)).toHaveLength(1);
     const flow = await workflows.workflowToContinue(qa.id);
-    expect(flow).toMatchObject({ instanceId, owesVerdict: true });
+    expect(flow).toMatchObject({ instanceId, owesVerdict: true, unattended: false });
     // What POST /runs/:id/continue queues: the same session, carrying the step.
     const [next] = await sql`INSERT INTO runs(project_id,task_id,provider,prompt,input,agent_id)
       VALUES(${projectId},${taskId},'claude','Chrome only',${sql.json({ ...qa.input, workflowInstanceId: instanceId, stepId: flow.stepId })},${qa.agent_id}) RETURNING id`;
