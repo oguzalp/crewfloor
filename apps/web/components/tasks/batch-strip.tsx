@@ -1,20 +1,17 @@
 'use client';
 import { resetTime } from '../settings/plan-usage';
 import { useEffect, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { batchPauseTitles, type BatchPauseReason } from '@crewfloor/shared';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { useWorkspace } from '../shell/workspace';
 
 type Row = Record<string, any>;
-const DAY = 24 * 60 * 60 * 1000;
 const badge = { running: 'working', paused: 'paused', done: 'done', cancelled: 'stopped' } as const;
 
-/** Open batches, plus the ones that ended in the last day so their final counts stay visible. */
-const shown = (batch: Row, now: number) =>
-  batch.status === 'running' ||
-  batch.status === 'paused' ||
-  (['done', 'cancelled'].includes(batch.status) && now - Date.parse(batch.ended_at) < DAY);
+/** Running and paused batches stay in view; finished and cancelled ones fold into "past". */
+const isOpen = (batch: Row) => batch.status === 'running' || batch.status === 'paused';
 
 /**
  * Backlog batches on the Tasks board. Refetches on the shell's 5-second tick and on every
@@ -30,16 +27,50 @@ export function BatchStrip() {
       .catch((e: Error) => setError(e.message));
   }, [request, setError, now, lastBatchEvent]);
 
-  const visible = batches.filter((b) => shown(b, now));
-  if (!visible.length) return null;
+  const [pastOpen, setPastOpen] = useState(false);
+  const active = batches.filter(isOpen);
+  const past = batches.filter((b) => !isOpen(b));
+  if (!batches.length) return null;
   const replace = (next: Row) => setBatches((all) => all.map((b) => (b.id === next.id ? next : b)));
   return (
-    <section aria-label="Backlog batches" className="flex flex-col gap-2">
-      {visible.map((batch) => (
+    <section aria-label="Backlog batches" className="flex flex-col gap-1.5">
+      {active.map((batch) => (
         <BatchRow key={batch.id} batch={batch} onChange={replace} />
       ))}
+      {past.length > 0 && (
+        <>
+          <button
+            type="button"
+            aria-expanded={pastOpen}
+            aria-controls="past-batches"
+            onClick={() => setPastOpen((o) => !o)}
+            className="flex w-fit items-center gap-1 rounded-sm px-1 text-label text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <ChevronRight
+              size={14}
+              aria-hidden
+              className={`transition-transform motion-reduce:transition-none ${pastOpen ? 'rotate-90' : ''}`}
+            />
+            {past.length} past {past.length === 1 ? 'batch' : 'batches'}
+          </button>
+          {pastOpen && (
+            <div id="past-batches" className="flex flex-col gap-1.5">
+              {past.map((batch) => (
+                <BatchRow key={batch.id} batch={batch} onChange={replace} />
+              ))}
+            </div>
+          )}
+        </>
+      )}
     </section>
   );
+}
+
+/** Only the counts that say something: done/total always, the rest when not zero. */
+function summary(count: (status: string) => number, total: number) {
+  const parts = [`${count('done')}/${total} done`];
+  for (const s of ['running', 'waiting', 'escalated']) if (count(s)) parts.push(`${count(s)} ${s}`);
+  return parts.join(' · ');
 }
 
 function BatchRow({ batch, onChange }: { batch: Row; onChange: (batch: Row) => void }) {
@@ -57,18 +88,31 @@ function BatchRow({ batch, onChange }: { batch: Row; onChange: (batch: Row) => v
   const total = batch.items.length - count('skipped');
   const move = (action: string) =>
     void act(async () => onChange(await request(`/batches/${batch.id}/${action}`, {})));
-  const open = batch.status === 'running' || batch.status === 'paused';
+  const open = isOpen(batch);
+  const percent = total ? Math.round((count('done') / total) * 100) : 0;
   return (
     <article
       aria-label={`Batch ${batch.name}`}
-      className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-panel px-3 py-2 text-label"
+      className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-line px-3 text-label ${open ? 'bg-panel py-1.5' : 'bg-transparent py-1 text-muted'}`}
     >
       <b className="font-medium">{batch.name}</b>
       <Badge variant={badge[batch.status as keyof typeof badge]}>{batch.status}</Badge>
-      <span className="font-mono text-muted">
-        {count('done')}/{total} done · {count('running')} running · {count('waiting')} waiting ·{' '}
-        {count('escalated')} escalated
-      </span>
+      {open && (
+        <div
+          role="meter"
+          aria-label={`${batch.name} progress`}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+          className="relative h-1.5 w-24 overflow-hidden rounded-pill bg-panel-2"
+        >
+          <div
+            className="absolute inset-y-0 left-0 bg-status-working"
+            style={{ width: `${percent}%` }}
+          />
+        </div>
+      )}
+      <span className="font-mono text-muted">{summary(count, total)}</span>
       {batch.rolling && batch.status === 'running' && (
         <span className="text-muted">
           Rolling

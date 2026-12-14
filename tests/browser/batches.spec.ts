@@ -110,7 +110,11 @@ test('Run backlog previews the order and skips, starts a batch, and the strip pa
   await strip.getByRole('button', { name: 'Resume' }).click();
   await expect(strip.getByRole('button', { name: 'Pause' })).toBeVisible();
   await strip.getByRole('button', { name: 'Cancel batch' }).click();
-  // A cancelled batch keeps its final counts on the board; the queued #2 is skipped.
+  // A cancelled batch folds into "past batches" and keeps its final counts; the queued #2 is skipped.
+  await expect(strip).toBeHidden();
+  const past = page.getByRole('button', { name: /past batch/ });
+  await expect(past).toHaveAttribute('aria-expanded', 'false');
+  await past.click();
   await expect(strip).toContainText('cancelled');
   await expect(strip).toContainText('0/1 done');
   await expect(strip.getByRole('button')).toHaveCount(0);
@@ -140,7 +144,7 @@ test('#65: a rolling batch says so in the preview and on the strip', async ({ pa
   const strip = page.getByRole('article', { name: `Batch ${source.name} · milestone 4` });
   await expect(strip).toContainText('Rolling');
   await strip.getByRole('button', { name: 'Cancel batch' }).click();
-  await expect(strip).toContainText('cancelled');
+  await expect(strip).toBeHidden();
   await post(page, `/workflows/${workflow.id}/disable`, {});
 });
 
