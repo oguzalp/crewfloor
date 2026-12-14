@@ -21,7 +21,7 @@ export function Composer({
   choice,
   onChoice,
   thinkUnsupported = false,
-  suggestions,
+  connectionId = null,
   starters,
   disabled,
   onSend,
@@ -33,7 +33,8 @@ export function Composer({
   choice: Choice;
   onChoice: (choice: Choice) => void;
   thinkUnsupported?: boolean;
-  suggestions?: string[];
+  /** The agent's connection, for its live model list. */
+  connectionId?: string | null;
   /** Example prompts shown while the box is empty; one click puts it in the box. */
   starters?: string[];
   disabled: boolean;
@@ -97,7 +98,7 @@ export function Composer({
                 runtime={runtime}
                 agentModel={agentModel}
                 value={choice.model}
-                suggestions={suggestions}
+                connectionId={connectionId}
                 onChange={(model) => onChoice({ ...choice, model })}
               />
               <ThinkControl

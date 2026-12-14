@@ -1,10 +1,8 @@
 import { Plus, X } from 'lucide-react';
-import { runtimeCatalog } from '@crewfloor/shared';
 import { EditorField, Section, type SectionProps } from './editor-field';
-import { SelectField } from '../ui/select-field';
+import { ModelCombobox } from './model-combobox';
 
 export function SubagentsSection({ form, set, errors }: SectionProps) {
-  const models = runtimeCatalog[form.runtime].models;
   const update = (i: number, patch: Partial<AgentFormSubagent>) =>
     set({ subagents: form.subagents.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   return (
@@ -24,24 +22,14 @@ export function SubagentsSection({ form, set, errors }: SectionProps) {
             />
           </EditorField>
           <EditorField label="Subagent model">
-            {models ? (
-              <SelectField
-                value={sub.model ?? ''}
-                onChange={(e) => update(i, { model: e.target.value || null })}
-              >
-                {models.map((m) => (
-                  <option key={m} value={m}>
-                    {m || 'Agent model'}
-                  </option>
-                ))}
-              </SelectField>
-            ) : (
-              <input
-                value={sub.model ?? ''}
-                placeholder="Agent model"
-                onChange={(e) => update(i, { model: e.target.value || null })}
-              />
-            )}
+            <ModelCombobox
+              label={`Subagent ${sub.slug || i + 1} model`}
+              runtime={form.runtime}
+              connectionId={form.connectionId}
+              value={sub.model ?? ''}
+              emptyLabel="Agent model"
+              onChange={(model) => update(i, { model: model || null })}
+            />
           </EditorField>
           <button
             type="button"

@@ -18,10 +18,13 @@ export const connectionKindSchema = z.enum([
 ]);
 export type ConnectionKind = z.infer<typeof connectionKindSchema>;
 
-/** `''` means the runtime's own default model; `models: null` accepts free text. */
+/**
+ * `''` means the runtime's own default model. `models` is the built-in list, shown until the live
+ * provider list arrives (#103, models.ts); any well-formed id is accepted, listed or not.
+ */
 export const runtimeCatalog: Record<
   Runtime,
-  { models: readonly string[] | null; efforts: readonly string[]; connections: ConnectionKind[] }
+  { models: readonly string[]; efforts: readonly string[]; connections: ConnectionKind[] }
 > = {
   claude: {
     // Aliases and IDs from code.claude.com/docs/en/model-config and the Claude models overview (2026-11).
@@ -56,13 +59,21 @@ export const runtimeCatalog: Record<
     connections: ['codex_local_login'],
   },
   // Sent as `reasoning.effort` only to models that list `reasoning` (apps/runner/src/openrouter-models.ts).
-  openrouter: { models: null, efforts: ['low', 'medium', 'high'], connections: ['openrouter_key'] },
+  openrouter: {
+    models: ['openrouter/auto'],
+    efforts: ['low', 'medium', 'high'],
+    connections: ['openrouter_key'],
+  },
 };
 export const effortAllowed = (runtime: Runtime, effort: string) =>
   runtimeCatalog[runtime].efforts.includes(effort);
+/**
+ * Any well-formed id (#103): provider lists change without a release, and a retired model must not
+ * block editing. `''` (runtime default) is valid where the runtime has its own default.
+ */
 export function modelAllowed(runtime: Runtime, model: string) {
-  const models = runtimeCatalog[runtime].models;
-  return models ? models.includes(model) : model.length > 0 && model.length <= 200;
+  if (model === '') return runtime !== 'openrouter';
+  return model.length <= 200 && /^\S+$/.test(model);
 }
 
 const permissionLevel = z.enum(['allow', 'ask', 'deny']);

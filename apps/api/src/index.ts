@@ -17,6 +17,7 @@ import {
 import { listAgents, NotFoundError } from './agents.js';
 import { agentRoutes } from './agent-routes.js';
 import { connectionTestRoutes } from './connection-test.js';
+import { modelCatalogRoutes } from './model-catalog.js';
 import { budgetRoutes } from './budget-routes.js';
 import { agentMetrics } from './metrics.js';
 import { killSwitchRoutes } from './kill-switch.js';
@@ -188,6 +189,7 @@ app.get('/api/v1/state', async (_req, res) => {
 });
 app.use('/api/v1', agentRoutes);
 app.use('/api/v1', connectionTestRoutes);
+app.use('/api/v1', modelCatalogRoutes);
 app.use('/api/v1', budgetRoutes);
 app.use('/api/v1', killSwitchRoutes);
 app.use('/api/v1', mcpRoutes);

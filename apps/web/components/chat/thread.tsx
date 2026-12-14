@@ -119,7 +119,7 @@ export function Thread({ id, onChange }: { id: string; onChange: () => void }) {
           choice={choice}
           onChoice={setChoice}
           thinkUnsupported={thinkUnsupported}
-          suggestions={turns.map((t) => t.model ?? '')}
+          connectionId={agent?.connectionId ?? null}
           disabled={!!block || archived || !agent || !!agent.archivedAt}
           onSend={send}
           onStop={block === 'active' ? stop : undefined}

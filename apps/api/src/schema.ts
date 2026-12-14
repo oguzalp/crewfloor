@@ -286,6 +286,17 @@ export const providerLimits = pgTable('provider_limits', {
   limitedUntil: timestamp('limited_until', { withTimezone: true }),
   updatedAt: created('updated_at'),
 });
+// #103: a provider's model list per runtime and connection (`claude:<id>`, `codex:local`).
+export const modelCatalogs = pgTable('model_catalogs', {
+  key: text('key').primaryKey(),
+  runtime: text('runtime').notNull(),
+  connectionId: uuid('connection_id').references(() => connections.id, { onDelete: 'cascade' }),
+  models: jsonb('models').notNull().default([]),
+  fetchedAt: timestamp('fetched_at', { withTimezone: true }),
+  lastError: text('last_error'),
+  checkedAt: timestamp('checked_at', { withTimezone: true }),
+  updatedAt: created('updated_at'),
+});
 // What routes return: the ciphertext stays in the database.
 const { sealedSecret: _sealedSecret, ...connectionView } = getTableColumns(connections);
 export { connectionView };

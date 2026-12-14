@@ -118,6 +118,12 @@ describe.skipIf(!enabled)('Backlog batches on PostgreSQL (#133)', () => {
     }
   });
   afterAll(async () => {
+    // A branch step blocks the 0058 down file, so a later file's migration round trip would fail.
+    const branch = sql`SELECT id FROM workflow_steps WHERE target_kind='branch'
+      AND workflow_id IN (SELECT id FROM workflows WHERE project_id=${projectId})`;
+    await sql`DELETE FROM handoffs WHERE to_step_id IN (${branch})`;
+    await sql`UPDATE workflow_instances SET current_step_id=NULL WHERE current_step_id IN (${branch})`;
+    await sql`DELETE FROM workflow_steps WHERE id IN (${branch})`;
     await (await import('../apps/api/src/db')).closeDatabase();
   });
 

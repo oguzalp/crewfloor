@@ -94,6 +94,7 @@ export function NewChat({ agentId, onCreated }: { agentId?: string; onCreated: (
           </>
         }
         runtime={agent?.runtime as Runtime | undefined}
+        connectionId={agent?.connectionId ?? null}
         agentModel={agent?.model ?? ''}
         choice={choice}
         onChoice={setChoice}

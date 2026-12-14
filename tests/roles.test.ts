@@ -72,6 +72,8 @@ const expected: Record<string, Role | 'public'> = {
   'PATCH /connections/:id': 'admin',
   'DELETE /connections/:id': 'admin',
   'POST /connections/:id/test': 'admin',
+  'GET /model-catalog': 'viewer',
+  'POST /model-catalog/refresh': 'admin',
   'POST /mcp-servers': 'admin',
   'PATCH /mcp-servers/:id': 'admin',
   'DELETE /mcp-servers/:id': 'admin',

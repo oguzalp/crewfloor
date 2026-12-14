@@ -126,8 +126,8 @@ describe.skipIf(!enabled)('Conversations on PostgreSQL (#122)', () => {
     await expect(retryRun(randomUUID(), randomUUID())).rejects.toThrow(/Run not found/);
   });
 
-  it('refuses a model the runtime does not offer and an unknown agent', async () => {
-    await expect(start(codexId, 'Hi', { model: 'not-a-model' })).rejects.toThrow(
+  it('refuses a malformed model id and an unknown agent', async () => {
+    await expect(start(codexId, 'Hi', { model: 'not a model' })).rejects.toThrow(
       /not available for codex/,
     );
     await expect(start(randomUUID(), 'Hi')).rejects.toThrow('Agent not found');

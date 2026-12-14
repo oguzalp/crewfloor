@@ -221,7 +221,7 @@ describe.skipIf(!enabled)('Agent configuration on PostgreSQL', () => {
   it('rejects invalid agents and reporting cycles', async () => {
     for (const [body, message] of [
       [{ name: 'x', runtime: 'gemini' }, 'Invalid option'],
-      [{ name: 'x', runtime: 'claude', model: 'gpt-5.5' }, 'not available'],
+      [{ name: 'x', runtime: 'claude', model: 'gpt 5.5' }, 'not available'],
       [{ name: 'x', runtime: 'claude', budgetMonthlyUsd: -1 }, 'negative'],
       [{ name: 'x', runtime: 'claude', budgetMonthlyUsd: 1, runCapUsd: 2 }, 'run cap'],
       [{ name: 'x', runtime: 'claude', reportsTo: randomUUID() }, 'Manager agent not found'],

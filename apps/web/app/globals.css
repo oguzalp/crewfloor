@@ -1092,6 +1092,40 @@ button.task-card .task-meta .badge {
   color: var(--muted);
   font-size: var(--text-label);
 }
+.model-combobox-content {
+  width: 420px;
+  max-width: min(420px, 90vw);
+}
+.model-option {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.model-option code,
+.model-option small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.model-combobox-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  border-top: 1px solid var(--line);
+  padding: var(--space-2) var(--space-3);
+  color: var(--muted);
+}
+.model-warning {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--status-warn-text);
+  font-size: var(--text-xs);
+}
 .tooltip-content {
   background: var(--text);
   color: var(--bg);
