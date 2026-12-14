@@ -258,6 +258,11 @@ describe('parseVerdict', () => {
     ['`VERDICT: pass`.', 'pass'],
     ['VERDICT: fail\nfixed it after all\nVERDICT: pass', 'pass'],
     ['End your reply with `VERDICT: pass` or `VERDICT: fail`.', null],
+    ['VERDICT: fail. Findings 1 and 3 are fixed, but finding 2 is open.', 'fail'],
+    ['**VERDICT: pass** — PR is open and green', 'pass'],
+    ['VERDICT: fail; token ceiling is a placeholder', 'fail'],
+    ['VERDICT: pass or fail', null],
+    ['VERDICT: passing', null],
     ['VERDICT: maybe', null],
     ['No verdict here', null],
   ])('%j → %s', (text, verdict) => expect(parseVerdict(text)).toBe(verdict));
