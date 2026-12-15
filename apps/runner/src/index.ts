@@ -271,6 +271,7 @@ async function execute(command: any) {
         };
         const context = withPermissions(input.permissions, {
           signal: controller.signal,
+          unattended: input.unattended === true,
           emit: (type, data) => emit(input.id, type, data),
           approve: async (request) => (await ask(request)).yes,
           answer: async (request) => {

@@ -109,7 +109,8 @@ export function WorkflowCard(props: {
         ))}
       </ol>
       <p className="px-4 pb-3 text-xs text-muted">
-        Loop limit {w.loopLimit} · Hand-off limit {w.maxDepth} · Isolation: one worktree per task
+        Loop limit {w.loopLimit} · Hand-off limit {w.maxDepth} ·{' '}
+        {w.unattended ? 'Unattended · ' : ''}Isolation: one worktree per task
       </p>
       <InstancesTable
         workflowId={w.id}

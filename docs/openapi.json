@@ -3636,6 +3636,10 @@
                     "minimum": 1,
                     "maximum": 50
                   },
+                  "unattended": {
+                    "default": false,
+                    "type": "boolean"
+                  },
                   "steps": {
                     "minItems": 1,
                     "maxItems": 20,
@@ -4213,6 +4217,10 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 50
+                  },
+                  "unattended": {
+                    "default": false,
+                    "type": "boolean"
                   },
                   "steps": {
                     "minItems": 1,

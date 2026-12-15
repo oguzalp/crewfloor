@@ -7,6 +7,8 @@ import {
   checkAnswers,
   defaultPermissions,
   questionAnswersSchema,
+  UNATTENDED_ANSWER,
+  UNATTENDED_DENIAL,
   type AdapterContext,
 } from '../packages/shared/src/index';
 
@@ -80,6 +82,37 @@ describe('toolDecision', () => {
       message: 'The user dismissed the question in Crewfloor',
     });
   });
+  it('refuses a question at once in an unattended workflow run, and nothing else', async () => {
+    const answer = vi.fn(async () => ({ 'Which checks?': 'Lint' }));
+    const approve = vi.fn(async () => true);
+    const ctx = withPermissions(defaultPermissions, context({ answer, approve, unattended: true }));
+    expect(await toolDecision(ctx, request)).toEqual({
+      behavior: 'deny',
+      message: UNATTENDED_ANSWER,
+      toolUseID: 'tool-q',
+    });
+    expect(answer).not.toHaveBeenCalled();
+    expect(approve).not.toHaveBeenCalled();
+    const read = { toolName: 'Read', input: { file_path: 'a.ts' }, toolUseId: 'tool-r' };
+    expect(await toolDecision(ctx, read)).toMatchObject({ behavior: 'allow' });
+  });
+
+  it('refuses an ask permission in an unattended run instead of waiting in the inbox', async () => {
+    const approve = vi.fn(async () => true);
+    const emit = vi.fn(async () => {});
+    const ask = { ...defaultPermissions, bash: 'ask' as const };
+    const bash = { toolName: 'Bash', input: { command: 'ls' }, toolUseId: 'tool-b' };
+    const unattended = withPermissions(ask, context({ approve, emit, unattended: true }));
+    expect(await toolDecision(unattended, bash)).toMatchObject({ behavior: 'deny' });
+    expect(approve).not.toHaveBeenCalled();
+    expect(emit).toHaveBeenCalledWith('error', { message: UNATTENDED_DENIAL, toolName: 'Bash' });
+    // The same agent in a normal run still asks.
+    expect(await toolDecision(withPermissions(ask, context({ approve })), bash)).toMatchObject({
+      behavior: 'allow',
+    });
+    expect(approve).toHaveBeenCalledOnce();
+  });
+
   it('keeps plain approvals for other tools and for contexts without answers', async () => {
     const answer = vi.fn(async () => null);
     const bash = { toolName: 'Bash', input: { command: 'ls' }, toolUseId: 't' };

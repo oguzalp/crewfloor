@@ -624,6 +624,8 @@ export const workflows = pgTable('workflows', {
   enabled: boolean('enabled').notNull().default(false),
   loopLimit: integer('loop_limit').notNull().default(3),
   maxDepth: integer('max_depth').notNull().default(8),
+  // Autonomous loops: steps never wait on a person (no questions, `ask` permissions refused).
+  unattended: boolean('unattended').notNull().default(false),
   createdAt: created(),
   updatedAt: created('updated_at'),
   // #285: archived = disabled and listed apart; instances stay as history.

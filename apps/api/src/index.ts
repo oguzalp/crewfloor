@@ -37,6 +37,7 @@ import { trackerArchiveRoutes } from './task-source-archive.js';
 import { trackerQueryRoutes } from './tracker-queries.js';
 import { goalRoutes, listGoals } from './goals.js';
 import { workflowRoutes } from './workflow-routes.js';
+import { continueInWorkflow, workflowToContinue } from './workflows.js';
 import { applyRevertReport } from './workflow-merge.js';
 import { batchRoutes } from './batch-routes.js';
 import { platformRoutes } from './platform-routes.js';
@@ -72,6 +73,7 @@ import {
   backupEntrySchema,
   maintenanceSchema,
   sealKeySchema,
+  VERDICT_LINE,
   captureLevelSchema,
   questionAnswersSchema,
 } from '@crewfloor/shared';
@@ -263,22 +265,32 @@ app.post('/api/v1/runs/:id/continue', async (req, res) => {
   if (!run) throw new NotFoundError('Run not found');
   if (!terminal(run.status) || !run.sessionId || !run.worktree)
     throw new Error('Only a finished managed session can continue');
-  const prompt = z.string().trim().min(1).max(60000).parse(req.body.prompt);
+  const typed = z.string().trim().min(1).max(60000).parse(req.body.prompt);
   // The continuation shares the parent's worktree, so it must install the same skill files.
   const { skills } = parentSkillsSchema.parse(run.input);
-  res.status(201).json(
-    await enqueueRun(
-      { ...(run.input as object), prompt },
-      z.guid().parse(req.headers['idempotency-key']),
-      // A continue of a chat run joins the same conversation (#122).
-      {
-        sessionId: run.sessionId,
-        worktree: run.worktree,
-        skills,
-        conversationId: run.conversationId,
-      },
-    ),
+  // A continue of the run a workflow stopped on is that step again: its answer moves the workflow.
+  const flow = await workflowToContinue(id);
+  const prompt = flow?.owesVerdict ? `${typed}\n\n${VERDICT_LINE}` : typed;
+  const next = await enqueueRun(
+    { ...(run.input as object), prompt },
+    z.guid().parse(req.headers['idempotency-key']),
+    // A continue of a chat run joins the same conversation (#122).
+    {
+      sessionId: run.sessionId,
+      worktree: run.worktree,
+      skills,
+      conversationId: run.conversationId,
+      ...(flow
+        ? {
+            workflowInstanceId: flow.instanceId,
+            stepId: flow.stepId,
+            ...(flow.unattended ? { unattended: true } : {}),
+          }
+        : {}),
+    },
   );
+  if (flow) await continueInWorkflow(id, next.id, flow);
+  res.status(201).json(next);
 });
 app.post('/api/v1/runs/:id/retry', async (req, res) => {
   const key = z.guid().parse(req.headers['idempotency-key']);

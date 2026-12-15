@@ -1,9 +1,12 @@
 import type { TransactionSql, Sql } from 'postgres';
 import {
+  finishPrompt,
   isChecksPending,
+  MAX_NUDGES,
   nextStep,
   parseVerdict,
   transitionSchema,
+  VERDICT_LINE,
   type KillSwitch,
 } from '@crewfloor/shared';
 import { db, sql } from './db.js';
@@ -69,6 +72,7 @@ type Finished = {
   error: string | null;
   worktree: string | null;
   limitedUntil: Date | null;
+  unattended: boolean;
 };
 
 /**
@@ -79,7 +83,7 @@ const finishedSteps = (tx: TransactionSql) => tx<Finished[]>`
   SELECT i.id, i.workflow_id AS "workflowId", i.task_id AS "taskId",
     i.current_step_id AS "currentStepId", r.id AS "runId", i.loops, i.depth,
     w.loop_limit AS "loopLimit", w.max_depth AS "maxDepth", r.status, r.reason, r.error, r.worktree,
-    r.limited_until AS "limitedUntil"
+    r.limited_until AS "limitedUntil", w.unattended
   FROM workflow_instances i JOIN workflows w ON w.id = i.workflow_id
   JOIN runs r ON r.id = i.current_run_id
   WHERE i.status = 'running' AND r.status IN ('completed','failed','cancelled','interrupted')
@@ -114,6 +118,11 @@ async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) 
   // without a card and without counting a loop.
   if (f.status === 'failed' && f.reason === 'provider_limit')
     return waitForLimit(tx, f.id, f.limitedUntil);
+  // In an unattended workflow, a step that owes a verdict and ended without one (often a
+  // question nobody can answer) is asked to finish in the same session before anyone is bothered.
+  const owesVerdict = steps.find((x) => x.id === f.currentStepId)?.transition.on_verdict;
+  if (f.unattended && f.status === 'completed' && !verdict && !handoff && owesVerdict)
+    if (await nudgeStep(tx, f)) return;
   switch (next.kind) {
     case 'step':
     case 'escalate':
@@ -132,6 +141,34 @@ async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) 
       await tx`UPDATE workflow_instances SET status='done', reason=NULL, updated_at=now() WHERE id=${f.id}`;
       return setTaskStatus(tx, f.taskId, 'done');
   }
+}
+
+/**
+ * Continues the step's own session (same worktree, same agent) with a prompt that asks for the
+ * missing verdict, at most MAX_NUDGES times per step run chain. False when the run has no session
+ * to continue (OpenRouter) or the nudges are used up: the step then escalates as before.
+ */
+async function nudgeStep(tx: TransactionSql, f: Finished) {
+  const [run] =
+    await tx`SELECT session_id AS "sessionId", worktree, input FROM runs WHERE id=${f.runId}`;
+  const done = Number(run?.input?.nudge ?? 0);
+  if (!run?.sessionId || done >= MAX_NUDGES) return false;
+  const { platformTokenHash: _, baselineContextTokens: __, ...input } = run.input;
+  const prompt = finishPrompt(VERDICT_LINE);
+  const next = {
+    ...input,
+    prompt,
+    sessionId: run.sessionId,
+    ...((run.worktree ?? input.worktree) ? { worktree: run.worktree ?? input.worktree } : {}),
+    nudge: done + 1,
+  };
+  const [created] = await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,agent_id)
+    SELECT project_id, task_id, provider, ${prompt}, ${tx.json(next)}, agent_id FROM runs
+    WHERE id=${f.runId} RETURNING id`;
+  await tx`INSERT INTO handoffs(instance_id,from_run_id,to_step_id,to_run_id,reason)
+    VALUES(${f.id},${f.runId},${f.currentStepId},${created.id},'nudge')`;
+  await tx`UPDATE workflow_instances SET current_run_id=${created.id}, updated_at=now() WHERE id=${f.id}`;
+  return true;
 }
 
 /** #100: the step waits for the provider limit to reset; the tick starts it again then. */
@@ -226,5 +263,49 @@ export async function startInstance(workflowId: string, taskId: string) {
   return sql.begin(async (tx) => {
     await lockWorkflows(tx);
     return startInstanceIn(tx, workflowId, taskId);
+  });
+}
+
+type Continued = {
+  instanceId: string;
+  stepId: string;
+  owesVerdict: boolean;
+  unattended: boolean;
+};
+
+/**
+ * The workflow a run-page "Continue" rejoins: the instance stopped on this very run (a failed or
+ * escalated step, or a step that ended without its verdict). Null for any other run.
+ */
+export async function workflowToContinue(runId: string): Promise<Continued | null> {
+  const [row] = await sql`SELECT i.id, i.current_step_id AS "stepId", s.transition, w.unattended
+    FROM workflow_instances i JOIN workflows w ON w.id = i.workflow_id
+    JOIN workflow_steps s ON s.id = i.current_step_id
+    JOIN runs r ON r.id = i.current_run_id AND r.input->>'stepId' = i.current_step_id::text
+    WHERE i.current_run_id = ${runId} AND i.status IN ('waiting','escalated')
+      AND i.reason IN ('step_failed','interrupted','agent_declined')`;
+  if (!row) return null;
+  const owesVerdict = !!transitionSchema.parse(row.transition).on_verdict;
+  return { instanceId: row.id, stepId: row.stepId, owesVerdict, unattended: row.unattended };
+}
+
+/**
+ * Makes the continuation the step's run, so its answer moves the workflow on like any step run.
+ * Its inbox card is answered by the continue. False when the workflow moved on meanwhile.
+ */
+export async function continueInWorkflow(parentRunId: string, runId: string, to: Continued) {
+  return sql.begin(async (tx) => {
+    await lockWorkflows(tx);
+    const [inst] = await tx`SELECT id FROM workflow_instances WHERE id=${to.instanceId}
+      AND current_run_id=${parentRunId} AND current_step_id=${to.stepId}
+      AND status IN ('waiting','escalated') FOR UPDATE`;
+    if (!inst) return false;
+    await tx`UPDATE approvals SET decision='allow', resolved_at=now()
+      WHERE run_id=${parentRunId} AND decision IS NULL AND request->>'kind'='workflow'`;
+    await tx`INSERT INTO handoffs(instance_id,from_run_id,to_step_id,to_run_id,reason)
+      VALUES(${inst.id},${parentRunId},${to.stepId},${runId},'continue') ON CONFLICT DO NOTHING`;
+    await tx`UPDATE workflow_instances SET status='running', reason=NULL, error=NULL,
+      current_run_id=${runId}, updated_at=now() WHERE id=${inst.id}`;
+    return true;
   });
 }

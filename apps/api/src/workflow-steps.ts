@@ -11,6 +11,7 @@ import {
   redact,
   renderStepPrompt,
   transitionSchema,
+  UNATTENDED_NOTE,
   type AgentPick,
   type KillSwitch,
   type TaskStatus,
@@ -177,7 +178,7 @@ export async function startStep(
     await tx`SELECT 1 FROM runs WHERE task_id=${task.id} AND status IN ('queued','dispatching','running','waiting_approval') LIMIT 1`;
   if (busy) return wait(tx, inst.id, 'task_busy');
   const [step] =
-    await tx`SELECT s.*, w.project_id FROM workflow_steps s JOIN workflows w ON w.id = s.workflow_id
+    await tx`SELECT s.*, w.project_id, w.unattended FROM workflow_steps s JOIN workflows w ON w.id = s.workflow_id
     WHERE s.id = ${inst.current_step_id}`;
   if (step.target_kind === 'branch')
     return takeBranch(tx, inst, step as unknown as BranchStep, killSwitch, human);
@@ -190,12 +191,14 @@ export async function startStep(
   if (!agent) return wait(tx, inst.id, 'no_agent');
   // Committed events of a finished run; read on the ORM pool, which handoffFor() is written for.
   const handoff = inst.current_run_id ? await stepInput(tx, inst) : '';
-  const prompt = renderStepPrompt(
+  const rendered = renderStepPrompt(
     step.prompt_template,
     { title: task.title, description: task.description, url: task.external_url },
     handoff,
     transitionSchema.parse(step.transition),
   );
+  // An unattended workflow: nobody answers while it runs, so the agent decides, notes it, finishes.
+  const prompt = step.unattended ? `${rendered}\n\n${UNATTENDED_NOTE}` : rendered;
   // An archived or missing fixed agent throws here; the caller escalates the instance.
   const { launch, agentId, carry } = await resolveLaunch(
     tx,
@@ -206,6 +209,7 @@ export async function startStep(
     ...carry,
     workflowInstanceId: inst.id,
     stepId: step.id,
+    ...(step.unattended ? { unattended: true } : {}),
     ...(inst.worktree ? { worktree: inst.worktree } : {}),
   };
   const confirm = step.approval_before ? 'confirm' : null;

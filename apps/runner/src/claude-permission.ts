@@ -1,4 +1,10 @@
-import { agentQuestions, answeredInput, type AdapterContext } from '@crewfloor/shared';
+import {
+  agentQuestions,
+  answeredInput,
+  questionToolName,
+  UNATTENDED_ANSWER,
+  type AdapterContext,
+} from '@crewfloor/shared';
 
 export interface ToolRequest {
   toolName: string;
@@ -20,7 +26,11 @@ export async function toolDecision(
   request: ToolRequest,
 ): Promise<ToolDecision> {
   const { input, toolUseId: toolUseID } = request;
-  if (context.answer && agentQuestions(request as unknown as Record<string, unknown>)) {
+  const question = agentQuestions(request as unknown as Record<string, unknown>);
+  // Nobody watches a workflow step: the agent decides itself instead of waiting for an answer.
+  if (context.unattended && request.toolName === questionToolName)
+    return { behavior: 'deny', message: UNATTENDED_ANSWER, toolUseID };
+  if (context.answer && question) {
     const answers = await context.answer({ ...request });
     return answers
       ? { behavior: 'allow', updatedInput: answeredInput(input, answers), toolUseID }

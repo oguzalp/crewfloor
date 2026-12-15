@@ -25,6 +25,7 @@ export * from './tracker-query';
 export * from './tracker-link';
 export * from './goals';
 export * from './workflows';
+export * from './unattended';
 export * from './batches';
 export * from './platform';
 export * from './ceo';
@@ -260,6 +261,8 @@ export interface RunInput extends Launch {
   setupCommand?: string | null;
   // Earlier chat turns an OpenRouter conversation replays after the system message (#122).
   history?: HistoryMessage[];
+  // Steps of an unattended workflow: no questions, `ask` permissions refused (decide and go on).
+  unattended?: boolean;
 }
 export type RunMcpServer = Pick<
   McpServerInput,
@@ -273,6 +276,8 @@ export interface AdapterContext {
    * they dismiss it (#42). Optional: a context without it falls back to `approve`.
    */
   answer?: (request: Record<string, unknown>) => Promise<Record<string, string> | null>;
+  // An unattended workflow step: questions and `ask` permissions are refused at once.
+  unattended?: boolean;
   signal: AbortSignal;
 }
 export interface AgentAdapter {
