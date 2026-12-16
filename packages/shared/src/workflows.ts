@@ -19,11 +19,58 @@ export const targetSchema = z.union(
 );
 export type Target = z.infer<typeof targetSchema>;
 
+/**
+ * #106: how a step reports its work. Only the status routes the workflow: `success` = the step's
+ * job is done, `failed` = the work was judged and is not good enough, `blocked` = the agent cannot
+ * go on without something only a person can give. Run crashes and limits are run states, never this.
+ */
+export const outcomeSchema = z.enum(['success', 'failed', 'blocked']);
+export type Outcome = z.infer<typeof outcomeSchema>;
+export const reportListNames = ['warnings', 'assumptions', 'questions'] as const;
+export type ReportListName = (typeof reportListNames)[number];
+
+const word = z.string().trim().min(1, 'Write a word').max(40);
+const words = z.array(word).min(1).max(10);
+/** The words a reply's last `<marker>: <word>` line may use, per status (#106). */
+export const outcomeWordsSchema = z
+  .object({
+    marker: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z][A-Za-z _-]{0,29}$/, 'Use letters, spaces, - or _ (up to 30)')
+      .optional(),
+    success: words.optional(),
+    failed: words.optional(),
+    blocked: words.optional(),
+  })
+  .strict();
+export type OutcomeWords = z.infer<typeof outcomeWordsSchema>;
+
+export const DEFAULT_OUTCOME_WORDS = {
+  marker: 'STATUS',
+  success: ['success', 'pass', 'passed', 'approved', 'lgtm'],
+  failed: ['failed', 'fail', 'changes requested', 'rejected'],
+  blocked: ['blocked', 'needs info'],
+} as const satisfies Required<OutcomeWords>;
+
 // `on_handoff` applies when the step run called the platform `handoff` tool (#47).
 export const transitionSchema = z
   .object({
     on_complete: targetSchema.optional(),
+    // Before #106; still read: `pass` = success, `fail` = failed, and `blocked` escalates.
     on_verdict: z.object({ pass: targetSchema, fail: targetSchema }).strict().optional(),
+    // #106: where each reported status goes; `blocked` escalates when it has no target.
+    on_outcome: z
+      .object({
+        success: targetSchema,
+        failed: targetSchema,
+        blocked: targetSchema.optional(),
+        words: outcomeWordsSchema.optional(),
+      })
+      .strict()
+      .optional(),
+    // #106: a successful report with any of these lists waits for a person before it goes on.
+    review_if: z.array(z.enum(reportListNames)).max(3).optional(),
     on_handoff: targetSchema.optional(),
     // #27: only on a `branch` step; `yes` when the task has the label (case-insensitive).
     on_label: z
@@ -37,9 +84,10 @@ export const transitionSchema = z
   })
   .strict()
   .refine(
-    (t) => t.on_complete || t.on_verdict || t.on_handoff || t.on_label,
+    (t) => t.on_complete || t.on_verdict || t.on_outcome || t.on_handoff || t.on_label,
     'A step needs a transition',
-  );
+  )
+  .refine((t) => !(t.on_verdict && t.on_outcome), 'Use either a verdict or a status, not both');
 export type Transition = z.infer<typeof transitionSchema>;
 
 export const workflowStepSchema = z.object({
@@ -66,6 +114,9 @@ const targetsOf = (t: Transition) =>
     t.on_complete,
     t.on_verdict?.pass,
     t.on_verdict?.fail,
+    t.on_outcome?.success,
+    t.on_outcome?.failed,
+    t.on_outcome?.blocked,
     t.on_handoff,
     t.on_label?.yes,
     t.on_label?.no,
@@ -111,7 +162,10 @@ export const workflowSchema = z
           path: ['steps', i, 'promptTemplate'],
           message: 'Write a prompt',
         });
-      if (s.targetKind === 'merge_gate' && (s.approvalBefore || s.transition.on_verdict))
+      if (
+        s.targetKind === 'merge_gate' &&
+        (s.approvalBefore || owesReport(s.transition) || s.transition.review_if?.length)
+      )
         c.addIssue({
           code: 'custom',
           path: ['steps', i, 'targetKind'],
@@ -140,7 +194,39 @@ export type WorkflowInput = z.infer<typeof workflowSchema>;
 
 export const VERDICT_LINE = 'End your reply with `VERDICT: pass` or `VERDICT: fail`.';
 
-/** A step's prompt: the template's placeholders filled, plus the verdict line for `on_verdict` steps. */
+/** #106: whether the step routes by a reported status (or, before #106, a verdict). */
+export const owesReport = (t: Transition) => !!(t.on_outcome || t.on_verdict);
+
+/** The step's words, defaults filled; a custom marker is read next to STATUS and VERDICT. */
+export function outcomeWords(t: Transition) {
+  const w = t.on_outcome?.words ?? {};
+  return {
+    marker: w.marker ?? DEFAULT_OUTCOME_WORDS.marker,
+    success: w.success ?? [...DEFAULT_OUTCOME_WORDS.success],
+    failed: w.failed ?? [...DEFAULT_OUTCOME_WORDS.failed],
+    blocked: w.blocked ?? [...DEFAULT_OUTCOME_WORDS.blocked],
+  };
+}
+
+/**
+ * The instruction a reporting step's prompt ends with: the `handoff` tool first, a status line as
+ * the fallback. Steps saved before #106 keep their VERDICT line.
+ */
+export function reportLine(t: Transition) {
+  if (t.on_verdict) return VERDICT_LINE;
+  const w = outcomeWords(t);
+  const line = (x: string) => `\`${w.marker}: ${x}\``;
+  return (
+    'When you finish, report this step: call the `handoff` tool once with `status` ' +
+    '(`success` when the work is done, `failed` when it is judged not good enough, `blocked` ' +
+    'only when it cannot go on without a person), a short `summary`, and any `warnings`, ' +
+    '`assumptions` (choices you made instead of asking) and `questions` you still have. If you ' +
+    `cannot call the tool, end your reply with one line: ${line(w.success[0]!)}, ` +
+    `${line(w.failed[0]!)} or ${line(w.blocked[0]!)}.`
+  );
+}
+
+/** A step's prompt: the template's placeholders filled, plus the report line for reporting steps. */
 export function renderStepPrompt(
   template: string,
   task: { title: string; description: string; url: string | null },
@@ -157,7 +243,7 @@ export function renderStepPrompt(
     /\{\{\s*(task\.title|task\.description|task\.url|handoff)\s*\}\}/g,
     (_, k: string) => values[k],
   );
-  return transition.on_verdict ? `${text}\n\n${VERDICT_LINE}` : text;
+  return owesReport(transition) ? `${text}\n\n${reportLine(transition)}` : text;
 }
 
 export type AgentCandidate = {
@@ -200,9 +286,73 @@ export function parseVerdict(text: string): Verdict | null {
   return last === 'pass' || last === 'fail' ? last : null;
 }
 
-/** `#n` refs of every `Depends on #12, #13` line (case-insensitive), deduplicated, in order. */
+const escapeRegex = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const norm = (x: string) =>
+  x
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, ' ');
+
+/**
+ * #106: the status of the last `<marker>: <word>` line (markdown emphasis allowed, a reason may
+ * follow after punctuation). The markers read are the step's own, STATUS and VERDICT; null when
+ * no line names one of the step's words.
+ */
+export function parseOutcome(text: string, t: Transition | null = null): Outcome | null {
+  const w = t ? outcomeWords(t) : outcomeWords({ on_complete: { end: true } });
+  const markers = [...new Set([w.marker, 'STATUS', 'VERDICT'].map(norm))];
+  const byWord = new Map<string, Outcome>();
+  for (const status of outcomeSchema.options)
+    for (const x of w[status]) if (!byWord.has(norm(x))) byWord.set(norm(x), status);
+  const flex = (x: string) => x.split(' ').map(escapeRegex).join('[\\s_-]+');
+  const wordAlt = [...byWord.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map(flex)
+    .join('|');
+  const markerAlt = markers.map(flex).join('|');
+  const pattern = new RegExp(
+    `^[\\s>*_\`]*(?:${markerAlt})[\\s*_\`]*:[\\s*_\`]*(${wordAlt})(?![\\w])[*_\`]*(?:[\\s.!]*$|\\s*[.:;,(—–-]\\s.*$)`,
+    'gim',
+  );
+  const last = [...text.matchAll(pattern)].at(-1)?.[1];
+  return last ? (byWord.get(norm(last)) ?? null) : null;
+}
+
+/** #106: a `pass`/`fail` verdict as a status, and back (metrics and old rows read verdicts). */
+export const outcomeOfVerdict = (v: Verdict | null | undefined): Outcome | null =>
+  v === 'pass' ? 'success' : v === 'fail' ? 'failed' : null;
+export const verdictOfOutcome = (o: Outcome | null | undefined): Verdict | null =>
+  o === 'success' ? 'pass' : o === 'failed' ? 'fail' : null;
+
+/**
+ * #106: the bullet items under a `Warnings`, `Assumptions` or `Questions` heading of a reply
+ * (markdown heading, bold or a plain line ending in a colon), for steps that report in text.
+ */
+export function parseReportList(text: string, name: ReportListName): string[] {
+  const lines = text.split(/\r?\n/);
+  const heading = new RegExp(`^\\s*(?:#{1,6}\\s*)?[*_]*${name}[*_]*\\s*:?[*_]*\\s*$`, 'i');
+  let start = -1;
+  lines.forEach((l, i) => {
+    if (heading.test(l)) start = i;
+  });
+  if (start < 0) return [];
+  const items: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    const item = /^\s*(?:[-*+]|\d+[.)])\s+(.+)$/.exec(line);
+    if (item) items.push(item[1]!.trim().slice(0, 500));
+    else if (line.trim() === '' && !items.length) continue;
+    else break;
+    if (items.length >= 20) break;
+  }
+  return items;
+}
+
+/**
+ * `#n` refs of every `Depends on #12, #13` line (also `Blocked by` and `Requires`, #106),
+ * case-insensitive, deduplicated, in order.
+ */
 export function parseDependsOn(body: string): string[] {
-  const lines = body.matchAll(/^[\s>*_-]*depends\s+on[\s*_]*:?(.*)$/gim);
+  const lines = body.matchAll(/^[\s>*_-]*(?:depends\s+on|blocked\s+by|requires)[\s*_]*:?(.*)$/gim);
   const refs = [...lines].flatMap((line) => [...line[1].matchAll(/#(\d+)\b/g)].map((m) => m[0]));
   return [...new Set(refs)];
 }
@@ -250,6 +400,8 @@ export type StepOutcome = {
   status: 'completed' | 'failed' | 'cancelled' | 'interrupted';
   reason: string | null;
   verdict?: Verdict | null;
+  // #106: the reported status; a `verdict` alone counts as its status.
+  outcome?: Outcome | null;
   // Recorded by the platform `handoff` tool; `toStep` must be a target this step already has.
   handoff?: { toStep?: string } | null;
   // #27: a branch step's result, whether the task has its label.
@@ -261,7 +413,7 @@ export type NextStep =
   | { kind: 'end' }
   | ({
       kind: 'escalate';
-      reason: 'loop_limit' | 'max_depth' | 'step_failed' | 'agent_declined';
+      reason: 'loop_limit' | 'max_depth' | 'step_failed' | 'agent_declined' | 'agent_blocked';
       error?: string;
     } & Counters)
   | { kind: 'wait'; reason: 'step_failed' | 'budget' | 'interrupted' }
@@ -300,9 +452,31 @@ export function nextStep(state: FlowState, steps: FlowStep[], outcome: StepOutco
     if (!named) return stay(`The hand-off names step "${toStep}", which this step cannot go to`);
     target = named;
   } else if (outcome.handoff && transition.on_handoff) target = transition.on_handoff;
-  else if (transition.on_verdict) {
-    if (!outcome.verdict) return stay('The answer has no VERDICT line');
-    target = transition.on_verdict[outcome.verdict];
+  else if (transition.on_outcome || transition.on_verdict) {
+    const status = outcome.outcome ?? outcomeOfVerdict(outcome.verdict);
+    if (!status) {
+      if (transition.on_verdict) return stay('The answer has no VERDICT line');
+      const w = outcomeWords(transition);
+      return stay(
+        `The step ended without a status: no handoff status and no "${w.marker}: …" line ` +
+          `(${[...w.success, ...w.failed, ...w.blocked].join(', ')})`,
+      );
+    }
+    const chosen =
+      status === 'blocked'
+        ? transition.on_outcome?.blocked
+        : transition.on_outcome
+          ? transition.on_outcome[status]
+          : transition.on_verdict![verdictOfOutcome(status)!];
+    if (!chosen)
+      return {
+        kind: 'escalate',
+        reason: 'agent_blocked',
+        stepId: state.currentStepId,
+        loops: state.loops,
+        depth: state.depth,
+      };
+    target = chosen;
   } else if (transition.on_complete) target = transition.on_complete;
   else return stay('The step has no transition for a completed run');
   if ('end' in target) return { kind: 'end' };

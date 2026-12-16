@@ -76,7 +76,10 @@ describe.skipIf(!mcpTestsEnabled)('roles and audit', () => {
     await sql`INSERT INTO projects(id,name,path) VALUES(${randomUUID()},'roles-upgrade',${`/test/roles-${suffix}`})`;
     const tables = (
       await sql`SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename<>'schema_migrations'`
-    ).map((x: any) => x.tablename as string);
+    )
+      .map((x: any) => x.tablename as string)
+      // 0068 (#106) adds a `batchHoldLabels` setting to an install that has data: added, not lost.
+      .filter((t: string) => t !== 'settings');
     const counts = async () =>
       Promise.all(
         tables.map(async (t: string) => (await sql`SELECT count(*)::int AS n FROM ${sql(t)}`)[0].n),

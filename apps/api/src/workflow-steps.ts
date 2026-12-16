@@ -5,6 +5,7 @@ import {
   heldBy,
   nextStep,
   killSwitchSchema,
+  owesReport,
   launchSchema,
   pickReason,
   rankAgents,
@@ -98,6 +99,7 @@ const stopTitles: Record<string, (step: string) => string> = {
   loop_limit: (step) => `Loop limit reached before ${step}`,
   max_depth: (step) => `Hand-off limit reached before ${step}`,
   agent_declined: (step) => `${step} handed the task back to you`,
+  agent_blocked: (step) => `${step} is blocked and needs you`,
   budget: (step) => `${step} was stopped by its budget`,
   interrupted: (step) => `${step} was interrupted`,
 };
@@ -133,7 +135,7 @@ export async function escalate(
   const action =
     reason === 'interrupted'
       ? 'interrupted'
-      : reason === 'loop_limit' || reason === 'max_depth' || reason === 'agent_declined'
+      : ['loop_limit', 'max_depth', 'agent_declined', 'agent_blocked'].includes(reason)
         ? 'escalated'
         : 'step_failed';
   await askInbox(tx, inst.current_run_id, {
@@ -162,6 +164,8 @@ export async function startStep(
   killSwitch: KillSwitch,
   human = false,
   branched: Branched | null = null,
+  // #106: the previous step's report asks a person first; the inbox card carries this title.
+  review: string | null = null,
 ): Promise<unknown> {
   const [inst] = await tx<
     Instance[]
@@ -183,7 +187,14 @@ export async function startStep(
   if (step.target_kind === 'branch')
     return takeBranch(tx, inst, step as unknown as BranchStep, killSwitch, human);
   if (step.target_kind === 'merge_gate')
-    return startMerge(tx, inst, task as { id: string; title: string }, step as MergeStep, human);
+    return startMerge(
+      tx,
+      inst,
+      task as { id: string; title: string },
+      step as MergeStep,
+      human,
+      review,
+    );
   const agent: Picked | undefined =
     step.target_kind === 'agent'
       ? { id: step.target, pick: 'fixed' }
@@ -191,11 +202,12 @@ export async function startStep(
   if (!agent) return wait(tx, inst.id, 'no_agent');
   // Committed events of a finished run; read on the ORM pool, which handoffFor() is written for.
   const handoff = inst.current_run_id ? await stepInput(tx, inst) : '';
+  const transition = transitionSchema.parse(step.transition);
   const rendered = renderStepPrompt(
     step.prompt_template,
     { title: task.title, description: task.description, url: task.external_url },
     handoff,
-    transitionSchema.parse(step.transition),
+    transition,
   );
   // An unattended workflow: nobody answers while it runs, so the agent decides, notes it, finishes.
   const prompt = step.unattended ? `${rendered}\n\n${UNATTENDED_NOTE}` : rendered;
@@ -210,9 +222,11 @@ export async function startStep(
     workflowInstanceId: inst.id,
     stepId: step.id,
     ...(step.unattended ? { unattended: true } : {}),
+    // #106: Claude steps that route by a status return their report as structured output.
+    ...(owesReport(transition) && launch.provider === 'claude' ? { stepReport: true } : {}),
     ...(inst.worktree ? { worktree: inst.worktree } : {}),
   };
-  const confirm = step.approval_before ? 'confirm' : null;
+  const confirm = step.approval_before || review ? 'confirm' : null;
   const [run] =
     await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,agent_id,reason) VALUES(${launch.projectId},${task.id},${launch.provider!},${launch.prompt},${tx.json(input)},${agentId},${confirm}) RETURNING id`;
   if (confirm)
@@ -222,7 +236,7 @@ export async function startStep(
       stepName: step.name,
       taskTitle: task.title,
       reason: null,
-      title: `Start ${step.name}?`,
+      title: review ?? `Start ${step.name}?`,
     });
   await recordHandoff(
     tx,
@@ -359,9 +373,14 @@ export const errorText = (e: unknown) =>
   String(redact(e instanceof Error ? e.message : String(e))).slice(0, 2000);
 
 /** One bad workflow (archived agent, damaged step) escalates its own instance and never blocks the tick. */
-export async function startGuarded(tx: TransactionSql, instanceId: string, killSwitch: KillSwitch) {
+export async function startGuarded(
+  tx: TransactionSql,
+  instanceId: string,
+  killSwitch: KillSwitch,
+  review: string | null = null,
+) {
   try {
-    await tx.savepoint((sp) => startStep(sp, instanceId, killSwitch));
+    await tx.savepoint((sp) => startStep(sp, instanceId, killSwitch, false, null, review));
   } catch (e) {
     await escalate(tx, instanceId, 'escalated', 'step_failed', errorText(e));
   }

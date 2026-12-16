@@ -9,7 +9,12 @@ import {
   type Query,
   type SDKMessage,
 } from '@anthropic-ai/claude-agent-sdk';
-import type { AdapterContext, AgentAdapter, RunInput } from '@crewfloor/shared';
+import {
+  STEP_REPORT_JSON_SCHEMA,
+  type AdapterContext,
+  type AgentAdapter,
+  type RunInput,
+} from '@crewfloor/shared';
 import { allowed, createEventState, emitProviderEvent, emitResult } from './claude-events.js';
 import { toolDecision } from './claude-permission.js';
 import { providerEnvironment, runMcpServers, type ResolvedMcpServer } from './config.js';
@@ -135,6 +140,10 @@ async function sdkOptions(
     ...(input.effort ? { effort: input.effort as EffortLevel } : {}),
     ...(input.sessionId ? { resume: input.sessionId } : {}),
     ...(input.budgetCapUsd !== undefined ? { maxBudgetUsd: input.budgetCapUsd } : {}),
+    // #106: a workflow step ends with its report as structured output.
+    ...(input.stepReport
+      ? { outputFormat: { type: 'json_schema' as const, schema: { ...STEP_REPORT_JSON_SCHEMA } } }
+      : {}),
     systemPrompt: {
       type: 'preset',
       preset: 'claude_code',

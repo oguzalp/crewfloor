@@ -4,7 +4,7 @@ type Row = Record<string, any>;
 
 export const skipReasons: Record<string, string> = {
   done: 'already done',
-  excluded: 'labelled manual or gate',
+  excluded: 'has a hold label',
   in_batch: 'in another batch',
   already_ran: 'already ran this workflow',
   cancelled: 'batch cancelled',
@@ -34,7 +34,10 @@ export function BatchPreview({ batch }: { batch: Row }) {
         <ul aria-label="Skipped" className="flex flex-col gap-1 text-muted">
           {skipped.map((item: Row) => (
             <li key={item.taskId}>
-              {itemName(item)}: {skipReasons[item.reason] ?? item.reason}
+              {itemName(item)}:{' '}
+              {item.reason === 'excluded' && batch.exclude_labels?.length
+                ? `labelled ${batch.exclude_labels.join(' or ')}`
+                : (skipReasons[item.reason] ?? item.reason)}
             </li>
           ))}
         </ul>

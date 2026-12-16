@@ -1,5 +1,8 @@
 import type { AdapterContext, RunInput } from '@crewfloor/shared';
 
+/** #106: the tool Claude ends a structured-output turn with; its call is the report, not work. */
+export const STRUCTURED_OUTPUT_TOOL = 'StructuredOutput';
+
 /** Stream-json (CLI) and the Agent SDK share message shapes, so both adapters map them here. */
 export function createEventState() {
   return {
@@ -10,6 +13,8 @@ export function createEventState() {
     taskTitles: new Map<string, string>(),
     // #100: the last plan rate-limit status Claude reported (subscription sign-in only).
     rateLimit: null as RateLimitInfo | null,
+    // #106: StructuredOutput calls, left out of the timeline so the answer before them counts.
+    hiddenTools: new Set<string>(),
   };
 }
 type RateLimitInfo = {
@@ -105,7 +110,9 @@ export async function emitProviderEvent(
           delta: false,
           parentToolUseId: message.parent_tool_use_id,
         });
-      if (block.type === 'tool_use')
+      if (block.type === 'tool_use' && block.name === STRUCTURED_OUTPUT_TOOL)
+        state.hiddenTools.add(block.id);
+      else if (block.type === 'tool_use')
         await context.emit('tool', {
           name: block.name,
           input: block.input,
@@ -116,7 +123,7 @@ export async function emitProviderEvent(
 
   if (message.type === 'user')
     for (const block of message.message?.content || [])
-      if (block.type === 'tool_result')
+      if (block.type === 'tool_result' && !state.hiddenTools.has(block.tool_use_id))
         await context.emit('tool', {
           id: block.tool_use_id,
           result: block.content,
@@ -204,8 +211,21 @@ export async function emitResult(
     modelUsage: message.modelUsage,
     ...extra,
   });
+  // #106: a workflow step's report; the API validates it before it routes anything.
+  if (message.structured_output && typeof message.structured_output === 'object')
+    await context.emit('message', {
+      kind: 'report',
+      text: String((message.structured_output as { summary?: unknown }).summary ?? ''),
+      report: message.structured_output,
+    });
   const text = (message.errors || [message.result || 'Claude run failed']).join('; ');
   if (message.subtype === 'error_max_budget_usd') return new BudgetStop(text);
+  // #106: no valid report is not a failed run: the workflow falls back to the handoff tool or a
+  // status line, and asks again or escalates as for any step without its status.
+  if (message.subtype === 'error_max_structured_output_retries') {
+    await context.emit('error', { message: `The step returned no valid report: ${text}` });
+    return undefined;
+  }
   if (!message.is_error) return undefined;
   const resetsAt = resetIso(state?.rateLimit?.resetsAt);
   if (state?.rateLimit?.status === 'rejected') return new ProviderLimitStop(text, resetsAt);

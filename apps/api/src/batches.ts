@@ -3,6 +3,8 @@ import type { TransactionSql } from 'postgres';
 import {
   batchApprovalSchema,
   batchCreateSchema,
+  BATCH_HOLD_LABELS_KEY,
+  holdLabelsSchema,
   batchFilterSchema,
   orderBatch,
 } from '@crewfloor/shared';
@@ -73,7 +75,13 @@ const skipReason = (t: Task, exclude: string[]) =>
           ? 'already_ran'
           : null;
 
-type Selection = Pick<Input, 'sourceId' | 'workflowId' | 'filter' | 'excludeLabels'>;
+type Selection = Pick<Input, 'sourceId' | 'workflowId' | 'filter'> & { excludeLabels: string[] };
+
+/** #106: the hold labels setting; a missing or unreadable value holds nothing back. */
+async function holdLabels(tx: TransactionSql) {
+  const [row] = await tx`SELECT value FROM settings WHERE key=${BATCH_HOLD_LABELS_KEY}`;
+  return holdLabelsSchema.catch([]).parse(row?.value ?? []);
+}
 
 /**
  * The source's matching tasks that a batch would run, in dependency order, and the ones it skips
@@ -107,9 +115,10 @@ async function selectTasks(tx: TransactionSql, input: Selection, known = new Set
  * A rolling batch (#65) may start empty: it waits for matching tasks.
  */
 export async function createBatch(raw: unknown) {
-  const input = batchCreateSchema.parse(raw);
+  const parsed = batchCreateSchema.parse(raw);
   const { id, parallelism } = await sql.begin(async (tx) => {
     await lockWorkflows(tx);
+    const input = { ...parsed, excludeLabels: parsed.excludeLabels ?? (await holdLabels(tx)) };
     await assertReferences(tx, input);
     const picked = await selectTasks(tx, input);
     if (!('cycle' in picked) && input.maxTasks)
@@ -143,7 +152,7 @@ export async function createBatch(raw: unknown) {
       parallelism: Math.min(picked.parallelism, input.maxParallel),
     };
   });
-  const batch = input.start ? await moveBatch(id, 'start') : await getBatch(id);
+  const batch = parsed.start ? await moveBatch(id, 'start') : await getBatch(id);
   return { ...batch, parallelism };
 }
 

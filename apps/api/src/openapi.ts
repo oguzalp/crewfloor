@@ -5,6 +5,7 @@ import {
   agentMetricsQuerySchema,
   agentSchema,
   agentSettingsSchema,
+  holdLabelsSchema,
   auditQuerySchema,
   backupFileSchema,
   batchCreateSchema,
@@ -418,6 +419,10 @@ const sections: Section[] = [
         body: commandRulesSchema,
       },
       'PUT /settings/agents': { summary: 'Agent settings', body: agentSettingsSchema },
+      'PUT /settings/batch-hold-labels': {
+        summary: 'Labels that keep a task out of batches that name none',
+        body: obj({ labels: holdLabelsSchema }),
+      },
       'POST /settings/backup': { summary: 'Back up the database now', queued: true },
       'POST /settings/restore': { summary: 'Restore a backup', body: backupFileSchema },
     },

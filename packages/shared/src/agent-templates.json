@@ -4,14 +4,14 @@
     "developer": {
       "label": "Developer",
       "department": "Engineering",
-      "skillSlugs": ["start-work-item", "add-api-endpoint", "close-work-item"],
-      "mcpServers": ["github", "supabase"],
+      "skillSlugs": [],
+      "mcpServers": ["github"],
       "fields": {
         "role": "Developer",
         "runtime": "claude",
         "model": "sonnet",
         "effort": "medium",
-        "instructions": "The Linear brief is your contract. Plan the smallest shippable slice, write the tests, and never hand off to QA before the gate is green.",
+        "instructions": "The task is your contract. Plan the smallest shippable slice, write the tests, and run the project's checks before you report success. End by reporting the step with the handoff tool: the status, a short summary, the pull request link under artifacts, and any assumptions you made.",
         "subagents": [
           {
             "slug": "explorer",
@@ -25,14 +25,14 @@
     "qa": {
       "label": "QA",
       "department": "QA",
-      "skillSlugs": ["component-qa", "testing-strategy"],
+      "skillSlugs": ["testing-strategy"],
       "mcpServers": ["playwright", "github"],
       "fields": {
         "role": "QA Engineer",
         "runtime": "claude",
         "model": "sonnet",
         "effort": "medium",
-        "instructions": "Run the change and try to break it. Never say \"passed\" without evidence.",
+        "instructions": "Run the change and try to break it. Never report success without evidence. End by reporting the step with the handoff tool: success when it works, failed with the findings when it does not.",
         "subagents": [
           {
             "slug": "explorer",
@@ -53,7 +53,7 @@
         "runtime": "claude",
         "model": "opus",
         "effort": "high",
-        "instructions": "Review the PR against its brief, the security rules and the coding standards; end with one line: safe to merge, or changes requested.",
+        "instructions": "Review the pull request against its task, the security rules and the coding standards. End by reporting the step with the handoff tool: success when it is safe to merge, failed with the findings when changes are needed.",
         "subagents": [
           {
             "slug": "explorer",
@@ -106,7 +106,7 @@
         "runtime": "claude",
         "model": "haiku",
         "effort": "medium",
-        "instructions": "Triage each incoming message; open a Linear issue for bugs, otherwise draft a reply."
+        "instructions": "Triage each incoming message; open a tracker issue for bugs, otherwise draft a reply."
       }
     },
     "support-lead": {
@@ -119,7 +119,7 @@
         "runtime": "claude",
         "model": "sonnet",
         "effort": "medium",
-        "instructions": "Review drafted replies before they go out, handle escalations, and spot repeated problems worth a Linear issue."
+        "instructions": "Review drafted replies before they go out, handle escalations, and spot repeated problems worth a tracker issue."
       }
     },
     "sales": {

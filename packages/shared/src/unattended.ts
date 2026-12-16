@@ -23,12 +23,12 @@ export const UNATTENDED_DENIAL =
   'Permission denied: this unattended workflow step cannot wait for approval. Allow the ' +
   "category in the agent's permissions if the step needs it.";
 
-/** How often a step that ended without its verdict is asked to finish, in the same session. */
+/** How often a step that ended without its report is asked to finish, in the same session. */
 export const MAX_NUDGES = 2;
 
-/** The follow-up prompt for such a step; `verdictLine` names the verdict it still owes. */
-export const finishPrompt = (verdictLine: string) =>
-  'Your last reply ended this workflow step without its verdict, so the workflow could not move ' +
+/** The follow-up prompt for such a step; `reportLine` says how to report the status it still owes. */
+export const finishPrompt = (reportLine: string) =>
+  'Your last reply ended this workflow step without its status, so the workflow could not move ' +
   'on. Nobody will answer questions here. If you asked something, answer it yourself with the ' +
   'most reasonable choice and note it under "Assumptions". Finish any remaining work, then ' +
-  `reply with a short summary. ${verdictLine}`;
+  `reply with a short summary. ${reportLine}`;

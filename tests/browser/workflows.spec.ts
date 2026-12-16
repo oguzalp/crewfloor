@@ -61,11 +61,29 @@ test('creates, edits, runs on a fixture task and cancels a workflow instance', a
     '"QA" comes later; go back only to this or an earlier step',
   );
   await choose(step(page, 1).getByLabel('Then'), { label: 'Next: QA' });
-  await choose(step(page, 2).getByLabel('When the step ends'), { label: 'It gives a verdict' });
-  await choose(step(page, 2).getByLabel('On pass'), { label: 'Next: Review' });
-  await choose(step(page, 2).getByLabel('On fail'), { label: 'Back to: Develop' });
+  // #106: a status step with its targets, a review rule and its own words.
+  await choose(step(page, 2).getByLabel('When the step ends'), { label: 'It reports a status' });
+  await choose(step(page, 2).getByLabel('On success'), { label: 'Next: Review' });
+  await choose(step(page, 2).getByLabel('On failed'), { label: 'Back to: Develop' });
+  await expect(step(page, 2).getByLabel('On blocked')).toContainText('Escalate to me');
+  await step(page, 2).getByLabel('warnings').check();
+  await step(page, 2).getByText('Status words').click();
+  await step(page, 2).getByLabel('Line starts with').fill('Result');
+  await step(page, 2).getByLabel('Words for success').fill('ship it, lgtm');
+  await step(page, 2).getByLabel('Words for success').blur();
   await drawer.getByRole('button', { name: 'Create workflow' }).click();
   await expect(drawer).toBeHidden();
+  const created: { steps: { name: string; transition: object }[] } = await (
+    await page.request.get(`/api/v1/workflows/${await workflowId(page, name)}`)
+  ).json();
+  expect(created.steps.find((x) => x.name === 'QA')!.transition).toEqual({
+    on_outcome: {
+      success: { step: 'Review' },
+      failed: { back: 'Develop' },
+      words: { marker: 'Result', success: ['ship it', 'lgtm'] },
+    },
+    review_if: ['warnings'],
+  });
 
   await page.reload();
   const card = page.getByRole('article', { name: `Workflow ${name}` });

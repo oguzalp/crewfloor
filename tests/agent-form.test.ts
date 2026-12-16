@@ -107,7 +107,7 @@ describe('templates and issues', () => {
   const [eng, skill, anthropic, github] = [id(), id(), id(), id()];
   const ctx = {
     departments: [{ id: eng, name: 'Engineering' }],
-    skills: [{ id: skill, slug: 'close-work-item' }],
+    skills: [{ id: skill, slug: 'testing-strategy' }],
     connections: [{ id: anthropic, kind: 'anthropic_key' }],
     mcpServers: [{ id: github, name: 'github' }],
   };
@@ -120,14 +120,20 @@ describe('templates and issues', () => {
       runtime: 'claude',
       model: 'sonnet',
       connectionId: anthropic,
-      skillIds: [skill],
+      skillIds: [],
       budgetMonthlyUsd: '',
     });
-    expect(missingSkills).toBe(2);
-    // The template names github and supabase; only github is in this registry.
+    // #106: the developer template suggests no repository-specific skills.
+    expect(missingSkills).toBe(0);
     expect(form.mcpGrants).toEqual([{ serverId: github, tools: null }]);
-    expect(missingMcp).toBe(1);
+    expect(missingMcp).toBe(0);
     expect(agentSchema.safeParse(fromForm(form)).success).toBe(true);
+    // The QA template names playwright and github; only github is in this registry.
+    const qa = templateForm('qa', 'Quinn', ctx);
+    expect(qa.form.skillIds).toEqual([skill]);
+    expect(qa.missingSkills).toBe(0);
+    expect(qa.form.mcpGrants).toEqual([{ serverId: github, tools: null }]);
+    expect(qa.missingMcp).toBe(1);
     expect(templateForm('content-writer', '', ctx).form.departmentId).toBeNull();
   });
   it('maps issues by their first path segment, path-less ones to the alert', () => {

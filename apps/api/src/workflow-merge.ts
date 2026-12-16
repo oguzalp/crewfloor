@@ -3,7 +3,8 @@ import {
   CHECKS_PENDING,
   githubSourceConfigSchema,
   parsePullRequestUrl,
-  parseVerdict,
+  outcomeOfVerdict,
+  parseOutcome,
   revertCheckCommandSchema,
   revertReportSchema,
   type MergeCommand,
@@ -95,6 +96,8 @@ export async function startMerge(
   task: { id: string; title: string },
   step: MergeStep,
   human: boolean,
+  // #106: the reviewing step's report asks a person first (its `review_if` lists are not empty).
+  review: string | null = null,
 ) {
   if (!inst.current_run_id)
     throw new Error('A merge step needs a step before it that opens the pull request');
@@ -126,12 +129,17 @@ export async function startMerge(
     : [];
   if (!retry)
     await tx`UPDATE workflow_instances SET checks_deadline=NULL, retry_at=NULL WHERE id=${inst.id}`;
-  const verdict =
-    (await recordedHandoff(db, inst.current_run_id))?.verdict ??
-    parseVerdict(await finalAnswer(db, inst.current_run_id));
+  // #106: the status advance() stored on the step run before it (a verdict before #106).
+  const [prior] = await tx`SELECT outcome, verdict FROM runs WHERE id=${inst.current_run_id}`;
+  const passed =
+    prior?.outcome === 'success' ||
+    (prior?.outcome == null &&
+      (prior?.verdict === 'pass' ||
+        outcomeOfVerdict((await recordedHandoff(db, inst.current_run_id))?.verdict) === 'success' ||
+        parseOutcome(await finalAnswer(db, inst.current_run_id)) === 'success'));
   // A person who restarts the step after a refusal has just decided; a person who answered "Merge?" too.
   const auto =
-    human || retry || (project.merge_policy === 'auto_after_review' && verdict === 'pass');
+    human || retry || (project.merge_policy === 'auto_after_review' && passed && !review);
   const trustHead = human || (retry && attempt?.trustHead === true);
   const { owner, repo, number, checkRemote } = target;
   const merge: MergeRun = {
@@ -157,7 +165,7 @@ export async function startMerge(
       stepName: step.name,
       taskTitle: task.title,
       reason: null,
-      title: `Merge PR #${number}?`,
+      title: review ? `${review}: merge PR #${number}?` : `Merge PR #${number}?`,
     });
   await recordHandoff(tx, inst, step, run.id, null, 'fixed');
   await tx`UPDATE workflow_instances SET status='running', reason=NULL, error=NULL,

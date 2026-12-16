@@ -12,7 +12,7 @@ export function UnattendedField(props: { checked: boolean; onChange: (v: boolean
         Run unattended (autonomous loop)
         <small className="block text-xs text-muted">
           Steps never wait for you: agents decide instead of asking questions, permissions set to
-          Ask are refused, and a step that ends without its verdict is asked to finish in the same
+          Ask are refused, and a step that ends without its status is asked to finish in the same
           session.
         </small>
       </span>

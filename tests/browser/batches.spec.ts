@@ -90,13 +90,15 @@ test('Run backlog previews the order and skips, starts a batch, and the strip pa
   await choose(dialog.getByLabel('Project', { exact: true }), { label: project.name });
   await choose(dialog.getByLabel('Workflow', { exact: true }), { label: workflow.name });
   await dialog.getByLabel('Parallel limit').fill('1');
+  // #106: hold labels start from the setting (none on a fresh install); this batch names its own.
+  await dialog.getByLabel('Hold labels').fill('manual, on-hold');
   await dialog.getByRole('button', { name: 'Preview' }).click();
 
   // #2 depends on #3, so #3 comes first; #5 is labelled manual.
   const order = dialog.getByRole('list', { name: 'Start order' }).getByRole('listitem');
   await expect(order).toHaveText([`#3 Batch issue 3 ${suffix}`, `#2 Batch issue 2 ${suffix}`]);
   await expect(dialog.getByRole('list', { name: 'Skipped' })).toHaveText(
-    `#5 Batch issue 5 ${suffix}: labelled manual or gate`,
+    `#5 Batch issue 5 ${suffix}: labelled manual or on-hold`,
   );
   await dialog.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(dialog).toBeHidden();

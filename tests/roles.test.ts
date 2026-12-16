@@ -90,6 +90,7 @@ const expected: Record<string, Role | 'public'> = {
   'POST /skills/discover': 'admin',
   'POST /skills/import': 'admin',
   'PUT /settings/agents': 'admin',
+  'PUT /settings/batch-hold-labels': 'admin',
   'PUT /settings/concurrency': 'admin',
   'PUT /settings/permission-defaults': 'admin',
   'PUT /settings/command-rule-defaults': 'admin',
