@@ -4,15 +4,19 @@ import {
   isChecksPending,
   MAX_NUDGES,
   nextStep,
-  parseVerdict,
+  owesReport,
+  reportLine,
+  reviewTitle,
   transitionSchema,
-  VERDICT_LINE,
+  verdictOfOutcome,
   type KillSwitch,
+  type StoredReport,
+  type Transition,
 } from '@crewfloor/shared';
 import { db, sql } from './db.js';
 import { NotFoundError } from './agents.js';
 import { ConflictError } from './errors.js';
-import { finalAnswer, recordedHandoff } from './run-result.js';
+import { recordedHandoff, stepReport } from './run-result.js';
 import { waitForChecks } from './workflow-merge.js';
 import { FALLBACK_WAIT_MS } from './provider-limits.js';
 import {
@@ -100,15 +104,16 @@ async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) 
     name: x.name as string,
     transition: transitionSchema.parse(x.transition),
   }));
-  // A verdict given through the platform `handoff` tool wins over a VERDICT line in the answer.
+  const current = steps.find((x) => x.id === f.currentStepId)?.transition ?? null;
+  // #106: structured output, then the platform `handoff` tool, then a status line in the answer.
   const handoff = await recordedHandoff(db, f.runId);
-  const verdict =
-    f.status === 'completed'
-      ? (handoff?.verdict ?? parseVerdict(await finalAnswer(db, f.runId)))
-      : null;
-  // Kept before the switch so an escalating verdict (loop limit, max depth) is stored too (#59).
-  if (verdict) await tx`UPDATE runs SET verdict=${verdict} WHERE id=${f.runId}`;
-  const next = nextStep(f, steps, { status: f.status, reason: f.reason, verdict, handoff });
+  const report = f.status === 'completed' ? await stepReport(db, f.runId, current) : null;
+  const outcome = report?.status ?? null;
+  // Kept before the switch so an escalating report (loop limit, max depth) is stored too (#59).
+  if (report)
+    await tx`UPDATE runs SET outcome=${outcome}, report=${tx.json(report)},
+      verdict=${verdictOfOutcome(outcome)} WHERE id=${f.runId}`;
+  const next = nextStep(f, steps, { status: f.status, reason: f.reason, outcome, handoff });
   // OpenRouter steps have no worktree; the first one a step reports is shared by later steps.
   if (f.worktree)
     await tx`UPDATE workflow_instances SET worktree=${f.worktree} WHERE id=${f.id} AND worktree IS NULL`;
@@ -118,19 +123,24 @@ async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) 
   // without a card and without counting a loop.
   if (f.status === 'failed' && f.reason === 'provider_limit')
     return waitForLimit(tx, f.id, f.limitedUntil);
-  // In an unattended workflow, a step that owes a verdict and ended without one (often a
+  // In an unattended workflow, a step that owes a report and ended without one (often a
   // question nobody can answer) is asked to finish in the same session before anyone is bothered.
-  const owesVerdict = steps.find((x) => x.id === f.currentStepId)?.transition.on_verdict;
-  if (f.unattended && f.status === 'completed' && !verdict && !handoff && owesVerdict)
-    if (await nudgeStep(tx, f)) return;
+  if (f.unattended && f.status === 'completed' && !report && !handoff && current)
+    if (owesReport(current) && (await nudgeStep(tx, f, current))) return;
   switch (next.kind) {
     case 'step':
     case 'escalate':
       await tx`UPDATE workflow_instances SET current_step_id=${next.stepId},
         loops=${tx.json(next.loops)}, depth=${next.depth}, updated_at=now() WHERE id=${f.id}`;
       return next.kind === 'step'
-        ? startGuarded(tx, f.id, killSwitch)
-        : escalate(tx, f.id, 'escalated', next.reason, next.error ?? null);
+        ? startGuarded(tx, f.id, killSwitch, reviewTitle(current, report, steps, next.stepId))
+        : escalate(
+            tx,
+            f.id,
+            'escalated',
+            next.reason,
+            blockedNote(next.reason, report, next.error),
+          );
     case 'wait':
       return escalate(tx, f.id, 'waiting', next.reason, f.error && errorText(f.error));
     case 'cancel':
@@ -143,18 +153,25 @@ async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) 
   }
 }
 
+/** #106: what a `blocked` report escalates with: its summary and questions, for the inbox card. */
+function blockedNote(reason: string, report: StoredReport | null, error: string | undefined) {
+  if (reason !== 'agent_blocked' || !report) return error ?? null;
+  const questions = report.questions.map((x) => `- ${x}`).join('\n');
+  return [report.summary, questions && `Questions:\n${questions}`].filter(Boolean).join('\n\n');
+}
+
 /**
  * Continues the step's own session (same worktree, same agent) with a prompt that asks for the
- * missing verdict, at most MAX_NUDGES times per step run chain. False when the run has no session
+ * missing report, at most MAX_NUDGES times per step run chain. False when the run has no session
  * to continue (OpenRouter) or the nudges are used up: the step then escalates as before.
  */
-async function nudgeStep(tx: TransactionSql, f: Finished) {
+async function nudgeStep(tx: TransactionSql, f: Finished, transition: Transition) {
   const [run] =
     await tx`SELECT session_id AS "sessionId", worktree, input FROM runs WHERE id=${f.runId}`;
   const done = Number(run?.input?.nudge ?? 0);
   if (!run?.sessionId || done >= MAX_NUDGES) return false;
   const { platformTokenHash: _, baselineContextTokens: __, ...input } = run.input;
-  const prompt = finishPrompt(VERDICT_LINE);
+  const prompt = finishPrompt(reportLine(transition));
   const next = {
     ...input,
     prompt,
@@ -269,13 +286,14 @@ export async function startInstance(workflowId: string, taskId: string) {
 type Continued = {
   instanceId: string;
   stepId: string;
-  owesVerdict: boolean;
+  // #106: the report line the continuation must end with; null when the step owes none.
+  reportLine: string | null;
   unattended: boolean;
 };
 
 /**
  * The workflow a run-page "Continue" rejoins: the instance stopped on this very run (a failed or
- * escalated step, or a step that ended without its verdict). Null for any other run.
+ * escalated step, or a step that ended without its report). Null for any other run.
  */
 export async function workflowToContinue(runId: string): Promise<Continued | null> {
   const [row] = await sql`SELECT i.id, i.current_step_id AS "stepId", s.transition, w.unattended
@@ -283,10 +301,11 @@ export async function workflowToContinue(runId: string): Promise<Continued | nul
     JOIN workflow_steps s ON s.id = i.current_step_id
     JOIN runs r ON r.id = i.current_run_id AND r.input->>'stepId' = i.current_step_id::text
     WHERE i.current_run_id = ${runId} AND i.status IN ('waiting','escalated')
-      AND i.reason IN ('step_failed','interrupted','agent_declined')`;
+      AND i.reason IN ('step_failed','interrupted','agent_declined','agent_blocked')`;
   if (!row) return null;
-  const owesVerdict = !!transitionSchema.parse(row.transition).on_verdict;
-  return { instanceId: row.id, stepId: row.stepId, owesVerdict, unattended: row.unattended };
+  const transition = transitionSchema.parse(row.transition);
+  const line = owesReport(transition) ? reportLine(transition) : null;
+  return { instanceId: row.id, stepId: row.stepId, reportLine: line, unattended: row.unattended };
 }
 
 /**

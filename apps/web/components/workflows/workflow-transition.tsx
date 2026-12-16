@@ -3,6 +3,7 @@ import type { Target, Transition, WorkflowStep } from '@crewfloor/shared';
 import { EditorField } from '../agents/editor-field';
 import { decodeTarget, encodeTarget } from './workflow-form';
 import { SelectField } from '../ui/select-field';
+import { ReportFields } from './workflow-report-fields';
 
 function TargetSelect(props: {
   label: string;
@@ -56,7 +57,7 @@ export function TransitionFields({
           <input
             list="workflow-labels"
             value={rule.label}
-            placeholder="needs-scoping"
+            placeholder="e.g. needs-design"
             onChange={(e) => setRule({ label: e.target.value })}
           />
           <datalist id="workflow-labels">
@@ -80,53 +81,86 @@ export function TransitionFields({
       </div>
     );
   }
-  const verdict = !!t.on_verdict;
+  const mode = t.on_outcome ? 'status' : t.on_verdict ? 'verdict' : 'complete';
   // `on_handoff` has no editor yet; it is kept as saved. "Choose…" leaves a target undefined on
   // purpose so the shared contract refuses it inline.
   const set = (patch: Partial<Transition>) => onChange({ transition: { ...t, ...patch } });
+  const choose = (value: string) => {
+    if (value === 'complete')
+      return set({
+        on_verdict: undefined,
+        on_outcome: undefined,
+        review_if: undefined,
+        on_complete: { end: true },
+      });
+    // #106: a verdict step becomes a status step with the same targets.
+    return set({
+      on_complete: undefined,
+      on_verdict: undefined,
+      on_outcome: {
+        success: t.on_verdict?.pass ?? { end: true },
+        failed: t.on_verdict?.fail ?? { end: true },
+      },
+    });
+  };
   return (
-    <div className="grid grid-cols-3 gap-3">
-      <EditorField label="When the step ends">
-        <SelectField
-          value={verdict ? 'verdict' : 'complete'}
-          onChange={(e) =>
-            set(
-              e.target.value === 'verdict'
-                ? {
-                    on_complete: undefined,
-                    on_verdict: { pass: { end: true }, fail: { end: true } },
-                  }
-                : { on_verdict: undefined, on_complete: { end: true } },
-            )
-          }
-        >
-          <option value="complete">It completes</option>
-          {step.targetKind !== 'merge_gate' && <option value="verdict">It gives a verdict</option>}
-        </SelectField>
-      </EditorField>
-      {verdict ? (
-        <>
+    <div className="flex flex-col gap-3">
+      <div className={`grid gap-3 ${mode === 'status' ? 'grid-cols-4' : 'grid-cols-3'}`}>
+        <EditorField label="When the step ends">
+          <SelectField value={mode} onChange={(e) => choose(e.target.value)}>
+            <option value="complete">It completes</option>
+            {step.targetKind !== 'merge_gate' && (
+              <option value="status">It reports a status</option>
+            )}
+            {mode === 'verdict' && <option value="verdict">It gives a verdict (older form)</option>}
+          </SelectField>
+        </EditorField>
+        {mode === 'status' && t.on_outcome ? (
+          <>
+            <TargetSelect
+              label="On success"
+              names={names}
+              value={t.on_outcome.success}
+              onChange={(success) => set({ on_outcome: { ...t.on_outcome!, success: success! } })}
+            />
+            <TargetSelect
+              label="On failed"
+              names={names}
+              value={t.on_outcome.failed}
+              onChange={(failed) => set({ on_outcome: { ...t.on_outcome!, failed: failed! } })}
+            />
+            <TargetSelect
+              label="On blocked"
+              names={names}
+              value={t.on_outcome.blocked ?? { escalate: true }}
+              onChange={(blocked) => set({ on_outcome: { ...t.on_outcome!, blocked } })}
+            />
+          </>
+        ) : mode === 'verdict' ? (
+          <>
+            <TargetSelect
+              label="On pass"
+              names={names}
+              value={t.on_verdict?.pass}
+              onChange={(pass) => set({ on_verdict: { ...t.on_verdict!, pass: pass! } })}
+            />
+            <TargetSelect
+              label="On fail"
+              names={names}
+              value={t.on_verdict?.fail}
+              onChange={(fail) => set({ on_verdict: { ...t.on_verdict!, fail: fail! } })}
+            />
+          </>
+        ) : (
           <TargetSelect
-            label="On pass"
+            label="Then"
             names={names}
-            value={t.on_verdict?.pass}
-            onChange={(pass) => set({ on_verdict: { ...t.on_verdict!, pass: pass! } })}
+            value={t.on_complete}
+            onChange={(on_complete) => set({ on_complete })}
           />
-          <TargetSelect
-            label="On fail"
-            names={names}
-            value={t.on_verdict?.fail}
-            onChange={(fail) => set({ on_verdict: { ...t.on_verdict!, fail: fail! } })}
-          />
-        </>
-      ) : (
-        <TargetSelect
-          label="Then"
-          names={names}
-          value={t.on_complete}
-          onChange={(on_complete) => set({ on_complete })}
-        />
-      )}
+        )}
+      </div>
+      {mode === 'status' && t.on_outcome && <ReportFields transition={t} set={set} />}
     </div>
   );
 }

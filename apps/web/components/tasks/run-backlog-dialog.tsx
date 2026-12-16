@@ -7,34 +7,9 @@ import { Field } from '../shell/common';
 import { useWorkspace } from '../shell/workspace';
 import { BatchPreview } from './batch-preview';
 import { SelectField } from '../ui/select-field';
+import { batchBody } from './run-backlog-body';
 
 type Row = Record<string, any>;
-
-/** Builds the POST /batches body; the name says what the batch covers, so strips tell batches apart. */
-function batchBody(form: FormData, sources: Row[], projectId: string) {
-  const milestone = Number(form.get('milestone')) || undefined;
-  const label = String(form.get('label') ?? '').trim() || undefined;
-  const sourceId = String(form.get('sourceId') ?? '') || null;
-  const source = sources.find((s) => s.id === sourceId);
-  const maxTasks = Number(form.get('maxTasks')) || null;
-  const name = [
-    source?.name ?? 'All tasks',
-    milestone && `milestone ${milestone}`,
-    label && `label ${label}`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  return {
-    name: name.slice(0, 100) || 'Backlog',
-    sourceId,
-    projectId,
-    workflowId: form.get('workflowId'),
-    maxParallel: Number(form.get('maxParallel')),
-    rolling: form.get('rolling') === 'on',
-    maxTasks,
-    filter: { ...(milestone && { milestone }), ...(label && { labels: [label] }) },
-  };
-}
 
 /** Run backlog: pick the tasks and a workflow, check the preview (a draft batch), then start it. */
 export function RunBacklogDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -166,6 +141,17 @@ export function RunBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
               <input name="maxParallel" type="number" min={1} max={10} defaultValue={2} required />
             </Field>
           </div>
+          <Field
+            label="Hold labels"
+            hint="Tasks with any of these labels are skipped. Comma separated; empty holds nothing back."
+          >
+            <input
+              name="holdLabels"
+              maxLength={500}
+              defaultValue={(snapshot.settings.batchHoldLabels ?? []).join(', ')}
+              placeholder="None"
+            />
+          </Field>
           <Field label="Stop after" hint="Tasks to take; empty means no limit.">
             <input name="maxTasks" type="number" min={1} max={500} placeholder="No limit" />
           </Field>

@@ -66,14 +66,23 @@ function registerReporting(server: McpServer, call: Call) {
   tool(
     'handoff',
     {
-      description: 'Hand the work to the next workflow step; call once, then end your turn',
+      description:
+        "Report this workflow step and hand the work on; call once, then end your turn. `status` decides where the workflow goes: success (the step's work is done), failed (judged not good enough), blocked (cannot go on without a person)",
       inputSchema: {
         summary: z.string(),
+        status: z.enum(['success', 'failed', 'blocked']).optional(),
+        warnings: z.array(z.string()).optional().describe('Done, but worth a look'),
+        assumptions: z
+          .array(z.string())
+          .optional()
+          .describe('Choices you made yourself instead of asking'),
+        questions: z.array(z.string()).optional().describe('Open questions that did not stop you'),
+        artifacts: z.array(z.string()).optional().describe('Pull request URLs, branches, files'),
         to_step: z
           .string()
           .optional()
           .describe('Workflow step to hand to, if the step allows a choice'),
-        verdict: z.enum(['pass', 'fail']).optional(),
+        verdict: z.enum(['pass', 'fail']).optional().describe('Older form of status'),
         payload: z.record(z.string(), z.unknown()).optional().describe('Data for the next step'),
       },
     },

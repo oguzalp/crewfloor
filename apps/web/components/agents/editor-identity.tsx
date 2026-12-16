@@ -101,7 +101,7 @@ export function IdentitySection({
 
 function missingHint({ skills, mcp }: { skills: number; mcp: number }) {
   const parts = [
-    skills && `${skills} template skills not installed`,
+    skills && `${skills} suggested skills not installed (optional)`,
     mcp && `${mcp} template MCP servers not in the registry`,
   ].filter(Boolean);
   return parts.length ? parts.join('; ') : undefined;

@@ -105,6 +105,19 @@ describe('Claude CLI protocol fixtures (no provider calls)', () => {
     expect(args).not.toContain('--max-budget-usd');
   });
 
+  it('passes the step report schema to the CLI only for a reporting workflow step (#106)', async () => {
+    let args: string[] = [];
+    const adapter = createClaudeCliAdapter((command, argv, options) => {
+      args = argv;
+      return spawn(command, argv, options);
+    });
+    await adapter.run({ ...input, stepReport: true }, context(true).ctx);
+    const schema = JSON.parse(args[args.indexOf('--json-schema') + 1]);
+    expect(schema).toMatchObject({ type: 'object', required: ['status', 'summary'] });
+    await adapter.run(input, context(true).ctx);
+    expect(args).not.toContain('--json-schema');
+  });
+
   it('keeps control-plane credentials out of provider environments', () => {
     vi.stubEnv('APP_TOKEN', 'app-secret');
     vi.stubEnv('RUNNER_TOKEN', 'runner-secret');

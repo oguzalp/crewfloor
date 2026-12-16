@@ -225,6 +225,64 @@ describe('Claude Agent SDK adapter (no provider calls)', () => {
     expect(calls[1]).not.toHaveProperty('maxBudgetUsd');
   });
 
+  it('asks a workflow step for its report as structured output and records it (#106)', async () => {
+    vi.stubEnv('CREWFLOOR_SDK_TEST_KEY', SENTINEL);
+    const report = { status: 'success', summary: 'Opened PR 7', warnings: ['Slow test'] };
+    const { query, calls } = fakeQuery(async function* () {
+      yield init;
+      yield {
+        type: 'assistant',
+        message: {
+          id: 'm1',
+          content: [
+            { type: 'text', text: 'All done.' },
+            { type: 'tool_use', id: 'so-1', name: 'StructuredOutput', input: report },
+          ],
+        },
+        parent_tool_use_id: null,
+      };
+      yield {
+        type: 'user',
+        message: { content: [{ type: 'tool_result', tool_use_id: 'so-1', content: 'ok' }] },
+        parent_tool_use_id: null,
+      };
+      yield result({ is_error: false, result: '', structured_output: report });
+    });
+    const { ctx, events } = context(true);
+    await createClaudeSdkAdapter(query).run({ ...input, stepReport: true }, ctx);
+    await createClaudeSdkAdapter(query).run(input, context(true).ctx);
+    expect(calls[0].outputFormat).toMatchObject({ type: 'json_schema' });
+    expect((calls[0].outputFormat as { schema: { required: string[] } }).schema.required).toEqual([
+      'status',
+      'summary',
+    ]);
+    expect(calls[1]).not.toHaveProperty('outputFormat');
+    // The report is a message of its own; the StructuredOutput call is no tool step of the run.
+    expect(events.find((e) => e.data.kind === 'report')?.data).toEqual({
+      kind: 'report',
+      text: 'Opened PR 7',
+      report,
+    });
+    expect(events.filter((e) => e.type === 'tool')).toEqual([]);
+  });
+
+  it('keeps a run that returned no valid report, so the workflow falls back (#106)', async () => {
+    vi.stubEnv('CREWFLOOR_SDK_TEST_KEY', SENTINEL);
+    const { query } = fakeQuery(async function* () {
+      yield init;
+      yield result({
+        subtype: 'error_max_structured_output_retries',
+        is_error: true,
+        errors: ['Could not produce valid output'],
+      });
+    });
+    const { ctx, events } = context(true);
+    await expect(
+      createClaudeSdkAdapter(query).run({ ...input, stepReport: true }, ctx),
+    ).resolves.toBeUndefined();
+    expect(events.find((e) => e.type === 'error')?.data.message).toMatch(/no valid report/);
+  });
+
   it('ends a run at its cap as a BudgetStop and still records its usage', async () => {
     vi.stubEnv('CREWFLOOR_SDK_TEST_KEY', SENTINEL);
     const { query } = fakeQuery(async function* () {

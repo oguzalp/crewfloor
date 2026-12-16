@@ -2,7 +2,12 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import type { AdapterContext, AgentAdapter, RunInput } from '@crewfloor/shared';
+import {
+  STEP_REPORT_JSON_SCHEMA,
+  type AdapterContext,
+  type AgentAdapter,
+  type RunInput,
+} from '@crewfloor/shared';
 import { allowed, createEventState, emitProviderEvent, emitResult } from './claude-events.js';
 import { toolDecision } from './claude-permission.js';
 import {
@@ -44,6 +49,8 @@ function claudeArgs(input: RunInput, mcpConfig?: string) {
     ...(input.sessionId ? ['--resume', input.sessionId] : []),
     ...(input.budgetCapUsd !== undefined ? ['--max-budget-usd', String(input.budgetCapUsd)] : []),
     ...(input.instructions ? ['--append-system-prompt', input.instructions] : []),
+    // #106: a workflow step ends with its report as structured output (`--json-schema` in -p mode).
+    ...(input.stepReport ? ['--json-schema', JSON.stringify(STEP_REPORT_JSON_SCHEMA)] : []),
     ...(mcpConfig ? ['--mcp-config', mcpConfig] : []),
     // Agentless launches keep the user's own servers; agent runs get only their grants.
     ...(input.mcpServers ? ['--strict-mcp-config'] : []),

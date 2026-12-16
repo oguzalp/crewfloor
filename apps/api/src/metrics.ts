@@ -51,7 +51,8 @@ function verdictRows(from: string, to: string) {
   return db.execute<Row>(dsql`
     WITH judged AS (
       SELECT v.id, v.created_at, v.verdict, j.agent_id,
-        v.verdict = 'fail' AND (st.transition #>> '{on_verdict,fail,back}') IS NOT NULL AS returned
+        v.verdict = 'fail' AND coalesce(st.transition #>> '{on_verdict,fail,back}',
+          st.transition #>> '{on_outcome,failed,back}') IS NOT NULL AS returned
       FROM runs v
       LEFT JOIN workflow_steps st ON st.id::text = ${step('v')}
       CROSS JOIN LATERAL (SELECT p.agent_id FROM runs p

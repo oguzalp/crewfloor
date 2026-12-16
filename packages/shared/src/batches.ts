@@ -3,6 +3,13 @@ import { findCycle } from './workflows';
 
 const label = z.string().trim().min(1).max(50);
 
+/**
+ * #106: labels that keep a task out of every batch unless the batch names its own. A setting
+ * (`settings.batchHoldLabels`); none on a fresh install, `manual` and `gate` on older ones.
+ */
+export const BATCH_HOLD_LABELS_KEY = 'batchHoldLabels';
+export const holdLabelsSchema = z.array(label).max(20);
+
 /** Narrows the batch's tasks; every given field must match. */
 export const batchFilterSchema = z
   .object({
@@ -22,7 +29,8 @@ export const batchCreateSchema = z.object({
   workflowId: z.guid(),
   maxParallel: z.number().int().min(1).max(10).default(2),
   maxEscalations: z.number().int().min(1).max(20).default(2),
-  excludeLabels: z.array(label).max(20).default(['manual', 'gate']),
+  // #106: omitted = the hold labels setting.
+  excludeLabels: holdLabelsSchema.optional(),
   // #65: stay open and append tasks that match later; ends only by Cancel.
   rolling: z.boolean().default(false),
   // #93: take at most this many tasks (skipped ones do not count); null = no limit.

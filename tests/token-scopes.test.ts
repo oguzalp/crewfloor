@@ -80,6 +80,7 @@ const expected: Record<string, ReturnType<typeof tokenScopeFor>> = {
   'POST /skills/discover': 'never',
   'POST /skills/import': 'never',
   'PUT /settings/agents': 'never',
+  'PUT /settings/batch-hold-labels': 'never',
   'PUT /settings/concurrency': 'never',
   'PUT /settings/permission-defaults': 'never',
   'PUT /settings/command-rule-defaults': 'never',

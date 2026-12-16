@@ -355,7 +355,7 @@ describe.skipIf(!enabled)('Workflow advance on PostgreSQL (#46c)', () => {
     expect(await instance(instanceId)).toMatchObject({ status: 'escalated' });
     expect(await inbox(qa.id)).toHaveLength(1);
     const flow = await workflows.workflowToContinue(qa.id);
-    expect(flow).toMatchObject({ instanceId, owesVerdict: true, unattended: false });
+    expect(flow).toMatchObject({ instanceId, reportLine: VERDICT_LINE, unattended: false });
     // What POST /runs/:id/continue queues: the same session, carrying the step.
     const [next] = await sql`INSERT INTO runs(project_id,task_id,provider,prompt,input,agent_id)
       VALUES(${projectId},${taskId},'claude','Chrome only',${sql.json({ ...qa.input, workflowInstanceId: instanceId, stepId: flow.stepId })},${qa.agent_id}) RETURNING id`;
@@ -431,5 +431,130 @@ describe.skipIf(!enabled)('Workflow advance on PostgreSQL (#46c)', () => {
     const from =
       await sql`SELECT 1 FROM handoffs WHERE instance_id=${instanceId} AND from_run_id=${develop.id}`;
     expect(from).toHaveLength(1);
+  });
+
+  describe('step reports (#106)', () => {
+    const statusStep = {
+      on_outcome: { success: { step: 'Review' }, failed: { back: 'Develop' } },
+    };
+    const report = (runId: string, body: object) =>
+      event(runId, 'message', { kind: 'report', text: 'r', report: body }, 4);
+    /** Develop done; QA (a status step) has run and is about to be finished. */
+    const toQa = async (qa: object = statusStep, unattended = false) => {
+      const started = await start({ flow: steps(qa), unattended });
+      await finish((await lastRun(started.taskId)).id, 'completed');
+      await workflows.workflowTick();
+      return { ...started, qa: await lastRun(started.taskId) };
+    };
+
+    it('asks a Claude status step for structured output and routes by its report', async () => {
+      const { taskId, qa } = await toQa();
+      expect(qa.input.stepReport).toBe(true);
+      expect(qa.prompt).toContain('call the `handoff` tool once with `status`');
+      await finish(qa.id, 'completed', { text: 'Checked it.', age: false });
+      await report(qa.id, {
+        status: 'success',
+        summary: 'Works on staging',
+        warnings: ['Coverage dropped'],
+        assumptions: ['Used UTC'],
+      });
+      await sql`UPDATE runs SET updated_at=now() - interval '11 seconds' WHERE id=${qa.id}`;
+      await workflows.workflowTick();
+      const [stored] = await sql`SELECT outcome, verdict, report FROM runs WHERE id=${qa.id}`;
+      expect(stored).toMatchObject({ outcome: 'success', verdict: 'pass' });
+      expect(stored.report).toMatchObject({
+        source: 'structured',
+        summary: 'Works on staging',
+        warnings: ['Coverage dropped'],
+        assumptions: ['Used UTC'],
+        questions: [],
+      });
+      const review = await lastRun(taskId);
+      expect(review).toMatchObject({ step: 'Review', status: 'queued', reason: null });
+      expect(review.prompt).toContain('Works on staging');
+      expect(review.prompt).toContain('Warnings:\n- Coverage dropped');
+      expect(review.prompt).toContain('Reply:\nChecked it.');
+    });
+
+    it('reads the handoff status first, then a status line with its lists', async () => {
+      const first = await toQa();
+      await finish(first.qa.id, 'completed', { text: 'STATUS: success', age: false });
+      await sql`INSERT INTO events(id,run_id,source_id,sequence,type,data,at)
+        VALUES(${randomUUID()},${first.qa.id},${'platform:handoff:' + first.qa.id},0,'message',
+          ${sql.json({ kind: 'handoff', text: 'Found two bugs', status: 'failed', warnings: ['x'] })},now())`;
+      await sql`UPDATE runs SET updated_at=now() - interval '11 seconds' WHERE id=${first.qa.id}`;
+      await workflows.workflowTick();
+      expect(await lastRun(first.taskId)).toMatchObject({ step: 'Develop' });
+      expect((await sql`SELECT report FROM runs WHERE id=${first.qa.id}`)[0].report).toMatchObject({
+        status: 'failed',
+        source: 'handoff',
+        warnings: ['x'],
+      });
+
+      const second = await toQa();
+      await finish(second.qa.id, 'completed', {
+        text: 'Done.\n\nAssumptions:\n- Kept v1 API\n\nStatus: approved',
+      });
+      await workflows.workflowTick();
+      expect(await lastRun(second.taskId)).toMatchObject({ step: 'Review' });
+      expect((await sql`SELECT report FROM runs WHERE id=${second.qa.id}`)[0].report).toMatchObject(
+        {
+          status: 'success',
+          source: 'text',
+          assumptions: ['Kept v1 API'],
+        },
+      );
+    });
+
+    it('escalates a blocked report with its questions on the card', async () => {
+      const { instanceId, taskId, qa } = await toQa();
+      await finish(qa.id, 'completed', { age: false });
+      await report(qa.id, {
+        status: 'blocked',
+        summary: 'The staging database is gone',
+        questions: ['Which database should I use?'],
+      });
+      await sql`UPDATE runs SET updated_at=now() - interval '11 seconds' WHERE id=${qa.id}`;
+      await workflows.workflowTick();
+      const inst = await instance(instanceId);
+      expect(inst).toMatchObject({ status: 'escalated', reason: 'agent_blocked' });
+      expect(inst.error).toContain('Which database should I use?');
+      const [item] = await inbox(qa.id);
+      expect(item.request).toMatchObject({
+        action: 'escalated',
+        reason: 'agent_blocked',
+        title: 'QA is blocked and needs you',
+      });
+      expect(await taskStatus(taskId)).toBe('blocked');
+    });
+
+    it('waits for a person before the next step when the report has a reviewed list', async () => {
+      const { taskId, qa } = await toQa({ ...statusStep, review_if: ['warnings'] });
+      await finish(qa.id, 'completed', { age: false });
+      await report(qa.id, { status: 'success', summary: 'ok', warnings: ['Flaky test'] });
+      await sql`UPDATE runs SET updated_at=now() - interval '11 seconds' WHERE id=${qa.id}`;
+      await workflows.workflowTick();
+      const review = await lastRun(taskId);
+      expect(review).toMatchObject({ step: 'Review', status: 'queued', reason: 'confirm' });
+      const [item] = await inbox(review.id);
+      expect(item.request).toMatchObject({
+        action: 'start_step',
+        title: 'Review 1 warnings before Review',
+      });
+      await service.resolveApproval(item.id, 'allow');
+      expect((await lastRun(taskId)).reason).toBeNull();
+    });
+
+    it('nudges an unattended status step that ended without a status', async () => {
+      const { taskId, qa } = await toQa(statusStep, true);
+      await sql`UPDATE runs SET session_id='s-1' WHERE id=${qa.id}`;
+      await finish(qa.id, 'completed', { text: 'Should I use Postgres or SQLite?' });
+      await workflows.workflowTick();
+      const nudge = await lastRun(taskId);
+      expect(nudge).toMatchObject({ step: 'QA', status: 'queued' });
+      expect(nudge.input).toMatchObject({ sessionId: 's-1', nudge: 1, stepReport: true });
+      expect(nudge.prompt).toContain('without its status');
+      expect(nudge.prompt).toContain('`STATUS: success`');
+    });
   });
 });

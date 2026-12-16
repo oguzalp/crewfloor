@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { outcomeSchema, type Transition } from './workflows';
 
 /**
  * Bodies of the platform tools (#47) as the runner posts them to
@@ -18,11 +19,76 @@ export const reportProgressSchema = z
 
 export const platformCommentSchema = z.object({ text: text(4000) }).strict();
 
+const reportList = z.array(text(500)).max(20);
+
+/**
+ * #106: what a step reports when it ends. Only `status` routes the workflow; the lists are for the
+ * person and the next step ("completed with warnings" = success + warnings).
+ */
+export const stepReportSchema = z
+  .object({
+    status: outcomeSchema,
+    summary: text(3000),
+    warnings: reportList.default([]),
+    assumptions: reportList.default([]),
+    questions: reportList.default([]),
+    artifacts: reportList.default([]),
+  })
+  .strict();
+export type StepReport = z.infer<typeof stepReportSchema>;
+
+/** The report as stored on a run: where it came from as well (#106). */
+export type StoredReport = Omit<StepReport, 'summary'> & {
+  summary: string | null;
+  source: 'structured' | 'handoff' | 'text';
+};
+
+/**
+ * The JSON Schema a Claude step's final answer must match (`--json-schema` / `outputFormat`),
+ * written by hand to stay within what the structured-output tool accepts.
+ */
+export const STEP_REPORT_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    status: {
+      type: 'string',
+      enum: ['success', 'failed', 'blocked'],
+      description:
+        'success: the work of this step is done; failed: it was judged not good enough; blocked: it cannot go on without a person',
+    },
+    summary: { type: 'string', description: 'What was done, for the next step and the user' },
+    warnings: { type: 'array', items: { type: 'string' }, description: 'Done, but worth a look' },
+    assumptions: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'Choices you made yourself instead of asking',
+    },
+    questions: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'Open questions that did not stop the work',
+    },
+    artifacts: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'Pull request URLs, branches, files',
+    },
+  },
+  required: ['status', 'summary'],
+  additionalProperties: false,
+} as const;
+
 export const handoffSchema = z
   .object({
     toStep: z.string().trim().min(1).max(60).optional(),
+    // Before #106; `status` wins when both are given.
     verdict: z.enum(['pass', 'fail']).optional(),
+    status: outcomeSchema.optional(),
     summary: text(3000),
+    warnings: reportList.optional(),
+    assumptions: reportList.optional(),
+    questions: reportList.optional(),
+    artifacts: reportList.optional(),
     payload: payloadSchema.optional(),
   })
   .strict();
@@ -50,6 +116,42 @@ export const assignTaskSchema = z
   .strict();
 export type AssignTask = z.infer<typeof assignTaskSchema>;
 
-/** The text the next step gets as `{{handoff}}`: the summary, then the payload as JSON. */
-export const handoffText = (h: Pick<PlatformHandoff, 'summary' | 'payload'>) =>
-  h.payload ? `${h.summary}\n\n${JSON.stringify(h.payload, null, 2)}` : h.summary;
+type Lists = Partial<Pick<StepReport, 'warnings' | 'assumptions' | 'questions' | 'artifacts'>>;
+
+/** #106: the report's lists as markdown sections, for the next step and the tracker comment. */
+export function reportSections(r: Lists) {
+  const titles = {
+    warnings: 'Warnings',
+    assumptions: 'Assumptions',
+    questions: 'Open questions',
+    artifacts: 'Artifacts',
+  } as const;
+  return (Object.keys(titles) as (keyof typeof titles)[])
+    .filter((k) => r[k]?.length)
+    .map((k) => `${titles[k]}:\n${r[k]!.map((x) => `- ${x}`).join('\n')}`)
+    .join('\n\n');
+}
+
+/** The text the next step gets as `{{handoff}}`: the summary, the report's lists, the payload. */
+export const handoffText = (h: Pick<PlatformHandoff, 'summary' | 'payload'> & Lists) =>
+  [h.summary, reportSections(h), h.payload ? JSON.stringify(h.payload, null, 2) : '']
+    .filter(Boolean)
+    .join('\n\n');
+
+/**
+ * #106: the inbox title when the step's `review_if` lists are not empty in a successful report;
+ * the next step then waits for a person before it starts. Null = go on at once.
+ */
+export function reviewTitle(
+  current: Transition | null,
+  report: StoredReport | null,
+  steps: { id: string; name: string }[],
+  nextStepId: string,
+): string | null {
+  if (report?.status !== 'success' || !current?.review_if?.length) return null;
+  const found = current.review_if.filter((k) => report[k].length);
+  if (!found.length) return null;
+  const next = steps.find((x) => x.id === nextStepId)?.name ?? 'the next step';
+  const what = found.map((k) => `${report[k].length} ${k === 'questions' ? 'open questions' : k}`);
+  return `Review ${what.join(', ')} before ${next}`;
+}

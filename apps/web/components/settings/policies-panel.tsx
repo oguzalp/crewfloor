@@ -21,6 +21,7 @@ export function PoliciesPanel() {
   const saved: PermissionDefaults = snapshot.settings.permissionDefaults ?? {};
   const days = snapshot.settings.retention?.days || 30;
   const maxRuns = snapshot.settings.concurrency?.maxRuns || 2;
+  const holdLabels: string[] = snapshot.settings.batchHoldLabels ?? [];
   const toolSearch: ToolSearchMode = snapshot.settings.agents?.toolSearch ?? 'auto';
   const [runtime, setRuntime] = useState<Runtime>('claude');
   // Edits per runtime; switching back keeps unsaved changes.
@@ -112,6 +113,35 @@ export function PoliciesPanel() {
           />
           <Button variant="outline" size="sm">
             Save retention
+          </Button>
+        </form>
+        <Policy
+          name="Batch hold labels"
+          value={holdLabels.length ? holdLabels.join(', ') : 'None: batches skip no label'}
+        />
+        <form
+          className="inline-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const labels = String(new FormData(e.currentTarget).get('holdLabels') ?? '')
+              .split(',')
+              .map((x) => x.trim())
+              .filter(Boolean);
+            void act(
+              () => request('/settings/batch-hold-labels', { labels }, 'PUT'),
+              'Hold labels updated',
+            );
+          }}
+        >
+          <input
+            aria-label="Batch hold labels"
+            name="holdLabels"
+            maxLength={500}
+            placeholder="e.g. on-hold, wontfix"
+            defaultValue={holdLabels.join(', ')}
+          />
+          <Button variant="outline" size="sm">
+            Save hold labels
           </Button>
         </form>
         <Policy name="Coding isolation" value="Git worktree per run" />

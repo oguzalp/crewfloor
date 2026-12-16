@@ -111,6 +111,9 @@ describe.skipIf(!enabled)('Backlog batches on PostgreSQL (#133)', () => {
   });
   beforeEach(async () => {
     await sql`DELETE FROM settings WHERE key='killSwitch'`;
+    // #106: these tests were written for an install that holds back `manual` and `gate`.
+    await sql`INSERT INTO settings(key,value) VALUES('batchHoldLabels', ${sql.json(['manual', 'gate'])})
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
     role = 'Dev ' + randomUUID().slice(0, 6);
     for (const name of ['Ada', 'Quinn']) {
       const n = `${name} ${randomUUID().slice(0, 4)}`;
@@ -148,6 +151,28 @@ describe.skipIf(!enabled)('Backlog batches on PostgreSQL (#133)', () => {
     expect(preview.counts).toEqual({ pending: 4, skipped: 1 });
     // A draft holds no task: a second preview of the same issues is allowed.
     await expect(create(sourceId)).resolves.toMatchObject({ status: 'draft' });
+  });
+
+  it('takes hold labels from the setting unless the batch names its own (#106)', async () => {
+    const sourceId = await source([
+      { n: 1, labels: ['manual'] },
+      { n: 2, labels: ['on-hold'] },
+    ]);
+    await sql`DELETE FROM settings WHERE key='batchHoldLabels'`;
+    // A fresh install holds nothing back.
+    const none = await create(sourceId);
+    expect(none.exclude_labels).toEqual([]);
+    expect(await byStatus(none.id, 'skipped')).toEqual([]);
+    await batches.moveBatch(none.id, 'cancel');
+    await sql`INSERT INTO settings(key,value) VALUES('batchHoldLabels', ${sql.json(['on-hold'])})`;
+    const setting = await create(sourceId);
+    expect(setting.exclude_labels).toEqual(['on-hold']);
+    expect(await byStatus(setting.id, 'skipped')).toEqual(['2']);
+    await batches.moveBatch(setting.id, 'cancel');
+    const own = await create(sourceId, { excludeLabels: ['manual'] });
+    expect(own.exclude_labels).toEqual(['manual']);
+    expect(await byStatus(own.id, 'skipped')).toEqual(['1']);
+    await batches.moveBatch(own.id, 'cancel');
   });
 
   it('keeps max_parallel, starts a dependent only after its dependency and ends done', async () => {

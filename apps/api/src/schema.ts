@@ -111,6 +111,9 @@ export const runs = pgTable('runs', {
   appliedEffort: text('applied_effort'),
   // The step verdict advance() used, 'pass' | 'fail' (#59); NULL = none or recorded before #59.
   verdict: text('verdict'),
+  // #106: the reported step status ('success' | 'failed' | 'blocked') and the whole report.
+  outcome: text('outcome'),
+  report: jsonb('report'),
   // Merge runs (#174): the merged pull request that reverted this merge; NULL checked_at = never checked.
   revertedBy: text('reverted_by'),
   revertCheckedAt: timestamp('revert_checked_at', { withTimezone: true }),

@@ -45,7 +45,7 @@ function LinearFilters({ draft, set }: FilterProps) {
         onChange={(v) => set({ labels: v })}
       />
       <CheckList
-        label="Leave out issues with any of these labels (for example manual, needs-scoping)"
+        label="Leave out issues with any of these labels (for example on-hold, wontfix)"
         values={draft.excludeLabels}
         items={labels.items}
         query={labels}

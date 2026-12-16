@@ -263,6 +263,8 @@ export interface RunInput extends Launch {
   history?: HistoryMessage[];
   // Steps of an unattended workflow: no questions, `ask` permissions refused (decide and go on).
   unattended?: boolean;
+  // #106: a workflow step that reports a status; Claude runs return it as structured output.
+  stepReport?: boolean;
 }
 export type RunMcpServer = Pick<
   McpServerInput,

@@ -1,5 +1,17 @@
 import { eq, sql as dsql } from 'drizzle-orm';
-import { githubSourceConfigSchema, handoffSchema, handoffText, redact } from '@crewfloor/shared';
+import {
+  githubSourceConfigSchema,
+  handoffSchema,
+  handoffText,
+  outcomeOfVerdict,
+  parseOutcome,
+  parseReportList,
+  redact,
+  reportListNames,
+  stepReportSchema,
+  type StoredReport,
+  type Transition,
+} from '@crewfloor/shared';
 import type { Tx } from './db.js';
 import * as s from './schema.js';
 import { enqueueOutbox } from './task-sources.js';
@@ -20,8 +32,68 @@ export async function recordedHandoff(tx: Pick<Tx, 'execute'>, runId: string) {
   return handoffSchema.parse({ ...rest, summary });
 }
 
-/** What the next step gets as `{{handoff}}`: the recorded hand-off, else the final answer. */
+/**
+ * #106: the report a Claude run returned as structured output (the runner records it as a
+ * `message` event of kind `report`), or null. An invalid one counts as none.
+ */
+export async function structuredReport(tx: Pick<Tx, 'execute'>, runId: string) {
+  const rows = await tx.execute<{ report: unknown }>(dsql`
+    SELECT data->'report' AS report FROM events
+    WHERE run_id = ${runId} AND type = 'message' AND data->>'kind' = 'report'
+    ORDER BY at DESC, sequence DESC LIMIT 1`);
+  const parsed = rows[0] ? stepReportSchema.safeParse(rows[0].report) : null;
+  return parsed?.success ? parsed.data : null;
+}
+
+/**
+ * #106: the step's report, from the most to the least reliable channel: structured output, the
+ * platform `handoff` tool (its `status`, else its verdict), a status line in the final answer.
+ * Null when none names a status.
+ */
+export async function stepReport(
+  tx: Pick<Tx, 'execute'>,
+  runId: string,
+  transition: Transition | null,
+): Promise<StoredReport | null> {
+  const structured = await structuredReport(tx, runId);
+  if (structured) return { ...structured, source: 'structured' };
+  const handoff = await recordedHandoff(tx, runId);
+  const status = handoff ? (handoff.status ?? outcomeOfVerdict(handoff.verdict)) : null;
+  if (handoff && status)
+    return {
+      status,
+      summary: handoff.summary,
+      warnings: handoff.warnings ?? [],
+      assumptions: handoff.assumptions ?? [],
+      questions: handoff.questions ?? [],
+      artifacts: handoff.artifacts ?? [],
+      source: 'handoff',
+    };
+  const answer = await finalAnswer(tx, runId, REPLY_MAX);
+  const parsed = parseOutcome(answer, transition);
+  if (!parsed) return null;
+  const lists = Object.fromEntries(reportListNames.map((n) => [n, parseReportList(answer, n)]));
+  return {
+    status: parsed,
+    summary: null,
+    warnings: lists.warnings!,
+    assumptions: lists.assumptions!,
+    questions: lists.questions!,
+    artifacts: [],
+    source: 'text',
+  };
+}
+
+/**
+ * What the next step gets as `{{handoff}}`: a structured report (with the reply before it), else
+ * the recorded hand-off, else the final answer.
+ */
 export async function handoffFor(tx: Pick<Tx, 'execute'>, runId: string) {
+  const structured = await structuredReport(tx, runId);
+  if (structured) {
+    const answer = await finalAnswer(tx, runId);
+    return [handoffText(structured), answer && `Reply:\n${answer}`].filter(Boolean).join('\n\n');
+  }
   const recorded = await recordedHandoff(tx, runId);
   return recorded ? handoffText(recorded) : finalAnswer(tx, runId);
 }

@@ -19,7 +19,7 @@ const items = (...statuses: BatchItemState['status'][]): BatchItemState[] =>
   statuses.map((status, position) => ({ taskId: `t${position}`, position, status }));
 
 describe('batchCreateSchema', () => {
-  it('defaults to two parallel, two escalations and excludes manual and gate', () => {
+  it('defaults to two parallel, two escalations and leaves hold labels to the setting', () => {
     const parsed = batchCreateSchema.parse({
       sourceId: '00000000-0000-4000-8000-000000000001',
       projectId: '00000000-0000-4000-8000-000000000002',
@@ -28,10 +28,11 @@ describe('batchCreateSchema', () => {
     expect(parsed).toMatchObject({
       maxParallel: 2,
       maxEscalations: 2,
-      excludeLabels: ['manual', 'gate'],
       filter: {},
       start: false,
     });
+    // #106: omitted hold labels come from the `batchHoldLabels` setting, not a built-in pair.
+    expect(parsed.excludeLabels).toBeUndefined();
     expect(batchCreateSchema.safeParse({ ...parsed, maxParallel: 0 }).success).toBe(false);
     expect(batchCreateSchema.safeParse({ ...parsed, filter: { owner: 'x' } }).success).toBe(false);
   });

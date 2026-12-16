@@ -73,9 +73,10 @@ import {
   backupEntrySchema,
   maintenanceSchema,
   sealKeySchema,
-  VERDICT_LINE,
   captureLevelSchema,
   questionAnswersSchema,
+  BATCH_HOLD_LABELS_KEY,
+  holdLabelsSchema,
 } from '@crewfloor/shared';
 assertSecrets();
 const keyWarning = secretKeyWarning();
@@ -270,7 +271,7 @@ app.post('/api/v1/runs/:id/continue', async (req, res) => {
   const { skills } = parentSkillsSchema.parse(run.input);
   // A continue of the run a workflow stopped on is that step again: its answer moves the workflow.
   const flow = await workflowToContinue(id);
-  const prompt = flow?.owesVerdict ? `${typed}\n\n${VERDICT_LINE}` : typed;
+  const prompt = flow?.reportLine ? `${typed}\n\n${flow.reportLine}` : typed;
   const next = await enqueueRun(
     { ...(run.input as object), prompt },
     z.guid().parse(req.headers['idempotency-key']),
@@ -431,6 +432,15 @@ app.put('/api/v1/settings/command-rule-defaults', async (req, res) => {
   await db
     .insert(s.settings)
     .values({ key: 'commandRuleDefaults', value })
+    .onConflictDoUpdate({ target: s.settings.key, set: { value } });
+  res.json({ ok: true });
+});
+// #106: labels that keep a task out of batches that do not name their own.
+app.put('/api/v1/settings/batch-hold-labels', async (req, res) => {
+  const value = holdLabelsSchema.parse(req.body.labels);
+  await db
+    .insert(s.settings)
+    .values({ key: BATCH_HOLD_LABELS_KEY, value })
     .onConflictDoUpdate({ target: s.settings.key, set: { value } });
   res.json({ ok: true });
 });
