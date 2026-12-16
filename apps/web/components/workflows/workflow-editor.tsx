@@ -146,7 +146,7 @@ export function WorkflowEditor(props: {
               />
             </EditorField>
           </div>
-          <UnattendedField checked={form.unattended} onChange={(v) => set({ unattended: v })} />
+          <UnattendedField form={form} set={set} error={errors.maxDenials} />
           <h3 className="text-md font-medium">Steps</h3>
           {errors.steps && <small className="error-text">{errors.steps}</small>}
           {form.steps.map((step, i) => (

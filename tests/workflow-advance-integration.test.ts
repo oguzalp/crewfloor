@@ -1,6 +1,11 @@
 import { beforeAll, afterAll, beforeEach, describe, it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { finishPrompt, UNATTENDED_NOTE, VERDICT_LINE } from '../packages/shared/src/index';
+import {
+  deniedReport,
+  finishPrompt,
+  UNATTENDED_NOTE,
+  VERDICT_LINE,
+} from '../packages/shared/src/index';
 // Opt-in like integration.test.ts: needs the dedicated _test database.
 const enabled = !!process.env.TEST_DATABASE_URL;
 if (enabled) {
@@ -543,6 +548,20 @@ describe.skipIf(!enabled)('Workflow advance on PostgreSQL (#46c)', () => {
       });
       await service.resolveApproval(item.id, 'allow');
       expect((await lastRun(taskId)).reason).toBeNull();
+    });
+
+    it('escalates a plain step the runner stopped after refused actions (#109)', async () => {
+      const { instanceId, taskId } = await start({ unattended: true });
+      const dev = await lastRun(taskId);
+      expect(dev.input).toMatchObject({ unattended: true, maxDenials: 5 });
+      await finish(dev.id, 'completed', { age: false });
+      await report(dev.id, deniedReport(['Bash: git push origin main', 'WebFetch']));
+      await sql`UPDATE runs SET updated_at=now() - interval '11 seconds' WHERE id=${dev.id}`;
+      await workflows.workflowTick();
+      const inst = await instance(instanceId);
+      expect(inst).toMatchObject({ status: 'escalated', reason: 'agent_blocked' });
+      expect(inst.error).toContain('Allow Bash: git push origin main?');
+      expect(await taskStatus(taskId)).toBe('blocked');
     });
 
     it('nudges an unattended status step that ended without a status', async () => {

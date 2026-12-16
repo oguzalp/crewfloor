@@ -265,6 +265,8 @@ export interface RunInput extends Launch {
   unattended?: boolean;
   // #106: a workflow step that reports a status; Claude runs return it as structured output.
   stepReport?: boolean;
+  // #109: refused actions an unattended step may have before it stops as `blocked`.
+  maxDenials?: number;
 }
 export type RunMcpServer = Pick<
   McpServerInput,
@@ -280,6 +282,8 @@ export interface AdapterContext {
   answer?: (request: Record<string, unknown>) => Promise<Record<string, string> | null>;
   // An unattended workflow step: questions and `ask` permissions are refused at once.
   unattended?: boolean;
+  // #109: told about every refused action (a `deny`, or an `ask` refused while unattended).
+  onDenied?: (action: string) => void;
   signal: AbortSignal;
 }
 export interface AgentAdapter {

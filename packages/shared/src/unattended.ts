@@ -23,6 +23,27 @@ export const UNATTENDED_DENIAL =
   'Permission denied: this unattended workflow step cannot wait for approval. Allow the ' +
   "category in the agent's permissions if the step needs it.";
 
+/** #109: refused actions an unattended step may have before it stops (per workflow, `maxDenials`). */
+export const DEFAULT_MAX_DENIALS = 5;
+
+/**
+ * #109: the report of an unattended step stopped after too many refused actions; the workflow
+ * escalates it like any `blocked` report, with the refused actions as its questions.
+ */
+export function deniedReport(denied: string[]) {
+  return {
+    status: 'blocked' as const,
+    summary:
+      `Stopped after ${denied.length} refused actions: this unattended step kept needing ` +
+      "permissions it does not have. Allow what it needs in the agent's permissions, or run it " +
+      'attended, then try again.',
+    warnings: [],
+    assumptions: [],
+    questions: denied.slice(0, 20).map((x) => `Allow ${x}?`),
+    artifacts: [],
+  };
+}
+
 /** How often a step that ended without its report is asked to finish, in the same session. */
 export const MAX_NUDGES = 2;
 

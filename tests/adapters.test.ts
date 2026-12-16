@@ -307,6 +307,18 @@ describe('Claude CLI MCP grants (no provider calls)', () => {
     vi.unstubAllEnvs();
   });
 
+  it('leaves the question tool out of an unattended run (#109)', async () => {
+    vi.stubEnv('CREWFLOOR_CLI_DOCS_REF', 'cli-docs-secret');
+    const { adapter, seen } = capture();
+    await adapter.run(
+      { ...agentRun('Fixture only'), disallowedTools: ['WebFetch'], unattended: true },
+      context(true).ctx,
+    );
+    const at = seen.args.indexOf('--disallowedTools');
+    expect(seen.args[at + 1]).toBe('WebFetch,AskUserQuestion');
+    vi.unstubAllEnvs();
+  });
+
   it('passes the agent Bash allow rules as one --allowedTools value (#26)', async () => {
     vi.stubEnv('CREWFLOOR_CLI_DOCS_REF', 'cli-docs-secret');
     const { adapter, seen } = capture();

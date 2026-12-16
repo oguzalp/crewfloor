@@ -182,7 +182,7 @@ export async function startStep(
     await tx`SELECT 1 FROM runs WHERE task_id=${task.id} AND status IN ('queued','dispatching','running','waiting_approval') LIMIT 1`;
   if (busy) return wait(tx, inst.id, 'task_busy');
   const [step] =
-    await tx`SELECT s.*, w.project_id, w.unattended FROM workflow_steps s JOIN workflows w ON w.id = s.workflow_id
+    await tx`SELECT s.*, w.project_id, w.unattended, w.max_denials FROM workflow_steps s JOIN workflows w ON w.id = s.workflow_id
     WHERE s.id = ${inst.current_step_id}`;
   if (step.target_kind === 'branch')
     return takeBranch(tx, inst, step as unknown as BranchStep, killSwitch, human);
@@ -221,7 +221,7 @@ export async function startStep(
     ...carry,
     workflowInstanceId: inst.id,
     stepId: step.id,
-    ...(step.unattended ? { unattended: true } : {}),
+    ...(step.unattended ? { unattended: true, maxDenials: step.max_denials } : {}),
     // #106: Claude steps that route by a status return their report as structured output.
     ...(owesReport(transition) && launch.provider === 'claude' ? { stepReport: true } : {}),
     ...(inst.worktree ? { worktree: inst.worktree } : {}),
