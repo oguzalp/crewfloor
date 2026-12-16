@@ -63,6 +63,41 @@ describe('Claude CLI protocol fixtures (no provider calls)', () => {
     ]);
   });
 
+  it("denies a pre-approved call in the PreToolUse hook when the agent's permissions deny it (#111)", async () => {
+    const permissions = {
+      read: 'allow',
+      write: 'allow',
+      bash: 'allow',
+      push: 'deny',
+      merge: 'deny',
+      external: 'allow',
+    } as const;
+    const blocked = context(true);
+    const onDenied = vi.fn();
+    await createClaudeCliAdapter().run(
+      { ...input, permissions, prompt: 'HOOK git push origin feature' },
+      { ...blocked.ctx, onDenied },
+    );
+    expect(blocked.events.find((e) => e.type === 'error')?.data).toMatchObject({
+      message: expect.stringContaining("This agent's permissions deny push"),
+      toolName: 'Bash',
+    });
+    expect(onDenied).toHaveBeenCalledWith('Bash: git push origin feature');
+    expect(blocked.events.find((e) => e.type === 'message')?.data.text).toBe('Blocked');
+    // The guard holds with no agent permissions at all (agentless launches) ...
+    const guard = context(true);
+    await createClaudeCliAdapter().run(
+      { ...input, prompt: 'HOOK git push origin main' },
+      guard.ctx,
+    );
+    expect(guard.events.find((e) => e.type === 'message')?.data.text).toBe('Blocked');
+    // ... and an allowed command is left to Claude's own rules: the hook answers nothing.
+    const ran = context(true);
+    await createClaudeCliAdapter().run({ ...input, permissions, prompt: 'HOOK npm test' }, ran.ctx);
+    expect(ran.events.find((e) => e.type === 'message')?.data.text).toBe('Ran');
+    expect(ran.events.some((e) => e.type === 'error')).toBe(false);
+  });
+
   it('passes denials to the CLI and propagates its final failure', async () => {
     await expect(createClaudeCliAdapter().run(input, context(false).ctx)).rejects.toThrow(
       'Fixture failure',

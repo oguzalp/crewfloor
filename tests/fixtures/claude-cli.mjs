@@ -10,13 +10,52 @@ const lines = readline.createInterface({ input: process.stdin });
 let prompt = '';
 const send = (message) => process.stdout.write(JSON.stringify(message) + '\n');
 
+let preToolHook = null;
+
 lines.on('line', (line) => {
   const message = JSON.parse(line);
+  // #111: the client registers its PreToolUse hook over the control protocol.
+  if (message.type === 'control_request' && message.request.subtype === 'initialize') {
+    preToolHook = message.request.hooks?.PreToolUse?.[0]?.hookCallbackIds?.[0] ?? null;
+    send({
+      type: 'control_response',
+      response: { subtype: 'success', request_id: message.request_id, response: {} },
+    });
+    return;
+  }
   if (message.type === 'user') {
     prompt = message.message.content[0].text;
     send({ type: 'system', subtype: 'init', session_id: 'root', uuid: 'init' });
     if (prompt === 'EOF') {
       process.exit(0);
+      return;
+    }
+    // `HOOK <command>`: a Bash call a project allow rule pre-approved, so only the hook sees it.
+    if (prompt.startsWith('HOOK ')) {
+      if (!preToolHook) {
+        send({
+          type: 'result',
+          is_error: true,
+          errors: ['No PreToolUse hook registered'],
+          usage: {},
+        });
+        return;
+      }
+      send({
+        type: 'control_request',
+        request_id: 'hook-1',
+        request: {
+          subtype: 'hook_callback',
+          callback_id: preToolHook,
+          input: {
+            hook_event_name: 'PreToolUse',
+            tool_name: 'Bash',
+            tool_input: { command: prompt.slice(5) },
+            tool_use_id: 'tool-1',
+          },
+          tool_use_id: 'tool-1',
+        },
+      });
       return;
     }
     send({
@@ -30,6 +69,17 @@ lines.on('line', (line) => {
         tool_use_id: 'tool-1',
       },
     });
+  }
+  if (message.type === 'control_response' && message.response.request_id === 'hook-1') {
+    const output = message.response.response;
+    const denied = output.hookSpecificOutput?.permissionDecision === 'deny';
+    send({
+      type: 'assistant',
+      message: { id: 'h1', content: [{ type: 'text', text: denied ? 'Blocked' : 'Ran' }] },
+      parent_tool_use_id: null,
+    });
+    send({ type: 'result', is_error: false, result: denied ? 'Blocked' : 'Ran', usage: {} });
+    return;
   }
   if (message.type === 'control_response') {
     const decision = message.response.response;

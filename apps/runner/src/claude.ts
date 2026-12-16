@@ -10,13 +10,14 @@ import {
 } from '@crewfloor/shared';
 import { allowed, createEventState, emitProviderEvent, emitResult } from './claude-events.js';
 import { toolDecision } from './claude-permission.js';
+import { PRE_TOOL_HOOK_ID, preToolUse } from './claude-hooks.js';
 import {
   agentMcpServers,
   disallowedFor,
   claudeMcpServers,
   denyMcpTool,
   mcpToolGranted,
-  withToolSearch,
+  runEnvironment,
 } from './claude-sdk.js';
 import { providerEnvironment, runMcpServers, runnerConfig } from './config.js';
 
@@ -83,6 +84,12 @@ async function writeMcpConfig(input: RunInput, context: AdapterContext) {
   return file;
 }
 
+/** Agent runs get only their grants (and the platform server); agentless launches keep theirs. */
+const mcpGranted = (input: RunInput) =>
+  input.mcpServers
+    ? (toolName: string) => mcpToolGranted(toolName, input.mcpServers, input.plugins)
+    : null;
+
 function write(child: ChildProcessWithoutNullStreams, message: unknown) {
   if (!child.stdin.destroyed && !child.stdin.writableEnded)
     child.stdin.write(JSON.stringify(message) + '\n');
@@ -101,7 +108,7 @@ export function createClaudeCliAdapter(spawnClaude: SpawnClaude = spawn): AgentA
     },
     async run(input, context) {
       if (context.signal.aborted) throw new Error('Cancelled');
-      const env = withToolSearch(providerEnvironment('claude'), input);
+      const env = runEnvironment(providerEnvironment('claude'), input);
       const mcpConfig = await writeMcpConfig(input, context);
       try {
         await runCli(spawnClaude, input, context, env, mcpConfig);
@@ -154,6 +161,23 @@ async function runCli(
         } catch {
           throw new Error('Claude CLI emitted invalid JSON in stream-json mode');
         }
+        // The CLI's answer to our initialize: a refusal means the hook below is not in place.
+        if (message.type === 'control_response') {
+          if (message.response?.subtype === 'error')
+            throw new Error(`Claude CLI refused the Crewfloor hooks: ${message.response.error}`);
+          return;
+        }
+        if (message.type === 'control_request' && message.request?.subtype === 'hook_callback') {
+          const response =
+            message.request.callback_id === PRE_TOOL_HOOK_ID
+              ? await preToolUse(input, context, message.request.input ?? {}, mcpGranted(input))
+              : {};
+          write(child, {
+            type: 'control_response',
+            response: { subtype: 'success', request_id: message.request_id, response },
+          });
+          return;
+        }
         if (message.type === 'control_request') {
           if (message.request?.subtype !== 'can_use_tool')
             throw new Error(`Unsupported Claude CLI request: ${message.request?.subtype}`);
@@ -197,6 +221,16 @@ async function runCli(
       });
   });
 
+  // #111: Crewfloor's denials as a PreToolUse hook over the control protocol (as the SDK does):
+  // Claude Code calls it before permission rules and modes, so project settings cannot skip it.
+  write(child, {
+    type: 'control_request',
+    request_id: 'crewfloor-initialize',
+    request: {
+      subtype: 'initialize',
+      hooks: { PreToolUse: [{ hookCallbackIds: [PRE_TOOL_HOOK_ID], onFailure: 'block' }] },
+    },
+  });
   write(child, {
     type: 'user',
     session_id: '',

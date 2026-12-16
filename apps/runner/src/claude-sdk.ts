@@ -18,6 +18,7 @@ import {
 } from '@crewfloor/shared';
 import { allowed, createEventState, emitProviderEvent, emitResult } from './claude-events.js';
 import { toolDecision } from './claude-permission.js';
+import { preToolUse } from './claude-hooks.js';
 import { providerEnvironment, runMcpServers, type ResolvedMcpServer } from './config.js';
 import { pluginMcpServers } from './plugin-mcp.js';
 
@@ -78,8 +79,10 @@ export async function agentMcpServers(
 // ENABLE_TOOL_SEARCH values read in the pinned CLI and SDK: `auto`, truthy = always, falsy = never.
 const toolSearchValues = { auto: 'auto', on: 'true', off: 'false' } as const;
 /** Sets MCP tool search for runs that ask for a mode; otherwise the host's setting stands. */
-export function withToolSearch(env: NodeJS.ProcessEnv, input: RunInput) {
+export function runEnvironment(env: NodeJS.ProcessEnv, input: RunInput) {
   if (input.toolSearch) env.ENABLE_TOOL_SEARCH = toolSearchValues[input.toolSearch];
+  // #111: no session-scoped /loop or CronCreate work that would keep a run open after its turn.
+  env.CLAUDE_CODE_DISABLE_CRON = '1';
   return env;
 }
 
@@ -103,21 +106,13 @@ function subagentDefinitions(input: RunInput): Record<string, AgentDefinition> |
   );
 }
 
-// PreToolUse hooks run even when project settings pre-allow a tool, so ungranted tools stay blocked.
-const mcpGate =
-  (grants: McpGrants, plugins: RunInput['plugins'], context: AdapterContext): HookCallback =>
-  async (hookInput) => {
-    const toolName = 'tool_name' in hookInput ? hookInput.tool_name : '';
-    if (mcpToolGranted(toolName, grants, plugins)) return {};
-    await denyMcpTool(context, toolName);
-    return {
-      hookSpecificOutput: {
-        hookEventName: 'PreToolUse',
-        permissionDecision: 'deny',
-        permissionDecisionReason: 'This MCP tool is not granted to the agent in Crewfloor',
-      },
-    };
-  };
+// #111: every call passes Crewfloor's denials first, whatever project settings pre-allow.
+const crewfloorGate =
+  (input: RunInput, context: AdapterContext, grants: McpGrants): HookCallback =>
+  async (hookInput) =>
+    preToolUse(input, context, hookInput as Record<string, unknown>, (toolName) =>
+      mcpToolGranted(toolName, grants, input.plugins),
+    );
 
 const approvals =
   (context: AdapterContext): CanUseTool =>
@@ -130,7 +125,7 @@ async function sdkOptions(
   abortController: AbortController,
 ) {
   // Resolved before any provider call: a missing credential fails here, naming the connection.
-  const env = withToolSearch(providerEnvironment('claude', input.connection), input);
+  const env = runEnvironment(providerEnvironment('claude', input.connection), input);
   const mcpServers = runMcpServers(input);
   return {
     cwd: input.path,
@@ -170,7 +165,7 @@ async function sdkOptions(
     // #26: plus the agent's Bash allow rules, which skip canUseTool.
     ...(allowed(input).length ? { allowedTools: allowed(input) } : {}),
     hooks: {
-      PreToolUse: [{ matcher: '^mcp__', hooks: [mcpGate(mcpServers, input.plugins, context)] }],
+      PreToolUse: [{ hooks: [crewfloorGate(input, context, mcpServers)] }],
     },
   } satisfies Options;
 }
