@@ -351,6 +351,19 @@ describe('Claude CLI MCP grants (no provider calls)', () => {
     );
     const at = seen.args.indexOf('--disallowedTools');
     expect(seen.args[at + 1]).toBe('WebFetch,AskUserQuestion');
+    // #111: nothing waits on prompts; auto mode only when the workflow asks for it.
+    const flag = (args: string[], name: string) => args[args.indexOf(name) + 1];
+    expect(flag(seen.args, '--permission-prompts')).toBe('none');
+    expect(flag(seen.args, '--permission-mode')).toBe('default');
+    const auto = capture();
+    await auto.adapter.run(
+      { ...agentRun('Fixture only'), unattended: true, autoReview: true },
+      context(true).ctx,
+    );
+    expect(flag(auto.seen.args, '--permission-mode')).toBe('auto');
+    const attended = capture();
+    await attended.adapter.run(agentRun('Fixture only'), context(true).ctx);
+    expect(attended.seen.args).not.toContain('--permission-prompts');
     vi.unstubAllEnvs();
   });
 

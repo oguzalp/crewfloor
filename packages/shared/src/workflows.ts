@@ -137,6 +137,8 @@ export const workflowSchema = z
     unattended: z.boolean().default(false),
     // #109: an unattended step that has this many actions refused stops as `blocked`.
     maxDenials: z.number().int().min(1).max(50).default(5),
+    // #111: what an unattended Claude step does with an `ask`: refuse it, or let auto mode decide.
+    permissionReview: z.enum(['deny', 'auto']).default('deny'),
     steps: z.array(workflowStepSchema).min(1).max(20),
   })
   .superRefine((w, c) => {

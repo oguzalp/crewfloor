@@ -75,11 +75,15 @@ test('creates, edits, runs on a fixture task and cancels a workflow instance', a
   await expect(drawer.getByLabel('Stop after refused actions')).toHaveCount(0);
   await drawer.getByLabel('Run unattended (autonomous loop)').check();
   await drawer.getByLabel('Stop after refused actions').fill('3');
+  await choose(drawer.getByLabel('When an action needs approval'), {
+    label: "Let Claude's auto mode decide",
+  });
   await drawer.getByRole('button', { name: 'Create workflow' }).click();
   await expect(drawer).toBeHidden();
   const created: {
     unattended: boolean;
     maxDenials: number;
+    permissionReview: string;
     steps: { name: string; transition: object }[];
   } = await (await page.request.get(`/api/v1/workflows/${await workflowId(page, name)}`)).json();
   expect(created.steps.find((x) => x.name === 'QA')!.transition).toEqual({
@@ -90,7 +94,7 @@ test('creates, edits, runs on a fixture task and cancels a workflow instance', a
     },
     review_if: ['warnings'],
   });
-  expect(created).toMatchObject({ unattended: true, maxDenials: 3 });
+  expect(created).toMatchObject({ unattended: true, maxDenials: 3, permissionReview: 'auto' });
 
   await page.reload();
   const card = page.getByRole('article', { name: `Workflow ${name}` });

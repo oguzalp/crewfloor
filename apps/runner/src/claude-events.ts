@@ -37,6 +37,19 @@ export async function emitProviderEvent(
   state: EventState,
   input: RunInput,
 ) {
+  // #111: a call Claude Code denied itself (auto mode's classifier, `--permission-prompts none`).
+  // Crewfloor's own hook denials are already recorded by the hook.
+  // Attended runs record denials where they are made (`withPermissions`), so only unattended here.
+  if (message.type === 'system' && message.subtype === 'permission_denied') {
+    if (!input.unattended || message.decision_reason_type === 'hook') return;
+    const toolName = String(message.tool_name ?? '');
+    await context.emit('error', {
+      message: `Claude denied ${toolName || 'a tool call'}: ${message.decision_reason || message.message || 'no reason given'}`,
+      toolName,
+    });
+    context.onDenied?.(toolName || 'a tool call');
+    return;
+  }
   // #100: plan usage (5-hour, 7-day windows) as Claude reports it; the API keeps the latest per sign-in.
   if (message.type === 'rate_limit_event' && message.rate_limit_info) {
     const info = message.rate_limit_info as RateLimitInfo;

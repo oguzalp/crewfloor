@@ -14,6 +14,7 @@ import { PRE_TOOL_HOOK_ID, preToolUse } from './claude-hooks.js';
 import {
   agentMcpServers,
   disallowedFor,
+  permissionMode,
   claudeMcpServers,
   denyMcpTool,
   mcpToolGranted,
@@ -41,9 +42,11 @@ function claudeArgs(input: RunInput, mcpConfig?: string) {
     '--include-hook-events',
     '--forward-subagent-text',
     '--permission-mode',
-    'default',
+    permissionMode(input),
     '--permission-prompt-tool',
     'stdio',
+    // #111: nobody answers an unattended run; the PreToolUse hook decides, the rest is denied.
+    ...(input.unattended ? ['--permission-prompts', 'none'] : []),
     '--setting-sources=project',
     ...(input.model ? ['--model', input.model] : []),
     // `--effort` verified in `claude --help` (2.1.333).
