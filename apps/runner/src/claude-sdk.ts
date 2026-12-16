@@ -10,6 +10,7 @@ import {
   type SDKMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 import {
+  questionToolName,
   STEP_REPORT_JSON_SCHEMA,
   type AdapterContext,
   type AgentAdapter,
@@ -160,7 +161,7 @@ async function sdkOptions(
     mcpServersDelivery: 'initialize',
     strictMcpConfig: true,
     // Removed from the model's tool list, not only blocked: no schema tokens per turn.
-    ...(input.disallowedTools?.length ? { disallowedTools: input.disallowedTools } : {}),
+    ...(disallowedFor(input).length ? { disallowedTools: disallowedFor(input) } : {}),
     // Only the agent's effective host plugins; user settings stay off (settingSources).
     ...(input.plugins?.length
       ? { plugins: input.plugins.map((p) => ({ type: 'local' as const, path: p.path })) }
@@ -173,6 +174,14 @@ async function sdkOptions(
     },
   } satisfies Options;
 }
+
+/**
+ * Built-in tools left out of the run. #109: an unattended step has nobody to ask, so the question
+ * tool is removed instead of only being refused when called.
+ */
+export const disallowedFor = (input: Pick<RunInput, 'disallowedTools' | 'unattended'>) => [
+  ...new Set([...(input.disallowedTools ?? []), ...(input.unattended ? [questionToolName] : [])]),
+];
 
 export function createClaudeSdkAdapter(query: QueryFn = sdkQuery): AgentAdapter {
   return {

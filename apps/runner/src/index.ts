@@ -12,6 +12,7 @@ import { runnerKey } from './runner-key.js';
 import { ApiError, flushOutbox } from './outbox.js';
 import { backup, listBackups, recordMaintenance, restore } from './maintenance.js';
 import { withPermissions } from './permissions.js';
+import { denialBudget } from './denial-budget.js';
 import { syncTaskSource } from './task-sources.js';
 import { runTrackerQuery } from './tracker-query.js';
 import { findRevert, mergePullRequest } from './github-merge.js';
@@ -53,6 +54,8 @@ import {
   localCaptureSchema,
   type MaintenanceResult,
   type RunInput,
+  deniedReport,
+  DEFAULT_MAX_DENIALS,
 } from '@crewfloor/shared';
 const cfg = runnerConfig;
 if (cfg.token.length < 24) throw new Error('Run pnpm setup before starting the runner');
@@ -269,9 +272,14 @@ async function execute(command: any) {
           if (!controller.signal.aborted) await emit(input.id, 'status', { status: 'running' });
           return result;
         };
+        // #109: an unattended step stops as `blocked` after too many refused actions.
+        const denials = denialBudget(
+          input.unattended ? (input.maxDenials ?? DEFAULT_MAX_DENIALS) : null,
+        );
         const context = withPermissions(input.permissions, {
-          signal: controller.signal,
+          signal: AbortSignal.any([controller.signal, denials.signal]),
           unattended: input.unattended === true,
+          onDenied: denials.add,
           emit: (type, data) => emit(input.id, type, data),
           approve: async (request) => (await ask(request)).yes,
           answer: async (request) => {
@@ -286,10 +294,20 @@ async function execute(command: any) {
             : usesClaudeSdk(input)
               ? claudeSdkAdapter
               : claudeAdapter;
-        await adapter.run(
-          { ...input, path: workspace?.cwd ?? input.path, plugins: plugins.usable },
-          context,
-        );
+        const stoppedByDenials = () => denials.stopped && !controller.signal.aborted;
+        try {
+          await adapter.run(
+            { ...input, path: workspace?.cwd ?? input.path, plugins: plugins.usable },
+            context,
+          );
+        } catch (e) {
+          // The provider stopped because the budget's signal aborted it: not a failure of the run.
+          if (!stoppedByDenials()) throw e;
+        }
+        if (stoppedByDenials()) {
+          const report = deniedReport(denials.denied);
+          await emit(input.id, 'message', { kind: 'report', text: report.summary, report });
+        }
         if (workspace)
           await emit(input.id, 'artifact', {
             kind: 'diff',

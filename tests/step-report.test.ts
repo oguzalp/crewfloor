@@ -212,6 +212,15 @@ describe('nextStep with a reported status (#106)', () => {
     });
   });
 
+  it('escalates a blocked report on a step of any kind without a blocked route (#109)', () => {
+    for (const id of ['m', 'd'])
+      expect(nextStep(state(id), steps, { ...done, outcome: 'blocked' })).toMatchObject({
+        kind: 'escalate',
+        reason: 'agent_blocked',
+        stepId: id,
+      });
+  });
+
   it('names the words it looked for when a status step ends without one', () => {
     const next = nextStep(state('r'), steps, { ...done, outcome: null });
     expect(next).toMatchObject({ kind: 'escalate', reason: 'step_failed', stepId: 'r' });

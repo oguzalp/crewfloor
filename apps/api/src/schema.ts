@@ -629,6 +629,8 @@ export const workflows = pgTable('workflows', {
   maxDepth: integer('max_depth').notNull().default(8),
   // Autonomous loops: steps never wait on a person (no questions, `ask` permissions refused).
   unattended: boolean('unattended').notNull().default(false),
+  // #109: refused actions an unattended step may have before it stops as `blocked`.
+  maxDenials: integer('max_denials').notNull().default(5),
   createdAt: created(),
   updatedAt: created('updated_at'),
   // #285: archived = disabled and listed apart; instances stay as history.

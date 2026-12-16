@@ -3636,6 +3636,12 @@
                     "default": false,
                     "type": "boolean"
                   },
+                  "maxDenials": {
+                    "default": 5,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                  },
                   "steps": {
                     "minItems": 1,
                     "maxItems": 20,
@@ -4453,6 +4459,12 @@
                   "unattended": {
                     "default": false,
                     "type": "boolean"
+                  },
+                  "maxDenials": {
+                    "default": 5,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
                   },
                   "steps": {
                     "minItems": 1,

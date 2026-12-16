@@ -135,6 +135,8 @@ export const workflowSchema = z
     maxDepth: z.number().int().min(1).max(50).default(8),
     // An autonomous loop: steps decide instead of asking, and `ask` permissions are refused.
     unattended: z.boolean().default(false),
+    // #109: an unattended step that has this many actions refused stops as `blocked`.
+    maxDenials: z.number().int().min(1).max(50).default(5),
     steps: z.array(workflowStepSchema).min(1).max(20),
   })
   .superRefine((w, c) => {
@@ -443,6 +445,16 @@ export function nextStep(state: FlowState, steps: FlowStep[], outcome: StepOutco
     loops: state.loops,
     depth: state.depth,
   });
+  // #109: a blocked report (the agent's, or the runner's after too many refused actions) never
+  // moves on: a step without an On blocked route asks a person, whatever its transition kind.
+  if (outcome.outcome === 'blocked' && !transition.on_outcome?.blocked)
+    return {
+      kind: 'escalate',
+      reason: 'agent_blocked',
+      stepId: state.currentStepId,
+      loops: state.loops,
+      depth: state.depth,
+    };
   let target: Target;
   const toStep = outcome.handoff?.toStep;
   if (transition.on_label) {

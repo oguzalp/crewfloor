@@ -71,11 +71,17 @@ test('creates, edits, runs on a fixture task and cancels a workflow instance', a
   await step(page, 2).getByLabel('Line starts with').fill('Result');
   await step(page, 2).getByLabel('Words for success').fill('ship it, lgtm');
   await step(page, 2).getByLabel('Words for success').blur();
+  // #109: the refusal limit shows only for an unattended workflow.
+  await expect(drawer.getByLabel('Stop after refused actions')).toHaveCount(0);
+  await drawer.getByLabel('Run unattended (autonomous loop)').check();
+  await drawer.getByLabel('Stop after refused actions').fill('3');
   await drawer.getByRole('button', { name: 'Create workflow' }).click();
   await expect(drawer).toBeHidden();
-  const created: { steps: { name: string; transition: object }[] } = await (
-    await page.request.get(`/api/v1/workflows/${await workflowId(page, name)}`)
-  ).json();
+  const created: {
+    unattended: boolean;
+    maxDenials: number;
+    steps: { name: string; transition: object }[];
+  } = await (await page.request.get(`/api/v1/workflows/${await workflowId(page, name)}`)).json();
   expect(created.steps.find((x) => x.name === 'QA')!.transition).toEqual({
     on_outcome: {
       success: { step: 'Review' },
@@ -84,6 +90,7 @@ test('creates, edits, runs on a fixture task and cancels a workflow instance', a
     },
     review_if: ['warnings'],
   });
+  expect(created).toMatchObject({ unattended: true, maxDenials: 3 });
 
   await page.reload();
   const card = page.getByRole('article', { name: `Workflow ${name}` });

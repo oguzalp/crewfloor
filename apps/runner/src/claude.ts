@@ -12,6 +12,7 @@ import { allowed, createEventState, emitProviderEvent, emitResult } from './clau
 import { toolDecision } from './claude-permission.js';
 import {
   agentMcpServers,
+  disallowedFor,
   claudeMcpServers,
   denyMcpTool,
   mcpToolGranted,
@@ -57,9 +58,7 @@ function claudeArgs(input: RunInput, mcpConfig?: string) {
     // #26: the agent's Bash allow rules skip the approval inbox; one comma-joined value.
     ...(allowed(input).length ? ['--allowedTools', allowed(input).join(',')] : []),
     // One comma-joined value: the flag is variadic and would swallow a following argument.
-    ...(input.disallowedTools?.length
-      ? ['--disallowedTools', input.disallowedTools.join(',')]
-      : []),
+    ...(disallowedFor(input).length ? ['--disallowedTools', disallowedFor(input).join(',')] : []),
     // `--plugin-dir` verified in `claude --help` (2.1.333); one per effective host plugin.
     ...(input.plugins ?? []).flatMap((p) => ['--plugin-dir', p.path]),
   ];
