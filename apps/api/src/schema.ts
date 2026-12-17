@@ -311,6 +311,7 @@ export const agents = pgTable('agents', {
   departmentId: uuid('department_id').references(() => departments.id),
   reportsTo: uuid('reports_to').references((): AnyPgColumn => agents.id),
   runtime: text('runtime').notNull(),
+  acpAgent: text('acp_agent'),
   connectionId: uuid('connection_id').references(() => connections.id),
   model: text('model').notNull().default(''),
   effort: text('effort'),

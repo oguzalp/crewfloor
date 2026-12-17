@@ -2620,7 +2620,8 @@
                     "enum": [
                       "codex",
                       "claude",
-                      "openrouter"
+                      "openrouter",
+                      "acp"
                     ]
                   },
                   "prompt": {
@@ -6220,7 +6221,22 @@
                     "enum": [
                       "claude",
                       "codex",
-                      "openrouter"
+                      "openrouter",
+                      "acp"
+                    ]
+                  },
+                  "acpAgent": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "opencode"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   },
                   "connectionId": {
@@ -6684,7 +6700,22 @@
                           "enum": [
                             "claude",
                             "codex",
-                            "openrouter"
+                            "openrouter",
+                            "acp"
+                          ]
+                        },
+                        "acpAgent": {
+                          "default": null,
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "opencode"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
                           ]
                         },
                         "connectionId": {
@@ -7241,7 +7272,21 @@
                     "enum": [
                       "claude",
                       "codex",
-                      "openrouter"
+                      "openrouter",
+                      "acp"
+                    ]
+                  },
+                  "acpAgent": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "opencode"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   },
                   "connectionId": {
@@ -8268,7 +8313,8 @@
               "enum": [
                 "claude",
                 "codex",
-                "openrouter"
+                "openrouter",
+                "acp"
               ]
             }
           },
@@ -8336,7 +8382,8 @@
                     "enum": [
                       "claude",
                       "codex",
-                      "openrouter"
+                      "openrouter",
+                      "acp"
                     ]
                   },
                   "connectionId": {
@@ -9187,7 +9234,8 @@
                         "enum": [
                           "codex",
                           "claude",
-                          "openrouter"
+                          "openrouter",
+                          "acp"
                         ]
                       },
                       "prompt": {
@@ -9645,6 +9693,68 @@
                     "additionalProperties": false
                   },
                   "openrouter": {
+                    "type": "object",
+                    "properties": {
+                      "read": {
+                        "type": "string",
+                        "enum": [
+                          "allow",
+                          "ask",
+                          "deny"
+                        ]
+                      },
+                      "write": {
+                        "type": "string",
+                        "enum": [
+                          "allow",
+                          "ask",
+                          "deny"
+                        ]
+                      },
+                      "bash": {
+                        "type": "string",
+                        "enum": [
+                          "allow",
+                          "ask",
+                          "deny"
+                        ]
+                      },
+                      "push": {
+                        "type": "string",
+                        "enum": [
+                          "allow",
+                          "ask",
+                          "deny"
+                        ]
+                      },
+                      "merge": {
+                        "type": "string",
+                        "enum": [
+                          "allow",
+                          "ask",
+                          "deny"
+                        ]
+                      },
+                      "external": {
+                        "type": "string",
+                        "enum": [
+                          "allow",
+                          "ask",
+                          "deny"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "read",
+                      "write",
+                      "bash",
+                      "push",
+                      "merge",
+                      "external"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "acp": {
                     "type": "object",
                     "properties": {
                       "read": {

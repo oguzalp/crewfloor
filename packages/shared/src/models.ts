@@ -25,6 +25,8 @@ export type CatalogModel = z.infer<typeof catalogModelSchema>;
 export type ModelSource = 'anthropic' | 'openrouter' | 'openrouter_anthropic' | 'codex';
 export function modelSource(runtime: Runtime, kind: string | null): ModelSource | null {
   if (runtime === 'openrouter') return kind === 'openrouter_key' ? 'openrouter' : null;
+  // #114: ACP agents name models their own way (`openrouter/<id>`); typed, not listed.
+  if (runtime === 'acp') return null;
   if (runtime === 'codex') return kind === null || kind === 'codex_local_login' ? 'codex' : null;
   if (kind === 'anthropic_key') return 'anthropic';
   if (kind === 'openrouter_key') return 'openrouter_anthropic';
@@ -79,6 +81,7 @@ const modelAliases: Record<Runtime, string[]> = {
   claude: ['fable', 'opus', 'sonnet', 'haiku'],
   codex: [],
   openrouter: ['openrouter/auto'],
+  acp: [],
 };
 
 /** The live list with the runtime's aliases on top; the built-in list while there is none. */

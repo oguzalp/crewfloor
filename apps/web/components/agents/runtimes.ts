@@ -1,4 +1,4 @@
-import type { Runtime } from '@crewfloor/shared';
+import { acpAgents, type Runtime } from '@crewfloor/shared';
 
 export const runtimes: Record<Runtime, { label: string; description: string }> = {
   claude: {
@@ -13,6 +13,10 @@ export const runtimes: Record<Runtime, { label: string; description: string }> =
     label: 'OpenRouter',
     description: 'Any catalog model; tool calling and MCP for non-coding work.',
   },
+  acp: {
+    label: 'ACP agent',
+    description: 'OpenCode and other ACP coding agents; any model they support.',
+  },
 };
 
 /**
@@ -25,5 +29,8 @@ export function runtimeLabel(
 ) {
   const kind = connections.find((c) => c.id === agent.connectionId)?.kind;
   if (agent.runtime === 'claude' && kind === 'claude_local_login') return 'Claude Code CLI';
+  const acp = (agent as { acpAgent?: string | null }).acpAgent;
+  if (agent.runtime === 'acp' && acp && acp in acpAgents)
+    return acpAgents[acp as keyof typeof acpAgents].label;
   return runtimes[agent.runtime as Runtime]?.label ?? agent.runtime ?? '';
 }

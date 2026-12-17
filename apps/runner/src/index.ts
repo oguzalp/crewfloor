@@ -18,6 +18,7 @@ import { runTrackerQuery } from './tracker-query.js';
 import { findRevert, mergePullRequest } from './github-merge.js';
 import { prepareWorkspace, exec, githubRepo, validateProject } from './workspace.js';
 import { runSetupCommand } from './setup-command.js';
+import { acpAdapter } from './acp.js';
 import { codexAdapter, discoverCodex, CODEX_TESTED_VERSION } from './codex.js';
 import { claudeAdapter, CLAUDE_TESTED_VERSION } from './claude.js';
 import { BudgetStop, providerLimitFrom } from './claude-events.js';
@@ -291,9 +292,11 @@ async function execute(command: any) {
           ? openrouterAdapter
           : input.provider === 'codex'
             ? codexAdapter
-            : usesClaudeSdk(input)
-              ? claudeSdkAdapter
-              : claudeAdapter;
+            : input.provider === 'acp'
+              ? acpAdapter
+              : usesClaudeSdk(input)
+                ? claudeSdkAdapter
+                : claudeAdapter;
         const stoppedByDenials = () => denials.stopped && !controller.signal.aborted;
         try {
           await adapter.run(

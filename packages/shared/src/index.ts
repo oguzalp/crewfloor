@@ -2,7 +2,13 @@ import { z } from 'zod';
 import { CronExpressionParser } from 'cron-parser';
 import { parse } from 'yaml';
 import { taskStatusSchema } from './task-sources';
-import type { ConnectionKind, Permissions, subagentSchema, ToolSearchMode } from './agents';
+import type {
+  AcpAgent,
+  ConnectionKind,
+  Permissions,
+  subagentSchema,
+  ToolSearchMode,
+} from './agents';
 import type { McpServerInput } from './mcp';
 import type { RunPlugin } from './plugins';
 import type { HistoryMessage } from './conversations';
@@ -42,7 +48,7 @@ export * from './external-sessions';
 export * from './patch';
 export * from './questions';
 
-export const providerSchema = z.enum(['codex', 'claude', 'openrouter']);
+export const providerSchema = z.enum(['codex', 'claude', 'openrouter', 'acp']);
 export type Provider = z.infer<typeof providerSchema>;
 export const runStatuses = [
   'queued',
@@ -269,6 +275,8 @@ export interface RunInput extends Launch {
   maxDenials?: number;
   // #111: an unattended Claude run in auto mode: the classifier decides what would ask.
   autoReview?: boolean;
+  // #114: the ACP agent an `acp` run launches.
+  acpAgent?: AcpAgent | null;
 }
 export type RunMcpServer = Pick<
   McpServerInput,

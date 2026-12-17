@@ -38,6 +38,7 @@ export function agentToForm(a: AgentInput): AgentForm {
     departmentId: a.departmentId,
     reportsTo: a.reportsTo,
     runtime: a.runtime,
+    acpAgent: a.acpAgent ?? null,
     connectionId: a.connectionId,
     model: a.model,
     effort: a.effort,
@@ -92,6 +93,8 @@ export function applyRuntime(
   return {
     ...form,
     runtime,
+    // #114: OpenCode is the only ACP agent so far.
+    acpAgent: runtime === 'acp' ? 'opencode' : null,
     connectionId: firstConnection(runtime, ctx.connections),
     model: runtimeDefaults[runtime].model,
     effort: null,

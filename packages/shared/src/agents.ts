@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { credentialCarrierSchema, keyIdSchema, sealedSecretSchema } from './sealed';
 import { jiraSourceConfigSchema } from './task-sources';
 
-export const runtimeSchema = z.enum(['claude', 'codex', 'openrouter']);
+export const runtimeSchema = z.enum(['claude', 'codex', 'openrouter', 'acp']);
 export type Runtime = z.infer<typeof runtimeSchema>;
 export const connectionKindSchema = z.enum([
   'anthropic_key',
@@ -64,6 +64,23 @@ export const runtimeCatalog: Record<
     efforts: ['low', 'medium', 'high'],
     connections: ['openrouter_key'],
   },
+  // #114: an Agent Client Protocol coding agent (acpAgents). Model ids are the agent's own
+  // (`openrouter/deepseek/deepseek-v4`); effort is sent only when the agent offers it.
+  acp: {
+    models: [''],
+    efforts: ['low', 'medium', 'high'],
+    connections: ['openrouter_key', 'anthropic_key'],
+  },
+};
+
+/**
+ * #114: ACP agents Crewfloor can launch. Profiles are code, never user input, so the runner only
+ * starts a known command. `unattended` stays false until Crewfloor's refusals are proven binding.
+ */
+export const acpAgentSchema = z.enum(['opencode']);
+export type AcpAgent = z.infer<typeof acpAgentSchema>;
+export const acpAgents: Record<AcpAgent, { label: string; unattended: boolean }> = {
+  opencode: { label: 'OpenCode', unattended: false },
 };
 export const effortAllowed = (runtime: Runtime, effort: string) =>
   runtimeCatalog[runtime].efforts.includes(effort);
@@ -101,6 +118,7 @@ export const runtimeDefaults: Record<Runtime, { model: string; permissions: Perm
   claude: { model: '', permissions: defaultPermissions },
   codex: { model: '', permissions: { ...defaultPermissions, external: 'deny' } },
   // The OpenRouter loop has no file system or shell (DECISIONS 2026-11-22).
+  acp: { model: '', permissions: defaultPermissions },
   openrouter: {
     model: 'openrouter/auto',
     permissions: {
@@ -114,7 +132,12 @@ export const runtimeDefaults: Record<Runtime, { model: string; permissions: Perm
   },
 };
 export const permissionDefaultsSchema = z
-  .object({ claude: permissionsSchema, codex: permissionsSchema, openrouter: permissionsSchema })
+  .object({
+    claude: permissionsSchema,
+    codex: permissionsSchema,
+    openrouter: permissionsSchema,
+    acp: permissionsSchema,
+  })
   .partial()
   .strict();
 export type PermissionDefaults = z.infer<typeof permissionDefaultsSchema>;
@@ -236,6 +259,8 @@ export const agentFieldsSchema = z.object({
   departmentId: nullableId,
   reportsTo: nullableId,
   runtime: runtimeSchema,
+  // #114: which ACP agent an `acp` agent launches; null for other runtimes.
+  acpAgent: acpAgentSchema.nullable().default(null),
   connectionId: nullableId,
   model: z.string().trim().max(200).default(''),
   // New agents think at medium unless they choose otherwise (#144); null = the runtime default.
@@ -273,6 +298,9 @@ export const agentSchema = agentFieldsSchema.superRefine((a, c) => {
   // A refinement, not max(16): parseAgentUpdate tolerates it on migrated long names until renamed.
   if (a.name.length > agentNameMaxLength)
     issue(`Use a name of ${agentNameMaxLength} characters or fewer`, ['name']);
+  if (a.runtime === 'acp' && a.acpAgent === null) issue('Choose an ACP agent', ['acpAgent']);
+  if (a.runtime !== 'acp' && a.acpAgent !== null)
+    issue('Only ACP agents choose an ACP agent', ['acpAgent']);
   if (!modelAllowed(a.runtime, a.model))
     issue(`Model "${a.model}" is not available for ${a.runtime}`, ['model']);
   a.subagents.forEach((sub, i) => {

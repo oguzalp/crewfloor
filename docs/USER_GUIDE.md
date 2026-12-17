@@ -16,6 +16,7 @@ This guide describes the interface implemented as of September 14, 2026. The app
 - [Reuse instructions with agents and skills](#reuse-instructions-with-agents-and-skills)
 - [Give agents MCP servers](#give-agents-mcp-servers)
 - [OpenRouter agents](#openrouter-agents)
+- [ACP agents (OpenCode)](#acp-agents-opencode)
 - [Schedule work](#schedule-work)
 - [Run tasks through a workflow](#run-tasks-through-a-workflow)
 - [Talk to the CEO](#talk-to-the-ceo)
@@ -376,6 +377,17 @@ For work that needs no files or shell (marketing, sales, support) or a non-Claud
 - A run stops at its budget cap when OpenRouter reports cost, and after 50 model turns. Free models report no cost, so only the turn limit bounds them.
 - Nothing is retried. A failed tool call fails the run, because the tool may already have acted.
 - Recorded cost is what OpenRouter reports. A request cancelled or timed out mid-call may still be billed without being recorded, so the real spend can be higher.
+
+## ACP agents (OpenCode)
+
+To run a coding agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com) (ACP), choose the **ACP agent** runtime in the agent editor and pick the agent. OpenCode is the first one. Install it on the runner host first (`opencode` on the `PATH`, or set `OPENCODE_BIN`). The run starts `opencode acp` in the run's own worktree, like a Codex or Claude run, so it has files, a shell and a diff.
+
+- **Connection.** An OpenRouter connection reaches OpenCode as `OPENROUTER_API_KEY`; name the model `openrouter/<model id>`, for example `openrouter/deepseek/deepseek-v4`. An Anthropic connection becomes `ANTHROPIC_API_KEY` (`anthropic/<model id>`). With **None**, OpenCode uses its own sign-in and config on the runner host. An empty model uses OpenCode's default.
+- **Permissions.** Crewfloor gives OpenCode run-only settings that outrank the repository's `opencode.json`: every tool call asks first, and the categories the agent denies are denied inside OpenCode too. Crewfloor answers each request from the agent's permissions: an allowed action goes ahead, an **Ask** waits in the approval inbox, and pushing to the default branch is always refused. Crewfloor never answers "always allow", so nothing outlives the run.
+- **Attended only.** For now an unattended workflow step cannot use an ACP agent: the step fails with a message that says so. The ACP protocol lets an agent skip asking, so Crewfloor first has to prove its refusals hold for each agent.
+- **Effort** is sent only when the agent offers it. **Stop** cancels the turn, and **Continue** resumes the same session.
+- **Not yet:** skills, plugins and subagents, and MCP servers over HTTP unless the agent supports them. The agent's instructions are sent at the start of a new session's first message.
+- **Usage** shows the tokens OpenCode reports for each run, and its cost when OpenCode reports one in US dollars.
 
 ## Schedule work
 

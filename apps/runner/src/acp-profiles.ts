@@ -1,0 +1,75 @@
+import { acpAgents, type AcpAgent, type Permissions, type RunInput } from '@crewfloor/shared';
+import { controlPlaneSecrets, resolveSecret, runnerConfig } from './config.js';
+
+/** #114: how Crewfloor launches one ACP agent. Code, never user input. */
+export interface AcpProfile {
+  id: AcpAgent;
+  label: string;
+  command: string;
+  args: string[];
+  env: (input: RunInput) => NodeJS.ProcessEnv;
+}
+
+type Level = 'allow' | 'ask' | 'deny';
+/**
+ * OpenCode's own permission rules for a run. Everything asks, so each call reaches Crewfloor's
+ * `session/request_permission` answer (decide(), the inbox, the push guard); denied categories are
+ * also denied inside OpenCode. Reads stay quiet when the agent allows them. Platform tools
+ * (`crewfloor_*`) are gated by the API, as for Claude and Codex.
+ */
+export function opencodePermission(p: Permissions | undefined): Record<string, Level> {
+  const gate = (level: Level | undefined): Level => (level === 'deny' ? 'deny' : 'ask');
+  const read: Level = p?.read === 'allow' ? 'allow' : gate(p?.read);
+  return {
+    '*': 'ask',
+    read,
+    glob: read,
+    grep: read,
+    list: read,
+    edit: gate(p?.write),
+    bash: gate(p?.bash),
+    webfetch: gate(p?.external),
+    websearch: gate(p?.external),
+    external_directory: 'ask',
+    'crewfloor_*': 'allow',
+  };
+}
+
+/** Host env for OpenCode: no control-plane secrets; a connection's key under OpenCode's own name. */
+function opencodeEnv(input: RunInput): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const key of controlPlaneSecrets) delete env[key];
+  const connection = input.connection;
+  if (connection && !connection.kind.endsWith('_local_login')) {
+    const secret = resolveSecret(connection);
+    if (connection.credentialRef) delete env[connection.credentialRef];
+    if (connection.kind === 'openrouter_key') env.OPENROUTER_API_KEY = secret;
+    if (connection.kind === 'anthropic_key') env.ANTHROPIC_API_KEY = secret;
+  }
+  // Inline config outranks the worktree's opencode.json (OpenCode config precedence), so a
+  // repository cannot widen the run's permissions. Sharing is off: runs stay on this host.
+  env.OPENCODE_CONFIG_CONTENT = JSON.stringify({
+    ...(input.model ? { model: input.model } : {}),
+    share: 'disabled',
+    autoupdate: false,
+    permission: opencodePermission(input.permissions),
+  });
+  return env;
+}
+
+const profiles: Record<AcpAgent, Omit<AcpProfile, 'id' | 'label'>> = {
+  opencode: {
+    get command() {
+      return runnerConfig.opencode;
+    },
+    args: ['acp'],
+    env: opencodeEnv,
+  },
+};
+
+export function acpProfile(id: AcpAgent | null | undefined): AcpProfile {
+  const key = id ?? 'opencode';
+  const profile = profiles[key];
+  if (!profile) throw new Error(`Unknown ACP agent: ${key}`);
+  return { id: key, label: acpAgents[key].label, ...profile, command: profile.command };
+}
