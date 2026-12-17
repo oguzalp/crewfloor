@@ -26,6 +26,8 @@ export function opencodePermission(p: Permissions | undefined): Record<string, L
     glob: read,
     grep: read,
     list: read,
+    // A skill is instructions to read (#114 live test: OpenCode found the repository's skills).
+    skill: read,
     edit: gate(p?.write),
     bash: gate(p?.bash),
     webfetch: gate(p?.external),

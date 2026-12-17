@@ -56,7 +56,13 @@ async function prompt(id, { sessionId, prompt: blocks }) {
     answer = await call('t1', 'execute', 'bash', { command: 'git push origin main' });
   else if (text.includes('ASK'))
     answer = await call('t1', 'execute', 'bash', { command: 'npm test' });
-  else answer = await call('t1', 'edit', 'write notes.md', { filePath: 'notes.md', content: 'hi' });
+  else {
+    update(sessionId, {
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text: 'Writing.' },
+    });
+    answer = await call('t1', 'edit', 'write notes.md', { filePath: 'notes.md', content: 'hi' });
+  }
   const picked = answer.outcome.optionId ?? answer.outcome.outcome;
   update(sessionId, {
     sessionUpdate: 'tool_call_update',

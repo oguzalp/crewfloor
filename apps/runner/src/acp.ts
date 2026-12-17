@@ -24,14 +24,20 @@ export function acpMcpServer(s: ResolvedMcpServer) {
  * Maps one `session/update` to Crewfloor events. Thoughts and the user's own chunks are left out;
  * `segment` splits the agent's text into one message per stretch between tool calls.
  */
-export function acpEvents(update: any, sessionId: string, segment: number): Event[] {
+export function acpEvents(
+  update: any,
+  sessionId: string,
+  segment: number,
+  breakBefore = false,
+): Event[] {
   const kind = update?.sessionUpdate;
   if (kind === 'agent_message_chunk' && update.content?.type === 'text')
     return [
       {
         type: 'message',
         data: {
-          text: update.content.text,
+          // Text after a tool call starts a new paragraph, so the stretches do not run together.
+          text: (breakBefore ? '\n\n' : '') + update.content.text,
           itemId: update.messageId ?? `${sessionId}:${segment}`,
           nativeId: sessionId,
           delta: true,
@@ -104,6 +110,8 @@ export const acpAdapter: AgentAdapter = {
     );
     let sessionId = '';
     let segment = 0;
+    // The last segment that has had text; its first chunk opens a paragraph.
+    let written = -1;
     let replaying = false;
     let cost: number | null = null;
     let chain = Promise.resolve();
@@ -125,11 +133,16 @@ export const acpAdapter: AgentAdapter = {
       if (method !== 'session/update' || replaying || p?.sessionId !== sessionId) return;
       const update = p.update;
       if (update?.sessionUpdate === 'tool_call') segment++;
+      const first = update?.sessionUpdate === 'agent_message_chunk' && written !== segment;
+      // A paragraph break only between stretches of text, never before the first one.
+      const breakBefore = first && written >= 0;
+      if (first) written = segment;
       if (update?.sessionUpdate === 'usage_update' && update.cost?.currency === 'USD')
         cost = Number(update.cost.amount);
       chain = chain
         .then(async () => {
-          for (const e of acpEvents(update, sessionId, segment)) await context.emit(e.type, e.data);
+          for (const e of acpEvents(update, sessionId, segment, breakBefore))
+            await context.emit(e.type, e.data);
         })
         .catch(() => {});
     };
