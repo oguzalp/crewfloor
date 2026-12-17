@@ -43,9 +43,10 @@ export const runtimeCatalog: Record<
     connections: ['anthropic_key', 'openrouter_key', 'claude_local_login'],
   },
   codex: {
-    // developers.openai.com/codex/models (2026-11); gpt-5.5 stays for API-key sign-in only.
+    // Codex CLI 0.178 model/list (2026-12-17); gpt-5.5 stays for API-key sign-in only.
     models: [
       '',
+      'gpt-6.3-astra',
       'gpt-6.2-astra',
       'gpt-6.2-sol',
       'gpt-6.1-sol',

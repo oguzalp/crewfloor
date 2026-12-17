@@ -133,12 +133,31 @@ describe.skipIf(!enabled)('Model catalogs on PostgreSQL (#103)', () => {
     expect(late.json.applied).toBe(false);
   });
 
-  it('has no list to load for Claude Code sign-in, and refuses a refresh', async () => {
-    const view = (await send('GET', '/model-catalog?runtime=claude')).json;
-    expect(view).toMatchObject({ source: 'builtin', refreshable: false, refreshing: false });
-    expect(view.models.map((m: any) => m.id)).toContain('opus');
-    const refused = await send('POST', '/model-catalog/refresh', { runtime: 'claude' });
-    expect(refused.status).toBe(400);
+  it('loads the Claude Code sign-in list from the CLI itself, with no connection', async () => {
+    await sql`DELETE FROM model_catalogs WHERE key='claude:local'`;
+    const first = (await send('GET', '/model-catalog?runtime=claude')).json;
+    expect(first).toMatchObject({ source: 'builtin', refreshable: true });
+    expect(first.models.map((m: any) => m.id)).toContain('opus');
+    const [command] = await pending('claude:local');
+    expect(command.payload).toMatchObject({ source: 'claude_local', connection: null });
+    const ok = await send('POST', '/runner/model-catalog', {
+      commandId: command.id,
+      models: [model('claude-next-9')],
+      error: null,
+    });
+    expect(ok.json.applied).toBe(true);
+    const live = (await send('GET', '/model-catalog?runtime=claude')).json;
+    expect(live.source).toBe('live');
+    expect(live.models.map((m: any) => m.id)).toContain('claude-next-9');
+    await sql`DELETE FROM model_catalogs WHERE key='claude:local'`;
+  });
+
+  it('loads the public OpenRouter list without a connection', async () => {
+    await sql`DELETE FROM model_catalogs WHERE key='openrouter:local'`;
+    const view = (await send('GET', '/model-catalog?runtime=openrouter')).json;
+    expect(view).toMatchObject({ source: 'builtin', refreshable: true });
+    const [command] = await pending('openrouter:local');
+    expect(command.payload).toMatchObject({ source: 'openrouter', connection: null });
   });
 
   it('refuses a connection of another runtime, and a refresh while the runner is offline', async () => {

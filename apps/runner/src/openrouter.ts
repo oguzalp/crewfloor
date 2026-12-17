@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { redact, type AdapterContext, type AgentAdapter, type RunInput } from '@crewfloor/shared';
 import { BudgetStop } from './claude-events.js';
-import { OPENROUTER_ANTHROPIC_URL, resolveSecret, runMcpServers } from './config.js';
+import { openrouterBase, resolveSecret, runMcpServers } from './config.js';
 import { createReasoningLookup } from './openrouter-models.js';
 import { connectTools, runToolCall } from './openrouter-tools.js';
 import { parseReply, safeJson } from './tracker-http.js';
@@ -87,7 +87,7 @@ function endpoint(input: RunInput) {
   if (c?.kind !== 'openrouter_key')
     throw new Error(`Connection "${c?.name ?? 'OpenRouter'}" is not configured on this host`);
   const key = resolveSecret(c);
-  const base = (c.baseUrl ?? OPENROUTER_ANTHROPIC_URL).replace(/\/+$/, '');
+  const base = openrouterBase(c.baseUrl);
   return { base, url: `${base}/v1/chat/completions`, key };
 }
 

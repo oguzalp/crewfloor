@@ -38,6 +38,13 @@ export function assertSecureApiUrl(api: string) {
 
 export const OPENROUTER_ANTHROPIC_URL = 'https://openrouter.ai/api';
 
+/**
+ * A connection's OpenRouter base without a trailing `/v1`: the runner appends `/v1/...` itself and
+ * Claude Code does too, but the settings form suggests `https://openrouter.ai/api/v1`.
+ */
+export const openrouterBase = (baseUrl: string | null | undefined) =>
+  (baseUrl?.trim() || OPENROUTER_ANTHROPIC_URL).replace(/\/+$/, '').replace(/\/v1$/, '');
+
 /** Configured or missing per connection ref the API named; never the value itself. */
 export function connectionStatus(refs: unknown): Record<string, boolean> {
   if (!Array.isArray(refs)) return {};
@@ -102,7 +109,7 @@ export function providerEnvironment(
   delete env.ANTHROPIC_AUTH_TOKEN;
   if (connection.kind === 'anthropic_key') env.ANTHROPIC_API_KEY = secret;
   else if (connection.kind === 'openrouter_key') {
-    env.ANTHROPIC_BASE_URL = connection.baseUrl ?? OPENROUTER_ANTHROPIC_URL;
+    env.ANTHROPIC_BASE_URL = openrouterBase(connection.baseUrl);
     env.ANTHROPIC_AUTH_TOKEN = secret;
     // An empty key stops Claude Code from preferring a host Anthropic key over OpenRouter.
     env.ANTHROPIC_API_KEY = '';

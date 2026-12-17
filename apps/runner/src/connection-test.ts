@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { redact, type ConnectionTestCommand, type ConnectionTestResult } from '@crewfloor/shared';
-import { OPENROUTER_ANTHROPIC_URL, resolveSecret } from './config.js';
+import { openrouterBase, resolveSecret } from './config.js';
 import { API as GITHUB_API } from './github.js';
 import { API as LINEAR_API } from './linear.js';
 import { BASE as ASANA_BASE } from './asana.js';
@@ -107,7 +107,7 @@ function probe(command: ConnectionTestCommand, key: string): Probe {
       };
     case 'openrouter_key': {
       // `/key`, not `/models`: the models list is public and accepts any key.
-      const base = (command.baseUrl ?? OPENROUTER_ANTHROPIC_URL).replace(/\/+$/, '');
+      const base = openrouterBase(command.baseUrl);
       return {
         provider: 'OpenRouter',
         url: `${base}/v1/key`,

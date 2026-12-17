@@ -21,16 +21,22 @@ export const catalogModelSchema = z.object({
 });
 export type CatalogModel = z.infer<typeof catalogModelSchema>;
 
-/** Which provider list a runtime and connection kind read; `null` = no list API, built-in only. */
-export type ModelSource = 'anthropic' | 'openrouter' | 'openrouter_anthropic' | 'codex';
+/**
+ * Which provider list a runtime and connection kind read; `null` = no list API, built-in only.
+ * `claude_local` asks Claude Code itself for the host sign-in's `/model` list.
+ */
+export type ModelSource =
+  'anthropic' | 'openrouter' | 'openrouter_anthropic' | 'codex' | 'claude_local';
 export function modelSource(runtime: Runtime, kind: string | null): ModelSource | null {
-  if (runtime === 'openrouter') return kind === 'openrouter_key' ? 'openrouter' : null;
+  // OpenRouter's list is public: it loads without a connection too.
+  if (runtime === 'openrouter')
+    return kind === null || kind === 'openrouter_key' ? 'openrouter' : null;
   // #114: ACP agents name models their own way (`openrouter/<id>`); typed, not listed.
   if (runtime === 'acp') return null;
   if (runtime === 'codex') return kind === null || kind === 'codex_local_login' ? 'codex' : null;
   if (kind === 'anthropic_key') return 'anthropic';
   if (kind === 'openrouter_key') return 'openrouter_anthropic';
-  return null;
+  return kind === null || kind === 'claude_local_login' ? 'claude_local' : null;
 }
 
 /** One cache row per runtime and connection; the CLI's own sign-in shares `local`. */
@@ -40,7 +46,7 @@ export const modelCatalogKey = (runtime: Runtime, connectionId: string | null) =
 /** The `models.list` runner command. The connection is absent for the CLI's own sign-in. */
 export const modelsListCommandSchema = z.object({
   key: z.string().min(1).max(100),
-  source: z.enum(['anthropic', 'openrouter', 'openrouter_anthropic', 'codex']),
+  source: z.enum(['anthropic', 'openrouter', 'openrouter_anthropic', 'codex', 'claude_local']),
   connection: credentialCarrierSchema
     .extend({ kind: connectionKindSchema, baseUrl: z.string().nullable() })
     .nullable(),
@@ -64,7 +70,7 @@ export const modelCatalogQuerySchema = z.object({
 export type ModelCatalogView = {
   runtime: Runtime;
   source: 'live' | 'builtin';
-  // False when this runtime and connection have no list API (Claude Code sign-in).
+  // False when this runtime and connection have no list API.
   refreshable: boolean;
   refreshing: boolean;
   fetchedAt: string | null;
