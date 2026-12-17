@@ -75,7 +75,7 @@ describe('ACP adapter against a fixture agent (#114, no provider calls)', () => 
     const { events, ctx } = context(true);
     await acpAdapter.run(input({ effort: 'high', instructions: 'Be brief.' }), ctx);
     const text = events.filter((e) => e.type === 'message').map((e) => e.data.text);
-    expect(text.join('')).toBe('Answer: yes. Done.');
+    expect(text.join('')).toBe('Writing.\n\nAnswer: yes. Done.');
     const session = events.find((e) => e.type === 'session')!.data;
     expect(session).toMatchObject({ nativeId: 'acp-1', provider: 'acp', root: true });
     expect(session.effort).toEqual({ requested: 'high', applied: 'high' });
@@ -198,6 +198,7 @@ describe('ACP pieces', () => {
     const perms = opencodePermission({ ...defaultPermissions, write: 'deny', external: 'deny' });
     expect(perms).toMatchObject({
       '*': 'ask',
+      skill: 'allow',
       read: 'allow',
       edit: 'deny',
       bash: 'ask',
