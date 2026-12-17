@@ -237,6 +237,8 @@ export const schedules = pgTable('schedules', {
   agentId: uuid('agent_id').references((): AnyPgColumn => agents.id),
   // Routines only: each occurrence waits for an approval that expires at the next one.
   confirm: boolean('confirm').notNull().default(false),
+  // #15: set when Crewfloor turns the schedule off (failed launch, archived project).
+  disabledReason: text('disabled_reason'),
 });
 // Saved templates (#52); `data` is templateDataSchema: agent fields without the name.
 export const agentTemplates = pgTable('agent_templates', {

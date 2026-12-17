@@ -761,6 +761,10 @@ button.task-card .task-meta .badge {
   font-size: var(--text-xs);
   color: var(--faint);
 }
+.schedule-off-reason {
+  max-width: 32ch;
+  color: var(--status-warn-text);
+}
 .provider-setting {
   display: flex;
   align-items: center;

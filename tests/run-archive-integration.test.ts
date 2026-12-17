@@ -96,7 +96,12 @@ describe.skipIf(!enabled)('run archive (#286)', () => {
     const [row] = await sql`SELECT archived_at FROM projects WHERE id=${id}`;
     expect(row.archived_at).not.toBeNull();
     expect((await sql`SELECT enabled FROM workflows WHERE id=${wf.id}`)[0].enabled).toBe(false);
-    expect((await sql`SELECT enabled FROM schedules WHERE id=${sched.id}`)[0].enabled).toBe(false);
+    expect(
+      (await sql`SELECT enabled, disabled_reason FROM schedules WHERE id=${sched.id}`)[0],
+    ).toEqual({
+      enabled: false,
+      disabled_reason: 'Its project was archived',
+    });
     await expect(
       enqueueRun({ projectId: id, provider: 'claude', prompt: 'hello' }),
     ).rejects.toThrow(/archived/);

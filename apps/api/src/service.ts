@@ -752,6 +752,22 @@ type DueSchedule = ScheduleRow & { next_at: Date; data: Record<string, any> };
  * Fires due schedules. Catch-up: of the cron occurrences missed since `next_at`, only the latest
  * may run; the rest (and every occurrence that could not run) are recorded as skipped.
  */
+/** Pause or enable a schedule; either clears the reason Crewfloor turned it off (#15). */
+export async function setScheduleEnabled(id: string, enabled: boolean) {
+  const [old] = await db.select().from(s.schedules).where(eq(s.schedules.id, id));
+  if (!old) throw new Error('Schedule not found');
+  const data = old.data as { kind?: string; cron?: string; timezone?: string };
+  await db
+    .update(s.schedules)
+    .set({
+      enabled,
+      disabledReason: null,
+      ...(enabled && data.kind === 'cron' ? { nextAt: nextCron(data.cron!, data.timezone!) } : {}),
+    })
+    .where(eq(s.schedules.id, id));
+  if (!enabled) await sql.begin((tx) => expireConfirmations(tx, id));
+}
+
 export async function scheduleTick(now = new Date()) {
   await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(765433)`;
@@ -773,10 +789,17 @@ export async function scheduleTick(now = new Date()) {
       // The runner need not be online: dispatch holds the run with reason 'runner_offline', so the
       // catch-up survives a worker tick that wins the race against the runner's first heartbeat.
       if (!busy && !held) {
-        const resolved = await resolveLaunch(tx, launchSchema.parse(data.launch)).catch(() => null);
+        let failure = 'Its launch could not be resolved';
+        const resolved = await resolveLaunch(tx, launchSchema.parse(data.launch)).catch(
+          (error: unknown) => {
+            if (error instanceof Error && error.message) failure = error.message;
+            return null;
+          },
+        );
         const launch = resolved?.launch;
         if (!resolved || !launch) {
-          await tx`UPDATE schedules SET enabled=false WHERE id=${row.id}`;
+          // #15: kept, so the calendar can say why the schedule stopped.
+          await tx`UPDATE schedules SET enabled=false, disabled_reason=${failure} WHERE id=${row.id}`;
           continue;
         }
         const [agent] = resolved.agentId

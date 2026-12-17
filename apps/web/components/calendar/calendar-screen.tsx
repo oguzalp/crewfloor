@@ -139,11 +139,16 @@ export function CalendarScreen() {
                 </div>
                 <div className="schedule-next">
                   <small>Next execution</small>
-                  <span>
-                    {!s.enabled
-                      ? 'Paused / finished'
-                      : heldReason(s) || new Date(s.nextAt).toLocaleString()}
-                  </span>
+                  {!s.enabled && s.disabledReason ? (
+                    // #15: Crewfloor turned it off; Enable clears the reason.
+                    <span className="schedule-off-reason">Turned off: {s.disabledReason}</span>
+                  ) : (
+                    <span>
+                      {!s.enabled
+                        ? 'Paused / finished'
+                        : heldReason(s) || new Date(s.nextAt).toLocaleString()}
+                    </span>
+                  )}
                 </div>
                 <StatusBadge status={s.enabled ? 'running' : 'paused'} />
                 <Button

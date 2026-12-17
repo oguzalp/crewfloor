@@ -11,6 +11,7 @@ import {
   enqueueRun,
   ingest,
   resolveApproval,
+  setScheduleEnabled,
   decidedApprovals,
   saveSkill,
   tailStartCursor,
@@ -392,19 +393,7 @@ app.post('/api/v1/schedules', async (req, res) => {
   res.status(201).json(row);
 });
 app.patch('/api/v1/schedules/:id', async (req, res) => {
-  const id = z.guid().parse(req.params.id);
-  const enabled = z.boolean().parse(req.body.enabled);
-  const [old] = await db.select().from(s.schedules).where(eq(s.schedules.id, id));
-  if (!old) throw new Error('Schedule not found');
-  const data = old.data as any;
-  await db
-    .update(s.schedules)
-    .set({
-      enabled,
-      ...(enabled && data.kind === 'cron' ? { nextAt: nextCron(data.cron, data.timezone) } : {}),
-    })
-    .where(eq(s.schedules.id, id));
-  if (!enabled) await sql.begin((tx) => expireConfirmations(tx, id));
+  await setScheduleEnabled(z.guid().parse(req.params.id), z.boolean().parse(req.body.enabled));
   res.json({ ok: true });
 });
 app.delete('/api/v1/schedules/:id', async (req, res) => {

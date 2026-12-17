@@ -559,6 +559,37 @@ describe.skipIf(!enabled)('Agent configuration on PostgreSQL', () => {
       expect(run).toMatchObject({ agent_id: agent.id, provider: 'codex' });
       expect(run.input.permissions.push).toBe('deny');
     });
+    it('stores why a schedule was turned off and clears it on enable (#15)', async () => {
+      await sql`UPDATE schedules SET enabled=false`;
+      const agent = await agents.createAgent({ name: 'Gone soon', runtime: 'codex' });
+      const done = randomUUID();
+      const failing = randomUUID();
+      const launch = { projectId, prompt: 'Nightly', agentId: agent.id };
+      const due = new Date(Date.now() - 1000);
+      await sql`INSERT INTO schedules(id,name,data,next_at) VALUES(${done},'fires',${sql.json({ kind: 'once', launch })},${due})`;
+      await service.scheduleTick();
+      expect(
+        (await sql`SELECT enabled, disabled_reason FROM schedules WHERE id=${done}`)[0],
+      ).toEqual({
+        enabled: false,
+        disabled_reason: null,
+      });
+      await agents.archiveAgent(agent.id);
+      await sql`INSERT INTO schedules(id,name,data,next_at) VALUES(${failing},'fails',${sql.json({ kind: 'cron', cron: '0 3 * * *', timezone: 'UTC', launch })},${due})`;
+      await service.scheduleTick();
+      const [off] = await sql`SELECT enabled, disabled_reason FROM schedules WHERE id=${failing}`;
+      expect(off.enabled).toBe(false);
+      expect(off.disabled_reason).toMatch(/\w/);
+      expect(off.disabled_reason).not.toBe('Its launch could not be resolved');
+      await service.setScheduleEnabled(failing, true);
+      expect(
+        (await sql`SELECT enabled, disabled_reason FROM schedules WHERE id=${failing}`)[0],
+      ).toEqual({
+        enabled: true,
+        disabled_reason: null,
+      });
+      await service.setScheduleEnabled(failing, false);
+    });
     describe('always allow from an approval', () => {
       const asked = async (agentId: string | undefined, request: object) => {
         const run = await service.enqueueRun({
