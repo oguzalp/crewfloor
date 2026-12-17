@@ -35,7 +35,7 @@ export async function setProjectArchived(id: string, archived: boolean) {
       );
     await tx`UPDATE workflows SET enabled=false WHERE project_id=${id}`;
     // A schedule names its project in data.launch (#49); older rows had it at the top level.
-    await tx`UPDATE schedules SET enabled=false WHERE coalesce(data->'launch'->>'projectId', data->>'projectId') = ${id}`;
+    await tx`UPDATE schedules SET enabled=false, disabled_reason=${'Its project was archived'} WHERE enabled AND coalesce(data->'launch'->>'projectId', data->>'projectId') = ${id}`;
     await tx`UPDATE projects SET archived_at=coalesce(archived_at, now()) WHERE id=${id}`;
   });
 }
