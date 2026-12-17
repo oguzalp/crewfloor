@@ -136,7 +136,8 @@ function billingFor(input: unknown): Billing {
 export async function recordUsage(tx: Tx, run: Run, e: AgentEvent) {
   const billing = billingFor(run.input);
   // The OpenRouter loop emits Claude's normalised `modelUsage` shape, so it parses as 'claude'.
-  const provider = run.provider === 'codex' ? 'codex' : 'claude';
+  const provider =
+    run.provider === 'codex' || run.provider === 'acp' ? run.provider : ('claude' as const);
   for (const entry of usageEntries(provider, e.data)) {
     const source = entry.source ?? run.sessionId ?? '';
     const reported = counters(entry);

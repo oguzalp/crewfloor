@@ -23,6 +23,7 @@ export const runnerConfig = {
     .map((x) => path.resolve(x.trim().replace(/^~/, os.homedir()))),
   codex: process.env.CODEX_BIN || 'codex',
   claude: process.env.CLAUDE_BIN || 'claude',
+  opencode: process.env.OPENCODE_BIN || 'opencode',
 };
 // #266: held in memory only, so no child process (git hooks included) inherits it.
 delete process.env.RUNNER_TOKEN;

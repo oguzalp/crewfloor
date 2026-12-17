@@ -18,6 +18,7 @@ import { runTrackerQuery } from './tracker-query.js';
 import { findRevert, mergePullRequest } from './github-merge.js';
 import { prepareWorkspace, exec, githubRepo, validateProject } from './workspace.js';
 import { runSetupCommand } from './setup-command.js';
+import { acpAdapter } from './acp.js';
 import { codexAdapter, discoverCodex, CODEX_TESTED_VERSION } from './codex.js';
 import { claudeAdapter, CLAUDE_TESTED_VERSION } from './claude.js';
 import { BudgetStop, providerLimitFrom } from './claude-events.js';
@@ -291,9 +292,11 @@ async function execute(command: any) {
           ? openrouterAdapter
           : input.provider === 'codex'
             ? codexAdapter
-            : usesClaudeSdk(input)
-              ? claudeSdkAdapter
-              : claudeAdapter;
+            : input.provider === 'acp'
+              ? acpAdapter
+              : usesClaudeSdk(input)
+                ? claudeSdkAdapter
+                : claudeAdapter;
         const stoppedByDenials = () => denials.stopped && !controller.signal.aborted;
         try {
           await adapter.run(
@@ -512,7 +515,18 @@ const codexVersion = await exec(cfg.codex, ['--version'])
 const claudeVersion = await exec(cfg.claude, ['--version'])
   .then((r) => r.stdout.trim())
   .catch(() => null);
+// #114: optional; only ACP agents need it, so a missing binary never blocks other runtimes.
+const opencodeVersion = await exec(cfg.opencode, ['--version'])
+  .then((r) => r.stdout.trim().split('\n')[0].slice(0, 100))
+  .catch(() => null);
 const providers = {
+  opencode: {
+    installed: !!opencodeVersion,
+    version: opencodeVersion,
+    ready: !!opencodeVersion,
+    optional: true,
+    authentication: 'Connection key or OpenCode sign-in, checked when starting a run',
+  },
   codex: {
     installed: !!codexVersion,
     version: codexVersion,

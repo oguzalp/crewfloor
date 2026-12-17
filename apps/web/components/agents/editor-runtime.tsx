@@ -7,6 +7,7 @@ import { applyRuntime, type FormContext } from './agent-form';
 import { EditorField, Section, type SectionProps } from './editor-field';
 import { SelectField } from '../ui/select-field';
 import { ModelCombobox } from './model-combobox';
+import { AcpAgentField } from './editor-acp';
 
 /** `runtimeLabel` bound to the workspace's connections. */
 export function useRuntimeLabel() {
@@ -21,12 +22,19 @@ const connectionNotes: Record<string, string> = {
   claude_local_login: 'Your own Claude Code CLI on this machine only; costs are estimates.',
   codex_local_login: 'Your own Codex CLI on this machine only; costs are estimates.',
 };
+const acpNotes: Record<string, string> = {
+  openrouter_key: 'Passed to the agent as OPENROUTER_API_KEY; name models openrouter/<model id>.',
+  anthropic_key: 'Passed to the agent as ANTHROPIC_API_KEY; name models anthropic/<model id>.',
+};
 const noteFor = (runtime: Runtime, kind: string | undefined) =>
   runtime === 'openrouter'
     ? 'No file system or shell: runs on OpenRouter with the granted MCP tools only.'
-    : kind
-      ? connectionNotes[kind]
-      : 'No connection: runs on the installed CLI with your own sign-in, on this machine only.';
+    : runtime === 'acp'
+      ? ((kind && acpNotes[kind]) ??
+        "No connection: the agent's own sign-in and config on the runner host.")
+      : kind
+        ? connectionNotes[kind]
+        : 'No connection: runs on the installed CLI with your own sign-in, on this machine only.';
 
 export function RuntimeSection({ form, set, errors }: SectionProps) {
   const { snapshot } = useWorkspace();
@@ -36,7 +44,11 @@ export function RuntimeSection({ form, set, errors }: SectionProps) {
   const chosen = connections.find((c) => c.id === form.connectionId);
   return (
     <Section id="agent-runtime" title="Runtime and model">
-      <div role="radiogroup" aria-label="Runtime" className="mb-4 grid grid-cols-3 gap-2">
+      <div
+        role="radiogroup"
+        aria-label="Runtime"
+        className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-4"
+      >
         {(Object.keys(runtimes) as Runtime[]).map((r) => (
           <button
             key={r}
@@ -59,6 +71,7 @@ export function RuntimeSection({ form, set, errors }: SectionProps) {
           </button>
         ))}
       </div>
+      {form.runtime === 'acp' && <AcpAgentField form={form} set={set} errors={errors} />}
       <div className="form-row">
         <EditorField
           label="Connection"

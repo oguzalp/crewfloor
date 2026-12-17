@@ -14,6 +14,7 @@ export function ProvidersPanel() {
   const online = runnerOnline(runner, now);
   const claude = runner?.providers?.claude;
   const codex = runner?.providers?.codex;
+  const opencode = runner?.providers?.opencode;
   const cli = (info: Row | undefined) =>
     info?.version ? `${info.version} · tested ${info.testedVersion}` : 'Not found on the host';
   const rows = [
@@ -25,6 +26,15 @@ export function ProvidersPanel() {
       ready: !!claude?.sdkVersion,
     },
     { icon: 'codex', name: 'Codex CLI', detail: cli(codex), ready: codex?.ready },
+    {
+      icon: 'acp',
+      name: 'OpenCode (ACP agents)',
+      // #114: optional; only ACP agents need it.
+      detail: opencode?.version
+        ? opencode.version
+        : 'Optional, not found on the host. Install with: brew install opencode',
+      ready: opencode?.ready,
+    },
   ];
   return (
     <section className="panel">
