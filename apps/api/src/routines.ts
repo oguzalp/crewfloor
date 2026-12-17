@@ -80,12 +80,13 @@ export async function resolveRoutineApproval(
   run: typeof s.runs.$inferSelect,
   id: string,
   decision: 'allow' | 'deny',
+  decidedBy: string | null,
 ) {
   if (run.status !== 'queued' || run.reason !== 'confirm')
     throw new Error('Run is no longer waiting for confirmation');
   await tx
     .update(s.approvals)
-    .set({ decision, resolvedAt: new Date() })
+    .set({ decision, decidedBy, resolvedAt: new Date() })
     .where(and(eq(s.approvals.id, id), isNull(s.approvals.decision)));
   if (decision === 'deny') await dropRoutineTask(tx, run);
   await tx

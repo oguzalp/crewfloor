@@ -12,6 +12,7 @@ import {
   ingest,
   resolveApproval,
   setScheduleEnabled,
+  decidedApprovals,
   saveSkill,
   tailStartCursor,
 } from './service.js';
@@ -249,7 +250,12 @@ app.get('/api/v1/runs/:id', async (req, res) => {
     .where(eq(s.events.runId, id))
     .orderBy(desc(s.events.cursor))
     .limit(1000);
-  res.json({ run, events: events.reverse(), usage: await runUsageSummary(id) });
+  res.json({
+    run,
+    events: events.reverse(),
+    usage: await runUsageSummary(id),
+    approvals: await decidedApprovals(id),
+  });
 });
 app.get('/api/v1/metrics/agents', async (req, res) => {
   res.json(await agentMetrics(agentMetricsQuerySchema.parse(req.query)));
@@ -309,7 +315,14 @@ app.post('/api/v1/approvals/:id', async (req, res) => {
       answers: questionAnswersSchema.optional(),
     })
     .parse(req.body);
-  await resolveApproval(id, body.decision, body.always, body.alwaysCommand, body.answers);
+  await resolveApproval(
+    id,
+    body.decision,
+    body.always,
+    body.alwaysCommand,
+    body.answers,
+    req.user?.id,
+  );
   res.json({ ok: true });
 });
 app.post('/api/v1/skills', async (req, res) => {

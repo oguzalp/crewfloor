@@ -190,6 +190,8 @@ export const approvals = pgTable('approvals', {
   decision: text('decision'),
   createdAt: created(),
   resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  // #13: null for automatic refusals and for decisions made before it was recorded.
+  decidedBy: uuid('decided_by'),
 });
 export const commands = pgTable('commands', {
   id: id(),

@@ -229,6 +229,8 @@ A Claude subscription (local sign-in) has a 5-hour and a weekly usage limit. Whe
 3. Choose **Approve** to authorize that request or **Reject** to deny it. Your decision appears in **Activity**.
 4. Return to the run to see how the provider proceeds.
 
+The run's **Approvals** list (under its header) keeps every decided request: who allowed or refused it and when, for example "Allowed by alice · 15:03 · Bash: npm test". A decision made with a personal API token records that token's user. Requests refused because the run was cancelled or ended read **Refused automatically**; decisions from before this was recorded read **Decided before Crewfloor recorded who**.
+
 To stop being asked, choose **Always allow <category> for <agent>** and confirm. This approves the request and sets those categories from Ask to Allow in the agent's editor. It applies to runs started afterwards; runs already queued or running keep their rules and may ask again. Push and merge are never remembered this way, and the button does not appear for launches without an agent. Change it back in the agent's editor.
 
 For a shell command on a Claude agent, **Always allow `<command> …`** approves the request and adds `<command>:*` (for example `pnpm:*`) to the agent's **Always allow commands**, so only commands starting with that word stop asking. It is not offered for chained commands, push or merge, or commands such as `rm`, `sudo`, `curl` and `sf`.
