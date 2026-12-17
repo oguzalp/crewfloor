@@ -25,6 +25,15 @@ export const runnerConfig = {
   claude: process.env.CLAUDE_BIN || 'claude',
   opencode: process.env.OPENCODE_BIN || 'opencode',
 };
+/**
+ * #14: files that hold this runner's credentials, which decide() keeps from every agent. Paths
+ * under the home folder are listed in their `~/` form too, as a shell command may write them.
+ */
+export function credentialPaths(home = os.homedir()) {
+  const files = [path.join(root, '.env'), path.join(home, '.crewfloor', 'runner-key')];
+  return files.flatMap((f) => (f.startsWith(`${home}/`) ? [f, `~${f.slice(home.length)}`] : [f]));
+}
+
 // #266: held in memory only, so no child process (git hooks included) inherits it.
 delete process.env.RUNNER_TOKEN;
 

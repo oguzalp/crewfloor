@@ -125,6 +125,7 @@ export const acpAdapter: AgentAdapter = {
         title: call.title,
         toolCallId: call.toolCallId,
         input: call.rawInput ?? {},
+        locations: Array.isArray(call.locations) ? call.locations : [],
       });
       if (context.signal.aborted) return { outcome: { outcome: 'cancelled' } };
       return permissionOutcome(Array.isArray(p?.options) ? p.options : [], yes);

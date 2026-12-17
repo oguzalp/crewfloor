@@ -1,3 +1,4 @@
+import { credentialPaths } from './config.js';
 import { decide, UNATTENDED_DENIAL, type AdapterContext, type RunInput } from '@crewfloor/shared';
 
 /** #109: one refused action in a line: the tool and, for a shell call, its command. */
@@ -21,7 +22,7 @@ export function withPermissions(
     ...context,
     approve: async (request) => {
       if (context.signal.aborted) return false;
-      const { decision, reason } = decide(permissions, request, rules);
+      const { decision, reason } = decide(permissions, request, rules, credentialPaths());
       // An unattended workflow never waits in the inbox: what would ask is refused, visibly.
       if (decision === 'ask' && context.unattended) {
         await context.emit('error', {

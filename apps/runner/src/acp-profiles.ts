@@ -5,7 +5,7 @@ import {
   type Permissions,
   type RunInput,
 } from '@crewfloor/shared';
-import { controlPlaneSecrets, resolveSecret, runnerConfig } from './config.js';
+import { controlPlaneSecrets, credentialPaths, resolveSecret, runnerConfig } from './config.js';
 
 /** #114: how Crewfloor launches one ACP agent. Code, never user input. */
 export interface AcpProfile {
@@ -26,18 +26,24 @@ type Level = 'allow' | 'ask' | 'deny';
 export function opencodePermission(
   p: Permissions | undefined,
   rules?: CommandRules | null,
+  protectedPaths: readonly string[] = [],
 ): Record<string, Level | Record<string, Level>> {
   const gate = (level: Level | undefined): Level => (level === 'deny' ? 'deny' : 'ask');
   const read: Level = p?.read === 'allow' ? 'allow' : gate(p?.read);
+  // #14: a quiet read never reaches decide(), so the runner's credential files are denied here.
+  const shield = (level: Level) =>
+    protectedPaths.length && level !== 'deny'
+      ? { '*': level, ...Object.fromEntries(protectedPaths.map((f) => [f, 'deny' as const])) }
+      : level;
   return {
     '*': 'ask',
-    read,
+    read: shield(read),
     glob: read,
     grep: read,
     list: read,
     // A skill is instructions to read (#114 live test: OpenCode found the repository's skills).
     skill: read,
-    edit: gate(p?.write),
+    edit: shield(gate(p?.write)),
     bash: shellRules(gate(p?.bash), p?.bash === 'deny' ? null : rules),
     webfetch: gate(p?.external),
     websearch: gate(p?.external),
@@ -80,7 +86,7 @@ function opencodeEnv(input: RunInput): NodeJS.ProcessEnv {
     ...(input.model ? { model: input.model } : {}),
     share: 'disabled',
     autoupdate: false,
-    permission: opencodePermission(input.permissions, input.commandRules),
+    permission: opencodePermission(input.permissions, input.commandRules, credentialPaths()),
   });
   return env;
 }
