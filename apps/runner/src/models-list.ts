@@ -6,7 +6,8 @@ import {
   type ModelsListCommand,
   type ModelsListResult,
 } from '@crewfloor/shared';
-import { OPENROUTER_ANTHROPIC_URL, resolveSecret } from './config.js';
+import { openrouterBase, resolveSecret } from './config.js';
+import { claudeLocalModels, type SupportedModels } from './claude-models.js';
 import { CodexRPC } from './codex.js';
 import { parseReply, safeJson, send } from './tracker-http.js';
 
@@ -79,15 +80,16 @@ const openrouterList = z.object({
 
 /** GET /api/v1/models; `anthropicOnly` for the Claude Agent SDK, which takes Anthropic models only. */
 export async function openrouterModels(
-  connection: { baseUrl: string | null },
-  key: string,
+  connection: { baseUrl: string | null } | null,
+  key: string | null,
   anthropicOnly: boolean,
   request: typeof fetch = fetch,
 ) {
-  const base = (connection.baseUrl ?? OPENROUTER_ANTHROPIC_URL).replace(/\/+$/, '');
+  const base = openrouterBase(connection?.baseUrl);
+  // The list is public; a key is sent when there is one, so a proxy that needs it still answers.
   const json = await getJson('OpenRouter', request, `${base}/v1/models`, {
     ...UA,
-    Authorization: `Bearer ${key}`,
+    ...(key ? { Authorization: `Bearer ${key}` } : {}),
   });
   const { data } = parseReply('OpenRouter', openrouterList, json, 'model list');
   return data
@@ -155,13 +157,16 @@ export async function codexModels(client: () => CodexClient = () => new CodexRPC
  */
 export async function listModels(
   command: ModelsListCommand,
-  deps: { request?: typeof fetch; codex?: () => CodexClient } = {},
+  deps: { request?: typeof fetch; codex?: () => CodexClient; claude?: SupportedModels } = {},
 ): Promise<Omit<ModelsListResult, 'commandId'>> {
   const request = deps.request ?? fetch;
   let key: string | undefined;
   try {
     let models: CatalogModel[];
     if (command.source === 'codex') models = await codexModels(deps.codex);
+    else if (command.source === 'claude_local') models = await claudeLocalModels(deps.claude);
+    else if (command.source === 'openrouter' && !command.connection)
+      models = await openrouterModels(null, null, false, request);
     else {
       if (!command.connection) throw new Error('This model list needs a connection');
       key = resolveSecret(command.connection);

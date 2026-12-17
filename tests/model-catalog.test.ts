@@ -12,6 +12,8 @@ import {
   listModels,
   openrouterModels,
 } from '../apps/runner/src/models-list';
+import { claudeLocalModels } from '../apps/runner/src/claude-models';
+import { openrouterBase } from '../apps/runner/src/config';
 import { due, RETRY_AFTER_ERROR_MS } from '../apps/api/src/model-catalog';
 import {
   catalogNote,
@@ -56,12 +58,13 @@ describe('model sources (#103)', () => {
   it('maps each runtime and connection kind to a provider list, or none', () => {
     expect(modelSource('claude', 'anthropic_key')).toBe('anthropic');
     expect(modelSource('claude', 'openrouter_key')).toBe('openrouter_anthropic');
-    expect(modelSource('claude', 'claude_local_login')).toBeNull();
-    expect(modelSource('claude', null)).toBeNull();
+    expect(modelSource('claude', 'claude_local_login')).toBe('claude_local');
+    expect(modelSource('claude', null)).toBe('claude_local');
     expect(modelSource('codex', null)).toBe('codex');
     expect(modelSource('codex', 'codex_local_login')).toBe('codex');
     expect(modelSource('openrouter', 'openrouter_key')).toBe('openrouter');
-    expect(modelSource('openrouter', null)).toBeNull();
+    expect(modelSource('openrouter', null)).toBe('openrouter');
+    expect(modelSource('openrouter', 'anthropic_key')).toBeNull();
     expect(modelCatalogKey('codex', null)).toBe('codex:local');
   });
 
@@ -184,6 +187,46 @@ describe('runner model lists', () => {
       }),
     });
     expect(codexDown).toEqual({ models: [], error: 'Codex connection closed' });
+  });
+
+  it('lists the Claude Code sign-in models under their API ids, default marked', async () => {
+    const rows = [
+      { value: 'default', resolvedModel: 'claude-opus-9', displayName: 'Default', description: '' },
+      { value: 'opus', resolvedModel: 'claude-opus-9', displayName: 'Opus', description: '' },
+      { value: 'haiku', displayName: 'Haiku', description: '' },
+      { value: 'bad id', displayName: 'Bad', description: '' },
+    ];
+    const models = await claudeLocalModels(async () => rows);
+    expect(models.map((m) => [m.id, m.name, m.isDefault])).toEqual([
+      ['claude-opus-9', 'Opus', true],
+      ['haiku', 'Haiku', false],
+    ]);
+    const local = { key: 'claude:local', source: 'claude_local' as const, connection: null };
+    const listed = await listModels(local, { claude: async () => rows });
+    expect(listed.error).toBeNull();
+    const down = await listModels(local, {
+      claude: async () => {
+        throw new Error('Claude Code is not signed in');
+      },
+    });
+    expect(down).toEqual({ models: [], error: 'Claude Code is not signed in' });
+  });
+
+  it('reads the public OpenRouter list without a connection or key', async () => {
+    const { calls, request } = replies({ body: { data: [{ id: 'meta/free' }] } });
+    const result = await listModels(
+      { key: 'openrouter:local', source: 'openrouter', connection: null },
+      { request },
+    );
+    expect(result.models.map((m) => m.id)).toEqual(['meta/free']);
+    expect(calls[0].url).toBe('https://openrouter.ai/api/v1/models');
+    expect(header(calls[0], 'authorization')).toBeNull();
+  });
+
+  it('accepts an OpenRouter base URL with or without /v1', () => {
+    expect(openrouterBase(null)).toBe('https://openrouter.ai/api');
+    expect(openrouterBase('https://openrouter.ai/api/v1/')).toBe('https://openrouter.ai/api');
+    expect(openrouterBase('https://proxy.example/api')).toBe('https://proxy.example/api');
   });
 
   it('drops duplicate ids', async () => {

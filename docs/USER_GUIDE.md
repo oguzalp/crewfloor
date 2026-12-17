@@ -271,7 +271,35 @@ The app does not automatically merge or push completed work and has no merge but
 2. Set the runtime, optional model, **Instructions** and skills, then save.
 3. Choose the agent under **Agent** in a future launch or schedule form.
 
+See [Choose a runtime, connection and model](#choose-a-runtime-connection-and-model) for the **Runtime and model** section.
+
 Use instructions for repeated preferences, such as “Explain findings with file references and prioritize correctness.” Put the particular job in **What should the agent do?** Agent presets are gone: each former preset is an agent with the same name, and schedules saved with a preset keep running through that agent.
+
+### Choose a runtime, connection and model
+
+The agent editor's **Runtime and model** section decides who runs the agent and on which model.
+
+1. **Runtime**: **Claude** (Claude Code or the Claude Agent SDK), **Codex** (the Codex CLI) or **OpenRouter** (any OpenRouter model, no files or shell).
+2. **Connection**: which credentials pay for the run. **None** means the CLI's own sign-in on the runner machine (your Claude or ChatGPT subscription). An API-key connection (Anthropic or OpenRouter, added under **Settings → Connections**) uses that key; the key itself stays in the runner host's `.env`.
+3. **Model**: open the picker. It lists the models that runtime and connection can use right now, with the API id under each name (for example **Sonnet** `claude-sonnet-5-5`). Type to search by name or id. **Runtime default** leaves the choice to the CLI. You can also type any id and pick **Use `<id>`**, for example a model released after the list was loaded.
+
+Where the list comes from:
+
+| Runtime and connection                   | List                                                                                           |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Claude, **None** or Claude Code sign-in  | Claude Code's own `/model` list for your sign-in, asked on the runner machine (no tokens used) |
+| Claude, Anthropic API key                | Anthropic's model list for that key                                                            |
+| Claude, OpenRouter key                   | OpenRouter's Anthropic models                                                                  |
+| Codex                                    | The Codex CLI's model list for your sign-in; the default is marked **Default**                 |
+| OpenRouter, with or without a connection | OpenRouter's public model list, with context size and price per million tokens                 |
+
+The footer of the picker says which list you see:
+
+- **Provider list, updated …**: the live list. It is loaded the first time you open the picker and again when it is a day old; the refresh button loads it now.
+- **Loading models from the provider…**: the runner is fetching it; the picker updates by itself within a few seconds.
+- **Showing the built-in list**: no live list has arrived yet, so Crewfloor shows the list it ships with. The usual reason is that the runner is offline (start it, then reopen the picker or press refresh). **Last refresh failed: …** tells you why the last try failed, for example a rejected key or a CLI that is not signed in.
+
+A saved model that is missing from the live list stays selected and shows **Not in the provider's current list**. The agent still saves; change it if the provider retired the model. Aliases such as `opus` or `sonnet` (Claude) and `openrouter/auto` stay at the top of the list, because they follow the newest model.
 
 ### Allow or block specific commands
 
@@ -367,7 +395,7 @@ Select a server's name to edit or delete it. A server cannot be deleted while a 
 
 ## OpenRouter agents
 
-For work that needs no files or shell (marketing, sales, support) or a non-Claude model, choose the **OpenRouter** runtime in the agent editor, an OpenRouter connection and any model id from the OpenRouter catalog. Put the key in the host `.env` under the connection's variable name and restart the runner.
+For work that needs no files or shell (marketing, sales, support) or a non-Claude model, choose the **OpenRouter** runtime in the agent editor, an OpenRouter connection and a model from the picker, which lists OpenRouter's catalog (see [Choose a runtime, connection and model](#choose-a-runtime-connection-and-model)). Put the key in the host `.env` under the connection's variable name and restart the runner.
 
 - Launch such an agent from its schedule or with `POST /api/v1/runs` and its `agentId`. A run without an agent cannot use OpenRouter.
 - The agent sees its instructions and the full text of its skills, the Crewfloor platform tools and only the MCP tools it is granted. Every granted tool call goes through the approval inbox as an **external** action; the platform tools do not (see [Let agents act in Crewfloor](#let-agents-act-in-crewfloor)).
