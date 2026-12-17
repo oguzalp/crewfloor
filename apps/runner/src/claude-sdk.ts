@@ -148,7 +148,8 @@ async function sdkOptions(
     settingSources: ['project'],
     includePartialMessages: true,
     forwardSubagentText: true,
-    permissionMode: 'default',
+    permissionMode: permissionMode(input),
+    ...(input.unattended ? { permissionPrompts: 'none' as const } : {}),
     canUseTool: approvals(context),
     agents: subagentDefinitions(input),
     mcpServers: await agentMcpServers(input, context, mcpServers),
@@ -169,6 +170,10 @@ async function sdkOptions(
     },
   } satisfies Options;
 }
+
+/** #111: Claude's auto mode classifier reviews what an unattended `autoReview` run would ask. */
+export const permissionMode = (input: Pick<RunInput, 'unattended' | 'autoReview'>) =>
+  input.unattended && input.autoReview ? ('auto' as const) : ('default' as const);
 
 /**
  * Built-in tools left out of the run. #109: an unattended step has nobody to ask, so the question

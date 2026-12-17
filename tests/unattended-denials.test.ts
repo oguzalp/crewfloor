@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { denialBudget } from '../apps/runner/src/denial-budget';
 import { describeAction, withPermissions } from '../apps/runner/src/permissions';
-import { disallowedFor } from '../apps/runner/src/claude-sdk';
+import { disallowedFor, permissionMode } from '../apps/runner/src/claude-sdk';
+import { preToolUse } from '../apps/runner/src/claude-hooks';
+import { createEventState, emitProviderEvent } from '../apps/runner/src/claude-events';
 import { deniedReport, DEFAULT_MAX_DENIALS } from '../packages/shared/src/unattended';
 import { stepReportSchema } from '../packages/shared/src/platform';
 import { workflowSchema } from '../packages/shared/src/workflows';
-import type { AdapterContext, Permissions } from '../packages/shared/src/index';
+import type { AdapterContext, Permissions, RunInput } from '../packages/shared/src/index';
 
 const perms = (level: 'allow' | 'ask' | 'deny'): Permissions => ({
   read: 'allow',
@@ -107,5 +109,98 @@ describe('#109 unattended runs', () => {
     expect(ok.success && ok.data.maxDenials).toBe(DEFAULT_MAX_DENIALS);
     expect(workflowSchema.safeParse({ ...base, maxDenials: 0 }).success).toBe(false);
     expect(workflowSchema.safeParse({ ...base, maxDenials: 51 }).success).toBe(false);
+  });
+});
+
+describe('#111 unattended Claude runs answer in the PreToolUse hook', () => {
+  const bash = (command: string) => ({ tool_name: 'Bash', tool_input: { command } });
+  const permissions = {
+    read: 'allow',
+    write: 'allow',
+    bash: 'ask',
+    push: 'deny',
+    merge: 'deny',
+    external: 'allow',
+  } as const;
+  const decision = (out: object) =>
+    (out as { hookSpecificOutput?: { permissionDecision: string } }).hookSpecificOutput
+      ?.permissionDecision ?? null;
+
+  it('allows, refuses an ask and denies when unattended; attended answers only denials', async () => {
+    const onDenied = vi.fn();
+    const run = { permissions, unattended: true };
+    expect(decision(await preToolUse(run, ctx({ onDenied }), { tool_name: 'Write' }, null))).toBe(
+      'allow',
+    );
+    expect(decision(await preToolUse(run, ctx({ onDenied }), bash('make'), null))).toBe('deny');
+    expect(decision(await preToolUse(run, ctx({ onDenied }), bash('git push'), null))).toBe('deny');
+    expect(onDenied.mock.calls).toEqual([['Bash: make'], ['Bash: git push']]);
+    // Unclassified tools stay with Claude's own rules.
+    expect(await preToolUse(run, ctx(), { tool_name: 'TodoWrite' }, null)).toEqual({});
+    const attended = { permissions };
+    expect(await preToolUse(attended, ctx(), { tool_name: 'Write' }, null)).toEqual({});
+    expect(await preToolUse(attended, ctx(), bash('make'), null)).toEqual({});
+    expect(decision(await preToolUse(attended, ctx(), bash('git push'), null))).toBe('deny');
+  });
+
+  it('leaves an ask to auto mode, never a deny', async () => {
+    const run = { permissions, unattended: true, autoReview: true };
+    expect(await preToolUse(run, ctx(), bash('make'), null)).toEqual({});
+    expect(decision(await preToolUse(run, ctx(), bash('git push'), null))).toBe('deny');
+    expect(permissionMode(run)).toBe('auto');
+    expect(permissionMode({ autoReview: true })).toBe('default');
+    expect(permissionMode({ unattended: true })).toBe('default');
+  });
+
+  it("records Claude's own denials of an unattended run, not the hook's or an attended run's", async () => {
+    const onDenied = vi.fn();
+    const emit = vi.fn(async () => {});
+    const denied = (extra: object) => ({
+      type: 'system',
+      subtype: 'permission_denied',
+      tool_name: 'Bash',
+      tool_use_id: 't',
+      message: 'denied',
+      ...extra,
+    });
+    const run = (unattended: boolean) =>
+      ({ id: 'r', provider: 'claude', unattended }) as unknown as RunInput;
+    await emitProviderEvent(
+      denied({ decision_reason_type: 'classifier', decision_reason: 'Looks destructive' }),
+      ctx({ onDenied, emit }),
+      createEventState(),
+      run(true),
+    );
+    await emitProviderEvent(
+      denied({ decision_reason_type: 'hook' }),
+      ctx({ onDenied, emit }),
+      createEventState(),
+      run(true),
+    );
+    await emitProviderEvent(denied({}), ctx({ onDenied, emit }), createEventState(), run(false));
+    expect(onDenied.mock.calls).toEqual([['Bash']]);
+    expect(emit).toHaveBeenCalledWith('error', {
+      message: 'Claude denied Bash: Looks destructive',
+      toolName: 'Bash',
+    });
+  });
+
+  it('keeps the review setting to refuse or auto, refuse by default', () => {
+    const base = {
+      name: 'Loop',
+      projectId: '00000000-0000-4000-8000-000000000000',
+      steps: [
+        {
+          name: 'Dev',
+          targetKind: 'agent',
+          target: '00000000-0000-4000-8000-000000000001',
+          promptTemplate: 'x',
+          transition: { on_complete: { end: true } },
+        },
+      ],
+    };
+    const ok = workflowSchema.safeParse(base);
+    expect(ok.success && ok.data.permissionReview).toBe('deny');
+    expect(workflowSchema.safeParse({ ...base, permissionReview: 'yes' }).success).toBe(false);
   });
 });

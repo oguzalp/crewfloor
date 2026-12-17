@@ -631,6 +631,8 @@ export const workflows = pgTable('workflows', {
   unattended: boolean('unattended').notNull().default(false),
   // #109: refused actions an unattended step may have before it stops as `blocked`.
   maxDenials: integer('max_denials').notNull().default(5),
+  // #111: 'auto' lets Claude's auto mode decide what an unattended step would ask about.
+  permissionReview: text('permission_review').notNull().default('deny'),
   createdAt: created(),
   updatedAt: created('updated_at'),
   // #285: archived = disabled and listed apart; instances stay as history.

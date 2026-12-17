@@ -33,10 +33,16 @@ describe.skipIf(!enabled)('Workflow advance on PostgreSQL (#46c)', () => {
   ];
   /** Inserts an enabled, API-only workflow and starts it on a new task. */
   const start = async (
-    opts: { loopLimit?: number; maxDepth?: number; flow?: any[]; unattended?: boolean } = {},
+    opts: {
+      loopLimit?: number;
+      maxDepth?: number;
+      flow?: any[];
+      unattended?: boolean;
+      review?: 'deny' | 'auto';
+    } = {},
   ) => {
     const [w] =
-      await sql`INSERT INTO workflows(name,project_id,enabled,loop_limit,max_depth,unattended) VALUES(${'Adv ' + randomUUID()},${projectId},true,${opts.loopLimit ?? 3},${opts.maxDepth ?? 8},${opts.unattended ?? false}) RETURNING id`;
+      await sql`INSERT INTO workflows(name,project_id,enabled,loop_limit,max_depth,unattended,permission_review) VALUES(${'Adv ' + randomUUID()},${projectId},true,${opts.loopLimit ?? 3},${opts.maxDepth ?? 8},${opts.unattended ?? false},${opts.review ?? 'deny'}) RETURNING id`;
     for (const [i, [name, transition, approvalBefore]] of (opts.flow ?? steps()).entries())
       await sql`INSERT INTO workflow_steps(workflow_id,position,name,target_kind,target,prompt_template,transition,approval_before) VALUES(${w.id},${i},${name},'role',${role},${'Do ' + name + ' for {{task.title}}. Before: {{handoff}}'},${sql.json(transition)},${approvalBefore})`;
     const [t] =
@@ -550,10 +556,23 @@ describe.skipIf(!enabled)('Workflow advance on PostgreSQL (#46c)', () => {
       expect((await lastRun(taskId)).reason).toBeNull();
     });
 
+    it('passes auto review only to an unattended workflow that chose it (#111)', async () => {
+      const auto = await start({ unattended: true, review: 'auto' });
+      expect((await lastRun(auto.taskId)).input).toMatchObject({
+        unattended: true,
+        autoReview: true,
+      });
+      const attended = await start({ review: 'auto' });
+      const input = (await lastRun(attended.taskId)).input;
+      expect(input.unattended).toBeUndefined();
+      expect(input.autoReview).toBeUndefined();
+    });
+
     it('escalates a plain step the runner stopped after refused actions (#109)', async () => {
       const { instanceId, taskId } = await start({ unattended: true });
       const dev = await lastRun(taskId);
       expect(dev.input).toMatchObject({ unattended: true, maxDenials: 5 });
+      expect(dev.input.autoReview).toBeUndefined();
       await finish(dev.id, 'completed', { age: false });
       await report(dev.id, deniedReport(['Bash: git push origin main', 'WebFetch']));
       await sql`UPDATE runs SET updated_at=now() - interval '11 seconds' WHERE id=${dev.id}`;

@@ -267,6 +267,8 @@ export interface RunInput extends Launch {
   stepReport?: boolean;
   // #109: refused actions an unattended step may have before it stops as `blocked`.
   maxDenials?: number;
+  // #111: an unattended Claude run in auto mode: the classifier decides what would ask.
+  autoReview?: boolean;
 }
 export type RunMcpServer = Pick<
   McpServerInput,
