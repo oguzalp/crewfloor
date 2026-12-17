@@ -564,6 +564,45 @@ describe('Claude adapter selection and MCP grants', () => {
     ]);
   });
 
+  it("denies built-in calls the agent's permissions deny in the same hook (#111)", async () => {
+    vi.stubEnv('CREWFLOOR_SDK_TEST_KEY', SENTINEL);
+    const { query, calls } = fakeQuery(conversation);
+    const { ctx, events } = context(true);
+    const permissions = {
+      read: 'allow',
+      write: 'deny',
+      bash: 'allow',
+      push: 'deny',
+      merge: 'deny',
+      external: 'allow',
+    } as const;
+    await createClaudeSdkAdapter(query).run({ ...input, permissions }, ctx);
+    expect(calls[0].hooks!.PreToolUse![0].matcher).toBeUndefined();
+    expect(calls[0].env?.CLAUDE_CODE_DISABLE_CRON).toBe('1');
+    const gate = calls[0].hooks!.PreToolUse![0].hooks[0];
+    const call = (tool_name: string, tool_input: object) =>
+      gate({ hook_event_name: 'PreToolUse', tool_name, tool_input } as any, undefined, {
+        signal: new AbortController().signal,
+      });
+    expect(await call('Bash', { command: 'git push origin feature' })).toMatchObject({
+      hookSpecificOutput: {
+        permissionDecision: 'deny',
+        permissionDecisionReason: expect.stringContaining('deny push'),
+      },
+    });
+    expect(await call('Write', { file_path: 'a.ts' })).toMatchObject({
+      hookSpecificOutput: { permissionDecision: 'deny' },
+    });
+    // Allowed calls, tools Crewfloor does not classify and the platform tools pass untouched.
+    expect(await call('Bash', { command: 'npm test' })).toEqual({});
+    expect(await call('TodoWrite', {})).toEqual({});
+    expect(await call('mcp__crewfloor__handoff', {})).toEqual({});
+    expect(events.filter((e) => e.type === 'error').map((e) => e.data.toolName)).toEqual([
+      'Bash',
+      'Write',
+    ]);
+  });
+
   it('pins the SDK version it reports', async () => {
     const pkg = JSON.parse(
       await fs.readFile(new URL('../apps/runner/package.json', import.meta.url), 'utf8'),
