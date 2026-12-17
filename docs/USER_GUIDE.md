@@ -73,7 +73,7 @@ pnpm start:local
 
 Open [http://127.0.0.1:4311](http://127.0.0.1:4311). The first time, the setup screen asks for `APP_TOKEN` from `.env`, a username and a password of at least 12 characters; after that you sign in with your username and password. An installation upgraded from a version that signed in with `APP_TOKEN` shows the setup screen once; your data stays as it was. Sessions end after 7 days without use and at the latest after 30 days. In **Settings → Account** you change your password and sign out other browsers; **Sign out** is in the top bar. The **host runner** is the background process that accesses your project folders and runs the providers. Look for **Host runner connected** on the radio icon at the bottom of the left rail (hover it).
 
-In **Settings → Runtimes**, check that the runner is online and which runtimes it found: Claude Code CLI and Codex CLI (installed and tested versions), the pinned Claude Agent SDK version, and the project roots the runner accepts. Codex and Claude Code sign-in is checked when a run starts; a ready indicator alone does not verify login.
+In **Settings → Runtimes**, check that the runner is online and which runtimes it found: Claude Code CLI and Codex CLI (installed and tested versions), the pinned Claude Agent SDK version, OpenCode for ACP agents (optional: when it is missing, the row shows the install command), and the project roots the runner accepts. Codex and Claude Code sign-in is checked when a run starts; a ready indicator alone does not verify login.
 
 In **Settings → Connections**, add the connections your agents use. For an API key or token, choose a **Key source**:
 

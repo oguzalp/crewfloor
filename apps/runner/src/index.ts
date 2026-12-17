@@ -515,7 +515,18 @@ const codexVersion = await exec(cfg.codex, ['--version'])
 const claudeVersion = await exec(cfg.claude, ['--version'])
   .then((r) => r.stdout.trim())
   .catch(() => null);
+// #114: optional; only ACP agents need it, so a missing binary never blocks other runtimes.
+const opencodeVersion = await exec(cfg.opencode, ['--version'])
+  .then((r) => r.stdout.trim().split('\n')[0].slice(0, 100))
+  .catch(() => null);
 const providers = {
+  opencode: {
+    installed: !!opencodeVersion,
+    version: opencodeVersion,
+    ready: !!opencodeVersion,
+    optional: true,
+    authentication: 'Connection key or OpenCode sign-in, checked when starting a run',
+  },
   codex: {
     installed: !!codexVersion,
     version: codexVersion,
