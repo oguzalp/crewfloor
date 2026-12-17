@@ -227,7 +227,7 @@ const sections: Section[] = [
     description: 'Agent runs: start, continue, retry, cancel, approvals and archive.',
     ops: {
       'POST /runs': { summary: 'Start a run', body: launchSchema, idempotent: true },
-      'GET /runs/{id}': { summary: 'A run with its last 1000 events and usage' },
+      'GET /runs/{id}': { summary: 'A run with its last 1000 events, usage and decided approvals' },
       'GET /runs-page': { summary: 'Runs newest first, paged', query: runsPageQuerySchema },
       'GET /runs-archived': { summary: 'Archived runs' },
       'POST /runs/{id}/cancel': { summary: 'Cancel a run' },
