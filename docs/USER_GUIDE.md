@@ -873,7 +873,7 @@ A **runner** is the process that works in your project folders and starts the pr
 
 **Crewfloor on a domain:** when the control plane runs hosted (`CREWFLOOR_HOSTED=true`), every run needs an agent with an API-key connection. A launch on a local sign-in connection, or without an agent, is refused with "Hosted Crewfloor needs an API-key connection; pick one in the agent's settings" and no run is created. Chat, schedules, workflows, CEO plans and agent assignments refuse the same way; a schedule whose agent has no API-key connection is turned off. **Back up now** and **Restore…** answer "Use your database provider's backups": back up the database with your database provider instead.
 
-Known limit: agents run as the same operating system user as the runner, so an agent with shell access can read the runner's token from that machine ([#14](https://github.com/oguzalp/crewfloor/issues/14)). Run only agents you trust on a runner.
+Known limit: agents run as the same operating system user as the runner. Crewfloor refuses an agent's attempts to read the runner's `.env` or key file directly, but an agent with shell access can still find a way to read the runner's token from that machine ([ADR 0002](adr/0002-runner-token-same-os-user.md), [#124](https://github.com/oguzalp/crewfloor/issues/124)). Run only agents you trust on a runner.
 
 ## Check agents for costly settings
 

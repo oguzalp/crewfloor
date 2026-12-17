@@ -223,6 +223,34 @@ export function requestCommand(request: Record<string, unknown>) {
   return '';
 }
 
+/** File paths a request touches: Claude file tools, ACP tool inputs and locations. */
+function requestPaths(request: Record<string, unknown>): string[] {
+  const input = (request.input ?? {}) as Record<string, unknown>;
+  const paths = [input.file_path, input.notebook_path, input.path, input.filePath].map(text);
+  if (Array.isArray(request.locations))
+    for (const l of request.locations) paths.push(text((l as { path?: unknown } | null)?.path));
+  return paths.filter(Boolean);
+}
+const trimSlash = (p: string) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
+/**
+ * #14: the runner's own credentials (its `.env`, its key) are off limits to every agent, whatever
+ * its permissions. Best effort, like all shell matching here: agents still run as the runner's
+ * OS user (ADR 0002), so a command that builds the path at run time gets past it.
+ */
+export function credentialAccess(
+  request: Record<string, unknown>,
+  protectedPaths: readonly string[] | null | undefined,
+): string | null {
+  if (!protectedPaths?.length) return null;
+  const shielded = protectedPaths.map(trimSlash).filter(Boolean);
+  const inside = (p: string) =>
+    shielded.some((s) => trimSlash(p) === s || trimSlash(p).startsWith(`${s}/`));
+  const command = requestCommand(request);
+  if (requestPaths(request).some(inside) || shielded.some((s) => command.includes(s)))
+    return "Agents may not read or change the runner's own credentials";
+  return null;
+}
+
 const strictness: PermissionDecision[] = ['allow', 'ask', 'deny'];
 
 /** `npm test:*` matches by leading words, anything else the whole command (#26 syntax). */
@@ -263,9 +291,10 @@ export function decide(
   permissions: Permissions | null | undefined,
   request: Record<string, unknown>,
   rules?: CommandRules | null,
+  protectedPaths?: readonly string[] | null,
 ): { decision: PermissionDecision; reason?: string } {
   const command = requestCommand(request);
-  const hard = alwaysDenied(command);
+  const hard = alwaysDenied(command) ?? credentialAccess(request, protectedPaths);
   if (hard) return { decision: 'deny', reason: hard };
   let categories = classifyRequest(request);
   // #120: the agent's command rules, unless Run commands is blocked outright.

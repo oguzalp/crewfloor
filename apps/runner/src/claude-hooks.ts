@@ -5,6 +5,7 @@ import {
   type AdapterContext,
   type RunInput,
 } from '@crewfloor/shared';
+import { credentialPaths } from './config.js';
 import { describeAction } from './permissions.js';
 
 /** The callback id the CLI adapter registers for its PreToolUse hook (control protocol). */
@@ -46,7 +47,12 @@ export async function preToolUse(
     return deny('This MCP tool is not granted to the agent in Crewfloor');
   }
   const request = { toolName, input: (hookInput.tool_input ?? {}) as Record<string, unknown> };
-  const { decision, reason } = decide(input.permissions, request, input.commandRules);
+  const { decision, reason } = decide(
+    input.permissions,
+    request,
+    input.commandRules,
+    credentialPaths(),
+  );
   // Calls Crewfloor does not classify (TodoWrite, subagents, …) stay with Claude's own rules.
   if (decision !== 'deny' && !classifyRequest(request).length) return {};
   if (decision === 'allow')

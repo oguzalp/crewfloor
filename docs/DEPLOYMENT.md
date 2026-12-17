@@ -116,7 +116,7 @@ Compose pulls `ghcr.io/oguzalp/crewfloor-{api,worker,web}:$CREWFLOOR_VERSION`. W
 
 Then connect a project on that runner and start a task: the run happens on the runner's machine.
 
-**Runner tokens ([ADR 0002](adr/0002-runner-token-same-os-user.md), #270).** Agents run as the runner's operating-system user, so an agent with shell access can read the runner's token. On a domain, a leaked token works from anywhere until it is revoked. Run each runner as a dedicated OS user or on its own VM. Do not make a machine that runs untrusted agents the default runner. Revoke a runner on any suspicion: its next request is refused.
+**Runner tokens ([ADR 0002](adr/0002-runner-token-same-os-user.md), #14).** Agents run as the runner's operating-system user. Crewfloor denies agents' file tools and plain shell commands on the runner's `.env` and key file, but that guard is best effort: an agent with shell access can still read the runner's token. Real per-run isolation is #124. On a domain, a leaked token works from anywhere until it is revoked. Run each runner as a dedicated OS user or on its own VM. Do not make a machine that runs untrusted agents the default runner. Revoke a runner on any suspicion: its next request is refused.
 
 ## Backups
 
