@@ -11,7 +11,11 @@ import { loadKillSwitch, lockWorkflows, setTaskStatus, startStep } from './workf
  * cancels it and the instance (the task stays). After a stop: allow starts the step again with a
  * new run in the same worktree (a human decision, not a replay); deny stops the workflow.
  */
-export async function resolveWorkflowApproval(id: string, decision: 'allow' | 'deny') {
+export async function resolveWorkflowApproval(
+  id: string,
+  decision: 'allow' | 'deny',
+  decidedBy: string | null = null,
+) {
   await sql.begin(async (tx) => {
     await lockWorkflows(tx);
     const [row] = await tx`SELECT a.request, a.decision, a.run_id, r.status, r.reason, r.agent_id
@@ -31,7 +35,7 @@ export async function resolveWorkflowApproval(id: string, decision: 'allow' | 'd
     if (starting && (row.status !== 'queued' || row.reason !== 'confirm'))
       throw new ConflictError('Run is no longer waiting for confirmation');
     // Answer first: a started step locks the task, and its own approval_before item is new.
-    await tx`UPDATE approvals SET decision=${decision}, resolved_at=now() WHERE id=${id}`;
+    await tx`UPDATE approvals SET decision=${decision}, decided_by=${decidedBy}, resolved_at=now() WHERE id=${id}`;
     if (decision === 'allow') {
       const [run] = await tx`SELECT input FROM runs WHERE id=${row.run_id}`;
       if (starting && run.input.merge) await queueMerge(tx, row.run_id, run.input.merge, true);

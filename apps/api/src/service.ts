@@ -43,6 +43,7 @@ import {
   rememberable,
   requestCommand,
   commandShortcut,
+  requestPreview,
   agentQuestions,
   checkAnswers,
   type QuestionAnswers,
@@ -392,6 +393,7 @@ export async function resolveApproval(
   always = false,
   alwaysCommand = false,
   answers?: QuestionAnswers,
+  decidedBy: string | null = null,
 ) {
   // A request's kind never changes, so reading it before the transaction is safe. Workflow and batch
   // items sit on finished runs too, so they branch before the terminal-run check below.
@@ -404,7 +406,7 @@ export async function resolveApproval(
       throw new Error('Only a permission request can be allowed for good');
     return kind.kind === 'batch'
       ? resolveBatchApproval(id, decision)
-      : resolveWorkflowApproval(id, decision);
+      : resolveWorkflowApproval(id, decision, decidedBy);
   }
   await db.transaction(async (tx) => {
     const [candidate] = await tx.select().from(s.approvals).where(eq(s.approvals.id, id));
@@ -460,12 +462,12 @@ export async function resolveApproval(
       if (!run.agentId) throw new Error('This run has no agent');
       agentName = (await allowCommandRule(tx, run.agentId, rule)).name;
     }
-    if (budget) await resolveBudgetApproval(tx, run, id, decision);
-    else if (routine) await resolveRoutineApproval(tx, run, id, decision);
+    if (budget) await resolveBudgetApproval(tx, run, id, decision, decidedBy);
+    else if (routine) await resolveRoutineApproval(tx, run, id, decision, decidedBy);
     else {
       await tx
         .update(s.approvals)
-        .set({ decision, resolvedAt: new Date() })
+        .set({ decision, decidedBy, resolvedAt: new Date() })
         .where(eq(s.approvals.id, id));
       await tx.insert(s.commands).values({
         runId: approval.runId,
@@ -499,6 +501,33 @@ export async function resolveApproval(
   });
 }
 
+/** #13: a run's decided approvals for its detail page; `decidedBy` null means no person decided. */
+export async function decidedApprovals(runId: string) {
+  const rows = await db
+    .select({
+      id: s.approvals.id,
+      request: s.approvals.request,
+      decision: s.approvals.decision,
+      resolvedAt: s.approvals.resolvedAt,
+      decidedBy: s.users.username,
+      // Rows resolved before migration 0072 never recorded a decider.
+      recorded: dsql<boolean>`coalesce(${s.approvals.resolvedAt} >= (SELECT applied_at FROM schema_migrations WHERE version = 72), true)`,
+    })
+    .from(s.approvals)
+    .leftJoin(s.users, eq(s.users.id, s.approvals.decidedBy))
+    .where(and(eq(s.approvals.runId, runId), not(isNull(s.approvals.decision))))
+    .orderBy(s.approvals.resolvedAt);
+  return rows.map(({ request, ...row }) => {
+    const r = request as Record<string, unknown>;
+    const preview = requestPreview(r);
+    const title =
+      preview.kind === 'command' && preview.body
+        ? `${preview.title}: ${preview.body}`
+        : String(r.title || preview.title);
+    return { ...row, title };
+  });
+}
+
 /**
  * Nothing on the runner waits for a budget approval. Allow clears the block so the next dispatch
  * reserves past the limit once; deny keeps the run waiting for the next period or a higher limit.
@@ -508,12 +537,13 @@ async function resolveBudgetApproval(
   run: typeof s.runs.$inferSelect,
   id: string,
   decision: 'allow' | 'deny',
+  decidedBy: string | null,
 ) {
   if (run.status !== 'queued' || run.reason !== 'budget')
     throw new Error('Run is no longer waiting on its budget');
   await tx
     .update(s.approvals)
-    .set({ decision, resolvedAt: new Date() })
+    .set({ decision, decidedBy, resolvedAt: new Date() })
     .where(eq(s.approvals.id, id));
   if (decision === 'allow')
     await tx
