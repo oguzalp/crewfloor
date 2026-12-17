@@ -2,7 +2,7 @@ import { decide, UNATTENDED_DENIAL, type AdapterContext, type RunInput } from '@
 
 /** #109: one refused action in a line: the tool and, for a shell call, its command. */
 export function describeAction(request: Record<string, unknown>) {
-  const name = String(request.toolName ?? request.method ?? 'an action');
+  const name = String(request.toolName ?? request.title ?? request.method ?? 'an action');
   const input = request.input as Record<string, unknown> | undefined;
   const command = typeof input?.command === 'string' ? input.command.trim().slice(0, 120) : '';
   return command ? `${name}: ${command}` : name;

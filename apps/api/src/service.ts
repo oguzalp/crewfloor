@@ -288,7 +288,8 @@ export async function ingest(raw: unknown, runnerId?: string) {
       }
     }
     // OpenRouter runs report effort in a session event but have no provider session to file.
-    if (e.type === 'session' && e.data.provider !== 'openrouter') {
+    // #114: ACP runs keep their session id on the run (Continue) but file no local session.
+    if (e.type === 'session' && e.data.provider !== 'openrouter' && e.data.provider !== 'acp') {
       // Validated, not coerced: a malformed observation is refused instead of filed as text (#48).
       const d = sessionObservationSchema.parse(e.data);
       const session = {

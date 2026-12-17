@@ -112,8 +112,29 @@ export function bashCommand(request: Record<string, unknown>): string | null {
   return text((request.input as { command?: unknown } | null)?.command) || null;
 }
 
-/** Maps a Claude (`toolName`) or Codex (`method`) permission request to its categories. */
+/** #114: an ACP `session/request_permission` request, as the ACP adapter passes it on. */
+export const ACP_PERMISSION = 'session/request_permission';
+const acpKinds: Record<string, PermissionCategory> = {
+  read: 'read',
+  search: 'read',
+  edit: 'write',
+  delete: 'write',
+  move: 'write',
+  fetch: 'external',
+};
+/** The shell command of an ACP `execute` tool call: OpenCode and most agents send `command`. */
+function acpCommand(request: Record<string, unknown>) {
+  const input = (request.input ?? {}) as Record<string, unknown>;
+  return text(input.command) || text(input.cmd);
+}
+
+/** Maps a Claude (`toolName`), Codex or ACP (`method`) permission request to its categories. */
 export function classifyRequest(request: Record<string, unknown>): PermissionCategory[] {
+  if (request.method === ACP_PERMISSION) {
+    if (request.kind === 'execute') return classifyCommand(acpCommand(request));
+    const kind = acpKinds[text(request.kind)];
+    return kind ? [kind] : [];
+  }
   if (typeof request.toolName === 'string') {
     const tool = request.toolName;
     if (tool === 'Bash')
@@ -175,6 +196,12 @@ export function requestPreview(request: Record<string, unknown>): RequestPreview
     };
   if (request.method === 'item/fileChange/requestApproval')
     return { kind: 'text', title: 'File change', body: 'The diff is on the run page.', reason };
+  if (request.method === ACP_PERMISSION) {
+    const title = text(request.title) || 'Tool call';
+    if (request.kind === 'execute')
+      return { kind: 'command', title, body: cap(acpCommand(request)), reason };
+    return { kind: 'text', title, body: cap(JSON.stringify(input, null, 2)), reason };
+  }
   return { kind: 'text', title: text(request.toolName) || 'Request', body: '', reason };
 }
 
@@ -190,6 +217,7 @@ function requestCommand(request: Record<string, unknown>) {
   if (request.toolName === 'Bash')
     return text((request.input as { command?: unknown } | null)?.command);
   if (request.method === 'item/commandExecution/requestApproval') return text(request.command);
+  if (request.method === ACP_PERMISSION && request.kind === 'execute') return acpCommand(request);
   return '';
 }
 

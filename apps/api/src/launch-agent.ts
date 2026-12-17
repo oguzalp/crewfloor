@@ -5,6 +5,7 @@ import {
   parseSkill,
   commandRuleTools,
   trimmedTools,
+  type AcpAgent,
   type CommandRules,
   type Launch,
   type Permissions,
@@ -112,6 +113,8 @@ export async function resolveLaunch(tx: TransactionSql, input: Launch) {
     refuseUnkeyedWhenHosted(undefined);
     if (input.provider === 'openrouter')
       throw new Error('OpenRouter runs need an agent with an OpenRouter connection');
+    if (input.provider === 'acp')
+      throw new Error('ACP runs need an agent that names its ACP agent');
     checkedEffort(input.provider, input.effort);
     const launch = {
       ...input,
@@ -183,8 +186,9 @@ export async function resolveLaunch(tx: TransactionSql, input: Launch) {
       : [...new Set([...skills.map((x) => x.skill_id as string), ...input.skillIds])],
   };
   // Covers a preset launch whose form provider would put the agent on the other loop.
-  if ((launch.provider === 'openrouter') !== (agent.runtime === 'openrouter'))
-    throw new Error(`This agent runs on ${agent.runtime}`);
+  for (const own of ['openrouter', 'acp'])
+    if ((launch.provider === own) !== (agent.runtime === own))
+      throw new Error(`This agent runs on ${agent.runtime}`);
   if (agent.runtime === 'openrouter' && connection?.kind !== 'openrouter_key')
     throw new Error('OpenRouter agents need an OpenRouter connection');
   launch.skillIds = withSkills(launch, await globalSkillIds(tx, provider, agent.id));
@@ -220,6 +224,7 @@ export async function resolveLaunch(tx: TransactionSql, input: Launch) {
     carry: {
       ...lean,
       permissions: agent.permissions,
+      acpAgent: (agent.acp_agent as AcpAgent | null) ?? null,
       subagents: [...subagents],
       mcpServers,
       mcpUnconfigured: mcpGrants.filter((m) => !configured(m)).map((m) => m.name),

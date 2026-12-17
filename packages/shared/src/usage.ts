@@ -61,11 +61,42 @@ const codexUsage = z.object({
   model: z.string().min(1).optional(),
 });
 
+// #114: the ACP adapter's own shape: one session's counters, summed over its prompt turns.
+const acpUsage = z.object({
+  acp: z.object({
+    sessionId: z.string().min(1),
+    model: z.string(),
+    inputTokens: count,
+    outputTokens: count,
+    cacheReadTokens: count.nullable(),
+    cacheWriteTokens: count.nullable(),
+    costUsd: z.number().nonnegative().nullable(),
+  }),
+});
+
 /**
  * Claude: one entry per `modelUsage` key; top-level `usage` covers the main loop only and is
  * ignored. Codex: `total` counts cached tokens inside input, so they are subtracted.
  */
-export function usageEntries(provider: 'claude' | 'codex', data: unknown): UsageEntry[] {
+export function usageEntries(provider: 'claude' | 'codex' | 'acp', data: unknown): UsageEntry[] {
+  if (provider === 'acp') {
+    const parsed = acpUsage.safeParse(data);
+    if (!parsed.success) return [];
+    const u = parsed.data.acp;
+    return [
+      {
+        source: u.sessionId,
+        model: u.model,
+        priceKey: u.model,
+        inputTokens: u.inputTokens,
+        outputTokens: u.outputTokens,
+        cacheWriteTokens: u.cacheWriteTokens,
+        cacheWrite1hTokens: null,
+        cacheReadTokens: u.cacheReadTokens,
+        providerCostUsd: u.costUsd,
+      },
+    ];
+  }
   if (provider === 'claude') {
     const parsed = claudeUsage.safeParse(data);
     if (!parsed.success) return [];

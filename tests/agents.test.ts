@@ -121,7 +121,8 @@ describe('editor seed data and name rule', () => {
     }
     for (const [runtime, d] of Object.entries(runtimeDefaults)) {
       expect(permissionsSchema.parse(d.permissions)).toEqual(d.permissions);
-      expect(errors(agent({ runtime, model: d.model }))).toEqual([]);
+      const acpAgent = runtime === 'acp' ? 'opencode' : null;
+      expect(errors(agent({ runtime, acpAgent, model: d.model }))).toEqual([]);
     }
     expect(runtimeDefaults.codex.permissions.external).toBe('deny');
     expect(runtimeDefaults.openrouter.permissions).toMatchObject({ write: 'deny', bash: 'deny' });
