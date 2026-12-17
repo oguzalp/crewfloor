@@ -304,12 +304,14 @@ A saved model that is missing from the live list stays selected and shows **Not 
 
 ### Allow or block specific commands
 
-Under **Permissions → Run commands** in a Claude agent's editor, write one rule per line, as in Claude Code's `settings.json`:
+Under **Permissions → Run commands** in the editor of a Claude, Codex or ACP agent, write one rule per line, as in Claude Code's `settings.json`:
 
 - **Always allow commands**: matching commands run without an approval card, for example `pnpm test:*` or `git diff:*`.
 - **Never allow commands**: matching commands are refused even when Run commands is Allow, for example `sf:*`.
 
-`pnpm test:*` matches any command that starts with `pnpm test`. Never allow wins over Always allow; anything else follows the Run commands setting. With Run commands set to **Block**, the rules are ignored. Changes apply to runs started afterwards. Codex and OpenRouter agents do not use these rules. **Settings → Policies → Default command rules for new Claude agents** sets the rules new agents start with; existing agents keep theirs. The project's own committed `.claude/settings.json` rules apply too.
+`pnpm test:*` matches any command whose first words are `pnpm test`; a rule without `:*` matches the whole command only. In a chained command (`a && b`, `a | b`), one part matching a never rule refuses the whole command, and Always allow needs every part to match a rule. Never allow wins over Always allow; anything else follows the Run commands setting. Push and merge keep their own settings, and pushing to the default branch is always refused. With Run commands set to **Block**, the rules are ignored. Changes apply to runs started afterwards. OpenRouter agents have no shell and take no rules. On an approval card for a command, **Always allow `<command>` …** adds the command's first word as a rule. **Settings → Policies → Default command rules** sets the rules new agents start with; existing agents keep theirs.
+
+Crewfloor's rules come first on every runtime. A repository's own settings (`.claude/settings.json`, Codex's `.codex/` config, `opencode.json`) still load and can let the agent run a command Crewfloor would only ask about; they can never run a command Crewfloor refuses. Codex agents whose Run commands is not Allow, or that have rules, run with Codex's `untrusted` approval mode, so every command Codex does not know as safe is checked by Crewfloor first; expect more decisions than before, answered at once unless the outcome is Ask.
 
 ### Hire from a template
 

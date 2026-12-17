@@ -3,7 +3,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, ShieldCheck } from 'lucide-react';
 import {
-  bashCommand,
+  commandRuleRuntimes,
+  requestCommand,
   classifyRequest,
   commandShortcut,
   rememberable,
@@ -52,12 +53,13 @@ export function PermissionCard({ approval: a, decide, disabled }: Card) {
   // Offered only when it would change something; the API derives the categories again.
   const canRemember = !!remember && remember.some((c) => agent?.permissions?.[c] === 'ask');
   const names = categoryNames(remember ?? []);
-  // #26: a Claude agent can allow this command's first word for good instead of the category.
-  const command = bashCommand(a.request);
+  // #26/#120: an agent with a shell can allow this command's first word for good.
+  const command = requestCommand(a.request) || null;
   const rule = command ? commandShortcut(command) : null;
   const canRule =
     !!rule &&
-    agent?.runtime === 'claude' &&
+    !!agent &&
+    commandRuleRuntimes.includes(agent.runtime) &&
     agent.permissions?.bash !== 'deny' &&
     !agent.commandRules?.allow?.includes(rule) &&
     !agent.commandRules?.deny?.includes(rule);

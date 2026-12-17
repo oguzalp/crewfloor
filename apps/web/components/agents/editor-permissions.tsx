@@ -153,7 +153,7 @@ export function PermissionsSection({ form, set, errors }: SectionProps) {
         />
       ) : (
         <small className="text-xs text-faint">
-          Command rules apply to Claude agents only; this runtime follows Run commands alone.
+          This runtime has no shell, so it takes no command rules.
         </small>
       )}
       {errors.commandRules && <small className="error-text">{errors.commandRules}</small>}

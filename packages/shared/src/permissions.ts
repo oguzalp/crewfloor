@@ -1,4 +1,4 @@
-import type { Permissions } from './agents';
+import type { CommandRules, Permissions } from './agents';
 
 export type PermissionCategory = keyof Permissions;
 export type PermissionDecision = 'allow' | 'ask' | 'deny';
@@ -213,15 +213,47 @@ export function rememberable(categories: PermissionCategory[]): PermissionCatego
     : null;
 }
 
-function requestCommand(request: Record<string, unknown>) {
+/** #120: the shell command of a Claude Bash, Codex command or ACP `execute` request, else ''. */
+export function requestCommand(request: Record<string, unknown>) {
+  if (request.method === ACP_PERMISSION)
+    return request.kind === 'execute' ? acpCommand(request) : '';
   if (request.toolName === 'Bash')
     return text((request.input as { command?: unknown } | null)?.command);
   if (request.method === 'item/commandExecution/requestApproval') return text(request.command);
-  if (request.method === ACP_PERMISSION && request.kind === 'execute') return acpCommand(request);
   return '';
 }
 
 const strictness: PermissionDecision[] = ['allow', 'ask', 'deny'];
+
+/** `npm test:*` matches by leading words, anything else the whole command (#26 syntax). */
+function ruleMatches(segmentWords: string[], rule: string) {
+  const prefix = rule.endsWith(':*');
+  const ruleWords = words(prefix ? rule.slice(0, -2) : rule);
+  if (!ruleWords.length) return false;
+  if (!prefix && ruleWords.length !== segmentWords.length) return false;
+  return ruleWords.every((w, i) => segmentWords[i] === w);
+}
+
+/**
+ * #120: a command's verdict from an agent's command rules, for every runtime. A never rule matching
+ * any part of a compound command refuses it; always allow needs every part to match a rule.
+ */
+export function commandRuleDecision(
+  command: string,
+  rules: CommandRules | null | undefined,
+): { decision: 'allow' | 'deny'; rule: string } | null {
+  if (!rules || (!rules.allow.length && !rules.deny.length) || !command.trim()) return null;
+  const parts = segments(command)
+    .map(words)
+    .filter((w) => w.length);
+  for (const part of parts) {
+    const rule = rules.deny.find((r) => ruleMatches(part, r));
+    if (rule) return { decision: 'deny', rule };
+  }
+  const allowedBy = parts.map((part) => rules.allow.find((r) => ruleMatches(part, r)));
+  if (parts.length && allowedBy.every(Boolean)) return { decision: 'allow', rule: allowedBy[0]! };
+  return null;
+}
 
 /**
  * Decides a provider permission request from the agent's permissions. Unknown requests, and
@@ -230,10 +262,21 @@ const strictness: PermissionDecision[] = ['allow', 'ask', 'deny'];
 export function decide(
   permissions: Permissions | null | undefined,
   request: Record<string, unknown>,
+  rules?: CommandRules | null,
 ): { decision: PermissionDecision; reason?: string } {
-  const hard = alwaysDenied(requestCommand(request));
+  const command = requestCommand(request);
+  const hard = alwaysDenied(command);
   if (hard) return { decision: 'deny', reason: hard };
-  const categories = classifyRequest(request);
+  let categories = classifyRequest(request);
+  // #120: the agent's command rules, unless Run commands is blocked outright.
+  const ruled = permissions?.bash === 'deny' ? null : commandRuleDecision(command, rules);
+  if (ruled?.decision === 'deny')
+    return { decision: 'deny', reason: `the never-allow rule ${ruled.rule} matches this command` };
+  // An always-allow rule answers Run commands only: push and merge keep their own setting.
+  if (ruled) {
+    categories = categories.filter((c) => c !== 'bash');
+    if (!categories.length) return { decision: 'allow' };
+  }
   if (!permissions || !categories.length) return { decision: 'ask' };
   const decision = categories
     .map((c) => permissions[c])
