@@ -277,17 +277,21 @@ async function execute(command: any) {
         const denials = denialBudget(
           input.unattended ? (input.maxDenials ?? DEFAULT_MAX_DENIALS) : null,
         );
-        const context = withPermissions(input.permissions, {
-          signal: AbortSignal.any([controller.signal, denials.signal]),
-          unattended: input.unattended === true,
-          onDenied: denials.add,
-          emit: (type, data) => emit(input.id, type, data),
-          approve: async (request) => (await ask(request)).yes,
-          answer: async (request) => {
-            const { yes, answers } = await ask(request);
-            return yes && answers ? answers : null;
+        const context = withPermissions(
+          input.permissions,
+          {
+            signal: AbortSignal.any([controller.signal, denials.signal]),
+            unattended: input.unattended === true,
+            onDenied: denials.add,
+            emit: (type, data) => emit(input.id, type, data),
+            approve: async (request) => (await ask(request)).yes,
+            answer: async (request) => {
+              const { yes, answers } = await ask(request);
+              return yes && answers ? answers : null;
+            },
           },
-        });
+          input.commandRules,
+        );
         const adapter = loop
           ? openrouterAdapter
           : input.provider === 'codex'

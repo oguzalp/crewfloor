@@ -77,7 +77,7 @@ export function PoliciesPanel() {
         </div>
         <p className="subtle">Existing agents keep their own permissions.</p>
         <div className="field">
-          <span>Default command rules for new Claude agents</span>
+          <span>Default command rules for new agents with a shell (Claude, Codex, ACP)</span>
         </div>
         <CommandRulesFields
           key={JSON.stringify(savedRules)}

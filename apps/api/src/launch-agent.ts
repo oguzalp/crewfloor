@@ -5,6 +5,7 @@ import {
   parseSkill,
   commandRuleTools,
   trimmedTools,
+  commandRuleRuntimes,
   type AcpAgent,
   type CommandRules,
   type Launch,
@@ -225,6 +226,10 @@ export async function resolveLaunch(tx: TransactionSql, input: Launch) {
       ...lean,
       permissions: agent.permissions,
       acpAgent: (agent.acp_agent as AcpAgent | null) ?? null,
+      // #120: every runtime with a shell answers from the rules (decide()).
+      commandRules: commandRuleRuntimes.includes(provider)
+        ? (agent.command_rules as CommandRules)
+        : null,
       subagents: [...subagents],
       mcpServers,
       mcpUnconfigured: mcpGrants.filter((m) => !configured(m)).map((m) => m.name),

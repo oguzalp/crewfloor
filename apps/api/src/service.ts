@@ -41,7 +41,7 @@ import {
   canTransition,
   classifyRequest,
   rememberable,
-  bashCommand,
+  requestCommand,
   commandShortcut,
   agentQuestions,
   checkAnswers,
@@ -454,7 +454,7 @@ export async function resolveApproval(
     }
     let rule: string | null = null;
     if (alwaysCommand) {
-      const command = bashCommand(request);
+      const command = requestCommand(request);
       rule = command ? commandShortcut(command) : null;
       if (!rule) throw new Error('This command cannot be allowed for good by its first word');
       if (!run.agentId) throw new Error('This run has no agent');

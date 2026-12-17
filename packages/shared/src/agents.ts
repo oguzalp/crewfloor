@@ -175,8 +175,11 @@ export const commandRulesSchema = z
   .strict();
 export type CommandRules = z.infer<typeof commandRulesSchema>;
 export const emptyCommandRules: CommandRules = { allow: [], deny: [] };
-/** Runtimes whose runs take command rules; Codex has no per-command allow list in exec mode. */
-export const commandRuleRuntimes: readonly Runtime[] = ['claude'];
+/** #120: runtimes with a shell, whose runs answer commands from the agent's rules (decide()). */
+export const commandRuleRuntimes: readonly Runtime[] = ['claude', 'codex', 'acp'];
+/** #120: whether a run has any command rule at all. */
+export const hasCommandRules = (rules: CommandRules | null | undefined) =>
+  !!rules && rules.allow.length + rules.deny.length > 0;
 /**
  * The `Bash(...)` rules a Claude run gets. With Run commands set to deny, Bash is removed and the
  * rules are ignored.

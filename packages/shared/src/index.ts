@@ -4,6 +4,7 @@ import { parse } from 'yaml';
 import { taskStatusSchema } from './task-sources';
 import type {
   AcpAgent,
+  CommandRules,
   ConnectionKind,
   Permissions,
   subagentSchema,
@@ -275,6 +276,8 @@ export interface RunInput extends Launch {
   maxDenials?: number;
   // #111: an unattended Claude run in auto mode: the classifier decides what would ask.
   autoReview?: boolean;
+  // #120: the agent's command rules, applied by decide() for every runtime with a shell.
+  commandRules?: CommandRules | null;
   // #114: the ACP agent an `acp` run launches.
   acpAgent?: AcpAgent | null;
 }

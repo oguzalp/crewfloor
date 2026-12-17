@@ -1,4 +1,10 @@
-import { acpAgents, type AcpAgent, type Permissions, type RunInput } from '@crewfloor/shared';
+import {
+  acpAgents,
+  type AcpAgent,
+  type CommandRules,
+  type Permissions,
+  type RunInput,
+} from '@crewfloor/shared';
 import { controlPlaneSecrets, resolveSecret, runnerConfig } from './config.js';
 
 /** #114: how Crewfloor launches one ACP agent. Code, never user input. */
@@ -17,7 +23,10 @@ type Level = 'allow' | 'ask' | 'deny';
  * also denied inside OpenCode. Reads stay quiet when the agent allows them. Platform tools
  * (`crewfloor_*`) are gated by the API, as for Claude and Codex.
  */
-export function opencodePermission(p: Permissions | undefined): Record<string, Level> {
+export function opencodePermission(
+  p: Permissions | undefined,
+  rules?: CommandRules | null,
+): Record<string, Level | Record<string, Level>> {
   const gate = (level: Level | undefined): Level => (level === 'deny' ? 'deny' : 'ask');
   const read: Level = p?.read === 'allow' ? 'allow' : gate(p?.read);
   return {
@@ -29,11 +38,28 @@ export function opencodePermission(p: Permissions | undefined): Record<string, L
     // A skill is instructions to read (#114 live test: OpenCode found the repository's skills).
     skill: read,
     edit: gate(p?.write),
-    bash: gate(p?.bash),
+    bash: shellRules(gate(p?.bash), p?.bash === 'deny' ? null : rules),
     webfetch: gate(p?.external),
     websearch: gate(p?.external),
     external_directory: 'ask',
     'crewfloor_*': 'allow',
+  };
+}
+
+/**
+ * #120: never-allow rules as OpenCode shell patterns after the default (last match wins), so they
+ * hold inside OpenCode too. Always-allow rules stay with Crewfloor: every call still asks, and
+ * decide() checks each part of a compound command before allowing it.
+ */
+function shellRules(
+  level: Level,
+  rules: CommandRules | null | undefined,
+): Level | Record<string, Level> {
+  if (!rules?.deny.length) return level;
+  const pattern = (rule: string) => (rule.endsWith(':*') ? `${rule.slice(0, -2)} *` : rule);
+  return {
+    '*': level,
+    ...Object.fromEntries(rules.deny.map((r) => [pattern(r), 'deny' as const])),
   };
 }
 
@@ -54,7 +80,7 @@ function opencodeEnv(input: RunInput): NodeJS.ProcessEnv {
     ...(input.model ? { model: input.model } : {}),
     share: 'disabled',
     autoupdate: false,
-    permission: opencodePermission(input.permissions),
+    permission: opencodePermission(input.permissions, input.commandRules),
   });
   return env;
 }

@@ -33,7 +33,7 @@ const deny = (reason: string) => answer('deny', reason);
  * `mcpGranted` is null when the run keeps the user's own MCP servers (agentless launches).
  */
 export async function preToolUse(
-  input: Pick<RunInput, 'permissions' | 'unattended' | 'autoReview'>,
+  input: Pick<RunInput, 'permissions' | 'unattended' | 'autoReview' | 'commandRules'>,
   context: AdapterContext,
   hookInput: { tool_name?: unknown; tool_input?: unknown },
   mcpGranted: ((toolName: string) => boolean) | null,
@@ -46,7 +46,7 @@ export async function preToolUse(
     return deny('This MCP tool is not granted to the agent in Crewfloor');
   }
   const request = { toolName, input: (hookInput.tool_input ?? {}) as Record<string, unknown> };
-  const { decision, reason } = decide(input.permissions, request);
+  const { decision, reason } = decide(input.permissions, request, input.commandRules);
   // Calls Crewfloor does not classify (TodoWrite, subagents, …) stay with Claude's own rules.
   if (decision !== 'deny' && !classifyRequest(request).length) return {};
   if (decision === 'allow')

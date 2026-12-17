@@ -1,6 +1,11 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import type { AgentAdapter, AdapterContext, RunInput } from '@crewfloor/shared';
+import {
+  hasCommandRules,
+  type AgentAdapter,
+  type AdapterContext,
+  type RunInput,
+} from '@crewfloor/shared';
 import { platformMcpServer, runnerConfig, providerEnvironment } from './config.js';
 import { codexMcpLaunch, codexPlatformConfig, verifyCodexMcp } from './codex-mcp.js';
 export const CODEX_TESTED_VERSION = '0.153.4';
@@ -159,6 +164,17 @@ export function codexEvent(
     return [{ type: 'error', data: { message: p.error?.message || 'Provider error' } }];
   return [];
 }
+/**
+ * #120: Codex runs sandboxed commands without asking under `on-request`, so Run commands and the
+ * command rules would not reach them. With rules, or Run commands not Allow, `untrusted` sends every
+ * command Codex does not know as safe to Crewfloor first. Launches without an agent keep `on-request`.
+ */
+export function codexApprovalPolicy(input: Pick<RunInput, 'permissions' | 'commandRules'>) {
+  if (!input.permissions) return 'on-request';
+  return hasCommandRules(input.commandRules) || input.permissions.bash !== 'allow'
+    ? 'untrusted'
+    : 'on-request';
+}
 export const codexAdapter: AgentAdapter = {
   capabilities: {
     launch: true,
@@ -232,7 +248,7 @@ export const codexAdapter: AgentAdapter = {
       const platform = platformMcpServer(input);
       const params = {
         cwd: input.path,
-        approvalPolicy: 'on-request',
+        approvalPolicy: codexApprovalPolicy(input),
         sandbox: 'workspace-write',
         ...(input.model ? { model: input.model } : {}),
         ...(input.instructions ? { developerInstructions: input.instructions } : {}),
@@ -266,7 +282,7 @@ export const codexAdapter: AgentAdapter = {
         threadId,
         input: [{ type: 'text', text: input.prompt }],
         cwd: input.path,
-        approvalPolicy: 'on-request',
+        approvalPolicy: codexApprovalPolicy(input),
         sandboxPolicy: {
           type: 'workspaceWrite',
           writableRoots: [input.path],

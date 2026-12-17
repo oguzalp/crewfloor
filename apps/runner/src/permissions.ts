@@ -15,12 +15,13 @@ export function describeAction(request: Record<string, unknown>) {
 export function withPermissions(
   permissions: RunInput['permissions'],
   context: AdapterContext,
+  rules?: RunInput['commandRules'],
 ): AdapterContext {
   return {
     ...context,
     approve: async (request) => {
       if (context.signal.aborted) return false;
-      const { decision, reason } = decide(permissions, request);
+      const { decision, reason } = decide(permissions, request, rules);
       // An unattended workflow never waits in the inbox: what would ask is refused, visibly.
       if (decision === 'ask' && context.unattended) {
         await context.emit('error', {
