@@ -7,6 +7,7 @@ const stopReasons: Record<string, string> = {
   loop_limit: 'The step went back more often than the loop limit allows.',
   max_depth: 'The workflow reached its hand-off limit.',
   agent_declined: 'The step sent the task to you instead of moving on.',
+  tests_gate: "The step finished, but its reported tests do not meet the step's test gate.",
   step_failed: 'The step could not finish.',
   budget: 'The step was stopped by its budget.',
   interrupted: 'The step was interrupted; it is never restarted by itself.',

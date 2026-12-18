@@ -2703,7 +2703,7 @@
         "tags": [
           "Runs"
         ],
-        "summary": "A run with its last 1000 events, usage and decided approvals",
+        "summary": "A run with its last 1000 events, usage, decided approvals and reported tests",
         "operationId": "getRunsId",
         "x-required-role": "viewer",
         "x-token-scope": "read",
@@ -4104,6 +4104,29 @@
                                 ]
                               }
                             },
+                            "require_tests": {
+                              "type": "object",
+                              "properties": {
+                                "min_coverage": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "allow_failed": {
+                                  "type": "boolean"
+                                },
+                                "suites": {
+                                  "maxItems": 20,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  }
+                                }
+                              },
+                              "additionalProperties": false
+                            },
                             "on_handoff": {
                               "anyOf": [
                                 {
@@ -4935,6 +4958,29 @@
                                   "questions"
                                 ]
                               }
+                            },
+                            "require_tests": {
+                              "type": "object",
+                              "properties": {
+                                "min_coverage": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "allow_failed": {
+                                  "type": "boolean"
+                                },
+                                "suites": {
+                                  "maxItems": 20,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  }
+                                }
+                              },
+                              "additionalProperties": false
                             },
                             "on_handoff": {
                               "anyOf": [

@@ -2284,3 +2284,22 @@ button.task-card .task-meta .badge {
   resize: none;
   padding: var(--space-1);
 }
+
+/* #10: test results the agent reported on a run. */
+.run-tests summary {
+  cursor: pointer;
+}
+.run-tests-passed strong {
+  color: var(--status-done-text);
+}
+.run-tests-failed strong {
+  color: var(--status-stopped-text);
+}
+.run-tests-failures {
+  margin: var(--space-1) 0 0 var(--space-3);
+  list-style: disc;
+}
+.run-tests-failures pre {
+  white-space: pre-wrap;
+  color: var(--faint);
+}

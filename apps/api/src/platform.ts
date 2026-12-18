@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql as dsql } from 'drizzle-orm';
 import {
   handoffSchema,
+  MAX_TEST_SUITES,
   platformCommentSchema,
+  reportTestsSchema,
   redact,
   reportProgressSchema,
   requestApprovalSchema,
@@ -72,6 +74,48 @@ export async function reportProgress(run: PlatformRun, raw: unknown) {
     ...body,
   });
   return { ok: true };
+}
+
+/**
+ * #10: one suite's test results. Reporting a suite again replaces it, so a re-run after a fix
+ * wins; a run holds at most MAX_TEST_SUITES suites.
+ */
+export async function reportTests(run: PlatformRun, raw: unknown) {
+  const body = reportTestsSchema.parse(redact(raw));
+  const row = {
+    passed: body.passed,
+    failed: body.failed,
+    skipped: body.skipped,
+    coverage: body.coverage ?? null,
+    failures: body.failures ?? [],
+    command: body.command ?? null,
+    durationMs: body.durationMs ?? null,
+    reportedAt: new Date(),
+  };
+  await db.transaction(async (tx) => {
+    // Serialises reports of one run, so the suite limit holds under parallel calls.
+    await tx.execute(dsql`SELECT 1 FROM runs WHERE id=${run.id} FOR UPDATE`);
+    const suites = await tx
+      .select({ suite: s.runTests.suite })
+      .from(s.runTests)
+      .where(eq(s.runTests.runId, run.id));
+    if (suites.length >= MAX_TEST_SUITES && !suites.some((x) => x.suite === body.suite))
+      throw new ConflictError(`A run can report at most ${MAX_TEST_SUITES} test suites`);
+    await tx
+      .insert(s.runTests)
+      .values({ runId: run.id, suite: body.suite, ...row })
+      .onConflictDoUpdate({ target: [s.runTests.runId, s.runTests.suite], set: row });
+  });
+  return { ok: true };
+}
+
+/** #10: a run's reported suites, oldest report first. */
+export async function runTests(runId: string) {
+  return db
+    .select()
+    .from(s.runTests)
+    .where(eq(s.runTests.runId, runId))
+    .orderBy(s.runTests.reportedAt);
 }
 
 /** A note on the run; on a tracker task it is also queued as a comment for the tracker. */

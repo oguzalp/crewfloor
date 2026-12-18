@@ -100,6 +100,7 @@ const stopTitles: Record<string, (step: string) => string> = {
   max_depth: (step) => `Hand-off limit reached before ${step}`,
   agent_declined: (step) => `${step} handed the task back to you`,
   agent_blocked: (step) => `${step} is blocked and needs you`,
+  tests_gate: (step) => `${step}: tests do not meet the gate`,
   budget: (step) => `${step} was stopped by its budget`,
   interrupted: (step) => `${step} was interrupted`,
 };
@@ -135,7 +136,9 @@ export async function escalate(
   const action =
     reason === 'interrupted'
       ? 'interrupted'
-      : ['loop_limit', 'max_depth', 'agent_declined', 'agent_blocked'].includes(reason)
+      : ['loop_limit', 'max_depth', 'agent_declined', 'agent_blocked', 'tests_gate'].includes(
+            reason,
+          )
         ? 'escalated'
         : 'step_failed';
   await askInbox(tx, inst.current_run_id, {

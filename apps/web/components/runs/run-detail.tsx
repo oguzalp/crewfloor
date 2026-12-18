@@ -15,6 +15,7 @@ import { RunPrompt } from './run-prompt';
 import { StepReportSection } from './step-report';
 import { RunSections } from './run-sections';
 import { DecidedApprovals, type DecidedApproval } from './decided-approvals';
+import { RunTests, type RunTestSuite } from './run-tests';
 import { Markdown } from '../ui/markdown';
 import { findProject } from '../shell/lib/snapshot';
 
@@ -30,6 +31,7 @@ export function RunDetail({ id }: { id: string }) {
     events: Row[];
     usage?: RunUsageSummary;
     approvals?: DecidedApproval[];
+    tests?: RunTestSuite[];
   } | null>(null);
 
   const [missing, setMissing] = useState<string | null>(null);
@@ -74,7 +76,7 @@ export function RunDetail({ id }: { id: string }) {
       </div>
     );
 
-  const { run, events, usage, approvals } = details;
+  const { run, events, usage, approvals, tests } = details;
   const projectName = findProject(snapshot, run.projectId)?.name || 'Project';
 
   return (
@@ -146,6 +148,7 @@ export function RunDetail({ id }: { id: string }) {
         )}
       </div>
       <DecidedApprovals approvals={approvals} />
+      <RunTests tests={tests} />
       {run.worktree && (
         <div className="worktree-path">
           <GitBranch size={14} />

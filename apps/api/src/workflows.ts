@@ -7,6 +7,7 @@ import {
   owesReport,
   reportLine,
   reviewTitle,
+  testsGateFailure,
   transitionSchema,
   verdictOfOutcome,
   type KillSwitch,
@@ -18,6 +19,7 @@ import { NotFoundError } from './agents.js';
 import { ConflictError } from './errors.js';
 import { recordedHandoff, stepReport } from './run-result.js';
 import { waitForChecks } from './workflow-merge.js';
+import { runTests } from './platform.js';
 import { FALLBACK_WAIT_MS } from './provider-limits.js';
 import {
   errorText,
@@ -107,13 +109,28 @@ async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) 
   const current = steps.find((x) => x.id === f.currentStepId)?.transition ?? null;
   // #106: structured output, then the platform `handoff` tool, then a status line in the answer.
   const handoff = await recordedHandoff(db, f.runId);
-  const report = f.status === 'completed' ? await stepReport(db, f.runId, current) : null;
+  let report = f.status === 'completed' ? await stepReport(db, f.runId, current) : null;
+  // #10: the run's reported tests, read only by a step that requires them.
+  const tests = current?.require_tests ? await runTests(f.runId) : [];
+  const gate =
+    current?.require_tests && report?.status === 'success'
+      ? testsGateFailure(current.require_tests, tests)
+      : null;
+  // A success that misses the tests gate is stored as failed, with the reason the next step reads.
+  if (report && gate)
+    report = { ...report, status: 'failed', warnings: [...report.warnings, gate] };
   const outcome = report?.status ?? null;
   // Kept before the switch so an escalating report (loop limit, max depth) is stored too (#59).
   if (report)
     await tx`UPDATE runs SET outcome=${outcome}, report=${tx.json(report)},
       verdict=${verdictOfOutcome(outcome)} WHERE id=${f.runId}`;
-  const next = nextStep(f, steps, { status: f.status, reason: f.reason, outcome, handoff });
+  const next = nextStep(f, steps, {
+    status: f.status,
+    reason: f.reason,
+    outcome,
+    handoff,
+    tests,
+  });
   // OpenRouter steps have no worktree; the first one a step reports is shared by later steps.
   if (f.worktree)
     await tx`UPDATE workflow_instances SET worktree=${f.worktree} WHERE id=${f.id} AND worktree IS NULL`;
@@ -301,7 +318,7 @@ export async function workflowToContinue(runId: string): Promise<Continued | nul
     JOIN workflow_steps s ON s.id = i.current_step_id
     JOIN runs r ON r.id = i.current_run_id AND r.input->>'stepId' = i.current_step_id::text
     WHERE i.current_run_id = ${runId} AND i.status IN ('waiting','escalated')
-      AND i.reason IN ('step_failed','interrupted','agent_declined','agent_blocked')`;
+      AND i.reason IN ('step_failed','interrupted','agent_declined','agent_blocked','tests_gate')`;
   if (!row) return null;
   const transition = transitionSchema.parse(row.transition);
   const line = owesReport(transition) ? reportLine(transition) : null;

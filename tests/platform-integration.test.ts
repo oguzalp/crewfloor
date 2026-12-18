@@ -194,6 +194,87 @@ describe.skipIf(!enabled)('Platform tools API on PostgreSQL (#47)', () => {
     expect(read.handoff).toContain('Patched the handler');
   });
 
+  it('report_tests stores one row per suite, replaces a repeat and caps the suites (#10)', async () => {
+    const { id, token: t } = await activeRun({ taskId: await task() });
+    const unit = { suite: 'unit', passed: 8, failed: 2, failures: [{ name: 'login 500s' }] };
+    expect((await post(id, 'report_tests', unit, t)).status).toBe(200);
+    expect(
+      (await post(id, 'report_tests', { ...unit, passed: 10, failed: 0, failures: [] }, t)).status,
+    ).toBe(200);
+    expect(
+      (await post(id, 'report_tests', { suite: 'unit', passed: -1, failed: 0 }, t)).status,
+    ).toBe(400);
+    const rows = await platform.runTests(id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      suite: 'unit',
+      passed: 10,
+      failed: 0,
+      failures: [],
+      coverage: null,
+    });
+    for (let i = 1; i < 20; i++)
+      expect(
+        (
+          await post(
+            id,
+            'report_tests',
+            { suite: `s${i}`, passed: 1, failed: 0, coverage: 75.5 },
+            t,
+          )
+        ).status,
+      ).toBe(200);
+    const over = await post(id, 'report_tests', { suite: 'one more', passed: 1, failed: 0 }, t);
+    expect(over.status).toBe(409);
+    expect((await platform.runTests(id)).find((r: any) => r.suite === 's1').coverage).toBe(75.5);
+  });
+
+  it('require_tests sends a successful step with failing tests back, and escalates without a route (#10)', async () => {
+    await agent();
+    const flow = async (develop: object) => {
+      const [w] =
+        await sql`INSERT INTO workflows(name,project_id,enabled) VALUES(${'Tests ' + randomUUID()},${projectId},true) RETURNING id`;
+      const steps = [
+        ['Develop', develop],
+        ['QA', { on_complete: { end: true } }],
+      ] as const;
+      for (const [i, [name, transition]] of steps.entries())
+        await sql`INSERT INTO workflow_steps(workflow_id,position,name,target_kind,target,prompt_template,transition) VALUES(${w.id},${i},${name},'role',${role},${name + ': {{handoff}}'},${sql.json(transition)})`;
+      const taskId = await task();
+      await workflows.startInstance(w.id, taskId);
+      const [run] = await sql`SELECT id FROM runs WHERE task_id=${taskId}`;
+      const { token: raw, hash } = token.mintPlatformToken();
+      await sql`UPDATE runs SET status='running', input=input || ${sql.json({ platformTokenHash: hash })} WHERE id=${run.id}`;
+      return { taskId, runId: run.id as string, raw };
+    };
+    const finish = async (runId: string) => {
+      await event(runId, 'status', { status: 'completed', worktree: '/wt/t' }, 1);
+      await sql`UPDATE runs SET updated_at=now() - interval '11 seconds' WHERE id=${runId}`;
+      await workflows.workflowTick();
+    };
+
+    const looped = await flow({
+      on_outcome: { success: { step: 'QA' }, failed: { back: 'Develop' } },
+      require_tests: {},
+    });
+    await post(looped.runId, 'report_tests', { suite: 'unit', passed: 3, failed: 1 }, looped.raw);
+    await post(looped.runId, 'handoff', { summary: 'Done', status: 'success' }, looped.raw);
+    await finish(looped.runId);
+    const [first] = await sql`SELECT outcome, report FROM runs WHERE id=${looped.runId}`;
+    expect(first.outcome).toBe('failed');
+    expect(first.report.warnings).toContain('Tests failed: unit (1)');
+    const [again] =
+      await sql`SELECT r.prompt FROM runs r WHERE r.task_id=${looped.taskId} AND r.id<>${looped.runId}`;
+    expect(again.prompt).toMatch(/^Develop:/);
+
+    const stuck = await flow({ on_complete: { step: 'QA' }, require_tests: {} });
+    await finish(stuck.runId);
+    const [inst] =
+      await sql`SELECT status, reason, error FROM workflow_instances WHERE task_id=${stuck.taskId}`;
+    expect(inst).toMatchObject({ status: 'escalated', reason: 'tests_gate' });
+    expect(inst.error).toMatch(/no test results/);
+  });
+
   it('request_approval waits in the inbox and resumes the run once decided', async () => {
     const { id, run } = await activeRun();
     const approvalId = randomUUID();
