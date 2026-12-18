@@ -2227,6 +2227,139 @@ button.task-card .task-meta .badge {
   pointer-events: none;
 }
 
+/* Workflow diagram (#129): read-only canvas of steps and routes. */
+.flow-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.flow-layout:has(> aside) {
+  grid-template-columns: minmax(0, 1fr) 340px;
+}
+@media (max-width: 900px) {
+  .flow-layout:has(> aside) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.flow-canvas {
+  height: clamp(420px, 70vh, 820px);
+  --xy-background-color: var(--bg);
+  --xy-background-pattern-dots-color: var(--line2);
+  --xy-controls-button-background-color: var(--panel);
+  --xy-controls-button-background-color-hover: var(--panel2);
+  --xy-controls-button-color: var(--muted);
+  --xy-controls-button-color-hover: var(--text);
+  --xy-controls-button-border-color: var(--line);
+  --xy-controls-box-shadow: var(--shadow-md);
+}
+.flow-canvas .react-flow__node-step {
+  pointer-events: all !important;
+}
+.flow-canvas .react-flow__edge {
+  pointer-events: none;
+}
+.flow-handle {
+  opacity: 0;
+  pointer-events: none;
+}
+.flow-node {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    border-color 120ms,
+    box-shadow 120ms;
+}
+.flow-node:hover,
+.flow-node.flow-selected {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-md);
+}
+.flow-node:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.flow-node.flow-visited {
+  border-color: var(--accent);
+  border-width: 2px;
+}
+.flow-node.flow-current {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.flow-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--panel2);
+  color: var(--muted);
+}
+.flow-current .flow-icon {
+  background: color-mix(in srgb, var(--accent-ink) 18%, transparent);
+  color: inherit;
+}
+.flow-badge {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-2xs);
+  line-height: 18px;
+}
+.flow-current .flow-badge {
+  border-color: currentColor;
+}
+.flow-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-pill);
+  background: var(--panel2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.flow-pill.flow-visited {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.flow-pill-escalate {
+  border-style: dashed;
+  border-color: var(--status-waiting);
+}
+.flow-edge-label {
+  position: absolute;
+  padding: 1px var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  font-size: var(--text-2xs);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.flow-tone-success {
+  color: var(--status-done-text);
+}
+.flow-tone-failed {
+  color: var(--status-stopped-text);
+}
+.flow-tone-blocked {
+  color: var(--status-waiting-text);
+}
+.flow-tone-neutral {
+  color: var(--muted);
+}
+
 /* Switch (#189): instant on/off settings. */
 .switch {
   position: relative;

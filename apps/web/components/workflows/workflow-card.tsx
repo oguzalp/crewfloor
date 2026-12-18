@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import Link from 'next/link';
+import { ChevronRight, Network } from 'lucide-react';
 import { Switch } from '../ui/switch';
 import { useWorkspace } from '../shell/workspace';
 import { cn } from '../ui/utils';
@@ -8,6 +9,7 @@ import { WorkflowActions } from './workflow-actions';
 import { InstancesTable, OPEN, type InstanceRow } from './instances-table';
 import { triggerSummary, type WorkflowRow } from './workflow-form';
 import { findProject } from '../shell/lib/snapshot';
+import { stepSubtitle } from './step-summary';
 
 type Row = Record<string, any>;
 
@@ -56,6 +58,12 @@ export function WorkflowCard(props: {
           {w.name}
         </button>
         <span className="text-sm text-muted">{triggerSummary(w, props.sources)}</span>
+        <Link
+          href={`/workflows/${w.id}`}
+          className="flex items-center gap-1 text-sm text-accent hover:underline"
+        >
+          <Network size={14} aria-hidden /> Diagram
+        </Link>
         {/* One control for the state (#189): the switch, with its word next to it. */}
         <span className="ml-auto flex items-center gap-2 text-sm text-muted">
           <WorkflowActions workflow={w} ran={instances.length > 0} onChanged={props.onChanged} />
@@ -96,13 +104,7 @@ export function WorkflowCard(props: {
             >
               {s.name}
               <span className="text-xs font-normal opacity-70">
-                {s.targetKind === 'merge_gate'
-                  ? mergeSummary(findProject(snapshot, w.projectId))
-                  : s.targetKind === 'branch'
-                    ? `Label: ${s.transition.on_label?.label ?? ''}`
-                    : s.targetKind === 'role'
-                      ? s.target
-                      : (snapshot.agents.find((a) => a.id === s.target)?.name ?? 'agent')}
+                {stepSubtitle(s, snapshot.agents, findProject(snapshot, w.projectId))}
               </span>
             </span>
           </li>
@@ -121,8 +123,3 @@ export function WorkflowCard(props: {
     </article>
   );
 }
-
-const mergeSummary = (project?: Record<string, any>) =>
-  project
-    ? `${project.mergePolicy === 'human' ? 'asks first' : 'auto after review'} · ${project.mergeMethod}`
-    : 'merge';

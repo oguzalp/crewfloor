@@ -8,11 +8,12 @@ import { useWorkspace } from '../shell/workspace';
 import { label } from '../shell/lib/format';
 import { EditorField } from '../agents/editor-field';
 import { issuesByField } from '../agents/agent-form';
-import { newStep, rolePick, validateForm, workflowToForm } from './workflow-form';
+import { newStep, rolePick, swapSteps, validateForm, workflowToForm } from './workflow-form';
 import type { WorkflowForm, WorkflowRow } from './workflow-form';
 import { StepEditor } from './workflow-step-editor';
 import { SelectField } from '../ui/select-field';
 import { UnattendedField } from './unattended-field';
+import { useFocusStep } from './use-focus-step';
 
 /** DESIGN "Workflows": create (`workflow: null`) or edit one workflow, validated by the shared contract. */
 export function WorkflowEditor(props: {
@@ -20,8 +21,10 @@ export function WorkflowEditor(props: {
   sources: Record<string, any>[];
   onClose: () => void;
   onSaved: () => Promise<void>;
+  focusStep?: number; // #129: open scrolled to this step
 }) {
   const { workflow, onClose } = props;
+  useFocusStep(props.focusStep);
   const { snapshot, request, selectedProject } = useWorkspace();
   const [form, setForm] = useState<WorkflowForm>(() =>
     workflowToForm(workflow, selectedProject ?? snapshot.projects[0]?.id ?? ''),
@@ -36,11 +39,7 @@ export function WorkflowEditor(props: {
   const labels = [...new Set(snapshot.tasks.flatMap((t) => t.labels ?? []))].sort();
   const setStep = (i: number, patch: Partial<WorkflowStep>) =>
     set({ steps: form.steps.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
-  const move = (i: number, delta: -1 | 1) => {
-    const steps = [...form.steps];
-    [steps[i], steps[i + delta]] = [steps[i + delta], steps[i]];
-    set({ steps });
-  };
+  const move = (i: number, delta: -1 | 1) => set({ steps: swapSteps(form.steps, i, delta) });
 
   const save = async () => {
     const { body, errors: refused } = validateForm(form);

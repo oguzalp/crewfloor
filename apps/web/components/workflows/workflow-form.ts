@@ -50,6 +50,13 @@ export const newStep = (n: number): WorkflowStep => ({
   approvalBefore: false,
 });
 
+/** Moves step `i` one place up (-1) or down (1). */
+export function swapSteps<T>(steps: T[], i: number, delta: -1 | 1) {
+  const next = [...steps];
+  [next[i], next[i + delta]] = [next[i + delta]!, next[i]!];
+  return next;
+}
+
 export function workflowToForm(w: WorkflowRow | null, projectId: string): WorkflowForm {
   if (!w)
     return {

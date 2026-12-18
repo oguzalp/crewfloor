@@ -13,6 +13,8 @@ export type InstanceRow = {
   status: string;
   reason: string | null;
   loops: Record<string, number>;
+  /** In order; the diagram (#129) draws the path from them. */
+  handoffs?: { toStepId: string | null; reason: string }[];
 };
 export const OPEN = ['running', 'waiting', 'escalated'];
 
