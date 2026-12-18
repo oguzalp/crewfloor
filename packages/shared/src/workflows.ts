@@ -137,7 +137,7 @@ export const workflowStepSchema = z.object({
   // `on_label.yes` or `.no` by the task's labels at the moment it is reached.
   targetKind: z.enum(['agent', 'role', 'merge_gate', 'branch']),
   // An agent id for 'agent', a role name for 'role'.
-  target: z.string().trim().min(1).max(100),
+  target: z.string().trim().min(1, 'Choose who runs this step').max(100),
   promptTemplate: z.string().trim().max(30000),
   transition: transitionSchema,
   approvalBefore: z.boolean().default(false),

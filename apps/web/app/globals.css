@@ -2394,15 +2394,20 @@ button.task-card .task-meta .badge {
   border-style: dashed;
   border-color: var(--status-waiting);
 }
-.flow-edge-label {
+.flow-edge-tools {
   position: absolute;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  pointer-events: none;
+}
+.flow-edge-label {
   padding: 1px var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
   background: var(--panel);
   font-size: var(--text-2xs);
   white-space: nowrap;
-  pointer-events: none;
 }
 .flow-tone-success {
   color: var(--status-done-text);
@@ -2415,6 +2420,92 @@ button.task-card .task-meta .badge {
 }
 .flow-tone-neutral {
   color: var(--muted);
+}
+
+/* Workflow canvas editing (#133). */
+.flow-layout-edit:has(> aside) {
+  grid-template-columns: minmax(0, 1fr) 380px;
+}
+.flow-layout-edit > aside {
+  max-height: clamp(420px, 70vh, 820px);
+  overflow: auto;
+}
+.flow-editing .react-flow__node-step {
+  cursor: grab;
+}
+.flow-editing .react-flow__edge {
+  pointer-events: all;
+  cursor: pointer;
+}
+.flow-editing .flow-edge-tools {
+  pointer-events: all;
+}
+.flow-edge-insert {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  color: var(--muted);
+  opacity: 0.55;
+}
+.flow-edge-insert:hover,
+.flow-edge-insert:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+  opacity: 1;
+  outline: none;
+}
+.flow-editing .flow-handle-in.react-flow__handle {
+  opacity: 1;
+  pointer-events: all;
+  width: 40%;
+  height: 8px;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-pill);
+  background: var(--accent-dim);
+}
+.flow-node.flow-warning {
+  border-color: var(--status-waiting);
+  border-style: dashed;
+}
+.flow-slots {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  display: flex;
+  gap: var(--space-1);
+  transform: translate(-50%, 55%);
+}
+.flow-slot {
+  position: relative;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  font-size: var(--text-2xs);
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: crosshair;
+}
+.flow-slot:hover {
+  border-color: var(--accent);
+}
+/* The whole chip starts a connection: the handle covers it. */
+.flow-slot-handle.react-flow__handle {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  transform: none;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  cursor: crosshair;
 }
 
 /* Switch (#189): instant on/off settings. */
