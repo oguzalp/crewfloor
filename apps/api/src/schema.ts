@@ -193,6 +193,26 @@ export const approvals = pgTable('approvals', {
   // #13: null for automatic refusals and for decisions made before it was recorded.
   decidedBy: uuid('decided_by'),
 });
+// #10: one row per suite an agent reported with `report_tests`; a repeated suite replaces its row.
+export const runTests = pgTable(
+  'run_tests',
+  {
+    id: id(),
+    runId: uuid('run_id')
+      .notNull()
+      .references(() => runs.id, { onDelete: 'cascade' }),
+    suite: text('suite').notNull(),
+    passed: integer('passed').notNull(),
+    failed: integer('failed').notNull(),
+    skipped: integer('skipped').notNull().default(0),
+    coverage: numeric('coverage', { precision: 5, scale: 2, mode: 'number' }),
+    failures: jsonb('failures').$type<{ name: string; message?: string }[]>().notNull().default([]),
+    command: text('command'),
+    durationMs: integer('duration_ms'),
+    reportedAt: timestamp('reported_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique().on(t.runId, t.suite)],
+);
 export const commands = pgTable('commands', {
   id: id(),
   runId: uuid('run_id'),

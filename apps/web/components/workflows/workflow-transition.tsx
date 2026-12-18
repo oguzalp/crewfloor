@@ -4,6 +4,7 @@ import { EditorField } from '../agents/editor-field';
 import { decodeTarget, encodeTarget } from './workflow-form';
 import { SelectField } from '../ui/select-field';
 import { ReportFields } from './workflow-report-fields';
+import { TestsGateFields } from './workflow-tests-gate';
 
 function TargetSelect(props: {
   label: string;
@@ -161,6 +162,7 @@ export function TransitionFields({
         )}
       </div>
       {mode === 'status' && t.on_outcome && <ReportFields transition={t} set={set} />}
+      {step.targetKind !== 'merge_gate' && <TestsGateFields transition={t} set={set} />}
     </div>
   );
 }

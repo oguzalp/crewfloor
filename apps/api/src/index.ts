@@ -43,6 +43,7 @@ import { continueInWorkflow, workflowToContinue } from './workflows.js';
 import { applyRevertReport } from './workflow-merge.js';
 import { batchRoutes } from './batch-routes.js';
 import { platformRoutes } from './platform-routes.js';
+import { runTests } from './platform.js';
 import { apiTokenRoutes } from './api-token-routes.js';
 import { doctorRoutes } from './doctor-routes.js';
 import { externalSessionRoutes } from './external-session-routes.js';
@@ -255,6 +256,7 @@ app.get('/api/v1/runs/:id', async (req, res) => {
     events: events.reverse(),
     usage: await runUsageSummary(id),
     approvals: await decidedApprovals(id),
+    tests: await runTests(id),
   });
 });
 app.get('/api/v1/metrics/agents', async (req, res) => {

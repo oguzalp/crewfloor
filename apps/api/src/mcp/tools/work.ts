@@ -4,6 +4,7 @@ import { db, sql } from '../../db.js';
 import { NotFoundError } from '../../agents.js';
 import { finalAnswer, handoffFor } from '../../run-result.js';
 import { runUsageSummary } from '../../usage.js';
+import { runTests } from '../../platform.js';
 
 const ANSWER_MAX = 3000;
 
@@ -74,12 +75,13 @@ export async function getRun({ run_id }: ExternalToolArgs<'get_run'>) {
       r.created_at, r.updated_at
     FROM runs r LEFT JOIN agents a ON a.id = r.agent_id WHERE r.id = ${run_id}`;
   if (!run) throw new NotFoundError('Run not found');
-  const [[approval], events, usage] = await Promise.all([
+  const [[approval], events, usage, tests] = await Promise.all([
     sql`SELECT id, coalesce(request->>'title', request->>'toolName', 'Request') AS question
       FROM approvals WHERE run_id = ${run_id} AND decision IS NULL ORDER BY created_at LIMIT 1`,
     sql<{ type: AgentEvent['type']; data: Record<string, unknown>; at: Date }[]>`
       SELECT type, data, at FROM events WHERE run_id = ${run_id} ORDER BY cursor DESC LIMIT 50`,
     runUsageSummary(run_id),
+    runTests(run_id),
   ]);
   const { reply, ...rest } = run;
   const answer = reply || (await finalAnswer(db, run_id, ANSWER_MAX));
@@ -90,5 +92,14 @@ export async function getRun({ run_id }: ExternalToolArgs<'get_run'>) {
     // Only reported usage counts; no report is `unknown`, never 0.
     usage: { status: usage.status, cost_usd: usage.costUsd ?? 'unknown' },
     events: events.reverse().map((e) => ({ ...e, data: boundEventData(e.type, e.data) })),
+    // #10: what the agent reported with `report_tests`, one entry per suite.
+    tests: tests.map((t) => ({
+      suite: t.suite,
+      passed: t.passed,
+      failed: t.failed,
+      skipped: t.skipped,
+      coverage: t.coverage,
+      failures: t.failures.slice(0, 10),
+    })),
   };
 }

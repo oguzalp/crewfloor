@@ -56,6 +56,32 @@ function registerReporting(server: McpServer, call: Call) {
     guarded((args) => call('report_progress', args)),
   );
   tool(
+    'report_tests',
+    {
+      description:
+        "Report one test suite's results after you ran it: copy the counts your test runner printed, never estimate. Call once per suite; reporting the same suite again replaces it (report again after a fix). A workflow step may require these results before it goes on",
+      inputSchema: {
+        suite: z.string().describe('Suite name, for example "unit" or "e2e"'),
+        passed: z.number().int().min(0),
+        failed: z.number().int().min(0),
+        skipped: z.number().int().min(0).optional(),
+        coverage: z.number().min(0).max(100).optional().describe('Line coverage in percent'),
+        failures: z
+          .array(z.object({ name: z.string(), message: z.string().optional() }))
+          .optional()
+          .describe('Failing tests, at most 50'),
+        command: z.string().optional().describe('The command you ran'),
+        duration_ms: z.number().int().min(0).optional(),
+      },
+    },
+    guarded(({ duration_ms, ...rest }) =>
+      call('report_tests', {
+        ...rest,
+        ...(duration_ms !== undefined ? { durationMs: duration_ms } : {}),
+      }),
+    ),
+  );
+  tool(
     'comment',
     {
       description: "Comment on the task (also posted to the task's tracker, if it has one)",

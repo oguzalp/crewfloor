@@ -17,6 +17,28 @@ export const reportProgressSchema = z
   .object({ text: text(2000), percent: z.number().int().min(0).max(100).optional() })
   .strict();
 
+/** #10: one test suite's results, as the agent's test runner printed them. */
+export const reportTestsSchema = z
+  .object({
+    suite: text(100),
+    passed: z.number().int().min(0),
+    failed: z.number().int().min(0),
+    skipped: z.number().int().min(0).default(0),
+    coverage: z.number().min(0).max(100).optional(),
+    failures: z
+      .array(
+        z.object({ name: text(300), message: z.string().trim().max(2000).optional() }).strict(),
+      )
+      .max(50)
+      .optional(),
+    command: text(500).optional(),
+    durationMs: z.number().int().min(0).optional(),
+  })
+  .strict();
+export type ReportTests = z.infer<typeof reportTestsSchema>;
+/** At most this many suites per run; reporting a suite again replaces it. */
+export const MAX_TEST_SUITES = 20;
+
 export const platformCommentSchema = z.object({ text: text(4000) }).strict();
 
 const reportList = z.array(text(500)).max(20);

@@ -309,7 +309,8 @@ The `TaskSource` contract (#34, see Part 1 _Task sources_) with `list`, `get`, `
 ### Workflows and hand-offs (F2)
 
 - A **workflow** is data: ordered steps, each with a role or agent, a transition condition (e.g. tests green, review verdict), a loop limit (default 3) and optional approval points.
-- The **platform MCP server** is given to every agent: `read_task`, `report_progress`, `comment`, `handoff`, `assign_task`, `request_approval`.
+- The **platform MCP server** is given to every agent: `read_task`, `report_progress`, `report_tests`, `comment`, `handoff`, `assign_task`, `request_approval`.
+- Test results (#10): `report_tests {suite, passed, failed, skipped?, coverage?, failures?, command?, durationMs?}` upserts `run_tests` (`0074_run_tests`, unique `(run_id, suite)`, at most 20 suites per run, 409 above). `GET /api/v1/runs/:id` and the external `get_run` return them. A transition's `require_tests {min_coverage?, allow_failed?, suites?}` is checked by the pure `testsGateFailure()` inside `nextStep()` when a step would go on with success: `advance()` stores the miss as a `failed` report with the reason in `warnings`, the failed route runs, and a step with no failed route escalates as `tests_gate`.
 - `handoff` ends the current run and makes the worker open the next step's run for the target agent. Task checkout is atomic: one task, one active run.
 - When the loop limit or hand-off depth is exceeded, the workflow stops and escalates to a human.
 - Example: Developer → QA → open PR → Senior review → merge gate (automatic or human per project policy). A failed QA or review returns to the Developer with the findings.

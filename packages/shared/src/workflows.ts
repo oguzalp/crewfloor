@@ -53,6 +53,44 @@ export const DEFAULT_OUTCOME_WORDS = {
   blocked: ['blocked', 'needs info'],
 } as const satisfies Required<OutcomeWords>;
 
+/** #10: what a step's reported tests must show before a successful step goes on. */
+export const requireTestsSchema = z
+  .object({
+    min_coverage: z.number().min(0).max(100).optional(),
+    allow_failed: z.boolean().optional(),
+    suites: z.array(z.string().trim().min(1).max(100)).max(20).optional(),
+  })
+  .strict();
+export type RequireTests = z.infer<typeof requireTestsSchema>;
+/** One suite as a run reported it (`report_tests`), the part a gate reads. */
+export type TestSuiteResult = {
+  suite: string;
+  passed: number;
+  failed: number;
+  skipped: number;
+  coverage: number | null;
+};
+
+/** #10: why the reported tests do not meet the gate, or null when they do. */
+export function testsGateFailure(gate: RequireTests, tests: readonly TestSuiteResult[]) {
+  if (!tests.length) return 'The step reported no test results (report_tests)';
+  const named = (gate.suites ?? []).filter(
+    (name) => !tests.some((t) => t.suite.toLowerCase() === name.toLowerCase()),
+  );
+  if (named.length) return `No test results for ${named.map((n) => `"${n}"`).join(', ')}`;
+  const failing = tests.filter((t) => t.failed > 0);
+  if (failing.length && !gate.allow_failed)
+    return `Tests failed: ${failing.map((t) => `${t.suite} (${t.failed})`).join(', ')}`;
+  if (gate.min_coverage !== undefined) {
+    const low = tests.filter((t) => t.coverage === null || t.coverage < gate.min_coverage!);
+    if (low.length)
+      return `Coverage under ${gate.min_coverage}%: ${low
+        .map((t) => `${t.suite} (${t.coverage === null ? 'not reported' : `${t.coverage}%`})`)
+        .join(', ')}`;
+  }
+  return null;
+}
+
 // `on_handoff` applies when the step run called the platform `handoff` tool (#47).
 export const transitionSchema = z
   .object({
@@ -71,6 +109,8 @@ export const transitionSchema = z
       .optional(),
     // #106: a successful report with any of these lists waits for a person before it goes on.
     review_if: z.array(z.enum(reportListNames)).max(3).optional(),
+    // #10: a step that would go on with success needs the run's `report_tests` results to pass.
+    require_tests: requireTestsSchema.optional(),
     on_handoff: targetSchema.optional(),
     // #27: only on a `branch` step; `yes` when the task has the label (case-insensitive).
     on_label: z
@@ -168,7 +208,10 @@ export const workflowSchema = z
         });
       if (
         s.targetKind === 'merge_gate' &&
-        (s.approvalBefore || owesReport(s.transition) || s.transition.review_if?.length)
+        (s.approvalBefore ||
+          owesReport(s.transition) ||
+          s.transition.review_if?.length ||
+          s.transition.require_tests)
       )
         c.addIssue({
           code: 'custom',
@@ -410,6 +453,8 @@ export type StepOutcome = {
   handoff?: { toStep?: string } | null;
   // #27: a branch step's result, whether the task has its label.
   label?: boolean;
+  // #10: the run's `report_tests` results, read by `require_tests`.
+  tests?: readonly TestSuiteResult[];
 };
 type Counters = { stepId: string; loops: Record<string, number>; depth: number };
 export type NextStep =
@@ -417,7 +462,13 @@ export type NextStep =
   | { kind: 'end' }
   | ({
       kind: 'escalate';
-      reason: 'loop_limit' | 'max_depth' | 'step_failed' | 'agent_declined' | 'agent_blocked';
+      reason:
+        | 'loop_limit'
+        | 'max_depth'
+        | 'step_failed'
+        | 'agent_declined'
+        | 'agent_blocked'
+        | 'tests_gate';
       error?: string;
     } & Counters)
   | { kind: 'wait'; reason: 'step_failed' | 'budget' | 'interrupted' }
@@ -458,6 +509,18 @@ export function nextStep(state: FlowState, steps: FlowStep[], outcome: StepOutco
       depth: state.depth,
     };
   let target: Target;
+  const gateFailure = () =>
+    transition.require_tests && outcome.status === 'completed'
+      ? testsGateFailure(transition.require_tests, outcome.tests ?? [])
+      : null;
+  const testsEscalation = (error: string): NextStep => ({
+    kind: 'escalate',
+    reason: 'tests_gate',
+    error,
+    stepId: state.currentStepId,
+    loops: state.loops,
+    depth: state.depth,
+  });
   const toStep = outcome.handoff?.toStep;
   if (transition.on_label) {
     target = outcome.label ? transition.on_label.yes : transition.on_label.no;
@@ -476,12 +539,16 @@ export function nextStep(state: FlowState, steps: FlowStep[], outcome: StepOutco
           `(${[...w.success, ...w.failed, ...w.blocked].join(', ')})`,
       );
     }
-    const chosen =
-      status === 'blocked'
+    // #10: a success whose tests miss the gate takes the failed route, so the fix loop runs.
+    const gate = status === 'success' ? gateFailure() : null;
+    const chosen = gate
+      ? (transition.on_outcome?.failed ?? transition.on_verdict?.fail)
+      : status === 'blocked'
         ? transition.on_outcome?.blocked
         : transition.on_outcome
           ? transition.on_outcome[status]
           : transition.on_verdict![verdictOfOutcome(status)!];
+    if (gate && !chosen) return testsEscalation(gate);
     if (!chosen)
       return {
         kind: 'escalate',
@@ -491,8 +558,11 @@ export function nextStep(state: FlowState, steps: FlowStep[], outcome: StepOutco
         depth: state.depth,
       };
     target = chosen;
-  } else if (transition.on_complete) target = transition.on_complete;
-  else return stay('The step has no transition for a completed run');
+  } else if (transition.on_complete) {
+    const gate = gateFailure();
+    if (gate) return testsEscalation(gate);
+    target = transition.on_complete;
+  } else return stay('The step has no transition for a completed run');
   if ('end' in target) return { kind: 'end' };
   if ('escalate' in target)
     return {

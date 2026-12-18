@@ -52,7 +52,7 @@ async function connect(replies: Reply[]) {
 }
 
 describe('platform MCP server tools (fake API)', () => {
-  it('lists the seven tools', async () => {
+  it('lists the eight tools', async () => {
     const { client } = await connect([]);
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
@@ -62,6 +62,7 @@ describe('platform MCP server tools (fake API)', () => {
       'propose_plan',
       'read_task',
       'report_progress',
+      'report_tests',
       'request_approval',
     ]);
   });
@@ -99,6 +100,13 @@ describe('platform MCP server tools (fake API)', () => {
       ['report_progress', { text: 'Half', percent: 50 }],
       ['comment', { text: 'Note' }],
     ]);
+  });
+
+  it('maps report_tests arguments to the API body (#10)', async () => {
+    const { call, calls } = await connect([]);
+    await call('report_tests', { suite: 'unit', passed: 3, failed: 1, duration_ms: 120 });
+    expect(calls[0].url.split('/').at(-1)).toBe('report_tests');
+    expect(calls[0].body).toEqual({ suite: 'unit', passed: 3, failed: 1, durationMs: 120 });
   });
 
   it('records a hand-off and surfaces a second one as an error', async () => {
