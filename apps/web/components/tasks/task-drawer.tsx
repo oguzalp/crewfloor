@@ -53,6 +53,8 @@ export function TaskDrawer({ task, onClose }: { task: Row | null; onClose: () =>
       open={!!task}
       onOpenChange={(v) => !v && onClose()}
       title={task?.title ?? 'Task'}
+      size="lg"
+      resizeKey="task"
       description={task ? (taskKey(task) ?? `TASK · ${short(task.id)}`) : undefined}
     >
       {task && (

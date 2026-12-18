@@ -99,9 +99,13 @@ export function ImportDrawer({ open, onClose }: { open: boolean; onClose: () => 
       open={open}
       onOpenChange={(v) => !v && onClose()}
       title="Import from a tracker"
+      size="lg"
+      resizeKey="import"
       description="Picked items stay in sync with the tracker."
     >
-      <Trackers />
+      <div className="drawer-body">
+        <Trackers />
+      </div>
     </Drawer>
   );
 }

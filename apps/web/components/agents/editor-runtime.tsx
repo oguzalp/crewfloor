@@ -47,7 +47,7 @@ export function RuntimeSection({ form, set, errors }: SectionProps) {
       <div
         role="radiogroup"
         aria-label="Runtime"
-        className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-4"
+        className="mb-4 grid grid-cols-2 gap-2 @2xl:grid-cols-4"
       >
         {(Object.keys(runtimes) as Runtime[]).map((r) => (
           <button
@@ -72,7 +72,7 @@ export function RuntimeSection({ form, set, errors }: SectionProps) {
         ))}
       </div>
       {form.runtime === 'acp' && <AcpAgentField form={form} set={set} errors={errors} />}
-      <div className="form-row">
+      <div className="form-grid">
         <EditorField
           label="Connection"
           error={errors.connectionId}

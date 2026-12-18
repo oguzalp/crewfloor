@@ -17,7 +17,7 @@ export function ImportResults({
   onToggle: (externalId: string) => void;
 }) {
   return (
-    <fieldset className="skill-choices check-list">
+    <fieldset className="skill-choices import-results">
       <legend>Results</legend>
       {tasks.map((t) => (
         <label key={t.externalId}>

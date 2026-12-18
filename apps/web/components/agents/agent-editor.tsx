@@ -98,6 +98,8 @@ export function AgentEditor({ agent, onClose }: { agent: AgentRow | null; onClos
       open
       onOpenChange={(open) => !open && onClose()}
       title={agent ? agent.name : 'New agent'}
+      size="lg"
+      resizeKey="agent-editor"
       description={retired ? 'Retired agents are read-only.' : undefined}
     >
       <nav aria-label="Editor sections" className="flex flex-wrap gap-3 px-6 pt-4 text-sm">

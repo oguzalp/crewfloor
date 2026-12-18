@@ -148,7 +148,7 @@ export function StepEditor(props: StepProps) {
           hint="Placeholders: {{task.title}}, {{task.description}}, {{task.url}}, {{handoff}} (the previous step's summary)"
         >
           <MarkdownEditor
-            rows={4}
+            rows={8}
             value={step.promptTemplate}
             onChange={(e) => onChange({ promptTemplate: e.target.value })}
           />

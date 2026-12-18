@@ -1147,13 +1147,61 @@ button.task-card .task-meta .badge {
 .drawer-content {
   position: fixed;
   inset: 0 0 0 auto;
-  width: min(640px, 100vw);
+  width: min(var(--drawer-width), 100vw);
   height: 100vh;
   background: var(--panel);
   border-left: 1px solid var(--line);
   box-shadow: var(--shadow-md);
-  overflow: auto;
+  overflow: hidden;
   z-index: 90;
+}
+.drawer-content.drawer-lg {
+  width: min(var(--drawer-width-lg), 100vw);
+}
+/* The scroller is inside, so the resize handle stays put while content scrolls (#130). */
+.drawer-scroll {
+  height: 100%;
+  overflow: auto;
+  container-type: inline-size;
+}
+/* Padded body for drawer content that is not one .dialog-form. */
+.drawer-body {
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.drawer-body .dialog-form {
+  padding: 0;
+}
+.resize-handle {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 2;
+}
+.resize-handle::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: transparent;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+.resize-handle:hover::after,
+.resize-handle:focus-visible::after,
+.resize-handle[data-dragging]::after {
+  background: var(--accent);
+}
+.resize-handle:focus-visible {
+  outline: none;
+}
+@media (max-width: 719px) {
+  .resize-handle {
+    display: none;
+  }
 }
 .dialog-overlay {
   position: fixed;
@@ -1223,6 +1271,15 @@ button.task-card .task-meta .badge {
 }
 .form-row > .field {
   flex: 1;
+  min-width: 0;
+}
+/* Wraps to as many columns as fit, so a row of four never overflows a narrow drawer (#130). */
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  column-gap: var(--space-5);
+}
+.form-grid > .field {
   min-width: 0;
 }
 .dialog-actions {

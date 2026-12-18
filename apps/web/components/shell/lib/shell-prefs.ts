@@ -13,6 +13,8 @@ export type ShellPrefs = {
   /** Chat keeps its own choice and starts with the panel hidden: the thread needs the width. */
   chatPanelOpen: boolean;
   orgView: 'tree' | 'departments';
+  /** Widths in px the user dragged drawers and the side panel to (#130), by resize key. */
+  widths: Record<string, number>;
 };
 const KEY = 'crewfloor-shell';
 const DEFAULTS: ShellPrefs = {
@@ -20,6 +22,7 @@ const DEFAULTS: ShellPrefs = {
   panelOpen: true,
   chatPanelOpen: false,
   orgView: 'tree',
+  widths: {},
 };
 
 let current: ShellPrefs | null = null;
@@ -28,7 +31,9 @@ const listeners = new Set<() => void>();
 function read(): ShellPrefs {
   if (current) return current;
   try {
-    current = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+    const saved = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+    if (typeof saved.widths !== 'object' || saved.widths === null) saved.widths = {};
+    current = saved;
   } catch {
     current = DEFAULTS;
   }
@@ -57,6 +62,14 @@ export function useShellPrefs(): ShellPrefs {
     read,
     () => DEFAULTS,
   );
+}
+
+/** Saves the width for `key`; null forgets it so the default width applies again. */
+export function setSavedWidth(key: string, width: number | null) {
+  const widths = { ...read().widths };
+  if (width === null) delete widths[key];
+  else widths[key] = width;
+  setShellPref({ widths });
 }
 
 const panelKey = (pathname: string | null) =>
