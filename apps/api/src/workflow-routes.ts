@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { and, asc, eq, inArray, isNull, notInArray, sql as dsql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql as dsql } from 'drizzle-orm';
 import { workflowSchema, type WorkflowInput } from '@crewfloor/shared';
 import { db, type Tx } from './db.js';
 import * as s from './schema.js';
@@ -20,7 +20,13 @@ async function getWorkflow(id: string) {
     .from(s.workflowSteps)
     .where(eq(s.workflowSteps.workflowId, id))
     .orderBy(asc(s.workflowSteps.position));
-  return { ...workflow, steps };
+  return {
+    ...workflow,
+    steps: steps.map(({ canvasX, canvasY, ...step }) => ({
+      ...step,
+      canvas: canvasX === null || canvasY === null ? null : { x: canvasX, y: canvasY },
+    })),
+  };
 }
 
 /** Plain 400s instead of foreign-key 500s; a fixed agent must be active when the workflow is saved. */
@@ -45,49 +51,59 @@ async function assertReferences(tx: Tx, input: WorkflowInput) {
 }
 
 /**
- * Steps keep their id by name, so history (instances, hand-offs) keeps pointing at them. Positions
- * are moved out of the way first so a reorder never trips UNIQUE (workflow_id, position).
+ * Steps keep their id, so history (instances, hand-offs) keeps pointing at them: a step that
+ * carries an `id` is matched by it (a rename, #133), any other by name among the rest. Names and
+ * positions are moved out of the way first, so a reorder or swapped names never trip the UNIQUE
+ * constraints on (workflow_id, position) and (workflow_id, name).
  */
 async function saveSteps(tx: Tx, workflowId: string, steps: WorkflowInput['steps']) {
-  const names = steps.map((x) => x.name);
-  const removed = await tx
+  const existing = await tx
     .select({ id: s.workflowSteps.id, name: s.workflowSteps.name })
     .from(s.workflowSteps)
-    .where(
-      and(eq(s.workflowSteps.workflowId, workflowId), notInArray(s.workflowSteps.name, names)),
-    );
+    .where(eq(s.workflowSteps.workflowId, workflowId));
+  const ids = resolveStepIds(existing, steps);
+  const kept = new Set(ids.filter(Boolean));
+  const removed = existing.filter((x) => !kept.has(x.id));
   if (removed.length) {
-    const ids = removed.map((x) => x.id);
+    const gone = removed.map((x) => x.id);
     const used =
-      await tx.execute(dsql`SELECT 1 FROM workflow_instances WHERE current_step_id IN ${ids}
-      UNION ALL SELECT 1 FROM handoffs WHERE to_step_id IN ${ids} LIMIT 1`);
+      await tx.execute(dsql`SELECT 1 FROM workflow_instances WHERE current_step_id IN ${gone}
+      UNION ALL SELECT 1 FROM handoffs WHERE to_step_id IN ${gone} LIMIT 1`);
     if (used.length)
       throw new ConflictError(
         `Step ${removed.map((x) => `"${x.name}"`).join(', ')} has history; keep it or create a new workflow`,
       );
-    await tx.delete(s.workflowSteps).where(inArray(s.workflowSteps.id, ids));
+    await tx.delete(s.workflowSteps).where(inArray(s.workflowSteps.id, gone));
   }
   await tx
     .update(s.workflowSteps)
-    .set({ position: dsql`-${s.workflowSteps.position} - 1` })
+    .set({
+      position: dsql`-${s.workflowSteps.position} - 1`,
+      name: dsql`${s.workflowSteps.id}::text`,
+    })
     .where(eq(s.workflowSteps.workflowId, workflowId));
-  const rows = steps.map((step, position) => ({ ...step, workflowId, position }));
-  await tx
-    .insert(s.workflowSteps)
-    .values(rows)
-    .onConflictDoUpdate({
-      target: [s.workflowSteps.workflowId, s.workflowSteps.name],
-      // Drizzle's `set` takes property names; a column name key is silently dropped, which left
-      // edited prompts, target kinds and approval flags unchanged.
-      set: {
-        position: dsql.raw('excluded.position'),
-        targetKind: dsql.raw('excluded.target_kind'),
-        target: dsql.raw('excluded.target'),
-        promptTemplate: dsql.raw('excluded.prompt_template'),
-        transition: dsql.raw('excluded.transition'),
-        approvalBefore: dsql.raw('excluded.approval_before'),
-      },
-    });
+  for (const [position, { id: _id, canvas, ...step }] of steps.entries()) {
+    const row = { ...step, position, canvasX: canvas?.x ?? null, canvasY: canvas?.y ?? null };
+    const id = ids[position];
+    if (id) await tx.update(s.workflowSteps).set(row).where(eq(s.workflowSteps.id, id));
+    else await tx.insert(s.workflowSteps).values({ ...row, workflowId });
+  }
+}
+
+/**
+ * The stored id each submitted step updates, or null for a new step. An id must belong to this
+ * workflow; a step without one takes the stored step of its name, unless another step claimed it.
+ */
+export function resolveStepIds(
+  existing: { id: string; name: string }[],
+  steps: { id?: string; name: string }[],
+) {
+  const known = new Set(existing.map((x) => x.id));
+  for (const step of steps)
+    if (step.id && !known.has(step.id)) throw new Error(`Step "${step.name}": unknown step id`);
+  const claimed = new Set(steps.flatMap((x) => (x.id ? [x.id] : [])));
+  const byName = new Map(existing.filter((x) => !claimed.has(x.id)).map((x) => [x.name, x.id]));
+  return steps.map((step) => step.id ?? byName.get(step.name) ?? null);
 }
 
 async function openInstances(tx: Tx, workflowId: string) {
