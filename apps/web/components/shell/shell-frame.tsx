@@ -1,6 +1,8 @@
 'use client';
 import { Check, X } from 'lucide-react';
 import { Drawer } from '../ui/drawer';
+import { ResizeHandle, useSavedWidth } from '../ui/resize-handle';
+import { sidePanelBounds } from '../ui/resize-width';
 import { AgentEditor, type AgentRow } from '../agents/agent-editor';
 import { LaunchDialog } from '../runs/launch-dialog';
 import { CommandPalette } from './command-palette';
@@ -24,6 +26,7 @@ export function ShellFrame({ children }: { children: React.ReactNode }) {
     setAgentEditor,
   } = useWorkspace();
   const panelOpen = usePanelOpen();
+  const sideWidth = useSavedWidth('side-panel');
 
   if (auth === null) return <Boot error={error} />;
   if (!auth) return <Login />;
@@ -46,9 +49,19 @@ export function ShellFrame({ children }: { children: React.ReactNode }) {
           <main className="min-w-0 flex-1 overflow-y-auto">{children}</main>
           <aside
             aria-label="Side panel"
-            className={`hidden w-(--side-width) shrink-0 overflow-y-auto border-l border-line bg-panel ${panelOpen ? 'min-[1100px]:block' : ''}`}
+            style={
+              sideWidth ? { width: `clamp(300px, ${sideWidth}px, calc(100vw - 544px))` } : undefined
+            }
+            className={`relative hidden w-(--side-width) shrink-0 border-l border-line bg-panel ${panelOpen ? 'min-[1100px]:block' : ''}`}
           >
-            <SidePanel />
+            <ResizeHandle
+              resizeKey="side-panel"
+              label="Resize side panel"
+              bounds={() => sidePanelBounds(window.innerWidth)}
+            />
+            <div className="h-full overflow-y-auto">
+              <SidePanel />
+            </div>
           </aside>
         </div>
       </div>

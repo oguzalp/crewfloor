@@ -58,6 +58,7 @@ export function McpDrawer({
       open
       onOpenChange={(open) => !open && onClose()}
       title={server ? server.name : 'New MCP server'}
+      resizeKey="mcp"
     >
       <form
         className="dialog-form"

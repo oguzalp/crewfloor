@@ -35,6 +35,7 @@ export function ArchivedTasks({ open, onClose }: { open: boolean; onClose: () =>
       open={open}
       onOpenChange={(v) => !v && onClose()}
       title="Archived tasks"
+      resizeKey="archived-tasks"
       description="Off the board, triggers and batches; runs and comments are kept."
     >
       <div className="flex flex-col gap-2 p-6">

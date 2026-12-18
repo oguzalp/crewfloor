@@ -16,7 +16,7 @@ export function InstructionsSection({ form, set, errors }: SectionProps) {
         hint="The project's CLAUDE.md / AGENTS.md is added on top."
       >
         <MarkdownEditor
-          rows={8}
+          rows={16}
           value={form.instructions}
           onChange={(e) => set({ instructions: e.target.value })}
         />

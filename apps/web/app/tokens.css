@@ -142,6 +142,7 @@
   --topbar-height: 56px;
   --side-width: 372px;
   --drawer-width: 640px;
+  --drawer-width-lg: clamp(720px, 55vw, 1000px);
 
   /* Focus and motion, from the approved prototype */
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);

@@ -59,12 +59,13 @@ export function WorkflowEditor(props: {
       setSaving(false);
     }
   };
-
   return (
     <Drawer
       open
       onOpenChange={(open) => !open && onClose()}
       title={workflow ? workflow.name : 'New workflow'}
+      size="lg"
+      resizeKey="workflow-editor"
     >
       <form
         className="dialog-form"
