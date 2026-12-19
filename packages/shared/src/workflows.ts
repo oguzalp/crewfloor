@@ -137,10 +137,18 @@ export const workflowStepSchema = z.object({
   // `on_label.yes` or `.no` by the task's labels at the moment it is reached.
   targetKind: z.enum(['agent', 'role', 'merge_gate', 'branch']),
   // An agent id for 'agent', a role name for 'role'.
-  target: z.string().trim().min(1).max(100),
+  target: z.string().trim().min(1, 'Choose who runs this step').max(100),
   promptTemplate: z.string().trim().max(30000),
   transition: transitionSchema,
   approvalBefore: z.boolean().default(false),
+  // #133: an existing step's id, so a save matches it by id and a rename keeps its history.
+  id: z.guid().optional(),
+  // #133: where the step sits on the diagram; null or absent = the computed layout.
+  canvas: z
+    .object({ x: z.number().finite(), y: z.number().finite() })
+    .strict()
+    .nullable()
+    .optional(),
 });
 export type WorkflowStep = z.infer<typeof workflowStepSchema>;
 
@@ -185,6 +193,9 @@ export const workflowSchema = z
     const names = w.steps.map((s) => s.name);
     if (new Set(names).size !== names.length)
       c.addIssue({ code: 'custom', path: ['steps'], message: 'Step names must be unique' });
+    const ids = w.steps.flatMap((s) => (s.id ? [s.id] : []));
+    if (new Set(ids).size !== ids.length)
+      c.addIssue({ code: 'custom', path: ['steps'], message: 'Step ids must be unique' });
     w.steps.forEach((s, i) => {
       const branch = s.targetKind === 'branch';
       const { on_label, ...others } = s.transition;

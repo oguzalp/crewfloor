@@ -83,7 +83,8 @@ export function workflowToForm(w: WorkflowRow | null, projectId: string): Workfl
     unattended: w.unattended ?? false,
     maxDenials: w.maxDenials ?? 5,
     permissionReview: w.permissionReview ?? 'deny',
-    steps: w.steps.map(({ id: _id, position: _p, ...step }) => step),
+    // #133: ids go back with the save, so a renamed step keeps its history.
+    steps: w.steps.map(({ position: _p, ...step }) => step),
   };
 }
 

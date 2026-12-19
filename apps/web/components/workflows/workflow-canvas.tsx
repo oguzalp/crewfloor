@@ -1,93 +1,45 @@
 'use client';
 import '@xyflow/react/dist/style.css';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Background,
-  BaseEdge,
   Controls,
-  EdgeLabelRenderer,
-  MarkerType,
   ReactFlow,
-  getBezierPath,
-  Position,
-  type Edge,
-  type EdgeProps,
-  type Node,
+  ReactFlowProvider,
+  type EdgeChange,
+  type NodeChange,
   useReactFlow,
 } from '@xyflow/react';
-import { END, START, type FlowEdge, type RouteTone } from './workflow-edges';
-import { layoutWorkflow, type EdgeGeometry } from './workflow-layout';
-import { nodeTypes, type PillNodeData, type StepNodeData } from './workflow-node';
+import type { FlowEdge } from './workflow-edges';
+import { canvasModel, type CanvasPath, type CanvasStep } from './workflow-canvas-model';
+import { nodeTypes } from './workflow-node';
+import { RouteEdge } from './workflow-route-edge';
+import { cn } from '../ui/utils';
 
-/** What the canvas needs per step; the screen fills in names, badges and the overlay. */
-export type CanvasStep = Omit<StepNodeData, 'onOpen' | 'selected'> & { id: string };
-type EdgeData = { flow: FlowEdge; geometry: EdgeGeometry; onPath: boolean; loopLimit: number };
-
-const TONE: Record<RouteTone, string> = {
-  success: 'var(--status-done)',
-  failed: 'var(--status-stopped)',
-  blocked: 'var(--status-waiting)',
-  neutral: 'var(--faint)',
+export type { CanvasStep } from './workflow-canvas-model';
+type At = { x: number; y: number };
+/** #133: what the editor does with the canvas gestures. */
+export type CanvasEditing = {
+  onConnect: (source: string, slot: string, target: string) => void;
+  onConnectToPane: (source: string, slot: string, at: At) => void;
+  onReconnect: (edgeId: string, target: string) => void;
+  onDeleteEdges: (edgeIds: string[]) => void;
+  onMove: (stepId: string, at: At) => void;
+  onDropKind: (kind: string, at: At) => void;
+  onInsert: (edgeId: string) => void;
 };
-
-/** Straight down to the next node; out on the right to skip ahead, out on the left to go back. */
-function RouteEdge(props: EdgeProps<Edge<EdgeData>>) {
-  const { sourceX: sx, sourceY: sy, targetX: tx, targetY: ty, data, markerEnd } = props;
-  const { flow, geometry, onPath, loopLimit } = data!;
-  let path: string;
-  let labelX: number;
-  let labelY: number;
-  if (geometry.side === 'right' || geometry.side === 'left') {
-    const dir = geometry.side === 'right' ? 1 : -1;
-    const cx = (dir > 0 ? Math.max(sx, tx) : Math.min(sx, tx)) + dir * geometry.offset * 1.35;
-    path = `M ${sx} ${sy} C ${cx} ${sy}, ${cx} ${ty}, ${tx} ${ty}`;
-    labelX = (sx + 6 * cx + tx) / 8;
-    labelY = (sy + ty) / 2;
-  } else {
-    const [bezier, x, y] = getBezierPath({
-      sourceX: sx,
-      sourceY: sy,
-      targetX: tx,
-      targetY: ty,
-      sourcePosition: geometry.side === 'escalate' ? Position.Right : Position.Bottom,
-      targetPosition: geometry.side === 'escalate' ? Position.Left : Position.Top,
-    });
-    path = bezier;
-    labelX = x;
-    labelY = y;
-  }
-  const color = onPath ? 'var(--accent)' : TONE[flow.tone];
-  const text = [...flow.labels, ...(flow.loop ? [`loop ≤ ${loopLimit}`] : [])].join(' · ');
-  return (
-    <>
-      <BaseEdge
-        id={props.id}
-        path={path}
-        markerEnd={markerEnd}
-        style={{
-          stroke: color,
-          strokeWidth: onPath ? 2.5 : 1.5,
-          strokeDasharray: flow.loop ? '6 4' : undefined,
-        }}
-      />
-      {text && (
-        <EdgeLabelRenderer>
-          <span
-            className={`flow-edge-label flow-tone-${flow.tone}`}
-            style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
-          >
-            {text}
-          </span>
-        </EdgeLabelRenderer>
-      )}
-    </>
-  );
-}
+export const DRAG_KIND = 'application/x-crewfloor-step';
 
 const edgeTypes = { route: RouteEdge };
-const fitOptions = { padding: 0.12, maxZoom: 1 };
+// Side curves and their labels reach past the steps, so the sides get room in pixels.
+const fitOptions = {
+  padding: { top: '40px', bottom: '40px', left: '120px', right: '120px' },
+  minZoom: 0.7,
+  maxZoom: 1,
+} as const;
+const snap = (at: At) => ({ x: Math.round(at.x / 8) * 8, y: Math.round(at.y / 8) * 8 });
 
-/** Fits again when the steps change or the details panel narrows or widens the canvas. */
+/** Fits again when the steps change or the side panel narrows or widens the canvas. */
 function FitOnChange({ signature }: { signature: string }) {
   const { fitView } = useReactFlow();
   useEffect(() => {
@@ -96,91 +48,128 @@ function FitOnChange({ signature }: { signature: string }) {
   }, [signature, fitView]);
   return null;
 }
-const HANDLES: Record<EdgeGeometry['side'], [string, string]> = {
-  down: ['out', 'in'],
-  right: ['right-out', 'right-in'],
-  left: ['left-out', 'left-in'],
-  escalate: ['right-out', 'left-in'],
-};
 
-/** #129: the read-only diagram of one workflow, with an instance's path when one is chosen. */
-export function WorkflowCanvas(props: {
+type Props = {
   steps: CanvasStep[];
   edges: FlowEdge[];
-  path: { nodes: Set<string>; edges: Set<string> };
+  path: CanvasPath;
   loopLimit: number;
   selected: string | null;
   onOpen: (stepId: string) => void;
-}) {
-  const { steps, edges: flowEdges, path, loopLimit, selected, onOpen } = props;
-  const { nodes, edges } = useMemo(() => {
-    const layout = layoutWorkflow(
-      steps.map((s) => s.id),
-      flowEdges,
+  edit?: CanvasEditing;
+};
+
+/** #129: the diagram of one workflow; with `edit` (#133) its steps and routes can be changed. */
+export function WorkflowCanvas(props: Props) {
+  return (
+    <ReactFlowProvider>
+      <CanvasInner {...props} />
+    </ReactFlowProvider>
+  );
+}
+
+function CanvasInner(props: Props) {
+  const { steps, edges: flowEdges, path, loopLimit, selected, onOpen, edit } = props;
+  const { screenToFlowPosition } = useReactFlow();
+  const model = useMemo(
+    () =>
+      canvasModel({
+        steps,
+        edges: flowEdges,
+        path,
+        loopLimit,
+        selected,
+        onOpen,
+        editing: !!edit,
+        onInsert: edit?.onInsert,
+        onMove: edit?.onMove,
+      }),
+    [steps, flowEdges, path, loopLimit, selected, onOpen, edit],
+  );
+  // A dragged node follows the pointer here; the draft gets its place on drag stop.
+  const [dragged, setDragged] = useState<Record<string, At>>({});
+  const nodes = useMemo(
+    () => model.nodes.map((n) => (dragged[n.id] ? { ...n, position: dragged[n.id]! } : n)),
+    [model.nodes, dragged],
+  );
+  const onNodesChange = (changes: NodeChange[]) => {
+    const moved = changes.flatMap((c) => (c.type === 'position' && c.position ? [c] : []));
+    if (moved.length)
+      setDragged((d) => ({ ...d, ...Object.fromEntries(moved.map((c) => [c.id, c.position!])) }));
+  };
+  // Edges are controlled too: a click selects one, so Delete or Backspace removes its routes.
+  const [picked, setPicked] = useState<string[]>([]);
+  const edges = useMemo(
+    () => model.edges.map((e) => (picked.includes(e.id) ? { ...e, selected: true } : e)),
+    [model.edges, picked],
+  );
+  const onEdgesChange = (changes: EdgeChange[]) =>
+    setPicked((p) =>
+      changes.reduce(
+        (acc, c) =>
+          c.type !== 'select' ? acc : c.selected ? [...acc, c.id] : acc.filter((id) => id !== c.id),
+        p,
+      ),
     );
-    const byId = new Map(steps.map((s) => [s.id, s]));
-    const nodes: Node[] = layout.positions.map((p) => {
-      const step = byId.get(p.id);
-      const base = {
-        id: p.id,
-        position: { x: p.x, y: p.y },
-        width: p.width,
-        height: p.height,
-        draggable: false,
-        selectable: false,
-      };
-      if (!step) {
-        const kind = p.id === START ? 'start' : p.id === END ? 'end' : 'escalate';
-        const data: PillNodeData = { kind, visited: path.nodes.has(p.id) };
-        return { ...base, type: 'pill', data };
-      }
-      const data: StepNodeData = {
-        ...step,
-        selected: selected === step.id,
-        onOpen: () => onOpen(step.id),
-      };
-      return { ...base, type: 'step', data };
-    });
-    const edges: Edge<EdgeData>[] = flowEdges.map((flow) => {
-      const geometry = layout.geometry.get(flow.id) ?? { side: 'down', offset: 0 };
-      const onPath = path.edges.has(flow.id);
-      const [sourceHandle, targetHandle] = HANDLES[geometry.side];
-      return {
-        id: flow.id,
-        source: flow.source,
-        target: flow.target,
-        sourceHandle,
-        targetHandle,
-        type: 'route',
-        zIndex: onPath ? 1 : 0,
-        markerEnd: {
-          type: MarkerType.ArrowClosed,
-          width: 16,
-          height: 16,
-          color: onPath ? 'var(--accent)' : TONE[flow.tone],
-        },
-        data: { flow, geometry, onPath, loopLimit },
-      };
-    });
-    return { nodes, edges };
-  }, [steps, flowEdges, path, loopLimit, selected, onOpen]);
+  const flowAt = (e: { clientX: number; clientY: number }) =>
+    snap(screenToFlowPosition({ x: e.clientX, y: e.clientY }));
 
   return (
-    <div className="flow-canvas" role="figure" aria-label="Workflow diagram">
+    <div
+      className={cn('flow-canvas', edit && 'flow-editing')}
+      role="figure"
+      aria-label="Workflow diagram"
+      onDragOver={(e) => {
+        if (edit && e.dataTransfer.types.includes(DRAG_KIND)) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        const kind = e.dataTransfer.getData(DRAG_KIND);
+        if (!edit || !kind) return;
+        e.preventDefault();
+        edit.onDropKind(kind, flowAt(e));
+      }}
+    >
       <ReactFlow
         nodes={nodes}
         edges={edges}
+        onEdgesChange={onEdgesChange}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
+        onNodesChange={onNodesChange}
+        onNodeDragStop={(_, node) => {
+          edit?.onMove(node.id, snap(node.position));
+          setDragged(({ [node.id]: _gone, ...rest }) => rest);
+        }}
+        onConnect={(c) => {
+          const slot = c.sourceHandle?.replace(/^slot:/, '');
+          if (edit && slot) edit.onConnect(c.source, slot, c.target);
+        }}
+        onConnectEnd={(event, state) => {
+          const slot = state.fromHandle?.id?.replace(/^slot:/, '');
+          if (!edit || state.isValid || !slot || !state.fromNode || !state.to) return;
+          // A click on a handle ends a connection too; only a real drag adds a step.
+          if (Math.hypot(state.to.x - state.from!.x, state.to.y - state.from!.y) < 24) return;
+          const point = 'changedTouches' in event ? event.changedTouches[0]! : event;
+          edit.onConnectToPane(state.fromNode.id, slot, flowAt(point));
+        }}
+        onReconnect={(old, c) => edit?.onReconnect(old.id, c.target)}
+        onEdgesDelete={(gone) => {
+          edit?.onDeleteEdges(gone.map((e) => e.id));
+          setPicked([]);
+        }}
         fitView
         fitViewOptions={fitOptions}
         minZoom={0.2}
         maxZoom={1.5}
-        nodesConnectable={false}
-        elementsSelectable={false}
+        nodesConnectable={!!edit}
+        nodesDraggable={!!edit}
+        elementsSelectable={!!edit}
+        edgesReconnectable={!!edit}
+        connectionRadius={36}
+        deleteKeyCode={edit ? ['Delete', 'Backspace'] : null}
         proOptions={{ hideAttribution: true }}
       >
-        <FitOnChange signature={`${steps.map((s) => s.id).join()}:${selected !== null}`} />
+        <FitOnChange signature={`${model.nodes.length}:${selected !== null}:${!!edit}`} />
         <Background gap={24} size={1} />
         <Controls showInteractive={false} position="bottom-right" />
       </ReactFlow>

@@ -75,3 +75,32 @@ function takeLane(lanes: [number, number][][], from: number, to: number) {
   lanes[i]!.push([from, to]);
   return i;
 }
+
+/**
+ * #133: steps with a saved position sit there; Start stays above the first step, End below the
+ * lowest step and Person right of the rightmost one, so the pills follow what they connect.
+ */
+export function placeSaved(
+  positions: NodePosition[],
+  stepIds: string[],
+  saved: Map<string, { x: number; y: number }>,
+) {
+  if (!saved.size) return positions;
+  const placed = positions.map((p) => {
+    const at = saved.get(p.id);
+    return at ? { ...p, x: at.x, y: at.y } : p;
+  });
+  const steps = placed.filter((p) => stepIds.includes(p.id));
+  if (!steps.length) return placed;
+  const first = steps.find((p) => p.id === stepIds[0])!;
+  const last = steps.find((p) => p.id === stepIds[stepIds.length - 1])!;
+  const bottom = Math.max(...steps.map((p) => p.y + p.height));
+  const right = Math.max(...steps.map((p) => p.x + p.width));
+  return placed.map((p) => {
+    if (p.id === START)
+      return { ...p, x: first.x + (first.width - p.width) / 2, y: first.y - p.height - ROW_GAP };
+    if (p.id === END) return { ...p, x: last.x + (last.width - p.width) / 2, y: bottom + ROW_GAP };
+    if (p.id === ESCALATE) return { ...p, x: Math.max(p.x, right + 96) };
+    return p;
+  });
+}

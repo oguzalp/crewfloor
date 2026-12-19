@@ -12,6 +12,7 @@ import {
   index,
   unique,
   numeric,
+  real,
   primaryKey,
   date,
   customType,
@@ -677,6 +678,9 @@ export const workflowSteps = pgTable(
     promptTemplate: text('prompt_template').notNull(),
     transition: jsonb('transition').notNull(),
     approvalBefore: boolean('approval_before').notNull().default(false),
+    // #133: where the step sits on the diagram; NULL = the computed layout.
+    canvasX: real('canvas_x'),
+    canvasY: real('canvas_y'),
   },
   (t) => [unique().on(t.workflowId, t.position), unique().on(t.workflowId, t.name)],
 );

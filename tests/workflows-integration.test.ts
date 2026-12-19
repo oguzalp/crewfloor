@@ -163,6 +163,52 @@ describe.skipIf(!enabled)('Workflows core on PostgreSQL (#46b)', () => {
     expect((await api('GET', `/workflows/${created.id}`)).status).toBe(404);
   });
 
+  it('renames a step with history by its id and stores canvas positions (#133)', async () => {
+    const role = 'Dev ' + randomUUID().slice(0, 6);
+    const created = await create(definition(role), false);
+    const [develop, qa] = created.steps;
+    // An ended instance that went through Develop: the step has history.
+    await sql`INSERT INTO workflow_instances(workflow_id,task_id,current_step_id,status)
+      VALUES(${created.id},${await task('done')},${develop.id},'done')`;
+    const renamed = definition(role, { name: created.name });
+    renamed.steps[0].name = 'Build';
+    renamed.steps[1].transition = {
+      on_verdict: { pass: { end: true }, fail: { back: 'Build' } },
+    };
+    // Without ids a rename is a delete, which history refuses.
+    expect((await api('PUT', `/workflows/${created.id}`, renamed)).status).toBe(409);
+    const withIds = structuredClone(renamed);
+    Object.assign(withIds.steps[0], { id: develop.id, canvas: { x: 12.5, y: -40 } });
+    Object.assign(withIds.steps[1], { id: qa.id });
+    const put = await api('PUT', `/workflows/${created.id}`, withIds);
+    expect(put.status).toBe(200);
+    expect(put.body.steps.map((s: any) => [s.id, s.name, s.canvas])).toEqual([
+      [develop.id, 'Build', { x: 12.5, y: -40 }],
+      [qa.id, 'QA', null],
+    ]);
+    // Swapped names by id trip no unique constraint; a null canvas clears the position.
+    const swapped = structuredClone(withIds);
+    swapped.steps[0] = { ...swapped.steps[0], name: 'QA', canvas: null } as any;
+    swapped.steps[1] = { ...swapped.steps[1], name: 'Build' } as any;
+    swapped.steps[0].transition = { on_complete: { step: 'Build' } };
+    swapped.steps[1].transition = { on_verdict: { pass: { end: true }, fail: { back: 'QA' } } };
+    const again = await api('PUT', `/workflows/${created.id}`, swapped);
+    expect(again.status).toBe(200);
+    expect(again.body.steps.map((s: any) => [s.id, s.name, s.canvas])).toEqual([
+      [develop.id, 'QA', null],
+      [qa.id, 'Build', null],
+    ]);
+    // An id from another workflow is refused, and dropping the step with history still is.
+    const foreign = structuredClone(swapped);
+    (foreign.steps[1] as any).id = randomUUID();
+    expect((await api('PUT', `/workflows/${created.id}`, foreign)).body.error).toMatch(
+      /unknown step id/,
+    );
+    const dropped = structuredClone(swapped);
+    dropped.steps = [{ ...dropped.steps[1], transition: { on_complete: { end: true } } }] as any;
+    expect((await api('PUT', `/workflows/${created.id}`, dropped)).status).toBe(409);
+  });
+
   it('enables with the matching count and the trigger starts one instance and one run per task', async () => {
     const role = 'Dev ' + randomUUID().slice(0, 6);
     const ada = await agent(role, 'Ada ' + randomUUID().slice(0, 4));

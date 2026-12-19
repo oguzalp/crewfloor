@@ -20,7 +20,8 @@ type StepProps = {
   pick: string | null;
   error?: string;
   onChange: (patch: Partial<WorkflowStep>) => void;
-  onMove: (delta: -1 | 1) => void;
+  /** Absent on the canvas (#133), where the order follows the routes. */
+  onMove?: (delta: -1 | 1) => void;
   onRemove: () => void;
 };
 
@@ -42,26 +43,30 @@ export function StepEditor(props: StepProps) {
           <input value={step.name} onChange={(e) => onChange({ name: e.target.value })} />
         </EditorField>
         <span className="ml-auto flex gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label={`Move ${label} up`}
-            disabled={index === 0}
-            onClick={() => props.onMove(-1)}
-          >
-            <ArrowUp size={14} />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label={`Move ${label} down`}
-            disabled={index === count - 1}
-            onClick={() => props.onMove(1)}
-          >
-            <ArrowDown size={14} />
-          </Button>
+          {props.onMove && (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={`Move ${label} up`}
+                disabled={index === 0}
+                onClick={() => props.onMove?.(-1)}
+              >
+                <ArrowUp size={14} />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={`Move ${label} down`}
+                disabled={index === count - 1}
+                onClick={() => props.onMove?.(1)}
+              >
+                <ArrowDown size={14} />
+              </Button>
+            </>
+          )}
           <Button
             type="button"
             variant="ghost"

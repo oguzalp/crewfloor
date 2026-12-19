@@ -484,7 +484,19 @@ A workflow sends a task through ordered steps, such as Developer then QA, with o
 - The picker above the diagram chooses a task's instance, the newest open one by default. The current step is filled, the steps and arrows it went through are highlighted, and ↺ shows how often it came back to a step. It follows hand-offs live.
 - Click a step for its routes, tests gate and prompt; **Edit step** opens the editor at that step, and saving redraws the diagram. **Edit** opens the whole workflow.
 - **Steps as text** under the diagram writes every step and route out, for keyboard and screen reader use.
-- The diagram is read-only: build and change workflows in the editor. A workflow runs one step at a time, so there are no parallel paths to draw.
+- A workflow runs one step at a time, so there are no parallel paths to draw.
+
+### Build a workflow on the canvas
+
+**Edit on canvas** on a workflow's diagram page turns the diagram into an editor (#133). It is off while a task runs the workflow, because a running workflow cannot be changed. Changes stay in a draft until **Save**; **Discard** drops them, and the browser asks before you leave with unsaved changes.
+
+- **Add a step** with the palette: click **Role step**, **Agent step**, **Merge gate** or **Branch** to add it after the selected step (on that step's first route, so it slots in between), or drag it onto the canvas to place it there. The **+** on an arrow inserts a step on that route.
+- **Draw a route** from one of a step's chips (`done`, `success`, `failed`, `blocked`, `hand-off`, `yes`, `no`) to the top of another step, to **End** or to **Person**. Drop it on an empty spot to create a new step there. Drag **Start**'s chip to another step to make it the first step. Click an arrow and press Delete to remove its routes, or drag its end to another step.
+- **The order follows the routes.** On save the steps are ordered from Start along their routes, and a route to the same or an earlier step is saved as **Back to** (it counts toward the loop limit). A step no route reaches is marked "not reachable" and saved last.
+- **Edit a step** by clicking it: the step form opens next to the canvas. Renaming a step updates every route to it and keeps its history, also for a step that has run (the list editor keeps ids too). Remove a step with its trash button or Delete; the routes to it are cleared.
+- **Move steps** by dragging them, or with the arrow keys on a focused step. Positions are saved with the workflow; **Auto layout** clears them.
+- **Undo** and **Redo** (Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z) cover the last 50 changes. A step with a problem shows a dashed border and the reason, and Save waits until every step is valid.
+- Workflow settings (name, trigger, limits, unattended) stay in **Edit**. The API takes the same changes: `PUT /api/v1/workflows/<id>` steps may carry their `id` (matched first, so a rename keeps history) and `canvas: {x, y}`.
 
 ### Branch on a task label
 

@@ -149,3 +149,21 @@ describe('workflow diagram layout (#129)', () => {
     expect(geometry.get('a->a')?.side).toBe('left');
   });
 });
+
+describe('saved positions on the diagram (#133)', () => {
+  it('moves saved steps and keeps Start above the first and End below the lowest', async () => {
+    const { placeSaved, ROW_GAP, PILL_HEIGHT, STEP_HEIGHT } =
+      await import('../apps/web/components/workflows/workflow-layout');
+    const steps = [
+      step('a', { on_complete: { step: 'b' } }),
+      step('b', { on_complete: { end: true } }),
+    ];
+    const { positions } = layoutWorkflow(['a', 'b'], workflowEdges(steps));
+    expect(placeSaved(positions, ['a', 'b'], new Map())).toBe(positions);
+    const placed = placeSaved(positions, ['a', 'b'], new Map([['a', { x: 400, y: 600 }]]));
+    const at = (id: string) => placed.find((p) => p.id === id)!;
+    expect(at('a')).toMatchObject({ x: 400, y: 600 });
+    expect(at(START).y).toBe(600 - PILL_HEIGHT - ROW_GAP);
+    expect(at(END).y).toBe(600 + STEP_HEIGHT + ROW_GAP);
+  });
+});

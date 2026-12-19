@@ -5,7 +5,8 @@ import { cn } from '../ui/utils';
 
 /**
  * #129: diagram nodes. Every node has the same six handles: in at the top, out at the bottom, and
- * an in and an out on each side for the curves that skip ahead (right) or go back (left).
+ * an in and an out on each side for the curves that skip ahead (right) or go back (left). In edit
+ * mode (#133) a step also has one handle per route it can set.
  */
 export type StepNodeData = {
   name: string;
@@ -17,9 +18,20 @@ export type StepNodeData = {
   loops: number;
   selected: boolean;
   onOpen: () => void;
+  /** #133: edit mode: one output handle per route, a problem to show, and arrow-key moves. */
+  edit?: {
+    slots: string[];
+    warning?: string;
+    onNudge: (dx: number, dy: number) => void;
+    onDelete: () => void;
+  };
 };
-export type PillNodeData = { kind: 'start' | 'end' | 'escalate'; visited: boolean };
-
+export type PillNodeData = {
+  kind: 'start' | 'end' | 'escalate';
+  visited: boolean;
+  /** #133: in edit mode Start gets a handle to re-point the start step. */
+  editing?: boolean;
+};
 const KIND_ICON = { agent: Bot, role: Users, merge_gate: GitMerge, branch: GitBranch } as const;
 const KIND_LABEL: Record<string, string> = {
   agent: 'Agent',
@@ -28,56 +40,107 @@ const KIND_LABEL: Record<string, string> = {
   branch: 'Branch',
 };
 
-function Handles() {
+/** The routing handles; in edit mode only the `in` ones take a new connection. */
+function Handles({ editing = false }: { editing?: boolean }) {
+  const side = (id: string, type: 'source' | 'target', position: Position, top: string) => (
+    <Handle
+      id={id}
+      type={type}
+      position={position}
+      className="flow-handle"
+      isConnectableStart={false}
+      isConnectableEnd={editing && type === 'target'}
+      style={{ top }}
+    />
+  );
   return (
     <>
-      <Handle id="in" type="target" position={Position.Top} className="flow-handle" />
-      <Handle id="out" type="source" position={Position.Bottom} className="flow-handle" />
       <Handle
-        id="right-in"
+        id="in"
         type="target"
-        position={Position.Right}
-        className="flow-handle"
-        style={{ top: '30%' }}
+        position={Position.Top}
+        className={cn('flow-handle', editing && 'flow-handle-in')}
+        isConnectableStart={false}
+        isConnectableEnd={editing}
       />
       <Handle
-        id="right-out"
+        id="out"
         type="source"
-        position={Position.Right}
+        position={Position.Bottom}
         className="flow-handle"
-        style={{ top: '70%' }}
+        isConnectable={false}
       />
-      <Handle
-        id="left-in"
-        type="target"
-        position={Position.Left}
-        className="flow-handle"
-        style={{ top: '30%' }}
-      />
-      <Handle
-        id="left-out"
-        type="source"
-        position={Position.Left}
-        className="flow-handle"
-        style={{ top: '70%' }}
-      />
+      {side('right-in', 'target', Position.Right, '30%')}
+      {side('right-out', 'source', Position.Right, '70%')}
+      {side('left-in', 'target', Position.Left, '30%')}
+      {side('left-out', 'source', Position.Left, '70%')}
     </>
   );
 }
 
+const SLOT_LABEL: Record<string, string> = { complete: 'done', handoff: 'hand-off' };
+const NUDGE: Record<string, [number, number]> = {
+  ArrowUp: [0, -8],
+  ArrowDown: [0, 8],
+  ArrowLeft: [-8, 0],
+  ArrowRight: [8, 0],
+};
+
+/** #133: drag from a chip to a step, End or Person to set that route. */
+function SlotHandles({ slots }: { slots: string[] }) {
+  return (
+    <span className="flow-slots" aria-hidden>
+      {slots.map((slot) => (
+        <span key={slot} className={`flow-slot flow-tone-${toneOf(slot)}`}>
+          {SLOT_LABEL[slot] ?? slot}
+          <Handle
+            id={`slot:${slot}`}
+            type="source"
+            position={Position.Bottom}
+            className="flow-slot-handle"
+            isConnectableEnd={false}
+          />
+        </span>
+      ))}
+    </span>
+  );
+}
+const toneOf = (slot: string) =>
+  ['success', 'pass'].includes(slot)
+    ? 'success'
+    : ['failed', 'fail'].includes(slot)
+      ? 'failed'
+      : slot === 'blocked'
+        ? 'blocked'
+        : 'neutral';
+
 export function StepNode({ data, width, height }: NodeProps<Node<StepNodeData>>) {
   const Icon = KIND_ICON[data.kind as keyof typeof KIND_ICON] ?? Bot;
   const state = data.current ? 'current step' : data.visited ? 'visited' : '';
+  const { edit } = data;
   return (
     <>
-      <Handles />
+      <Handles editing={!!edit} />
       <button
         type="button"
         onClick={data.onOpen}
-        aria-label={`Step ${data.name}, ${KIND_LABEL[data.kind] ?? data.kind}${state ? `, ${state}` : ''}`}
+        onKeyDown={(e) => {
+          if (edit && (e.key === 'Delete' || e.key === 'Backspace')) {
+            e.preventDefault();
+            return edit.onDelete();
+          }
+          const move = edit && NUDGE[e.key];
+          if (!move) return;
+          e.preventDefault();
+          edit.onNudge(...move);
+        }}
+        title={edit?.warning}
+        aria-label={`Step ${data.name}, ${KIND_LABEL[data.kind] ?? data.kind}${state ? `, ${state}` : ''}${edit?.warning ? `, ${edit.warning}` : ''}`}
         aria-pressed={data.selected}
         className={cn(
-          'flow-node nodrag',
+          'flow-node',
+          !edit && 'nodrag',
+          edit?.warning && 'flow-warning',
           data.visited && 'flow-visited',
           data.current && 'flow-current',
           data.selected && 'flow-selected',
@@ -102,6 +165,7 @@ export function StepNode({ data, width, height }: NodeProps<Node<StepNodeData>>)
           )}
         </span>
       </button>
+      {edit && <SlotHandles slots={edit.slots} />}
     </>
   );
 }
@@ -116,7 +180,8 @@ export function PillNode({ data, width, height }: NodeProps<Node<PillNodeData>>)
   const { icon: Icon, text } = PILL[data.kind];
   return (
     <>
-      <Handles />
+      <Handles editing={data.editing && data.kind !== 'start'} />
+      {data.editing && data.kind === 'start' && <SlotHandles slots={['start']} />}
       <div
         className={cn('flow-pill', data.visited && 'flow-visited', `flow-pill-${data.kind}`)}
         style={{ width, height }}
