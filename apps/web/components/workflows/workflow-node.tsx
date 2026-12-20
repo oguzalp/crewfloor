@@ -1,6 +1,7 @@
 'use client';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import { Bot, CircleStop, GitBranch, GitMerge, Play, UserRound, Users } from 'lucide-react';
+import { Bot, CircleStop, Play, UserRound } from 'lucide-react';
+import { KIND_ICON, KIND_LABEL } from './step-kinds';
 import { cn } from '../ui/utils';
 
 /**
@@ -32,14 +33,6 @@ export type PillNodeData = {
   /** #133: in edit mode Start gets a handle to re-point the start step. */
   editing?: boolean;
 };
-const KIND_ICON = { agent: Bot, role: Users, merge_gate: GitMerge, branch: GitBranch } as const;
-const KIND_LABEL: Record<string, string> = {
-  agent: 'Agent',
-  role: 'Role',
-  merge_gate: 'Merge gate',
-  branch: 'Branch',
-};
-
 /** The routing handles; in edit mode only the `in` ones take a new connection. */
 function Handles({ editing = false }: { editing?: boolean }) {
   const side = (id: string, type: 'source' | 'target', position: Position, top: string) => (

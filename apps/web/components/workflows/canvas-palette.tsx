@@ -1,5 +1,5 @@
 'use client';
-import { Bot, GitBranch, GitMerge, Users } from 'lucide-react';
+import { Bot, GitBranch, GitMerge, Split, Users } from 'lucide-react';
 import { Button } from '../ui/button';
 import { DRAG_KIND } from './workflow-canvas';
 import type { StepKind } from './workflow-draft';
@@ -9,6 +9,7 @@ const ITEMS: { kind: StepKind; label: string; icon: typeof Bot }[] = [
   { kind: 'agent', label: 'Agent step', icon: Bot },
   { kind: 'merge_gate', label: 'Merge gate', icon: GitMerge },
   { kind: 'branch', label: 'Branch', icon: GitBranch },
+  { kind: 'parallel', label: 'Parallel', icon: Split },
 ];
 
 /**

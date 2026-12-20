@@ -19,7 +19,11 @@ import {
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { getTableColumns, sql } from 'drizzle-orm';
-import { LOCAL_TASK_SOURCE_ID, type ExternalSessionEvent } from '@crewfloor/shared';
+import {
+  LOCAL_TASK_SOURCE_ID,
+  type ExternalSessionEvent,
+  type WorkflowBranch,
+} from '@crewfloor/shared';
 const id = () => uuid('id').primaryKey().defaultRandom();
 const created = (name = 'created_at') =>
   timestamp(name, { withTimezone: true }).defaultNow().notNull();
@@ -680,6 +684,8 @@ export const workflowSteps = pgTable(
     promptTemplate: text('prompt_template').notNull(),
     transition: jsonb('transition').notNull(),
     approvalBefore: boolean('approval_before').notNull().default(false),
+    // #139: a parallel step's branches; NULL on every other step.
+    branches: jsonb('branches').$type<WorkflowBranch[] | null>(),
     // #133: where the step sits on the diagram; NULL = the computed layout.
     canvasX: real('canvas_x'),
     canvasY: real('canvas_y'),
@@ -719,15 +725,37 @@ export const handoffs = pgTable('handoffs', {
   instanceId: uuid('instance_id')
     .notNull()
     .references(() => workflowInstances.id, { onDelete: 'cascade' }),
-  fromRunId: uuid('from_run_id')
-    .unique()
-    .references(() => runs.id),
+  // Unique per run, except one per branch into a parallel step (#139, partial indexes in 0077).
+  fromRunId: uuid('from_run_id').references(() => runs.id),
   toStepId: uuid('to_step_id').references(() => workflowSteps.id),
   toRunId: uuid('to_run_id').references(() => runs.id),
   reason: text('reason').notNull(),
   payload: jsonb('payload').notNull().default({}),
+  // #139: the branch of a parallel step this hand-off starts.
+  parallelBranch: text('parallel_branch'),
   createdAt: created(),
 });
+/** #139: the current run of each branch per visit (instance depth) of a parallel step. */
+export const workflowBranchRuns = pgTable(
+  'workflow_branch_runs',
+  {
+    instanceId: uuid('instance_id')
+      .notNull()
+      .references(() => workflowInstances.id, { onDelete: 'cascade' }),
+    stepId: uuid('step_id')
+      .notNull()
+      .references(() => workflowSteps.id),
+    depth: integer('depth').notNull(),
+    branch: text('branch').notNull(),
+    position: integer('position').notNull(),
+    runId: uuid('run_id')
+      .notNull()
+      .unique()
+      .references(() => runs.id),
+    createdAt: created(),
+  },
+  (t) => [primaryKey({ columns: [t.instanceId, t.stepId, t.depth, t.branch] })],
+);
 export const taskDependencies = pgTable(
   'task_dependencies',
   {

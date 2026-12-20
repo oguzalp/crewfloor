@@ -48,6 +48,12 @@ async function assertReferences(tx: Tx, input: WorkflowInput) {
     const [agent] = await tx.select().from(s.agents).where(eq(s.agents.id, step.target));
     if (!agent || agent.archivedAt) throw new Error(`Step "${step.name}": agent not found`);
   }
+  for (const step of input.steps.filter((x) => x.targetKind === 'parallel'))
+    for (const branch of (step.branches ?? []).filter((x) => x.targetKind === 'agent')) {
+      const [agent] = await tx.select().from(s.agents).where(eq(s.agents.id, branch.target));
+      if (!agent || agent.archivedAt)
+        throw new Error(`Step "${step.name}", branch "${branch.name}": agent not found`);
+    }
 }
 
 /**
@@ -83,7 +89,13 @@ async function saveSteps(tx: Tx, workflowId: string, steps: WorkflowInput['steps
     })
     .where(eq(s.workflowSteps.workflowId, workflowId));
   for (const [position, { id: _id, canvas, ...step }] of steps.entries()) {
-    const row = { ...step, position, canvasX: canvas?.x ?? null, canvasY: canvas?.y ?? null };
+    const row = {
+      ...step,
+      branches: step.targetKind === 'parallel' ? (step.branches ?? null) : null,
+      position,
+      canvasX: canvas?.x ?? null,
+      canvasY: canvas?.y ?? null,
+    };
     const id = ids[position];
     if (id) await tx.update(s.workflowSteps).set(row).where(eq(s.workflowSteps.id, id));
     else await tx.insert(s.workflowSteps).values({ ...row, workflowId });
@@ -104,6 +116,24 @@ export function resolveStepIds(
   const claimed = new Set(steps.flatMap((x) => (x.id ? [x.id] : [])));
   const byName = new Map(existing.filter((x) => !claimed.has(x.id)).map((x) => [x.name, x.id]));
   return steps.map((step) => step.id ?? byName.get(step.name) ?? null);
+}
+
+/** #139: per instance, the branch runs of its current step's current visit (none off a parallel step). */
+async function currentBranches(instanceIds: string[]) {
+  if (!instanceIds.length) return [];
+  return db.execute<{
+    instanceId: string;
+    branch: string;
+    runId: string;
+    status: string;
+    outcome: string | null;
+    agentId: string | null;
+  }>(dsql`SELECT b.instance_id AS "instanceId", b.branch, b.run_id AS "runId", r.status,
+      r.outcome, r.agent_id AS "agentId"
+    FROM workflow_branch_runs b JOIN workflow_instances i ON i.id = b.instance_id
+      AND b.step_id = i.current_step_id AND b.depth = i.depth
+    JOIN runs r ON r.id = b.run_id
+    WHERE b.instance_id IN ${instanceIds} ORDER BY b.position`);
 }
 
 async function openInstances(tx: Tx, workflowId: string) {
@@ -269,8 +299,14 @@ workflowRoutes.get('/workflows/:id/instances', async (req, res) => {
         )
         .orderBy(asc(s.handoffs.createdAt))
     : [];
+  const branches = await currentBranches(instances.map((x) => x.id));
   res.json(
-    instances.map((x) => ({ ...x, handoffs: handoffs.filter((h) => h.instanceId === x.id) })),
+    instances.map((x) => ({
+      ...x,
+      handoffs: handoffs.filter((h) => h.instanceId === x.id),
+      // #139: the branch runs of the current visit when the instance is on a parallel step.
+      branches: branches.filter((b) => b.instanceId === x.id).map(({ instanceId: _, ...b }) => b),
+    })),
   );
 });
 workflowRoutes.post('/workflows/:id/instances', async (req, res) => {
@@ -279,6 +315,9 @@ workflowRoutes.post('/workflows/:id/instances', async (req, res) => {
 });
 // The step run is cancelled after the instance, so its end can never advance the workflow.
 workflowRoutes.post('/workflows/:id/instances/:iid/cancel', async (req, res) => {
-  const runId = await cancelInstance(uuid(req.params.id), uuid(req.params.iid));
-  res.json({ ok: true, run: runId ? await cancelRun(runId) : null });
+  const [current, ...branches] = await cancelInstance(uuid(req.params.id), uuid(req.params.iid));
+  const run = current ? await cancelRun(current) : null;
+  // #139: the other branches of a parallel step stop too.
+  for (const id of branches) await cancelRun(id);
+  res.json({ ok: true, run });
 });

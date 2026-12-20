@@ -18,7 +18,7 @@ import { newDraftStep, type StepKind } from './workflow-draft';
 type Row = Record<string, any>;
 type Set = (next: (d: DraftStep[]) => DraftStep[]) => void;
 type At = { x: number; y: number };
-const KINDS: StepKind[] = ['agent', 'role', 'merge_gate', 'branch'];
+const KINDS: StepKind[] = ['agent', 'role', 'merge_gate', 'branch', 'parallel'];
 const split = (edgeId: string) => edgeId.split('->') as [string, string];
 
 /** The routes from a step to a node; a step's implicit escalate edge (#106) is its blocked route. */

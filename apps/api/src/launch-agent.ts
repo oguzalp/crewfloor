@@ -108,7 +108,12 @@ function checkedEffort(provider: Provider, effort: string | null | undefined) {
  * Applies the launch's agent (directly or through a preset's migrated agent) to the request.
  * Without either, the launch is returned unchanged with empty instructions, as before agents.
  */
-export async function resolveLaunch(tx: TransactionSql, input: Launch) {
+// #139: `readOnly` (a parallel step's branch) denies writing whatever the agent allows.
+export async function resolveLaunch(
+  tx: TransactionSql,
+  input: Launch,
+  opts: { readOnly?: boolean } = {},
+) {
   if (!input.agentId && !input.presetId) {
     if (!input.provider) throw new Error('Choose a provider or an agent');
     refuseUnkeyedWhenHosted(undefined);
@@ -199,10 +204,13 @@ export async function resolveLaunch(tx: TransactionSql, input: Launch) {
       .map((x) => [x.skill_id as string, x.revision as number]),
   );
   const claude = provider === 'claude';
+  const permissions = (
+    opts.readOnly ? { ...agent.permissions, write: 'deny' } : agent.permissions
+  ) as Permissions;
   const mcpServers = mcpGrants.filter(configured);
   // #26: Claude Code Bash rules; denied ones join the deny list, allowed ones skip the inbox.
   const rules = claude
-    ? commandRuleTools(agent.permissions as Permissions, agent.command_rules as CommandRules)
+    ? commandRuleTools(permissions, agent.command_rules as CommandRules)
     : { allowed: [], denied: [] };
   const lean = {
     instructions: agent.instructions as string,
@@ -211,10 +219,7 @@ export async function resolveLaunch(tx: TransactionSql, input: Launch) {
     plugins: claude ? [...(await effectivePlugins(tx, agent.id, agent.department_id))] : [],
     // Only Claude runs take a tool deny list (--disallowedTools / disallowedTools).
     disallowedTools: claude
-      ? [
-          ...trimmedTools(agent.permissions as Permissions, agent.extra_disabled_tools as string[]),
-          ...rules.denied,
-        ]
+      ? [...trimmedTools(permissions, agent.extra_disabled_tools as string[]), ...rules.denied]
       : [],
     allowedTools: rules.allowed,
     toolSearch: claude && mcpServers.length ? await toolSearchMode(tx) : null,
@@ -224,7 +229,7 @@ export async function resolveLaunch(tx: TransactionSql, input: Launch) {
     agentId: agent.id as string,
     carry: {
       ...lean,
-      permissions: agent.permissions,
+      permissions,
       acpAgent: (agent.acp_agent as AcpAgent | null) ?? null,
       // #120: every runtime with a shell answers from the rules (decide()).
       commandRules: commandRuleRuntimes.includes(provider)

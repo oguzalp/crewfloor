@@ -3,6 +3,7 @@ import {
   githubSourceConfigSchema,
   handoffSchema,
   handoffText,
+  joinHandoff,
   outcomeOfVerdict,
   parseOutcome,
   parseReportList,
@@ -89,6 +90,20 @@ export async function stepReport(
  * the recorded hand-off, else the final answer.
  */
 export async function handoffFor(tx: Pick<Tx, 'execute'>, runId: string) {
+  // #139: a branch run of a parallel step hands on what every branch of that visit reported.
+  const group = await tx.execute<{ branch: string; runId: string }>(dsql`
+    SELECT b2.branch, b2.run_id AS "runId" FROM workflow_branch_runs b
+    JOIN workflow_branch_runs b2 ON b2.instance_id = b.instance_id AND b2.step_id = b.step_id
+      AND b2.depth = b.depth
+    WHERE b.run_id = ${runId} ORDER BY b2.position`);
+  if (!group.length) return runHandoff(tx, runId);
+  const parts = [];
+  for (const g of group) parts.push({ branch: g.branch, text: await runHandoff(tx, g.runId) });
+  return joinHandoff(parts);
+}
+
+/** One run's hand-off: its report and reply, its recorded hand-off, or its final answer. */
+async function runHandoff(tx: Pick<Tx, 'execute'>, runId: string) {
   const structured = await structuredReport(tx, runId);
   if (structured) {
     const answer = await finalAnswer(tx, runId);

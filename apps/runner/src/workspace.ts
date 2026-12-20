@@ -45,6 +45,45 @@ async function worktreeRoots() {
   return real.filter((r): r is string => r !== null);
 }
 
+/**
+ * Takes the working folder's lock. A run holds it alone; #139: the read-only branches of a
+ * parallel step share it with each other, never with a run that holds it alone. Each side writes
+ * its own file first and then looks for the other kind, so of two racing runs at least one sees
+ * the other and backs out.
+ */
+async function lockFolder(cwd: string, input: RunInput) {
+  const dir = path.join(runnerConfig.state, 'locks');
+  const key = Buffer.from(cwd).toString('base64url');
+  const owner = JSON.stringify({ pid: process.pid, runId: input.id });
+  const busy = () => new Error('This working folder has an active or unreconciled run');
+  const lock = path.join(dir, input.readOnly ? `${key}.${input.id}.read` : `${key}.lock`);
+  try {
+    await fs.writeFile(lock, owner, { flag: 'wx', mode: 0o600 });
+  } catch {
+    throw busy();
+  }
+  const held = input.readOnly
+    ? await fs.access(path.join(dir, `${key}.lock`)).then(
+        () => true,
+        () => false,
+      )
+    : (await fs.readdir(dir)).some((f) => f.startsWith(`${key}.`) && f.endsWith('.read'));
+  if (held) {
+    await fs.unlink(lock);
+    throw busy();
+  }
+  return lock;
+}
+
+/** A skill file; another branch run in the same folder may have written the same one just now. */
+async function writeSkill(target: string, content: string) {
+  try {
+    await fs.writeFile(target, content, { flag: 'wx' });
+  } catch (e: any) {
+    if (e.code !== 'EEXIST' || (await fs.readFile(target, 'utf8')) !== content) throw e;
+  }
+}
+
 export async function prepareWorkspace(input: RunInput) {
   const project = await validateProject(input.path);
   await fs.mkdir(path.join(runnerConfig.state, 'locks'), { recursive: true });
@@ -88,11 +127,6 @@ export async function prepareWorkspace(input: RunInput) {
     ]);
     base = stdout.trim();
   }
-  const lock = path.join(
-    runnerConfig.state,
-    'locks',
-    Buffer.from(cwd).toString('base64url') + '.lock',
-  );
   const baseFile = path.join(
     runnerConfig.state,
     'bases',
@@ -103,14 +137,7 @@ export async function prepareWorkspace(input: RunInput) {
     await fs.writeFile(baseFile, base, { mode: 0o600 });
   } else if (isGit && input.worktree)
     base = (await fs.readFile(baseFile, 'utf8').catch(() => '')).trim() || null;
-  try {
-    await fs.writeFile(lock, JSON.stringify({ pid: process.pid, runId: input.id }), {
-      flag: 'wx',
-      mode: 0o600,
-    });
-  } catch {
-    throw new Error('This working folder has an active or unreconciled run');
-  }
+  const lock = await lockFolder(cwd, input);
   // #25: library skills a new worktree already has from the project's own commit; it keeps those.
   const projectSkills: string[] = [];
   const fresh = isGit && !input.worktree;
@@ -146,7 +173,7 @@ export async function prepareWorkspace(input: RunInput) {
       } catch (e: any) {
         if (e.code !== 'ENOENT') throw e;
         await fs.mkdir(path.dirname(target), { recursive: true });
-        await fs.writeFile(target, skill.content, { flag: 'wx' });
+        await writeSkill(target, skill.content);
       }
     }
   } catch (e) {

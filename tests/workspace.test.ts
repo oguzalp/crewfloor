@@ -242,6 +242,33 @@ describe('workspace protection', () => {
       }),
     ).rejects.toThrow('collision');
   });
+  it('lets read-only branch runs share a folder, never with a run that holds it alone (#139)', async () => {
+    const repo = path.join(temp, 'shared');
+    await fs.mkdir(repo);
+    const input = {
+      id: randomUUID(),
+      projectId: randomUUID(),
+      path: repo,
+      provider: 'claude' as const,
+      prompt: 'fixture',
+      model: '',
+      baseRef: 'HEAD',
+      skillIds: [],
+      skills: [{ slug: 'qa', content: '---\nname: qa\ndescription: QA\n---\nSame' }],
+    };
+    const a = await prepareWorkspace({ ...input, readOnly: true });
+    const b = await prepareWorkspace({ ...input, id: randomUUID(), readOnly: true });
+    await expect(prepareWorkspace({ ...input, id: randomUUID() })).rejects.toThrow(
+      'active or unreconciled',
+    );
+    await a.release();
+    await b.release();
+    const writer = await prepareWorkspace({ ...input, id: randomUUID() });
+    await expect(prepareWorkspace({ ...input, id: randomUUID(), readOnly: true })).rejects.toThrow(
+      'active or unreconciled',
+    );
+    await writer.release();
+  });
 });
 
 describe('GitHub repository of a run', () => {

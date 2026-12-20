@@ -4,13 +4,7 @@ import { Button } from '../ui/button';
 import { routesOf } from './workflow-edges';
 import type { StepRow } from './workflow-form';
 import { targetText } from './step-summary';
-
-const KIND: Record<string, string> = {
-  agent: 'Agent',
-  role: 'Role',
-  merge_gate: 'Merge gate',
-  branch: 'Branch',
-};
+import { KIND_LABEL as KIND } from './step-kinds';
 
 /** #129: a read-only summary of the step clicked on the diagram. */
 export function StepDetails(props: {

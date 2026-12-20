@@ -58,12 +58,19 @@ export async function getTask({ task_id }: ExternalToolArgs<'get_task'>) {
         WHERE instance_id = ${workflow.id} AND from_run_id IS NOT NULL
         ORDER BY created_at DESC LIMIT 1`
     : [];
+  // #139: on a parallel step, each branch's current run.
+  const branches = workflow
+    ? await sql`SELECT b.branch, b.run_id, r.status, r.outcome FROM workflow_branch_runs b
+        JOIN workflow_instances i ON i.id = b.instance_id AND b.step_id = i.current_step_id
+          AND b.depth = i.depth
+        JOIN runs r ON r.id = b.run_id WHERE b.instance_id = ${workflow.id} ORDER BY b.position`
+    : [];
   return {
     ...task,
     dependencies,
     sub_tasks: subTasks,
     runs,
-    workflow: workflow ?? null,
+    workflow: workflow ? { ...workflow, ...(branches.length ? { branches } : {}) } : null,
     last_handoff: lastHandoff ? await handoffFor(db, lastHandoff.from_run_id) : null,
     comments: comments.reverse(),
   };

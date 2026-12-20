@@ -6,6 +6,8 @@ import { EditorField } from '../agents/editor-field';
 import { TransitionFields } from './workflow-transition';
 import { MarkdownEditor } from '../ui/markdown-editor';
 import { SelectField } from '../ui/select-field';
+import { BranchesEditor } from './workflow-branches';
+import { parallelDefaults } from './workflow-draft';
 
 type Row = Record<string, any>;
 type StepProps = {
@@ -31,7 +33,8 @@ export function StepEditor(props: StepProps) {
   const label = `Step ${index + 1}`;
   const merge = step.targetKind === 'merge_gate';
   const branch = step.targetKind === 'branch';
-  const noAgent = merge || branch;
+  const parallel = step.targetKind === 'parallel';
+  const noAgent = merge || branch || parallel;
   return (
     <fieldset
       aria-label={label}
@@ -85,7 +88,10 @@ export function StepEditor(props: StepProps) {
             value={step.targetKind}
             onChange={(e) => {
               const kind = e.target.value as WorkflowStep['targetKind'];
+              // #139: a parallel step brings its branches; leaving it drops them.
+              if (kind === 'parallel') return onChange({ targetKind: kind, ...parallelDefaults() });
               onChange({
+                branches: undefined,
                 targetKind: kind,
                 target: kind === 'merge_gate' ? 'merge' : kind === 'branch' ? 'branch' : '',
                 ...(kind === 'merge_gate'
@@ -98,8 +104,8 @@ export function StepEditor(props: StepProps) {
                           on_label: { label: '', yes: { end: true }, no: { end: true } },
                         },
                       }
-                    : step.targetKind === 'branch'
-                      ? { transition: { on_complete: { end: true } } }
+                    : step.targetKind === 'branch' || step.targetKind === 'parallel'
+                      ? { promptTemplate: '', transition: { on_complete: { end: true } } }
                       : {}),
               });
             }}
@@ -108,9 +114,14 @@ export function StepEditor(props: StepProps) {
             <option value="agent">A fixed agent</option>
             <option value="merge_gate">Merge the pull request (no agent)</option>
             <option value="branch">Branch on a label (no agent)</option>
+            <option value="parallel">Run branches in parallel</option>
           </SelectField>
         </EditorField>
-        {branch ? (
+        {parallel ? (
+          <p className="self-end pb-2 text-sm text-muted">
+            Starts every branch at once and joins their reports before the next step.
+          </p>
+        ) : branch ? (
           <p className="self-end pb-2 text-sm text-muted">
             Goes to the next step by whether the task has a label, without starting a run.
           </p>
@@ -159,8 +170,16 @@ export function StepEditor(props: StepProps) {
           />
         </EditorField>
       )}
+      {parallel && (
+        <BranchesEditor
+          branches={step.branches ?? []}
+          agents={agents}
+          roles={roles}
+          onChange={(branches) => onChange({ branches })}
+        />
+      )}
       <TransitionFields step={step} names={props.names} labels={props.labels} onChange={onChange} />
-      {!noAgent && (
+      {(!noAgent || parallel) && (
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"

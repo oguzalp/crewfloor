@@ -1,8 +1,6 @@
 import type { TransactionSql, Sql } from 'postgres';
 import {
-  finishPrompt,
   isChecksPending,
-  MAX_NUDGES,
   nextStep,
   owesReport,
   reportLine,
@@ -11,7 +9,6 @@ import {
   transitionSchema,
   verdictOfOutcome,
   type KillSwitch,
-  type StoredReport,
   type Transition,
 } from '@crewfloor/shared';
 import { db, sql } from './db.js';
@@ -20,16 +17,19 @@ import { ConflictError } from './errors.js';
 import { recordedHandoff, stepReport } from './run-result.js';
 import { waitForChecks } from './workflow-merge.js';
 import { runTests } from './platform.js';
-import { FALLBACK_WAIT_MS } from './provider-limits.js';
 import {
+  blockedNote,
   errorText,
   escalate,
   loadKillSwitch,
   lockWorkflows,
+  nudgeRun,
   setTaskStatus,
   startGuarded,
   startStep,
+  waitForLimit,
 } from './workflow-steps.js';
+import { finishedGroups, groupRunIds, joinGroup } from './workflow-parallel.js';
 
 /**
  * Tasks a workflow's trigger would start: in its status (and source), never run by it, no open
@@ -98,7 +98,9 @@ const finishedSteps = (tx: TransactionSql) => tx<Finished[]>`
     r.limited_until AS "limitedUntil", w.unattended
   FROM workflow_instances i JOIN workflows w ON w.id = i.workflow_id
   JOIN runs r ON r.id = i.current_run_id
-  WHERE i.status = 'running' AND r.status IN ('completed','failed','cancelled','interrupted')
+  JOIN workflow_steps s ON s.id = i.current_step_id
+  -- #139: a parallel step goes on when all its branches have ended (finishedGroups).
+  WHERE i.status = 'running' AND s.target_kind <> 'parallel' AND r.status IN ('completed','failed','cancelled','interrupted')
     AND r.updated_at <= now() - interval '10 seconds'
     AND NOT EXISTS (SELECT 1 FROM handoffs h WHERE h.from_run_id = r.id)
   ORDER BY r.updated_at LIMIT 50`;
@@ -176,47 +178,16 @@ async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) 
   }
 }
 
-/** #106: what a `blocked` report escalates with: its summary and questions, for the inbox card. */
-function blockedNote(reason: string, report: StoredReport | null, error: string | undefined) {
-  if (reason !== 'agent_blocked' || !report) return error ?? null;
-  const questions = report.questions.map((x) => `- ${x}`).join('\n');
-  return [report.summary, questions && `Questions:\n${questions}`].filter(Boolean).join('\n\n');
-}
-
 /**
  * Continues the step's own session (same worktree, same agent) with a prompt that asks for the
  * missing report, at most MAX_NUDGES times per step run chain. False when the run has no session
  * to continue (OpenRouter) or the nudges are used up: the step then escalates as before.
  */
 async function nudgeStep(tx: TransactionSql, f: Finished, transition: Transition) {
-  const [run] =
-    await tx`SELECT session_id AS "sessionId", worktree, input FROM runs WHERE id=${f.runId}`;
-  const done = Number(run?.input?.nudge ?? 0);
-  if (!run?.sessionId || done >= MAX_NUDGES) return false;
-  const { platformTokenHash: _, baselineContextTokens: __, ...input } = run.input;
-  const prompt = finishPrompt(reportLine(transition));
-  const next = {
-    ...input,
-    prompt,
-    sessionId: run.sessionId,
-    ...((run.worktree ?? input.worktree) ? { worktree: run.worktree ?? input.worktree } : {}),
-    nudge: done + 1,
-  };
-  const [created] = await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,agent_id)
-    SELECT project_id, task_id, provider, ${prompt}, ${tx.json(next)}, agent_id FROM runs
-    WHERE id=${f.runId} RETURNING id`;
-  await tx`INSERT INTO handoffs(instance_id,from_run_id,to_step_id,to_run_id,reason)
-    VALUES(${f.id},${f.runId},${f.currentStepId},${created.id},'nudge')`;
-  await tx`UPDATE workflow_instances SET current_run_id=${created.id}, updated_at=now() WHERE id=${f.id}`;
+  const created = await nudgeRun(tx, f.id, f.runId, f.currentStepId, transition);
+  if (!created) return false;
+  await tx`UPDATE workflow_instances SET current_run_id=${created}, updated_at=now() WHERE id=${f.id}`;
   return true;
-}
-
-/** #100: the step waits for the provider limit to reset; the tick starts it again then. */
-async function waitForLimit(tx: TransactionSql, instanceId: string, until: Date | null) {
-  const at = until ?? new Date(Date.now() + FALLBACK_WAIT_MS);
-  await tx`UPDATE workflow_instances SET status='waiting', reason='provider_limit',
-    error=${`Waiting for the provider's usage limit to reset at ${at.toISOString()}`},
-    retry_at=${at}, updated_at=now() WHERE id=${instanceId}`;
 }
 
 /**
@@ -243,6 +214,13 @@ export async function workflowTick() {
         await escalate(tx, finished.id, 'escalated', 'step_failed', errorText(e));
       }
     }
+    for (const group of await finishedGroups(tx)) {
+      try {
+        await tx.savepoint((sp) => joinGroup(sp, group, killSwitch));
+      } catch (e) {
+        await escalate(tx, group.id, 'escalated', 'step_failed', errorText(e));
+      }
+    }
     // Dependency waits are picked up only once all are done, so they never crowd out the others.
     const waiting = await tx<{ id: string }[]>`SELECT i.id FROM workflow_instances i
       WHERE i.status='waiting' AND (i.reason IN ('task_busy','no_agent')
@@ -257,7 +235,8 @@ export async function workflowTick() {
 /**
  * Cancels an open instance the way a "Stop workflow" answer does: the instance ends `cancelled`,
  * the task keeps its status, and the inbox items of its current run are denied. Returns the step
- * run to cancel after commit (cancelRun locks the run in its own transaction); repeating is a no-op.
+ * runs to cancel after commit, the current one first (cancelRun locks a run in its own
+ * transaction; #139: a parallel step has one per branch); repeating is a no-op.
  */
 export async function cancelInstance(workflowId: string, instanceId: string) {
   return sql.begin(async (tx) => {
@@ -265,14 +244,15 @@ export async function cancelInstance(workflowId: string, instanceId: string) {
     const [inst] = await tx`SELECT status, current_run_id AS "runId" FROM workflow_instances
       WHERE id=${instanceId} AND workflow_id=${workflowId} FOR UPDATE`;
     if (!inst) throw new NotFoundError('Workflow instance not found');
-    if (inst.status === 'cancelled') return null;
+    if (inst.status === 'cancelled') return [];
     if (!['running', 'waiting', 'escalated'].includes(inst.status))
       throw new ConflictError(`The instance is already ${inst.status}`);
     await tx`UPDATE workflow_instances SET status='cancelled', updated_at=now() WHERE id=${instanceId}`;
-    if (inst.runId)
-      await tx`UPDATE approvals SET decision='deny', resolved_at=now()
-        WHERE run_id=${inst.runId} AND decision IS NULL`;
-    return inst.runId as string | null;
+    if (!inst.runId) return [];
+    const runs = await groupRunIds(tx, inst.runId);
+    await tx`UPDATE approvals SET decision='deny', resolved_at=now()
+      WHERE run_id IN ${tx(runs)} AND decision IS NULL`;
+    return runs;
   });
 }
 
@@ -346,6 +326,8 @@ export async function continueInWorkflow(parentRunId: string, runId: string, to:
       WHERE run_id=${parentRunId} AND decision IS NULL AND request->>'kind'='workflow'`;
     await tx`INSERT INTO handoffs(instance_id,from_run_id,to_step_id,to_run_id,reason)
       VALUES(${inst.id},${parentRunId},${to.stepId},${runId},'continue') ON CONFLICT DO NOTHING`;
+    // #139: a branch run's continuation becomes that branch's run.
+    await tx`UPDATE workflow_branch_runs SET run_id=${runId} WHERE run_id=${parentRunId}`;
     await tx`UPDATE workflow_instances SET status='running', reason=NULL, error=NULL,
       current_run_id=${runId}, updated_at=now() WHERE id=${inst.id}`;
     return true;

@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { TransactionSql } from 'postgres';
 import {
+  finishPrompt,
   hasLabel,
+  MAX_NUDGES,
+  reportLine,
+  type StoredReport,
+  type Transition,
   heldBy,
   nextStep,
   killSwitchSchema,
@@ -19,9 +24,11 @@ import {
   type WorkflowApproval,
 } from '@crewfloor/shared';
 import { db } from './db.js';
+import { FALLBACK_WAIT_MS } from './provider-limits.js';
 import { resolveLaunch } from './launch-agent.js';
 import { handoffFor } from './run-result.js';
 import { startMerge, type MergeStep } from './workflow-merge.js';
+import { startParallel, type ParallelStep } from './workflow-parallel.js';
 
 export type Instance = {
   id: string;
@@ -32,6 +39,7 @@ export type Instance = {
   worktree: string | null;
   status: string;
   reason: string | null;
+  depth: number;
 };
 type Picked = { id: string; pick: AgentPick };
 
@@ -79,7 +87,7 @@ export async function pickAgent(tx: TransactionSql, role: string, killSwitch: Ki
   return agent && { id: agent.id, pick: pickReason(agent) };
 }
 
-const wait = (
+export const wait = (
   tx: TransactionSql,
   id: string,
   reason: 'task_busy' | 'no_agent' | 'dependencies',
@@ -160,6 +168,12 @@ export async function escalate(
 /** #27: how a branch step was decided, shown on the hand-off into the step it chose. */
 type Branched = { step: string; label: string; matched: boolean };
 type BranchStep = { id: string; name: string; workflow_id: string };
+export type ParallelTask = {
+  id: string;
+  title: string;
+  description: string;
+  external_url: string | null;
+};
 
 export async function startStep(
   tx: TransactionSql,
@@ -189,6 +203,8 @@ export async function startStep(
     WHERE s.id = ${inst.current_step_id}`;
   if (step.target_kind === 'branch')
     return takeBranch(tx, inst, step as unknown as BranchStep, killSwitch, human);
+  if (step.target_kind === 'parallel')
+    return startParallel(tx, inst, task as ParallelTask, step as ParallelStep, killSwitch, review);
   if (step.target_kind === 'merge_gate')
     return startMerge(
       tx,
@@ -349,15 +365,18 @@ export async function recordHandoff(
   agentId: string | null,
   pick: AgentPick,
   branched: Branched | null = null,
+  // #139: a parallel step's branch, and the run it starts after (else the instance's current run).
+  lane: { name: string; fromRunId: string | null } | null = null,
 ) {
-  const [from] = inst.current_run_id
+  const fromRunId = lane ? lane.fromRunId : inst.current_run_id;
+  const [from] = fromRunId
     ? await tx`SELECT r.agent_id, a.name AS agent_name, s.name FROM runs r
         LEFT JOIN agents a ON a.id = r.agent_id
-        LEFT JOIN workflow_steps s ON s.id::text = r.input->>'stepId' WHERE r.id=${inst.current_run_id}`
+        LEFT JOIN workflow_steps s ON s.id::text = r.input->>'stepId' WHERE r.id=${fromRunId}`
     : [];
   const reason = from ? 'next' : 'start';
   const [handoff] =
-    await tx`INSERT INTO handoffs(instance_id,from_run_id,to_step_id,to_run_id,reason) VALUES(${inst.id},${inst.current_run_id},${step.id},${runId},${reason}) RETURNING id`;
+    await tx`INSERT INTO handoffs(instance_id,from_run_id,to_step_id,to_run_id,reason,parallel_branch) VALUES(${inst.id},${fromRunId},${step.id},${runId},${reason},${lane?.name ?? null}) RETURNING id`;
   const [toAgent] = agentId
     ? await tx`SELECT name FROM agents WHERE id=${agentId}`
     : [{ name: 'Merge gate' }];
@@ -374,6 +393,7 @@ export async function recordHandoff(
     pick,
     reason,
     ...(branched ? { branch: branched } : {}),
+    ...(lane ? { parallelBranch: lane.name } : {}),
   };
   await tx`INSERT INTO events(id,run_id,source_id,sequence,type,data) VALUES(${randomUUID()},${runId},${'handoff:' + handoff.id},0,'handoff',${tx.json(data)}) ON CONFLICT DO NOTHING`;
 }
@@ -393,4 +413,53 @@ export async function startGuarded(
   } catch (e) {
     await escalate(tx, instanceId, 'escalated', 'step_failed', errorText(e));
   }
+}
+
+/** #106: what a `blocked` report escalates with: its summary and questions, for the inbox card. */
+export function blockedNote(reason: string, report: StoredReport | null, error?: string) {
+  if (reason !== 'agent_blocked' || !report) return error ?? null;
+  const questions = report.questions.map((x) => `- ${x}`).join('\n');
+  return [report.summary, questions && `Questions:\n${questions}`].filter(Boolean).join('\n\n');
+}
+
+/**
+ * A follow-up run in the same session (same worktree, same agent) that asks for the missing
+ * report, at most MAX_NUDGES per run chain. Null when the run has no session to continue
+ * (OpenRouter) or the nudges are used up. The caller makes it the step's (or branch's) run.
+ */
+export async function nudgeRun(
+  tx: TransactionSql,
+  instanceId: string,
+  runId: string,
+  stepId: string,
+  transition: Transition,
+  lane: string | null = null,
+) {
+  const [run] =
+    await tx`SELECT session_id AS "sessionId", worktree, input FROM runs WHERE id=${runId}`;
+  const done = Number(run?.input?.nudge ?? 0);
+  if (!run?.sessionId || done >= MAX_NUDGES) return null;
+  const { platformTokenHash: _, baselineContextTokens: __, ...input } = run.input;
+  const prompt = finishPrompt(reportLine(transition));
+  const next = {
+    ...input,
+    prompt,
+    sessionId: run.sessionId,
+    ...((run.worktree ?? input.worktree) ? { worktree: run.worktree ?? input.worktree } : {}),
+    nudge: done + 1,
+  };
+  const [created] = await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,agent_id)
+    SELECT project_id, task_id, provider, ${prompt}, ${tx.json(next)}, agent_id FROM runs
+    WHERE id=${runId} RETURNING id`;
+  await tx`INSERT INTO handoffs(instance_id,from_run_id,to_step_id,to_run_id,reason,parallel_branch)
+    VALUES(${instanceId},${runId},${stepId},${created.id},'nudge',${lane})`;
+  return created.id as string;
+}
+
+/** #100: the step waits for the provider limit to reset; the tick starts it again then. */
+export async function waitForLimit(tx: TransactionSql, instanceId: string, until: Date | null) {
+  const at = until ?? new Date(Date.now() + FALLBACK_WAIT_MS);
+  await tx`UPDATE workflow_instances SET status='waiting', reason='provider_limit',
+    error=${`Waiting for the provider's usage limit to reset at ${at.toISOString()}`},
+    retry_at=${at}, updated_at=now() WHERE id=${instanceId}`;
 }

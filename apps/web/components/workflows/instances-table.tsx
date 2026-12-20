@@ -15,6 +15,8 @@ export type InstanceRow = {
   loops: Record<string, number>;
   /** In order; the diagram (#129) draws the path from them. */
   handoffs?: { toStepId: string | null; reason: string }[];
+  /** #139: the branch runs of the current parallel step, in order. */
+  branches?: { branch: string; runId: string; status: string; outcome: string | null }[];
 };
 export const OPEN = ['running', 'waiting', 'escalated'];
 
