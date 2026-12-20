@@ -277,6 +277,23 @@ describe.skipIf(!enabled)('CEO plans on PostgreSQL (#51a)', () => {
       expect(runs[0].prompt).toContain('read_task');
     });
 
+    it('an agent step on an existing task goes to the workflow whose trigger covers it', async () => {
+      await setProject(true);
+      const w = await flow({ status: 'in_progress' });
+      const existing = await task('ALP-142');
+      const reply = await plans.proposePlan(await ceoRun(), {
+        tasks: [{ taskId: existing.id, agentOrRole: role }],
+      });
+      expect(reply.status).toBe('created');
+      const insts =
+        await sql`SELECT workflow_id FROM workflow_instances WHERE task_id=${existing.id}`;
+      expect(insts).toEqual([{ workflow_id: w }]);
+      const [plan] = await sql`SELECT tasks FROM ceo_plans WHERE id=${reply.planId}`;
+      expect(plan.tasks[0]).toMatchObject({ workflowId: w });
+      expect(plan.tasks[0].agentOrRole).toBeUndefined();
+      await sql`UPDATE workflows SET enabled=false WHERE id=${w}`;
+    });
+
     it('leaves a task that is already being worked on as it was', async () => {
       await setProject(true);
       const w = await flow();

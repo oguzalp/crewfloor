@@ -132,15 +132,31 @@ async function queueRun(tx: TransactionSql, t: Resolved, taskId: string) {
   return run.id as string;
 }
 
-/** #136: a step on an existing task shows that task's own title and key on the confirm card. */
+/**
+ * #136: a step on an existing task shows that task's own title and key on the confirm card, and
+ * goes to the enabled workflow whose trigger covers the task even when the CEO named an agent:
+ * the workflow, not a single agent, is how an existing task is worked on (models skip "prefer").
+ */
 async function withTaskInfo(tx: TransactionSql, tasks: Resolved[]): Promise<Resolved[]> {
   return Promise.all(
     tasks.map(async (t) => {
       if (!t.taskId) return t;
-      const [row] = await tx`SELECT title, external_key FROM tasks WHERE id=${t.taskId}`;
-      return row ? { ...t, title: row.title, taskKey: row.external_key } : t;
+      const [row] = await tx`SELECT title, external_key, source_id FROM tasks WHERE id=${t.taskId}`;
+      if (!row) return t;
+      const info = { ...t, title: row.title, taskKey: row.external_key };
+      const workflowId = t.workflowId ?? (await coveringWorkflow(tx, t.projectId, row.source_id));
+      return workflowId ? { ...info, workflowId, agentOrRole: undefined } : info;
     }),
   );
+}
+
+/** The enabled workflow of the project whose trigger takes the task's source; source-bound first. */
+async function coveringWorkflow(tx: TransactionSql, projectId: string, sourceId: string) {
+  const [w] = await tx`SELECT id FROM workflows WHERE enabled AND project_id=${projectId}
+    AND trigger IS NOT NULL
+    AND (trigger->>'sourceId' IS NULL OR (trigger->>'sourceId')::uuid = ${sourceId})
+    ORDER BY (trigger->>'sourceId') IS NULL, created_at LIMIT 1`;
+  return (w?.id as string | undefined) ?? null;
 }
 
 type NewPlan = {
