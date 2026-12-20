@@ -61,14 +61,16 @@ describe.skipIf(!enabled)('CEO plans on PostgreSQL (#51a)', () => {
   });
 
   it('a message starts a CEO run whose context holds names and titles, never secrets', async () => {
-    await sql`INSERT INTO tasks(title) VALUES('Fix the login form')`;
+    // Named by its key, so tasks other suites left behind cannot push it out of the list.
+    const key = 'CTX-' + randomUUID().slice(0, 6);
+    await sql`INSERT INTO tasks(title,external_key) VALUES('Fix the login form',${key})`;
     const [secretAgent] =
       await sql`UPDATE agents SET instructions='SECRET-INSTRUCTIONS' WHERE role=${role} RETURNING id`;
     expect(secretAgent).toBeTruthy();
-    const { runId } = await ceo.sendMessage({ message: 'Ship dark mode', projectId });
+    const { runId } = await ceo.sendMessage({ message: `Ship dark mode after ${key}`, projectId });
     const run = (await sql`SELECT * FROM runs WHERE id=${runId}`)[0];
     expect(run).toMatchObject({ status: 'queued', agent_id: ceoId });
-    expect(run.input.ceoMessage).toBe('Ship dark mode');
+    expect(run.input.ceoMessage).toBe(`Ship dark mode after ${key}`);
     expect(run.prompt).toContain('Fix the login form');
     expect(run.prompt).toContain(role);
     expect(run.prompt).not.toContain('SECRET-INSTRUCTIONS');
@@ -211,6 +213,133 @@ describe.skipIf(!enabled)('CEO plans on PostgreSQL (#51a)', () => {
     expect(
       (await sql`SELECT status FROM workflow_instances WHERE task_id=${task.id}`)[0].status,
     ).toBe('cancelled');
+  });
+
+  describe('existing tasks (#136)', () => {
+    const flow = async (trigger: object | null = null) => {
+      const [w] =
+        await sql`INSERT INTO workflows(name,project_id,enabled,trigger) VALUES(${'W ' + randomUUID()},${projectId},true,${trigger ? sql.json(trigger) : null}) RETURNING id`;
+      await sql`INSERT INTO workflow_steps(workflow_id,position,name,target_kind,target,prompt_template,transition)
+        VALUES(${w.id},0,'Do','role',${role},'Do {{task.title}}',${sql.json({ on_complete: { end: true } })})`;
+      return w.id as string;
+    };
+    const task = async (key: string | null = null, status = 'new') =>
+      (
+        await sql`INSERT INTO tasks(title,description,external_key,status)
+          VALUES(${'Synced ' + randomUUID()},'The real brief',${key},${status}) RETURNING id, title`
+      )[0];
+    const tasksNow = async () => (await sql`SELECT count(*)::int AS n FROM tasks`)[0].n;
+
+    it('the context lists key, status, labels and waits, and the named task first', async () => {
+      const key = 'ALP-' + Math.floor(Math.random() * 1e6);
+      const named = await task(key, 'in_progress');
+      const blocker = await task();
+      await sql`UPDATE tasks SET labels=${['backend']}, milestone=2 WHERE id=${named.id}`;
+      await sql`INSERT INTO task_dependencies(task_id,depends_on_task_id,depends_on_ref)
+        VALUES(${named.id},${blocker.id},${blocker.id})`;
+      const context: string = await ceo.ceoContext(`pick up ${key.toLowerCase()} please`);
+      const section = context.split('Tasks named in the message:\n')[1].split('\n\n')[0];
+      expect(section).toContain(`${key} "${named.title}" task_id ${named.id}`);
+      expect(section).toContain('status in_progress');
+      expect(section).toContain('labels backend');
+      expect(section).toContain('milestone 2');
+      expect(section).toContain(`waits on ${blocker.title}`);
+      expect(context).toMatch(/Next task by the rule: /);
+      expect(await ceo.ceoContext('nothing named')).not.toContain('Tasks named in the message');
+    });
+
+    it('a step with taskId starts that task: no new task, one workflow instance', async () => {
+      await setProject(true);
+      const w = await flow();
+      const existing = await task('ALP-1');
+      const before = await tasksNow();
+      const reply = await plans.proposePlan(await ceoRun(), {
+        tasks: [{ taskId: existing.id, workflowId: w }],
+      });
+      expect(reply.status).toBe('created');
+      expect(await tasksNow()).toBe(before);
+      const insts = await sql`SELECT status FROM workflow_instances WHERE task_id=${existing.id}`;
+      expect(insts).toHaveLength(1);
+      const [plan] = await sql`SELECT tasks FROM ceo_plans WHERE id=${reply.planId}`;
+      expect(plan.tasks[0]).toMatchObject({ title: existing.title, taskKey: 'ALP-1' });
+    });
+
+    it('an agent step on an existing task queues one run on it that points to read_task', async () => {
+      await setProject(true);
+      const existing = await task();
+      const before = await tasksNow();
+      await plans.proposePlan(await ceoRun(), {
+        tasks: [{ taskId: existing.id, agentOrRole: role }],
+      });
+      expect(await tasksNow()).toBe(before);
+      const runs = await sql`SELECT prompt FROM runs WHERE task_id=${existing.id}`;
+      expect(runs).toHaveLength(1);
+      expect(runs[0].prompt).toContain('read_task');
+    });
+
+    it('leaves a task that is already being worked on as it was', async () => {
+      await setProject(true);
+      const w = await flow();
+      const existing = await task();
+      await plans.proposePlan(await ceoRun(), { tasks: [{ taskId: existing.id, workflowId: w }] });
+      const reply = await plans.proposePlan(await ceoRun(), {
+        tasks: [{ taskId: existing.id, workflowId: w }],
+      });
+      const [plan] = await sql`SELECT created FROM ceo_plans WHERE id=${reply.planId}`;
+      expect(plan.created[0]).toMatchObject({ skipped: 'already in an open workflow' });
+      expect(await sql`SELECT 1 FROM workflow_instances WHERE task_id=${existing.id}`).toHaveLength(
+        1,
+      );
+      expect(await plans.undoPlan(reply.planId)).toEqual({ cancelled: 0, started: [] });
+    });
+
+    it('a done or archived task sends the plan to the confirm card', async () => {
+      await setProject(true);
+      const gone = await task(null, 'done');
+      const reply = await plans.proposePlan(await ceoRun(), {
+        tasks: [{ taskId: gone.id, agentOrRole: role }],
+      });
+      expect(reply.status).toBe('waiting');
+      expect(reply.note).toContain('not an open task');
+    });
+
+    it('a step with after waits on the earlier step through the workflow', async () => {
+      await setProject(true);
+      const w = await flow();
+      const [a, b] = ['Build ' + randomUUID(), 'QA ' + randomUUID()];
+      await plans.proposePlan(await ceoRun(), {
+        tasks: [
+          { title: a, workflowId: w },
+          { title: b, workflowId: w, after: [0] },
+        ],
+      });
+      const [qa] = await titled(b);
+      const [build] = await titled(a);
+      expect(
+        await sql`SELECT depends_on_task_id AS on FROM task_dependencies WHERE task_id=${qa.id}`,
+      ).toEqual([{ on: build.id }]);
+      const [inst] =
+        await sql`SELECT status, reason FROM workflow_instances WHERE task_id=${qa.id}`;
+      expect(inst).toMatchObject({ status: 'waiting', reason: 'dependencies' });
+    });
+
+    it('a status trigger skips a task that already has a live direct run', async () => {
+      const { workflowTick } = await import('../apps/api/src/workflows');
+      const status = 'review';
+      const w = await flow({ status });
+      const direct = await task(null, status);
+      await sql`INSERT INTO runs(project_id,task_id,provider,prompt,status,input)
+        VALUES(${projectId},${direct.id},'claude','x','running','{}')`;
+      const free = await task(null, status);
+      await workflowTick();
+      expect(await sql`SELECT 1 FROM workflow_instances WHERE task_id=${direct.id}`).toHaveLength(
+        0,
+      );
+      expect(
+        await sql`SELECT 1 FROM workflow_instances WHERE workflow_id=${w} AND task_id=${free.id}`,
+      ).toHaveLength(1);
+      await sql`UPDATE workflows SET enabled=false WHERE id=${w}`;
+    });
   });
 
   it('restores the previous schema with the 0025 down file', async () => {

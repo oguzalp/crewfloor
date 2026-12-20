@@ -36,6 +36,7 @@ export * from './unattended';
 export * from './batches';
 export * from './platform';
 export * from './ceo';
+export * from './ceo-tasks';
 export * from './conversations';
 export * from './api-tokens';
 export * from './runners';

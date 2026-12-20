@@ -12,7 +12,8 @@ export type CeoPlan = {
   status: 'proposed' | 'confirmed' | 'dismissed' | 'undone';
   auto: boolean;
   reason: string | null;
-  created: { taskId: string; runId: string | null }[] | null;
+  // #136: `skipped` says why an existing task was left as it was.
+  created: { taskId: string; runId: string | null; skipped?: string }[] | null;
   createdAt: string;
 };
 
@@ -31,11 +32,23 @@ export function groupByDay(plans: CeoPlan[]) {
 export const editTask = (tasks: PlanTask[], index: number, patch: Partial<PlanTask>) =>
   tasks.map((t, i) => (i === index ? { ...t, ...patch } : t));
 
-export const removeTask = (tasks: PlanTask[], index: number) => tasks.filter((_, i) => i !== index);
+/** Removes a step; later steps' `after` (#136) drop it and shift to the new positions. */
+export const removeTask = (tasks: PlanTask[], index: number) =>
+  tasks
+    .filter((_, i) => i !== index)
+    .map((t) =>
+      t.after
+        ? { ...t, after: t.after.filter((n) => n !== index).map((n) => (n > index ? n - 1 : n)) }
+        : t,
+    );
 
-/** The confirm API refuses an empty plan or a task without a title. */
+/** The confirm API refuses an empty plan or a new task without a title. */
 export const canConfirm = (tasks: PlanTask[]) =>
-  tasks.length > 0 && tasks.every((t) => t.title.trim().length > 0);
+  tasks.length > 0 && tasks.every((t) => !!t.taskId || t.title.trim().length > 0);
+
+/** #136: a step that starts an existing task, with the source's key when it has one. */
+export const existingLabel = (task: PlanTask) =>
+  task.taskId ? `Existing task${task.taskKey ? ` · ${task.taskKey}` : ''}` : null;
 
 export const createLabel = (count: number) => `Create ${count} task${count === 1 ? '' : 's'}`;
 

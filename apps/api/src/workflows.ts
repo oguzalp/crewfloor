@@ -31,13 +31,19 @@ import {
   startStep,
 } from './workflow-steps.js';
 
-/** Tasks a workflow's trigger would start: in its status (and source), never run by it, no open workflow. */
+/**
+ * Tasks a workflow's trigger would start: in its status (and source), never run by it, no open
+ * workflow, and no live run of its own (#136): a run sets its task in_progress, and a task someone
+ * already started directly must not get a second workflow for that.
+ */
 const triggerMatch = (q: Sql | TransactionSql) => q`
   w.trigger IS NOT NULL AND t.status = w.trigger->>'status' AND t.archived_at IS NULL
   AND (w.trigger->>'sourceId' IS NULL OR t.source_id = (w.trigger->>'sourceId')::uuid)
   AND NOT EXISTS (SELECT 1 FROM workflow_instances i WHERE i.workflow_id = w.id AND i.task_id = t.id)
   AND NOT EXISTS (SELECT 1 FROM workflow_instances i WHERE i.task_id = t.id
-    AND i.status IN ('running','waiting','escalated'))`;
+    AND i.status IN ('running','waiting','escalated'))
+  AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id
+    AND r.status IN ('queued','dispatching','running','waiting_approval'))`;
 
 export async function countMatching(workflowId: string) {
   const [row] =

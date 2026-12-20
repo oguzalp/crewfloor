@@ -7,6 +7,7 @@ import {
   canConfirm,
   createLabel,
   editTask,
+  existingLabel,
   removeTask,
   startedTitles,
   type CeoPlan,
@@ -87,11 +88,16 @@ function TaskTitles({ plan }: { plan: CeoPlan }) {
   const { snapshot } = useWorkspace();
   return (
     <ul className="flex flex-col gap-1 text-xs">
-      {plan.tasks.map((t, i) => (
-        <li key={i}>
-          {t.title} <span className="text-faint">· {assignee(t, snapshot.agents)}</span>
-        </li>
-      ))}
+      {plan.tasks.map((t, i) => {
+        const skipped = plan.created?.[i]?.skipped;
+        return (
+          <li key={i}>
+            {t.title} <span className="text-faint">· {assignee(t, snapshot.agents)}</span>
+            {existingLabel(t) && <span className="text-faint"> · {existingLabel(t)}</span>}
+            {skipped && <span className="text-muted"> · left as it was: {skipped}</span>}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -107,12 +113,18 @@ function ProposedPlan({ plan, disabled, post }: { plan: CeoPlan; disabled: boole
       <ol className="flex flex-col gap-2">
         {tasks.map((t, i) => (
           <li key={i} className="flex flex-col gap-1 rounded-control border border-line p-2">
-            <input
-              aria-label={`Task ${i + 1} title`}
-              className="rounded-control border border-line bg-bg-2 px-2 py-1 text-sm"
-              value={t.title}
-              onChange={(e) => setTasks(editTask(tasks, i, { title: e.target.value }))}
-            />
+            {t.taskId ? (
+              <p className="text-sm">
+                {t.title} <span className="text-xs text-faint">· {existingLabel(t)}</span>
+              </p>
+            ) : (
+              <input
+                aria-label={`Task ${i + 1} title`}
+                className="rounded-control border border-line bg-bg-2 px-2 py-1 text-sm"
+                value={t.title}
+                onChange={(e) => setTasks(editTask(tasks, i, { title: e.target.value }))}
+              />
+            )}
             <textarea
               aria-label={`Task ${i + 1} brief`}
               rows={2}

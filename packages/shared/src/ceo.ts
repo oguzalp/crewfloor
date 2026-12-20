@@ -1,34 +1,68 @@
 import { z } from 'zod';
 
-/** One task of a CEO plan (#51): exactly one target, an agent or role or a workflow. */
+/**
+ * One task of a CEO plan (#51): exactly one target, an agent or role or a workflow. With `taskId`
+ * (#136) the step starts that existing task instead of creating one, and its title may be left out.
+ */
 export const planTaskSchema = z
   .object({
-    title: z.string().trim().min(1).max(200),
+    title: z.string().trim().max(200).default(''),
     brief: z.string().max(30000).default(''),
     // Defaults to the project of the message.
     projectId: z.guid().optional(),
     // An agent id, else a role name.
     agentOrRole: z.string().trim().min(1).max(100).optional(),
     workflowId: z.guid().optional(),
+    // #136: an existing task to start; `taskKey` is filled by the API for the confirm card.
+    taskId: z.guid().optional(),
+    taskKey: z.string().max(100).nullable().optional(),
+    // #136: indexes of earlier steps of this plan that must finish first.
+    after: z.array(z.number().int().min(0).max(19)).max(19).optional(),
   })
   .strict()
-  .refine((t) => !!t.agentOrRole !== !!t.workflowId, 'Choose an agent or role, or a workflow');
+  .refine((t) => !!t.agentOrRole !== !!t.workflowId, 'Choose an agent or role, or a workflow')
+  .refine((t) => !!t.taskId || t.title.length > 0, 'Give the new task a title')
+  .refine((t) => !(t.taskId && t.after?.length), 'An existing task cannot wait on other steps');
 export type PlanTask = z.infer<typeof planTaskSchema>;
+
+/**
+ * Plan-wide rules (#136): an existing task appears once, and a step waits only on earlier steps
+ * and only when it targets a workflow, which already waits for dependencies; an agent run cannot.
+ */
+export const planTasksSchema = z
+  .array(planTaskSchema)
+  .min(1)
+  .max(20)
+  .superRefine((tasks, c) => {
+    const seen = new Set<string>();
+    tasks.forEach((t, i) => {
+      if (t.taskId && seen.has(t.taskId))
+        c.addIssue({ code: 'custom', path: [i, 'taskId'], message: 'A task can be started once' });
+      if (t.taskId) seen.add(t.taskId);
+      if (!t.after?.length) return;
+      if (t.after.some((n) => n >= i))
+        c.addIssue({ code: 'custom', path: [i, 'after'], message: 'Wait only on earlier steps' });
+      if (!t.workflowId)
+        c.addIssue({
+          code: 'custom',
+          path: [i, 'after'],
+          message: 'Use a workflow for steps that wait on others',
+        });
+    });
+  });
 
 /** Body of the platform tool `propose_plan`. */
 export const proposePlanSchema = z
   .object({
     summary: z.string().trim().max(2000).default(''),
-    tasks: z.array(planTaskSchema).min(1).max(20),
+    tasks: planTasksSchema,
   })
   .strict();
 
 export const ceoMessageSchema = z
   .object({ message: z.string().trim().min(1).max(4000), projectId: z.guid().optional() })
   .strict();
-export const confirmPlanSchema = z
-  .object({ tasks: z.array(planTaskSchema).min(1).max(20).optional() })
-  .strict();
+export const confirmPlanSchema = z.object({ tasks: planTasksSchema.optional() }).strict();
 
 export type PlanFacts = {
   title: string;
@@ -36,6 +70,8 @@ export type PlanFacts = {
   project: { name: string; autoConfirm: boolean; limit: number };
   targetFound: boolean;
   held: boolean;
+  // #136: the step names an existing task that is gone, archived or done.
+  taskMissing?: boolean;
 };
 
 /**
@@ -44,6 +80,8 @@ export type PlanFacts = {
  * `reason` is the first rule that failed, written for the confirm card.
  */
 export function planDecision(tasks: PlanFacts[]): { auto: true } | { auto: false; reason: string } {
+  const gone = tasks.find((t) => t.taskMissing);
+  if (gone) return { auto: false, reason: `"${gone.title}" is not an open task any more` };
   const off = tasks.find((t) => !t.project.autoConfirm);
   if (off)
     return { auto: false, reason: `project "${off.project.name}" asks before creating plans` };

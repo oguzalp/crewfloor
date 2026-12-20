@@ -243,6 +243,7 @@ export function jiraTaskSource(
 
   const toTask = (issue: Issue): ExternalTask => ({
     externalId: issue.id,
+    key: issue.key,
     url: `https://${config.site}/browse/${issue.key}`,
     title: (issue.fields.summary ?? '').trim().slice(0, 200) || issue.key,
     description: issue.fields.description

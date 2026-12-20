@@ -10,6 +10,8 @@ export const LOCAL_TASK_SOURCE_ID = '00000000-0000-0000-0000-000000000001';
 export const externalTaskSchema = z.object({
   externalId: z.string().min(1).max(200),
   url: z.string().url().max(1000),
+  // #136: the key people type for it (Linear identifier, GitHub #n, Jira key); absent when none.
+  key: z.string().trim().min(1).max(100).optional(),
   title: z.string().trim().min(1).max(200),
   description: z.string().max(30000),
   // The adapter maps the tracker's state to a Crewfloor status.

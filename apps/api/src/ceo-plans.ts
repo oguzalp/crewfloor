@@ -20,7 +20,14 @@ import { cancelRun } from './service.js';
 import { loadKillSwitch, lockWorkflows, pickAgent } from './workflow-steps.js';
 import { startInstanceIn } from './workflows.js';
 
-type Created = { taskId: string; runId: string | null; instanceId?: string; workflowId?: string };
+type Created = {
+  taskId: string;
+  runId: string | null;
+  instanceId?: string;
+  workflowId?: string;
+  // #136: an existing task that was already being worked on, left as it was.
+  skipped?: string;
+};
 type Resolved = PlanTask & { projectId: string };
 
 /** The task's project, and whether its target exists, is enabled and not paused (#51). */
@@ -30,6 +37,11 @@ async function facts(tx: TransactionSql, task: Resolved, ks: KillSwitch): Promis
   if (!project) throw new NotFoundError('Project not found');
   let targetFound: boolean;
   let held = false;
+  if (task.taskId) {
+    const [t] = await tx`SELECT 1 FROM tasks WHERE id=${task.taskId} AND archived_at IS NULL
+      AND status <> 'done'`;
+    if (!t) return { ...base(task, project), targetFound: false, held: false, taskMissing: true };
+  }
   if (task.workflowId) {
     const [w] = await tx`SELECT 1 FROM workflows WHERE id=${task.workflowId} AND enabled
       AND project_id=${task.projectId}`;
@@ -40,49 +52,95 @@ async function facts(tx: TransactionSql, task: Resolved, ks: KillSwitch): Promis
     targetFound = !!a;
     held = !!a && !!heldBy(ks, { agentId: a.id, departmentId: a.department_id });
   } else targetFound = !!(await pickAgent(tx, task.agentOrRole!, ks));
-  return {
-    title: task.title,
-    project: {
-      name: project.name,
-      autoConfirm: project.auto_confirm_plans,
-      limit: project.plan_task_limit,
-    },
-    targetFound,
-    held,
-  };
+  return { ...base(task, project), targetFound, held };
 }
+
+const base = (task: Resolved, project: Record<string, any>) => ({
+  title: task.title || `task ${task.taskId}`,
+  project: {
+    name: project.name as string,
+    autoConfirm: project.auto_confirm_plans as boolean,
+    limit: project.plan_task_limit as number,
+  },
+});
 
 const withProject = (tasks: PlanTask[], projectId: string): Resolved[] =>
   tasks.map((t) => ({ ...t, projectId: t.projectId ?? projectId }));
 
-/** Creates the plan's tasks in `tx`: a queued run for an agent, or a started workflow instance. */
+/**
+ * Creates the plan's tasks in `tx`: a queued run for an agent, or a started workflow instance. A
+ * step with `taskId` starts that existing task instead (#136), unless something already works on
+ * it; a step with `after` waits on those steps' tasks through the workflow's dependency wait.
+ */
 async function createTasks(tx: TransactionSql, tasks: Resolved[]) {
   const created: Created[] = [];
   for (const t of tasks) {
-    const [task] =
-      await tx`INSERT INTO tasks(title,description) VALUES(${t.title},${t.brief}) RETURNING id`;
+    const taskId = t.taskId ?? (await insertTask(tx, t));
+    for (const n of t.after ?? []) {
+      const on = created[n].taskId;
+      await tx`INSERT INTO task_dependencies(task_id,depends_on_task_id,depends_on_ref)
+        VALUES(${taskId},${on},${on}) ON CONFLICT DO NOTHING`;
+    }
+    const busy = t.taskId ? await busyReason(tx, taskId) : null;
+    if (busy) {
+      created.push({ taskId, runId: null, skipped: busy });
+      continue;
+    }
     if (t.workflowId) {
-      const inst = await startInstanceIn(tx, t.workflowId, task.id);
+      const inst = await startInstanceIn(tx, t.workflowId, taskId);
       created.push({
-        taskId: task.id,
+        taskId,
         runId: inst.currentRunId,
         instanceId: inst.id,
         workflowId: t.workflowId,
       });
       continue;
     }
-    const agentId = await targetAgent(tx, t.agentOrRole!);
-    const prompt = t.brief ? `${t.title}\n\n${t.brief}` : t.title;
-    const { launch, carry } = await resolveLaunch(
-      tx,
-      launchSchema.parse({ projectId: t.projectId, taskId: task.id, agentId, prompt }),
-    );
-    const input = { ...launch, ...carry, plannedBy: 'ceo' };
-    const [run] = await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,agent_id)
-      VALUES(${launch.projectId},${task.id},${launch.provider!},${launch.prompt},${tx.json(input)},${agentId}) RETURNING id`;
-    created.push({ taskId: task.id, runId: run.id });
+    created.push({ taskId, runId: await queueRun(tx, t, taskId) });
   }
   return created;
+}
+
+const insertTask = async (tx: TransactionSql, t: Resolved) =>
+  (await tx`INSERT INTO tasks(title,description) VALUES(${t.title},${t.brief}) RETURNING id`)[0]
+    .id as string;
+
+/** Why an existing task is left alone: an open workflow or a live run is already on it. */
+async function busyReason(tx: TransactionSql, taskId: string) {
+  const [inst] = await tx`SELECT 1 FROM workflow_instances WHERE task_id=${taskId}
+    AND status IN ('running','waiting','escalated')`;
+  if (inst) return 'already in an open workflow';
+  const [run] = await tx`SELECT 1 FROM runs WHERE task_id=${taskId}
+    AND status IN ('queued','dispatching','running','waiting_approval')`;
+  return run ? 'already has a run' : null;
+}
+
+async function queueRun(tx: TransactionSql, t: Resolved, taskId: string) {
+  const agentId = await targetAgent(tx, t.agentOrRole!);
+  const prompt = t.taskId
+    ? `${t.title}\n\nRead the full brief with read_task before you start.${t.brief ? `\n\n${t.brief}` : ''}`
+    : t.brief
+      ? `${t.title}\n\n${t.brief}`
+      : t.title;
+  const { launch, carry } = await resolveLaunch(
+    tx,
+    launchSchema.parse({ projectId: t.projectId, taskId, agentId, prompt }),
+  );
+  const input = { ...launch, ...carry, plannedBy: 'ceo' };
+  const [run] = await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,agent_id)
+    VALUES(${launch.projectId},${taskId},${launch.provider!},${launch.prompt},${tx.json(input)},${agentId}) RETURNING id`;
+  return run.id as string;
+}
+
+/** #136: a step on an existing task shows that task's own title and key on the confirm card. */
+async function withTaskInfo(tx: TransactionSql, tasks: Resolved[]): Promise<Resolved[]> {
+  return Promise.all(
+    tasks.map(async (t) => {
+      if (!t.taskId) return t;
+      const [row] = await tx`SELECT title, external_key FROM tasks WHERE id=${t.taskId}`;
+      return row ? { ...t, title: row.title, taskKey: row.external_key } : t;
+    }),
+  );
 }
 
 type NewPlan = {
@@ -101,7 +159,7 @@ type NewPlan = {
 export async function storePlan(plan: NewPlan) {
   return sql.begin(async (tx) => {
     await lockWorkflows(tx);
-    const tasks = withProject(plan.tasks, plan.projectId);
+    const tasks = await withTaskInfo(tx, withProject(plan.tasks, plan.projectId));
     const ks = await loadKillSwitch(tx);
     const decision =
       plan.source === 'direct'
@@ -161,7 +219,8 @@ export async function confirmPlan(id: string, raw: unknown) {
     const plan = await lockedPlan(tx, id);
     if (plan.status === 'confirmed') return plan;
     if (plan.status !== 'proposed') throw new ConflictError(`The plan is already ${plan.status}`);
-    await confirmIn(tx, id, withProject(tasks ?? (plan.tasks as PlanTask[]), plan.project_id));
+    const chosen = withProject(tasks ?? (plan.tasks as PlanTask[]), plan.project_id);
+    await confirmIn(tx, id, await withTaskInfo(tx, chosen));
     return (await tx`SELECT * FROM ceo_plans WHERE id=${id}`)[0];
   });
 }
@@ -189,6 +248,7 @@ export async function undoPlan(id: string) {
     const stop: string[] = [];
     const started: string[] = [];
     for (const c of plan.created as Created[]) {
+      if (c.skipped) continue;
       const [run] = c.runId ? await tx`SELECT status FROM runs WHERE id=${c.runId}` : [];
       if (run?.status !== 'queued') {
         started.push(c.taskId);

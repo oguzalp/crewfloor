@@ -313,7 +313,7 @@ describe.skipIf(!enabled)('Workflows core on PostgreSQL (#46b)', () => {
     expect(await runsOf(taskId)).toHaveLength(1);
   });
 
-  it('waits task_busy behind a board run and starts after it ends', async () => {
+  it('a trigger skips a task with a live board run; a manual start waits task_busy behind it', async () => {
     const role = 'Dev ' + randomUUID().slice(0, 6);
     await agent(role);
     const taskId = await task();
@@ -321,6 +321,10 @@ describe.skipIf(!enabled)('Workflows core on PostgreSQL (#46b)', () => {
       await sql`INSERT INTO runs(project_id,task_id,provider,prompt,input,status) VALUES(${projectId},${taskId},'claude','board',${sql.json({ projectId })},'running') RETURNING id`;
     const workflow = await create(definition(role));
     await workflows.workflowTick();
+    // #136: a task someone already started directly gets no second workflow while that run lives.
+    expect(await instances(workflow.id)).toHaveLength(0);
+    // A manual start still waits task_busy behind the run.
+    await workflows.startInstance(workflow.id, taskId);
     expect((await instances(workflow.id))[0]).toMatchObject({
       status: 'waiting',
       reason: 'task_busy',

@@ -320,6 +320,7 @@ export async function applySyncResult(sourceId: string, raw: unknown) {
             sourceId,
             externalId: t.externalId,
             externalUrl: t.url,
+            externalKey: t.key ?? null,
             title: t.title,
             description: t.description,
             status: t.status,
@@ -339,6 +340,7 @@ export async function applySyncResult(sourceId: string, raw: unknown) {
               OR tasks.description = tasks.synced->>'description'
               THEN excluded.description ELSE tasks.description END`,
             externalUrl: dsql`excluded.external_url`,
+            externalKey: dsql`excluded.external_key`,
             labels: dsql`CASE WHEN tasks.synced IS NULL OR to_jsonb(tasks.labels) = tasks.synced->'labels'
               THEN excluded.labels ELSE tasks.labels END`,
             synced: dsql`excluded.synced`,

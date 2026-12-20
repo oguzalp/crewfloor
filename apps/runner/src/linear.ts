@@ -247,6 +247,7 @@ export function linearTaskSource(
 
   const toTask = (issue: Issue): ExternalTask => ({
     externalId: issue.id,
+    key: issue.identifier,
     url: issue.url,
     title: issue.title.trim().slice(0, 200) || issue.identifier,
     description: (issue.description ?? '').slice(0, 30000),

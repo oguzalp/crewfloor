@@ -70,6 +70,8 @@ export const tasks = pgTable(
       .references((): AnyPgColumn => taskSources.id),
     externalId: text('external_id'),
     externalUrl: text('external_url'),
+    // #136: the source's own key (Linear ALP-12, GitHub #12, Jira KEY-12); NULL when it has none.
+    externalKey: text('external_key'),
     syncedAt: timestamp('synced_at', { withTimezone: true }),
     goalId: uuid('goal_id').references((): AnyPgColumn => goals.id, { onDelete: 'set null' }),
     labels: text('labels').array().notNull().default([]),
