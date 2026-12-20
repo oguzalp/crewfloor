@@ -162,6 +162,7 @@ export function githubTaskSource(
 
   const toTask = (issue: Issue): ExternalTask => ({
     externalId: String(issue.number),
+    key: `#${issue.number}`,
     url: issue.html_url,
     title: issue.title.trim().slice(0, 200) || `Issue #${issue.number}`,
     description: (issue.body ?? '').slice(0, 30000),

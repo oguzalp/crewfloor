@@ -78,6 +78,8 @@ describe('GitHub list', () => {
     expect(result.tasks[0].title).toHaveLength(200);
     expect(result.tasks[0].description).toHaveLength(30000);
     expect(result.tasks.find((x) => x.externalId === '15147')?.status).toBe('in_progress');
+    // #136: the key people type for an issue.
+    expect(result.tasks.find((x) => x.externalId === '15147')?.key).toBe('#15147');
     expect(result.tasks.find((x) => x.externalId === '3292')).toMatchObject({
       url: 'https://github.com/cli/cli/issues/3292',
       status: 'new',

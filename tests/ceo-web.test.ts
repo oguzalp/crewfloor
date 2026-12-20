@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   assignee,
   canConfirm,
+  existingLabel,
   ceoStatus,
   createLabel,
   editTask,
@@ -55,6 +56,22 @@ describe('plan edit list', () => {
   });
   it('removes by index', () => {
     expect(removeTask(tasks, 0).map((t) => t.title)).toEqual(['B']);
+  });
+  it("shifts later steps' waits when a step is removed (#136)", () => {
+    const steps = [
+      { title: 'A', brief: '', workflowId: 'w' },
+      { title: 'B', brief: '', workflowId: 'w' },
+      { title: 'C', brief: '', workflowId: 'w', after: [0, 1] },
+    ];
+    expect(removeTask(steps, 0)[1].after).toEqual([0]);
+    expect(removeTask(steps, 1)[1].after).toEqual([0]);
+  });
+  it('an existing task confirms without a title and shows its key (#136)', () => {
+    const existing = { title: '', brief: '', workflowId: 'w', taskId: 't', taskKey: 'ALP-4' };
+    expect(canConfirm([existing])).toBe(true);
+    expect(existingLabel(existing)).toBe('Existing task · ALP-4');
+    expect(existingLabel({ ...existing, taskKey: null })).toBe('Existing task');
+    expect(existingLabel(tasks[0])).toBeNull();
   });
   it('confirms only a non-empty list with titles', () => {
     expect(canConfirm(tasks)).toBe(true);

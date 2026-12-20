@@ -6092,8 +6092,8 @@
                       "type": "object",
                       "properties": {
                         "title": {
+                          "default": "",
                           "type": "string",
-                          "minLength": 1,
                           "maxLength": 200
                         },
                         "brief": {
@@ -6115,11 +6115,33 @@
                           "type": "string",
                           "format": "uuid",
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        },
+                        "taskId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        },
+                        "taskKey": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 100
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "after": {
+                          "maxItems": 19,
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 19
+                          }
                         }
                       },
-                      "required": [
-                        "title"
-                      ],
                       "additionalProperties": false
                     }
                   }

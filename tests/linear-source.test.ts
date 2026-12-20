@@ -90,6 +90,7 @@ describe('Linear list', () => {
     ]);
     expect(result.tasks[0]).toMatchObject({
       externalId: ISSUE,
+      key: 'ENG-1',
       url: 'https://linear.app/example/issue/eng-1/synthetic-issue-1',
     });
     expect(result.tasks[0].title).toHaveLength(200);

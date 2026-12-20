@@ -86,6 +86,7 @@ describe('Jira list', () => {
     expect(first.tasks).toEqual([
       {
         externalId: '10001',
+        key: 'ENG-1',
         url: 'https://example.atlassian.net/browse/ENG-1',
         title: 'Synthetic issue 1',
         description:

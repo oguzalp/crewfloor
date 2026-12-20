@@ -125,17 +125,22 @@ function registerPlanning(server: McpServer, call: Call) {
     'propose_plan',
     {
       description:
-        'CEO only: propose the tasks that reach the user goal, each for an agent (id), a role or a workflow; call once',
+        'CEO only: propose the tasks that reach the user goal, each for an agent (id), a role or a workflow; to start an existing task give its task_id; call once',
       inputSchema: {
         summary: z.string().optional(),
         tasks: z
           .array(
             z.object({
-              title: z.string(),
+              title: z.string().optional().describe('Required for a new task'),
               brief: z.string().optional(),
               agent_or_role: z.string().optional().describe('Agent id, else a role name'),
               workflow_id: z.string().optional(),
               project_id: z.string().optional(),
+              task_id: z.string().optional().describe('An existing task to start instead'),
+              after: z
+                .array(z.number().int())
+                .optional()
+                .describe('Indexes of earlier steps that must finish first (workflow steps only)'),
             }),
           )
           .min(1),
@@ -144,11 +149,12 @@ function registerPlanning(server: McpServer, call: Call) {
     guarded(({ summary, tasks }) =>
       call('propose_plan', {
         ...(summary ? { summary } : {}),
-        tasks: tasks.map(({ agent_or_role, workflow_id, project_id, ...t }) => ({
+        tasks: tasks.map(({ agent_or_role, workflow_id, project_id, task_id, ...t }) => ({
           ...t,
           ...(agent_or_role ? { agentOrRole: agent_or_role } : {}),
           ...(workflow_id ? { workflowId: workflow_id } : {}),
           ...(project_id ? { projectId: project_id } : {}),
+          ...(task_id ? { taskId: task_id } : {}),
         })),
       }),
     ),
