@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import {
   CHECKS_PENDING,
   CODE_HOST_LABEL,
+  gitlabBase,
   remoteRepo,
   type MergeCommand,
   type RevertCheckItem,
@@ -33,10 +34,15 @@ async function assertProjectRemote(worktree: string | null, command: MergeComman
   } catch {
     url = '';
   }
-  const origin = remoteRepo(url);
+  const origin = remoteRepo(url, command.baseUrl ? [command.baseUrl] : []);
   const label = CODE_HOST_LABEL[command.host];
   if (!origin || origin.host !== command.host)
     throw new Error(`The project has no ${label} origin remote; the merge needs one`);
+  const base = 'baseUrl' in origin ? origin.baseUrl : null;
+  if (command.host === 'gitlab' && base !== gitlabBase(command.baseUrl))
+    throw new Error(
+      `The merge request is on ${command.baseUrl}, but this project's origin is on ${base}`,
+    );
   const target = `${command.owner}/${command.repo}`;
   if (origin.path !== target.toLowerCase())
     throw new Error(
@@ -77,6 +83,10 @@ export async function mergePullRequest(
 ) {
   if (command.checkRemote) await assertProjectRemote(command.worktree, command);
   const host = codeHostFor(command, token, request);
+  if (!host.methods.includes(command.method))
+    throw new Error(
+      `${CODE_HOST_LABEL[host.kind]} cannot ${command.method} through its API; pick ${host.methods.join(' or ')} for this project (GitLab: set fast-forward in its project settings)`,
+    );
   const pull = await host.pull(command.number);
   if (pull.merged) return pull.mergeSha ?? pull.headSha;
   if (pull.state === 'closed')

@@ -14,6 +14,7 @@ export const connectionKinds: Record<string, string> = {
   claude_local_login: 'Claude Code: your own CLI on this machine only',
   codex_local_login: 'Codex: your own CLI on this machine only',
   github_token: 'GitHub token (Issues read/write)',
+  gitlab_token: 'GitLab access token (api scope: merge requests)',
   linear_key: 'Linear API key (issues read/write)',
   jira_token: 'Jira API token (issues read/write)',
   asana_token: 'Asana personal access token (tasks read/write)',
@@ -21,10 +22,16 @@ export const connectionKinds: Record<string, string> = {
 };
 const envPlaceholders: Record<string, string> = {
   github_token: 'GITHUB_TOKEN',
+  gitlab_token: 'GITLAB_TOKEN',
   linear_key: 'LINEAR_API_KEY',
   jira_token: 'JIRA_API_TOKEN',
   asana_token: 'ASANA_ACCESS_TOKEN',
   notion_token: 'NOTION_API_TOKEN',
+};
+
+const basePlaceholders: Record<string, string> = {
+  openrouter_key: 'https://openrouter.ai/api/v1',
+  gitlab_token: 'https://gitlab.com', // #75: empty = gitlab.com
 };
 
 const sources = [
@@ -78,7 +85,7 @@ export function ConnectionDialog({
     const body = {
       name: text('name'),
       ...(await credential(form)),
-      baseUrl: current === 'openrouter_key' ? text('baseUrl') : null,
+      baseUrl: current in basePlaceholders ? text('baseUrl') : null,
     };
     return connection
       ? request(`/connections/${connection.id}`, body, 'PATCH')
@@ -174,13 +181,17 @@ export function ConnectionDialog({
           />
         </Field>
       )}
-      {current === 'openrouter_key' && (
-        <Field label="Base URL (optional)">
+      {current in basePlaceholders && (
+        <Field
+          label={
+            current === 'gitlab_token' ? 'GitLab URL (self-managed only)' : 'Base URL (optional)'
+          }
+        >
           <input
             name="baseUrl"
             type="url"
             defaultValue={connection?.baseUrl ?? ''}
-            placeholder="https://openrouter.ai/api/v1"
+            placeholder={basePlaceholders[current]}
           />
         </Field>
       )}

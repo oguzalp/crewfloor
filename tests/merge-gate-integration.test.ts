@@ -347,25 +347,111 @@ describe.skipIf(!enabled)('Merge gate on PostgreSQL (#49)', () => {
       });
     });
 
-    it('#74: a GitLab merge request link goes to the runner with its host, not "no link"', async () => {
-      const { taskId } = await fromSource('fake');
+    /** A step of a non-GitHub task prints `text` and passes; returns the merge run, if any. */
+    const printed = async (text: string) => {
+      const { taskId, instanceId } = await fromSource('fake');
       const [run] =
         await sql`SELECT id FROM runs WHERE task_id=${taskId} ORDER BY created_at DESC LIMIT 1`;
       await event(run.id, 'status', { status: 'running' }, 1);
-      const mr = 'https://gitlab.com/acme/platform/app/-/merge_requests/34';
-      await event(run.id, 'message', { text: `Opened ${mr}\nVERDICT: pass` }, 2);
+      await event(run.id, 'message', { text: `${text}\nVERDICT: pass` }, 2);
       await event(run.id, 'status', { status: 'completed', worktree: '/wt/merge' }, 3);
       await sql`UPDATE runs SET updated_at=now() - interval '11 seconds' WHERE id=${run.id}`;
       await workflows.workflowTick();
-      const merge = await mergeRun(taskId);
+      return { merge: await mergeRun(taskId), instanceId };
+    };
+    const gitlabConnection = async (baseUrl: string | null) => {
+      const [c] = await sql`INSERT INTO connections(name,kind,credential_ref,base_url)
+        VALUES(${'GitLab ' + randomUUID()},'gitlab_token','GITLAB_TOKEN',${baseUrl}) RETURNING id, name`;
+      return c;
+    };
+    const useConnection = (id: string | null) =>
+      sql`UPDATE projects SET code_host_connection_id=${id} WHERE id=${projectId}`;
+
+    it('#74/#75: a gitlab.com merge request merges with the host GITLAB_TOKEN when the project names none', async () => {
+      const { merge } = await printed(
+        'Opened https://gitlab.com/acme/platform/app/-/merge_requests/34',
+      );
       expect(merge.prompt).toBe('Merge pull request #34');
       expect((await commandsOf(merge.id))[0].payload).toMatchObject({
         host: 'gitlab',
+        baseUrl: 'https://gitlab.com',
         owner: 'acme/platform',
         repo: 'app',
         number: 34,
         checkRemote: true,
+        connection: { name: 'Host GITLAB_TOKEN', credentialRef: 'GITLAB_TOKEN' },
       });
+    });
+
+    it("#75: a self-managed merge request merges with the project's GitLab connection", async () => {
+      const c = await gitlabConnection('https://git.acme.io/');
+      await useConnection(c.id);
+      try {
+        const { merge } = await printed('Opened https://git.acme.io/acme/app/-/merge_requests/5.');
+        expect((await commandsOf(merge.id))[0].payload).toMatchObject({
+          host: 'gitlab',
+          baseUrl: 'https://git.acme.io',
+          number: 5,
+          connection: {
+            name: c.name,
+            credentialRef: 'GITLAB_TOKEN',
+            baseUrl: 'https://git.acme.io',
+          },
+        });
+      } finally {
+        await useConnection(null);
+        await sql`DELETE FROM connections WHERE id=${c.id}`;
+      }
+    });
+
+    it('#75: a merge request on a server no connection names is not a merge target', async () => {
+      const { merge, instanceId } = await printed(
+        'Opened https://evil.example/acme/app/-/merge_requests/5',
+      );
+      expect(merge).toBeUndefined();
+      expect((await instance(instanceId)).error).toMatch(/No pull request link was found/);
+    });
+
+    it("#75: a project's GitHub connection replaces the host GITHUB_TOKEN; a GitLab one stays out of GitHub merges", async () => {
+      const [gh] = await sql`INSERT INTO connections(name,kind,credential_ref)
+        VALUES(${'GH ' + randomUUID()},'github_token','ACME_GH') RETURNING id, name`;
+      await useConnection(gh.id);
+      try {
+        const { merge } = await printed(`Opened ${PR}.`);
+        expect((await commandsOf(merge.id))[0].payload.connection).toMatchObject({
+          name: gh.name,
+          credentialRef: 'ACME_GH',
+        });
+        const c = await gitlabConnection(null);
+        await useConnection(c.id);
+        const again = await printed(`Opened ${PR}.`);
+        expect((await commandsOf(again.merge.id))[0].payload.connection.name).toBe(
+          'Host GITHUB_TOKEN',
+        );
+        await useConnection(null);
+        await sql`DELETE FROM connections WHERE id=${c.id}`;
+      } finally {
+        await useConnection(null);
+        await sql`DELETE FROM connections WHERE id=${gh.id}`;
+      }
+    });
+
+    it('#75: a GitLab connection for another server refuses before queuing a merge', async () => {
+      const c = await gitlabConnection('https://git.acme.io');
+      const other = await gitlabConnection('https://git.other.io');
+      await useConnection(other.id);
+      try {
+        const { merge, instanceId } = await printed(
+          'Opened https://git.acme.io/acme/app/-/merge_requests/5',
+        );
+        expect(merge).toBeUndefined();
+        expect((await instance(instanceId)).error).toMatch(
+          /is on https:\/\/git.acme.io, but the project's GitLab connection .* is for https:\/\/git.other.io/,
+        );
+      } finally {
+        await useConnection(null);
+        await sql`DELETE FROM connections WHERE id IN (${c.id}, ${other.id})`;
+      }
     });
 
     it('a retry after a refusal keeps the same pull request and the origin check', async () => {
@@ -496,6 +582,7 @@ describe.skipIf(!enabled)('Merge gate on PostgreSQL (#49)', () => {
       expect(command.payload.merges[0]).toEqual({
         runId: fresh,
         host: 'github',
+        baseUrl: null,
         owner: 'acme',
         repo: 'app',
         number: 12,

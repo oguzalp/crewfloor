@@ -10,6 +10,7 @@ import {
   type MergeCommand,
 } from '@crewfloor/shared';
 import { db, sql } from './db.js';
+import { codeHostCredential, gitlabBases } from './code-host.js';
 import { runnerOnline } from './service.js';
 import { anyPullRequestUrl, finalAnswer, pullRequestUrl, recordedHandoff } from './run-result.js';
 import { askInbox, escalate, recordHandoff, type Instance } from './workflow-steps.js';
@@ -27,14 +28,6 @@ export async function queueMerge(
   await tx`UPDATE runs SET status='running', reason=NULL, updated_at=now() WHERE id=${runId}`;
   await tx`INSERT INTO commands(run_id,type,payload) VALUES(${runId}, 'merge-pr', ${tx.json({ ...merge, runId, trustHead })})`;
 }
-
-/** #69: agents push with the runner host's `GITHUB_TOKEN`; the gate merges with it when the task has no GitHub source. */
-const HOST_GITHUB_TOKEN = {
-  name: 'Host GITHUB_TOKEN',
-  credentialRef: 'GITHUB_TOKEN',
-  sealed: null,
-  keyId: null,
-};
 
 /**
  * Which pull request the gate merges. A retry after a refusal reuses the merge run's own; a task
@@ -54,6 +47,7 @@ async function mergeTarget(
   if (done)
     return {
       host: (done.host ?? 'github') as MergeCommand['host'],
+      ...(done.baseUrl ? { baseUrl: String(done.baseUrl) } : {}),
       owner: String(done.owner),
       repo: String(done.repo),
       number: Number(done.number),
@@ -83,8 +77,9 @@ async function mergeTarget(
       checkRemote: false,
     };
   }
-  const link = await first((id) => anyPullRequestUrl(db, id));
-  const parsed = link && parseChangeRequestUrl(link);
+  const gitlab = await gitlabBases(tx);
+  const link = await first((id) => anyPullRequestUrl(db, id, gitlab));
+  const parsed = link && parseChangeRequestUrl(link, gitlab);
   if (!parsed) throw new Error("No pull request link was found in the workflow's steps");
   return { ...parsed, checkRemote: true };
 }
@@ -117,7 +112,8 @@ export async function startMerge(
     inst.id,
     github?.success ? github.data : null,
   );
-  const [connection] =
+  // A GitHub source merges with its own connection (#49); anything else with the project's (#75).
+  const [sourceConnection] =
     github?.success && source.connection_id
       ? await tx<
           NonNullable<MergeRun['connection']>[]
@@ -125,6 +121,7 @@ export async function startMerge(
         encode(sealed_secret,'base64') AS sealed, key_id AS "keyId"
         FROM connections WHERE id=${source.connection_id}`
       : [];
+  const connection = sourceConnection ?? (await codeHostCredential(tx, step.project_id, target));
   const [project] = await tx`SELECT merge_policy, merge_method, required_checks,
     checks_timeout_minutes FROM projects WHERE id=${step.project_id}`;
   // #66: the instance waited for checks; a person's restart (human) starts a fresh wait instead.
@@ -150,12 +147,13 @@ export async function startMerge(
   const { host, owner, repo, number, checkRemote } = target;
   const merge: MergeRun = {
     host,
+    baseUrl: target.baseUrl ?? null,
     owner,
     repo,
     number,
     method: project.merge_method,
     requiredChecks: project.required_checks,
-    connection: connection ?? HOST_GITHUB_TOKEN,
+    connection,
     worktree: inst.worktree,
     waitForChecks: project.checks_timeout_minutes > 0,
     checkRemote,
@@ -223,7 +221,8 @@ export async function revertCheckTick() {
     // The connection is read again by name, so a replaced key or variable applies to old merges.
     const due = await tx`SELECT r.id, r.input->'merge' AS merge, CASE WHEN c.id IS NOT NULL THEN
         json_build_object('name', c.name, 'credentialRef', c.credential_ref,
-          'sealed', encode(c.sealed_secret,'base64'), 'keyId', c.key_id) END AS connection
+          'sealed', encode(c.sealed_secret,'base64'), 'keyId', c.key_id,
+          'baseUrl', c.base_url) END AS connection
       FROM runs r LEFT JOIN connections c ON c.name = r.input->'merge'->'connection'->>'name'
       WHERE r.input ? 'merge' AND r.status='completed' AND r.reverted_by IS NULL
         AND (r.revert_checked_at IS NULL OR (r.created_at > now() - interval '30 days'
@@ -234,6 +233,7 @@ export async function revertCheckTick() {
       merges: due.map(({ id, merge, connection }) => ({
         runId: id,
         host: merge.host ?? 'github',
+        baseUrl: merge.baseUrl ?? null,
         owner: merge.owner,
         repo: merge.repo,
         number: merge.number,

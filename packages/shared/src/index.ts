@@ -109,6 +109,8 @@ export const projectMergeSchema = z
     autoConfirmPlans: z.boolean(),
     planTaskLimit: z.number().int().min(1).max(20),
     runnerId: z.guid(),
+    // #75: a github_token or gitlab_token connection; null = the runner host's variable.
+    codeHostConnectionId: z.guid().nullable(),
     // #28: an empty command clears it.
     setupCommand: z
       .string()

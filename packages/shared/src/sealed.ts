@@ -72,5 +72,7 @@ export const credentialCarrierSchema = z.object({
   credentialRef: z.string().nullable(),
   sealed: z.string().nullable().optional(),
   keyId: z.string().nullable().optional(),
+  // #75: the connection's base URL; a code host token is only ever sent there.
+  baseUrl: z.string().nullable().optional(),
 });
 export type CredentialCarrier = z.infer<typeof credentialCarrierSchema>;

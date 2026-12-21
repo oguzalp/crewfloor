@@ -48,6 +48,8 @@ export const projects = pgTable('projects', {
   planTaskLimit: integer('plan_task_limit').notNull().default(5),
   // #28: run in each new worktree before the agent starts; null = none.
   setupCommand: text('setup_command'),
+  // #75: the GitHub or GitLab token connection the merge gate uses; null = the host variable.
+  codeHostConnectionId: uuid('code_host_connection_id'),
   createdAt: created(),
   // Archived by the user: out of pickers, no new runs; its runs, chats and workflows stay.
   archivedAt: timestamp('archived_at', { withTimezone: true }),

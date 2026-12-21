@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { redact, type ConnectionTestCommand, type ConnectionTestResult } from '@crewfloor/shared';
+import {
+  gitlabBase,
+  redact,
+  type ConnectionTestCommand,
+  type ConnectionTestResult,
+} from '@crewfloor/shared';
 import { openrouterBase, resolveSecret } from './config.js';
 import { API as GITHUB_API } from './github.js';
 import { API as LINEAR_API } from './linear.js';
@@ -40,6 +45,21 @@ function probe(command: ConnectionTestCommand, key: string): Probe {
           return named(login, scopes && `scopes: ${scopes}`);
         },
       };
+    case 'gitlab_token': {
+      // #75: gitlab.com or the connection's self-managed URL; project tokens answer as their bot user.
+      const base = gitlabBase(command.baseUrl);
+      if (!base) throw new Error('Use an https GitLab URL such as https://gitlab.example.com');
+      return {
+        provider: 'GitLab',
+        url: `${base}/api/v4/user`,
+        init: { headers: { ...UA, 'PRIVATE-TOKEN': key } },
+        label: (json) => {
+          const me = z.object({ username: z.string(), name: z.string().optional() });
+          const { username, name } = parseReply('GitLab', me, json, 'user');
+          return named(`@${username}`, name);
+        },
+      };
+    }
     case 'linear_key':
       return {
         provider: 'Linear',

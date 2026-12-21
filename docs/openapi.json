@@ -1518,6 +1518,18 @@
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                   },
+                  "codeHostConnectionId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "setupCommand": {
                     "anyOf": [
                       {
@@ -8184,6 +8196,7 @@
                       "claude_local_login",
                       "codex_local_login",
                       "github_token",
+                      "gitlab_token",
                       "linear_key",
                       "jira_token",
                       "asana_token",
@@ -8332,6 +8345,7 @@
                       "claude_local_login",
                       "codex_local_login",
                       "github_token",
+                      "gitlab_token",
                       "linear_key",
                       "jira_token",
                       "asana_token",

@@ -1,6 +1,7 @@
 import { eq, sql as dsql } from 'drizzle-orm';
 import {
   CHANGE_REQUEST_URL_PATTERN,
+  parseChangeRequestUrl,
   githubSourceConfigSchema,
   handoffSchema,
   handoffText,
@@ -152,16 +153,26 @@ async function runRepo(tx: Pick<Tx, 'execute'>, runId: string) {
 
 /**
  * #69, #74: the latest pull/merge request link (GitHub, GitLab or Bitbucket) of any repository in
- * the run's messages and tools.
+ * the run's messages and tools. `gitlab` lists the self-managed GitLab bases a link may use (#75);
+ * a `/-/merge_requests/` link on any other server is skipped.
  */
-export async function anyPullRequestUrl(tx: Pick<Tx, 'execute'>, runId: string) {
+export async function anyPullRequestUrl(
+  tx: Pick<Tx, 'execute'>,
+  runId: string,
+  gitlab: readonly string[] = [],
+) {
   const pattern = CHANGE_REQUEST_URL_PATTERN;
+  // shortcut: the 20 newest matching events; a run that printed more unknown links than that is not expected.
   const rows = await tx.execute<{ text: string }>(dsql`
     SELECT data::text AS text FROM events
     WHERE run_id = ${runId} AND type IN ('message', 'tool') AND data::text ~* ${pattern}
-    ORDER BY at DESC, sequence DESC LIMIT 1`);
-  if (!rows[0]) return null;
-  return [...rows[0].text.matchAll(new RegExp(pattern, 'gi'))].at(-1)?.[0] ?? null;
+    ORDER BY at DESC, sequence DESC LIMIT 20`);
+  for (const row of rows) {
+    const links = [...row.text.matchAll(new RegExp(pattern, 'gi'))].map((m) => m[0]).reverse();
+    const found = links.find((link) => parseChangeRequestUrl(link, gitlab));
+    if (found) return found;
+  }
+  return null;
 }
 
 /** The last GitHub pull request URL of the given repository that the run printed. */

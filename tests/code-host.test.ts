@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CHANGE_REQUEST_URL_PATTERN,
   changeRequestUrl,
+  gitlabBase,
   mergeCommandSchema,
   parseChangeRequestUrl,
   remoteRepo,
@@ -31,11 +32,11 @@ describe('parseChangeRequestUrl', () => {
     ['https://github.com/acme/sf-app/pull/12', { host: 'github', owner: 'acme', repo: 'sf-app' }],
     [
       'https://gitlab.com/acme/platform/sf.app/-/merge_requests/12',
-      { host: 'gitlab', owner: 'acme/platform', repo: 'sf.app' },
+      { host: 'gitlab', owner: 'acme/platform', repo: 'sf.app', baseUrl: 'https://gitlab.com' },
     ],
     [
       'https://gitlab.com/acme/app/-/merge_requests/12',
-      { host: 'gitlab', owner: 'acme', repo: 'app' },
+      { host: 'gitlab', owner: 'acme', repo: 'app', baseUrl: 'https://gitlab.com' },
     ],
     [
       'https://bitbucket.org/acme/app/pull-requests/12',
@@ -43,7 +44,8 @@ describe('parseChangeRequestUrl', () => {
     ],
   ])('parses %s', (url, want) => {
     expect(parseChangeRequestUrl(url)).toEqual({ ...want, number: 12 });
-    expect(changeRequestUrl(want.host as never, want.owner, want.repo, 12)).toBe(url);
+    const base = 'baseUrl' in want ? want.baseUrl : undefined;
+    expect(changeRequestUrl(want.host as never, want.owner, want.repo, 12, base)).toBe(url);
   });
 
   it.each([
@@ -68,6 +70,52 @@ describe('parseChangeRequestUrl', () => {
   });
 });
 
+describe('self-managed GitLab (#75)', () => {
+  const bases = ['https://git.acme.io/', 'https://acme.io/gitlab'];
+
+  it('parses links only on known GitLab servers', () => {
+    expect(parseChangeRequestUrl('https://git.acme.io/a/b/c/-/merge_requests/4', bases)).toEqual({
+      host: 'gitlab',
+      owner: 'a/b',
+      repo: 'c',
+      number: 4,
+      baseUrl: 'https://git.acme.io',
+    });
+    expect(parseChangeRequestUrl('https://acme.io/gitlab/a/c/-/merge_requests/4', bases)).toEqual({
+      host: 'gitlab',
+      owner: 'a',
+      repo: 'c',
+      number: 4,
+      baseUrl: 'https://acme.io/gitlab',
+    });
+    expect(parseChangeRequestUrl('https://git.acme.io/a/c/-/merge_requests/4')).toBeNull();
+    expect(parseChangeRequestUrl('https://evil.example/a/c/-/merge_requests/4', bases)).toBeNull();
+    const text = 'Opened https://git.acme.io/a/b/c/-/merge_requests/4.';
+    expect(text.match(new RegExp(CHANGE_REQUEST_URL_PATTERN, 'i'))?.[0]).toBe(
+      'https://git.acme.io/a/b/c/-/merge_requests/4',
+    );
+  });
+
+  it('reads self-managed remotes, https with a root path and ssh', () => {
+    const want = { host: 'gitlab', path: 'a/c', baseUrl: 'https://acme.io/gitlab' };
+    expect(remoteRepo('https://acme.io/gitlab/A/c.git', bases)).toEqual(want);
+    expect(remoteRepo('git@git.acme.io:a/b/c.git', bases)).toEqual({
+      host: 'gitlab',
+      path: 'a/b/c',
+      baseUrl: 'https://git.acme.io',
+    });
+    expect(remoteRepo('git@git.acme.io:a/c.git')).toBeNull();
+  });
+
+  it('normalises connection base URLs and refuses non-https ones', () => {
+    expect(gitlabBase('')).toBe('https://gitlab.com');
+    expect(gitlabBase('https://Git.Acme.io/')).toBe('https://git.acme.io');
+    expect(gitlabBase('http://git.acme.io')).toBeNull();
+    expect(gitlabBase('https://u:p@git.acme.io')).toBeNull();
+    expect(gitlabBase('not a url')).toBeNull();
+  });
+});
+
 describe('remoteRepo', () => {
   it.each([
     ['https://github.com/Acme/App.git', 'github', 'acme/app'],
@@ -79,7 +127,13 @@ describe('remoteRepo', () => {
     ['git@gitlab.com:acme/app.git', 'gitlab', 'acme/app'],
     ['https://user@bitbucket.org/acme/app.git', 'bitbucket', 'acme/app'],
     ['git@bitbucket.org:acme/app.git', 'bitbucket', 'acme/app'],
-  ])('reads %s', (url, host, path) => expect(remoteRepo(url)).toEqual({ host, path }));
+  ])('reads %s', (url, host, path) =>
+    expect(remoteRepo(url)).toEqual({
+      host,
+      path,
+      ...(host === 'gitlab' ? { baseUrl: 'https://gitlab.com' } : {}),
+    }),
+  );
 
   it.each([
     '',
@@ -99,7 +153,7 @@ describe('command schemas', () => {
     ).toBe('github');
   });
 
-  it('allows GitLab subgroup owners and any host revert link, nothing else', () => {
+  it('allows GitLab subgroup owners and https revert links only', () => {
     expect(mergeCommandSchema.parse({ ...base, host: 'gitlab', owner: 'a/b/c' }).owner).toBe(
       'a/b/c',
     );
@@ -107,7 +161,9 @@ describe('command schemas', () => {
       revertReportSchema.safeParse({ checked: [{ runId: RUN, revertedBy }] }).success;
     expect(report('https://github.com/o/r/pull/9')).toBe(true);
     expect(report('https://gitlab.com/o/r/-/merge_requests/9')).toBe(true);
-    expect(report('https://evil.example/o/r/pull/9')).toBe(false);
+    expect(report('https://git.acme.io/o/r/-/merge_requests/9')).toBe(true);
+    expect(report('http://git.acme.io/o/r/-/merge_requests/9')).toBe(false);
+    expect(report('https://evil.example/x')).toBe(false);
   });
 });
 
@@ -116,14 +172,10 @@ describe('hosts without an adapter yet', () => {
     throw new Error('no request expected');
   }) as unknown as typeof fetch;
 
-  it('stops a GitLab or Bitbucket merge with a clear reason, before any request', async () => {
-    for (const [host, text] of [
-      ['gitlab', 'GitLab merge requests are not supported yet'],
-      ['bitbucket', 'Bitbucket pull requests are not supported yet'],
-    ] as const) {
-      const command = mergeCommandSchema.parse({ ...base, host });
-      await expect(mergePullRequest(command, 'tok', never)).rejects.toThrow(text);
-      await expect(findRevert({ ...command }, 'tok', never)).rejects.toThrow(text);
-    }
+  it('stops a Bitbucket merge with a clear reason, before any request', async () => {
+    const command = mergeCommandSchema.parse({ ...base, host: 'bitbucket' });
+    const text = 'Bitbucket pull requests are not supported yet';
+    await expect(mergePullRequest(command, 'tok', never)).rejects.toThrow(text);
+    await expect(findRevert({ ...command }, 'tok', never)).rejects.toThrow(text);
   });
 });

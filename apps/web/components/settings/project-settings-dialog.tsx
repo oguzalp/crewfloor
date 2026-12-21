@@ -4,6 +4,7 @@ import { Dialog } from '../ui/dialog';
 import { SelectField } from '../ui/select-field';
 import { useWorkspace } from '../shell/workspace';
 import { ChecksWaitField } from './checks-wait-field';
+import { CodeHostField } from './code-host-field';
 
 type Row = Record<string, any>;
 
@@ -74,6 +75,7 @@ export function ProjectSettingsDialog({
             </span>
           </label>
           <ChecksWaitField project={p} save={save} />
+          <CodeHostField project={p} save={save} />
           <h3 className="text-sm font-semibold">Runs</h3>
           <label className="field">
             Setup command

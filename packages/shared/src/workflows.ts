@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { credentialCarrierSchema } from './sealed';
 import { taskStatusSchema } from './task-sources';
-import { codeHostSchema, parseChangeRequestUrl } from './code-host';
+import { CHANGE_REQUEST_URL_PATTERN, codeHostSchema } from './code-host';
 
 const stepName = z.string().trim().min(1).max(60);
 
@@ -692,6 +692,8 @@ export const mergeCommandSchema = z.object({
   host: codeHostSchema.default('github'),
   // GitLab: the group path, subgroups included.
   owner: z.string().min(1).max(255),
+  // #75: GitLab's instance (`gitlabBase()` form); null = the host's public site.
+  baseUrl: z.string().url().max(500).nullable().default(null),
   repo: z.string().min(1).max(100),
   number: z.number().int().positive(),
   method: z.enum(['squash', 'merge', 'rebase']),
@@ -723,6 +725,7 @@ export const revertCheckCommandSchema = z.object({
       mergeCommandSchema.pick({
         runId: true,
         host: true,
+        baseUrl: true,
         owner: true,
         repo: true,
         number: true,
@@ -739,11 +742,14 @@ export const revertReportSchema = z.object({
     .array(
       z.object({
         runId: z.guid(),
+        // #75: a pull/merge request link of any host, self-managed GitLab included.
         revertedBy: z
           .string()
-          .url()
           .max(500)
-          .refine((u) => parseChangeRequestUrl(u) !== null, 'not a pull/merge request link')
+          .regex(
+            new RegExp(`^(${CHANGE_REQUEST_URL_PATTERN})$`, 'i'),
+            'not a pull/merge request link',
+          )
           .nullable(),
       }),
     )
