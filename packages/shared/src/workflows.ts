@@ -130,17 +130,33 @@ export const transitionSchema = z
   .refine((t) => !(t.on_verdict && t.on_outcome), 'Use either a verdict or a status, not both');
 export type Transition = z.infer<typeof transitionSchema>;
 
+/** #139: one branch of a parallel step: who runs it and what it is asked. */
+export const branchSchema = z
+  .object({
+    name: stepName,
+    targetKind: z.enum(['agent', 'role']),
+    target: z.string().trim().min(1, 'Choose who runs this branch').max(100),
+    promptTemplate: z.string().trim().min(1, 'Write a prompt').max(30000),
+  })
+  .strict();
+export type WorkflowBranch = z.infer<typeof branchSchema>;
+export const MIN_BRANCHES = 2;
+export const MAX_BRANCHES = 5;
+
 export const workflowStepSchema = z.object({
   name: stepName,
   // `merge_gate` merges the task's pull request under the project's merge policy (#49); it runs
   // no agent, so its target and prompt are unused. `branch` (#27) runs nothing either: it goes to
-  // `on_label.yes` or `.no` by the task's labels at the moment it is reached.
-  targetKind: z.enum(['agent', 'role', 'merge_gate', 'branch']),
+  // `on_label.yes` or `.no` by the task's labels at the moment it is reached. `parallel` (#139)
+  // runs its `branches` at once and goes on when every branch has ended.
+  targetKind: z.enum(['agent', 'role', 'merge_gate', 'branch', 'parallel']),
   // An agent id for 'agent', a role name for 'role'.
   target: z.string().trim().min(1, 'Choose who runs this step').max(100),
   promptTemplate: z.string().trim().max(30000),
   transition: transitionSchema,
   approvalBefore: z.boolean().default(false),
+  // #139: only on a `parallel` step.
+  branches: z.array(branchSchema).max(MAX_BRANCHES).nullable().optional(),
   // #133: an existing step's id, so a save matches it by id and a rename keeps its history.
   id: z.guid().optional(),
   // #133: where the step sits on the diagram; null or absent = the computed layout.
@@ -211,7 +227,14 @@ export const workflowSchema = z
           path: ['steps', i, 'transition'],
           message: 'Only a branch step goes by a label',
         });
-      if (s.targetKind !== 'merge_gate' && !branch && !s.promptTemplate)
+      if (s.targetKind === 'parallel') parallelIssues(s).forEach((x) => c.addIssue(at(i, x)));
+      else if (s.branches?.length)
+        c.addIssue({
+          code: 'custom',
+          path: ['steps', i, 'branches'],
+          message: 'Only a parallel step has branches',
+        });
+      if (!['merge_gate', 'parallel'].includes(s.targetKind) && !branch && !s.promptTemplate)
         c.addIssue({
           code: 'custom',
           path: ['steps', i, 'promptTemplate'],
@@ -249,6 +272,59 @@ export const workflowSchema = z
     });
   });
 export type WorkflowInput = z.infer<typeof workflowSchema>;
+
+type StepIssue = { path: (string | number)[]; message: string };
+const at = (i: number, x: StepIssue) => ({
+  code: 'custom' as const,
+  path: ['steps', i, ...x.path],
+  message: x.message,
+});
+
+/** #139: what a parallel step may not be: too few or many branches, or a transition it can't follow. */
+function parallelIssues(s: WorkflowStep): StepIssue[] {
+  const issues: StepIssue[] = [];
+  const branches = s.branches ?? [];
+  if (branches.length < MIN_BRANCHES)
+    issues.push({ path: ['branches'], message: `Add at least ${MIN_BRANCHES} branches` });
+  const names = branches.map((b) => b.name.toLowerCase());
+  if (new Set(names).size !== names.length)
+    issues.push({ path: ['branches'], message: 'Branch names must be unique' });
+  branches.forEach((b, j) => {
+    if (b.targetKind === 'agent' && !z.guid().safeParse(b.target).success)
+      issues.push({ path: ['branches', j, 'target'], message: 'Use an agent id' });
+  });
+  const t = s.transition;
+  if (t.on_handoff || t.on_label || t.on_verdict || t.require_tests)
+    issues.push({
+      path: ['transition'],
+      message: 'A parallel step goes on by its joined status, or when it completes',
+    });
+  return issues;
+}
+
+/**
+ * #139: the status of a parallel step from its branches' statuses: any `blocked` wins, then any
+ * `failed`, else `success`. Null when a branch reported none.
+ */
+export function joinOutcome(statuses: readonly (Outcome | null)[]): Outcome | null {
+  if (statuses.some((x) => x === null)) return null;
+  if (statuses.includes('blocked')) return 'blocked';
+  return statuses.includes('failed') ? 'failed' : 'success';
+}
+
+/** #139: what one branch hands on is cut at this many characters, like one step's answer. */
+export const BRANCH_HANDOFF_MAX = 3000;
+
+/** #139: the next step's `{{handoff}}` after a parallel step: each branch under its own heading. */
+export function joinHandoff(parts: readonly { branch: string; text: string }[]) {
+  return parts
+    .map(({ branch, text }) => {
+      const body = text.trim() || '(no reply)';
+      const cut = body.length > BRANCH_HANDOFF_MAX ? body.slice(0, BRANCH_HANDOFF_MAX) + '…' : body;
+      return `### ${branch}\n${cut}`;
+    })
+    .join('\n\n');
+}
 
 export const VERDICT_LINE = 'End your reply with `VERDICT: pass` or `VERDICT: fail`.';
 

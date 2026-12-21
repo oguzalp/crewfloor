@@ -3669,7 +3669,8 @@
                             "agent",
                             "role",
                             "merge_gate",
-                            "branch"
+                            "branch",
+                            "parallel"
                           ]
                         },
                         "target": {
@@ -4323,6 +4324,51 @@
                         "approvalBefore": {
                           "default": false,
                           "type": "boolean"
+                        },
+                        "branches": {
+                          "anyOf": [
+                            {
+                              "maxItems": 5,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 60
+                                  },
+                                  "targetKind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent",
+                                      "role"
+                                    ]
+                                  },
+                                  "target": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "promptTemplate": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 30000
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "targetKind",
+                                  "target",
+                                  "promptTemplate"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "id": {
                           "type": "string",
@@ -4552,7 +4598,8 @@
                             "agent",
                             "role",
                             "merge_gate",
-                            "branch"
+                            "branch",
+                            "parallel"
                           ]
                         },
                         "target": {
@@ -5206,6 +5253,51 @@
                         "approvalBefore": {
                           "default": false,
                           "type": "boolean"
+                        },
+                        "branches": {
+                          "anyOf": [
+                            {
+                              "maxItems": 5,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 60
+                                  },
+                                  "targetKind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent",
+                                      "role"
+                                    ]
+                                  },
+                                  "target": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "promptTemplate": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 30000
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "targetKind",
+                                  "target",
+                                  "promptTemplate"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "id": {
                           "type": "string",

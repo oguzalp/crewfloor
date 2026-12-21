@@ -19,7 +19,7 @@ export function slotsOf(step: Pick<WorkflowStep, 'targetKind' | 'transition'>): 
     : t.on_outcome
       ? ['success', 'failed', 'blocked']
       : ['complete'];
-  return step.targetKind === 'merge_gate' ? main : [...main, 'handoff'];
+  return ['merge_gate', 'parallel'].includes(step.targetKind) ? main : [...main, 'handoff'];
 }
 
 export function routeOf(t: Transition, slot: Slot): Target | undefined {

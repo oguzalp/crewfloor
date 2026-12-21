@@ -162,7 +162,9 @@ export function TransitionFields({
         )}
       </div>
       {mode === 'status' && t.on_outcome && <ReportFields transition={t} set={set} />}
-      {step.targetKind !== 'merge_gate' && <TestsGateFields transition={t} set={set} />}
+      {!['merge_gate', 'parallel'].includes(step.targetKind) && (
+        <TestsGateFields transition={t} set={set} />
+      )}
     </div>
   );
 }

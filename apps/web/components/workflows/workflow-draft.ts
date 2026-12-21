@@ -16,6 +16,7 @@ export const toDraft = (w: WorkflowRow): DraftStep[] =>
     promptTemplate: s.promptTemplate,
     transition: s.transition,
     approvalBefore: s.approvalBefore,
+    ...(s.branches ? { branches: s.branches } : {}),
     canvas: s.canvas ?? null,
   }));
 
@@ -33,6 +34,7 @@ export function newDraftStep(kind: StepKind, steps: DraftStep[], agents: Row[]):
   const base = newStep(steps.length + 1);
   const shared = { ...base, key: `new-${++created}`, name: freshName(steps), targetKind: kind };
   if (kind === 'merge_gate') return { ...shared, target: 'merge', promptTemplate: '' };
+  if (kind === 'parallel') return { ...shared, ...parallelDefaults() };
   if (kind === 'branch')
     return {
       ...shared,
@@ -42,6 +44,19 @@ export function newDraftStep(kind: StepKind, steps: DraftStep[], agents: Row[]):
     };
   return { ...shared, target: kind === 'agent' ? (agents[0]?.id ?? '') : '' };
 }
+
+/** #139: what a step turned parallel starts with: two role branches and a joined status. */
+export const parallelDefaults = (): Partial<WorkflowStep> & { target: string } => ({
+  target: 'parallel',
+  promptTemplate: '',
+  branches: ['Branch A', 'Branch B'].map((name) => ({
+    name,
+    targetKind: 'role' as const,
+    target: '',
+    promptTemplate: 'Check {{task.title}}:\n\n{{handoff}}',
+  })),
+  transition: { on_outcome: { success: { end: true }, failed: { end: true } } },
+});
 
 /**
  * The draft in saved order, checked by the shared contract: the body to PUT, or messages per step

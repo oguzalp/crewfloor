@@ -182,3 +182,40 @@ test('saves a branch-on-label step that runs no agent (#27)', async ({ page }) =
   });
   expect(saved.steps[1].transition).toEqual({ on_complete: { escalate: true } });
 });
+
+test('saves a parallel step whose branches run at once (#139)', async ({ page }) => {
+  const suffix = Date.now().toString(36);
+  await page.goto('/workflows');
+  await signIn(page);
+  await expect(page.getByRole('heading', { name: 'Workflows', exact: true })).toBeVisible();
+  const { project, role } = await fixtures(page, suffix);
+  await page.reload();
+
+  const name = `Parallel ${suffix}`;
+  await page.getByRole('button', { name: 'New workflow' }).click();
+  const drawer = page.getByRole('dialog', { name: 'New workflow' });
+  await drawer.getByLabel('Name', { exact: true }).fill(name);
+  await choose(drawer.getByLabel('Project'), { label: project.name });
+  await step(page, 1).getByLabel('Step 1 name').fill('Checks');
+  await choose(step(page, 1).getByLabel('Runs on').first(), { label: 'Run branches in parallel' });
+  await expect(step(page, 1).getByLabel('Prompt template')).toHaveCount(0);
+  const branch = (n: number) => step(page, 1).getByRole('group', { name: `Branch ${n}` });
+  await branch(1).getByLabel('Branch 1 name').fill('QA');
+  await branch(1).getByRole('combobox', { name: /^Role/ }).fill(role);
+  await branch(2).getByLabel('Branch 2 name').fill('Security');
+  await branch(2).getByRole('combobox', { name: /^Role/ }).fill(role);
+  await expect(step(page, 1).getByRole('button', { name: 'Remove branch 1' })).toBeDisabled();
+  await drawer.getByRole('button', { name: 'Create workflow' }).click();
+  await expect(drawer).toBeHidden();
+
+  await page.reload();
+  const card = page.getByRole('article', { name: `Workflow ${name}` });
+  await expect(card.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveText([
+    'ChecksQA ‖ Security',
+  ]);
+  const saved: { steps: { targetKind: string; branches: { name: string }[] }[] } = (
+    await (await page.request.get('/api/v1/workflows')).json()
+  ).find((w: { name: string }) => w.name === name);
+  expect(saved.steps[0]).toMatchObject({ targetKind: 'parallel' });
+  expect(saved.steps[0].branches.map((b) => b.name)).toEqual(['QA', 'Security']);
+});

@@ -281,6 +281,9 @@ export interface RunInput extends Launch {
   commandRules?: CommandRules | null;
   // #114: the ACP agent an `acp` run launches.
   acpAgent?: AcpAgent | null;
+  // #139: a branch of a parallel step. Its agent may not write, and it shares the step's worktree
+  // with the other branches (a shared folder lock instead of an exclusive one).
+  readOnly?: boolean;
 }
 export type RunMcpServer = Pick<
   McpServerInput,

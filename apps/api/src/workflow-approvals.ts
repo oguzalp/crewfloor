@@ -4,6 +4,7 @@ import { sql } from './db.js';
 import { NotFoundError } from './agents.js';
 import { ConflictError } from './errors.js';
 import { queueMerge } from './workflow-merge.js';
+import { groupRunIds } from './workflow-parallel.js';
 import { loadKillSwitch, lockWorkflows, setTaskStatus, startStep } from './workflow-steps.js';
 
 /**
@@ -40,11 +41,14 @@ export async function resolveWorkflowApproval(
       const [run] = await tx`SELECT input FROM runs WHERE id=${row.run_id}`;
       if (starting && run.input.merge) await queueMerge(tx, row.run_id, run.input.merge, true);
       else if (starting)
-        await tx`UPDATE runs SET reason=NULL, updated_at=now() WHERE id=${row.run_id}`;
+        // #139: one card starts every branch run of a parallel step.
+        await tx`UPDATE runs SET reason=NULL, updated_at=now()
+          WHERE id IN ${tx(await groupRunIds(tx, row.run_id))} AND status='queued' AND reason='confirm'`;
       else await startStep(tx, inst.id, await loadKillSwitch(tx), true);
     } else {
       if (starting)
-        await tx`UPDATE runs SET status='cancelled', reason=NULL, updated_at=now() WHERE id=${row.run_id}`;
+        await tx`UPDATE runs SET status='cancelled', reason=NULL, updated_at=now()
+          WHERE id IN ${tx(await groupRunIds(tx, row.run_id))} AND status='queued'`;
       await tx`UPDATE workflow_instances SET status='cancelled', updated_at=now() WHERE id=${inst.id}`;
       if (!starting) await setTaskStatus(tx, inst.task_id, 'blocked');
     }

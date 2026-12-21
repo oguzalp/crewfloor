@@ -13,7 +13,7 @@ import { triggerSummary, type WorkflowRow } from './workflow-form';
 import { OPEN, type InstanceRow } from './instances-table';
 import { InstancePicker } from './instance-picker';
 import { StepDetails } from './workflow-node-details';
-import { stepBadges, stepSubtitle, targetText } from './step-summary';
+import { liveBadges, stepSubtitle, targetText } from './step-summary';
 
 type Row = Record<string, any>;
 const MOVES = ['handoff', 'status', 'approval_resolved'];
@@ -69,7 +69,7 @@ export function WorkflowDiagramScreen({ id }: { id: string }) {
         name: s.name,
         kind: s.targetKind,
         subtitle: stepSubtitle(s, snapshot.agents, project),
-        badges: stepBadges(s),
+        badges: liveBadges(s, instance),
         current: !!instance && OPEN.includes(instance.status) && instance.currentStepId === s.id,
         visited: path.nodes.has(s.id),
         loops: instance?.loops[s.name] ?? 0,
