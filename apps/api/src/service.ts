@@ -652,6 +652,14 @@ export async function dispatch(now = new Date()) {
         path: s.projects.path,
         runnerId: s.projects.runnerId,
         setupCommand: s.projects.setupCommand,
+        // #8b: a GitHub App picked as the project's code host gives the run its own token.
+        githubApp: {
+          name: s.connections.name,
+          credentialRef: s.connections.credentialRef,
+          sealed: s.connections.sealedSecret,
+          keyId: s.connections.keyId,
+          appId: s.connections.appId,
+        },
         departmentId: s.agents.departmentId,
         agentCap: s.agents.maxConcurrentRuns,
         goal: { title: s.goals.title, description: s.goals.description },
@@ -661,6 +669,13 @@ export async function dispatch(now = new Date()) {
       .leftJoin(s.agents, eq(s.agents.id, s.runs.agentId))
       .leftJoin(s.tasks, eq(s.tasks.id, s.runs.taskId))
       .leftJoin(s.goals, eq(s.goals.id, s.tasks.goalId))
+      .leftJoin(
+        s.connections,
+        and(
+          eq(s.connections.id, s.projects.codeHostConnectionId),
+          eq(s.connections.kind, 'github_app'),
+        ),
+      )
       .where(eq(s.runs.status, 'queued'))
       .orderBy(s.runs.createdAt)
       .limit(50)
@@ -675,7 +690,16 @@ export async function dispatch(now = new Date()) {
     const busyRuns: string[] = [];
     const offlineRuns: string[] = [];
     const limitedRuns: string[] = [];
-    for (const { run, path, runnerId, setupCommand, departmentId, agentCap, goal } of ready) {
+    for (const {
+      run,
+      path,
+      runnerId,
+      setupCommand,
+      githubApp,
+      departmentId,
+      agentCap,
+      goal,
+    } of ready) {
       if (slots <= 0) break;
       if (run.reason === 'confirm') continue;
       // Only this run waits: runs for online runners behind it still launch.
@@ -710,6 +734,7 @@ export async function dispatch(now = new Date()) {
         provider: run.provider,
         prompt,
         ...(setupCommand ? { setupCommand } : {}),
+        ...(githubApp?.name ? { githubApp: { ...githubApp, kind: 'github_app' } } : {}),
       };
       // shortcut: the launch command row holds the token until the run ends; it is refused after.
       const platform = mintPlatformToken();

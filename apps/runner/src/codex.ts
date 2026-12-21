@@ -6,7 +6,7 @@ import {
   type AdapterContext,
   type RunInput,
 } from '@crewfloor/shared';
-import { platformMcpServer, runnerConfig, providerEnvironment } from './config.js';
+import { platformMcpServer, runnerConfig, providerEnvironment, withRunEnv } from './config.js';
 import { codexMcpLaunch, codexPlatformConfig, verifyCodexMcp } from './codex-mcp.js';
 export const CODEX_TESTED_VERSION = '0.153.4';
 export class CodexRPC {
@@ -188,7 +188,10 @@ export const codexAdapter: AgentAdapter = {
   async run(input: RunInput, context: AdapterContext) {
     // Agent runs get only their granted MCP servers; launches without an agent keep Codex's config.
     const mcp = input.mcpServers ? await codexMcpLaunch(input.mcpServers) : undefined;
-    const rpc = new CodexRPC(mcp?.args, mcp?.env);
+    const rpc = new CodexRPC(
+      mcp?.args,
+      withRunEnv(mcp?.env ?? providerEnvironment('codex'), input),
+    );
     let threadId = '';
     let model = '';
     let turnId = '';

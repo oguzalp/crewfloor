@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { assertSecureApiUrl, connectionStatus, root, runnerConfig } from './config.js';
 import { runnerKey } from './runner-key.js';
+import { startRunGithub, type RunGithub } from './run-github.js';
 import { ApiError, flushOutbox } from './outbox.js';
 import { backup, listBackups, recordMaintenance, restore } from './maintenance.js';
 import { withPermissions } from './permissions.js';
@@ -211,6 +212,7 @@ async function execute(command: any) {
       const input = command.payload as RunInput;
       const controller = runs.start(input.id);
       let workspace: Awaited<ReturnType<typeof prepareWorkspace>> | undefined;
+      let github: RunGithub | undefined;
       try {
         if (controller.signal.aborted) throw new Error('Cancelled before execution');
         // The OpenRouter loop has no file system or shell: no worktree, folder lock or diff.
@@ -222,6 +224,14 @@ async function execute(command: any) {
           ...(workspace ? { worktree: workspace.cwd } : {}),
           ...(repo ? { repo } : {}),
         });
+        // #8b: a project on a GitHub App: the run's own token, never the host's GitHub login.
+        if (workspace && input.githubApp) {
+          if (repo) github = await startRunGithub(input.githubApp, repo);
+          else
+            await emit(input.id, 'error', {
+              message: `GitHub App ${input.githubApp.name}: origin is not a github.com repository, so this run has no App token`,
+            });
+        }
         for (const slug of workspace?.projectSkills ?? [])
           await emit(input.id, 'error', {
             message: `Skill ${slug}: the project has its own copy, which this run uses instead of the library's`,
@@ -300,7 +310,12 @@ async function execute(command: any) {
         const stoppedByDenials = () => denials.stopped && !controller.signal.aborted;
         try {
           await adapter.run(
-            { ...input, path: workspace?.cwd ?? input.path, plugins: plugins.usable },
+            {
+              ...input,
+              path: workspace?.cwd ?? input.path,
+              plugins: plugins.usable,
+              ...(github ? { runEnv: github.env } : {}),
+            },
             context,
           );
         } catch (e) {
@@ -337,6 +352,7 @@ async function execute(command: any) {
           ...(limit ? { reason: 'provider_limit', resetsAt: limit.resetsAt } : {}),
         });
       } finally {
+        await github?.close().catch(() => undefined);
         await workspace?.release();
         runs.finish(input.id);
       }

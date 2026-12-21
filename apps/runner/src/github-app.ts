@@ -47,7 +47,7 @@ type Cached = { token: string; expires: number };
 const cache = new Map<string, Cached>();
 const MARGIN_MS = 5 * 60 * 1000;
 
-async function call(
+export async function call(
   request: typeof fetch,
   method: string,
   path: string,
@@ -82,7 +82,7 @@ async function call(
   return json;
 }
 
-const appKey = (carrier: CredentialCarrier) => {
+export const appKey = (carrier: CredentialCarrier) => {
   if (!carrier.appId) throw new Error(`Connection "${carrier.name}" has no GitHub App ID`);
   return {
     appId: carrier.appId,
@@ -90,21 +90,14 @@ const appKey = (carrier: CredentialCarrier) => {
   };
 };
 
-/**
- * #8: a token for one repository of the App's installation, with only `permissions`, valid 1 h.
- * Reused from memory until 5 minutes before it expires.
- */
-export async function installationToken(
+/** #8b: mints a token for one repository with only `permissions`, valid 1 h, never cached. */
+export async function mintInstallationToken(
   carrier: CredentialCarrier,
   repo: string,
   permissions: AppPermissions,
   request: typeof fetch = fetch,
-  now = Date.now(),
 ) {
-  const { appId, jwt } = appKey(carrier);
-  const key = `${appId}:${repo.toLowerCase()}:${JSON.stringify(permissions)}`;
-  const hit = cache.get(key);
-  if (hit && hit.expires - MARGIN_MS > now) return hit.token;
+  const { jwt } = appKey(carrier);
   const [owner, name] = repo.split('/');
   const installation = parseReply(
     'GitHub',
@@ -121,7 +114,25 @@ export async function installationToken(
     }),
     'installation token',
   );
-  cache.set(key, { token: minted.token, expires: Date.parse(minted.expires_at) });
+  return { token: minted.token, expires: Date.parse(minted.expires_at) };
+}
+
+/**
+ * #8: a token for one repository of the App's installation, with only `permissions`, valid 1 h.
+ * Reused from memory until 5 minutes before it expires.
+ */
+export async function installationToken(
+  carrier: CredentialCarrier,
+  repo: string,
+  permissions: AppPermissions,
+  request: typeof fetch = fetch,
+  now = Date.now(),
+) {
+  const key = `${appKey(carrier).appId}:${repo.toLowerCase()}:${JSON.stringify(permissions)}`;
+  const hit = cache.get(key);
+  if (hit && hit.expires - MARGIN_MS > now) return hit.token;
+  const minted = await mintInstallationToken(carrier, repo, permissions, request);
+  cache.set(key, minted);
   return minted.token;
 }
 

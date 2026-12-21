@@ -19,7 +19,12 @@ import {
 import { allowed, createEventState, emitProviderEvent, emitResult } from './claude-events.js';
 import { toolDecision } from './claude-permission.js';
 import { preToolUse } from './claude-hooks.js';
-import { providerEnvironment, runMcpServers, type ResolvedMcpServer } from './config.js';
+import {
+  providerEnvironment,
+  runMcpServers,
+  withRunEnv,
+  type ResolvedMcpServer,
+} from './config.js';
 import { pluginMcpServers } from './plugin-mcp.js';
 
 /** Pinned exactly in apps/runner/package.json; the SDK bundles its own Claude Code. */
@@ -83,7 +88,7 @@ export function runEnvironment(env: NodeJS.ProcessEnv, input: RunInput) {
   if (input.toolSearch) env.ENABLE_TOOL_SEARCH = toolSearchValues[input.toolSearch];
   // #111: no session-scoped /loop or CronCreate work that would keep a run open after its turn.
   env.CLAUDE_CODE_DISABLE_CRON = '1';
-  return env;
+  return withRunEnv(env, input);
 }
 
 /** A denial is recorded on the run as an `error` event, so the user sees why the tool failed. */

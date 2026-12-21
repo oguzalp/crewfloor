@@ -103,6 +103,14 @@ export function resolveSecret(connection: CredentialCarrier, key?: RunnerKey) {
  * Do not give provider child processes the application's control-plane secrets. An API-key
  * connection is resolved on this host here, so its value never leaves this machine.
  */
+/** #8b: applies a run's own variables (the App token, the bot identity) over the child env. */
+export function withRunEnv(env: NodeJS.ProcessEnv, input: Pick<RunInput, 'runEnv'>) {
+  for (const [key, value] of Object.entries(input.runEnv ?? {}))
+    if (value === null) delete env[key];
+    else env[key] = value;
+  return env;
+}
+
 export function providerEnvironment(
   provider: 'codex' | 'claude',
   connection?: RunInput['connection'],

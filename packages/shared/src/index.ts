@@ -287,6 +287,10 @@ export interface RunInput extends Launch {
   // #139: a branch of a parallel step. Its agent may not write, and it shares the step's worktree
   // with the other branches (a shared folder lock instead of an exclusive one).
   readOnly?: boolean;
+  // #8b: the project's GitHub App connection; the runner mints the run's own token from it.
+  githubApp?: CredentialCarrier | null;
+  // #8b: runner-side only, set at run start: variables to set (string) or remove (null).
+  runEnv?: Record<string, string | null>;
 }
 export type RunMcpServer = Pick<
   McpServerInput,
