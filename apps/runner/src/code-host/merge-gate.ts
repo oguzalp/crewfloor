@@ -1,0 +1,114 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import {
+  CHECKS_PENDING,
+  CODE_HOST_LABEL,
+  remoteRepo,
+  type MergeCommand,
+  type RevertCheckItem,
+} from '@crewfloor/shared';
+import { codeHostFor } from './resolve.js';
+import { HeadMovedError, type CodeHost } from './types.js';
+
+const run = promisify(execFile);
+
+/** The commit the reviewer had checked out; null when the folder is gone or not a Git folder. */
+async function reviewedHead(worktree: string | null) {
+  if (!worktree) return null;
+  try {
+    return (await run('git', ['-C', worktree, 'rev-parse', 'HEAD'])).stdout.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * #69: a change request found by its link must be in the project's own repository: the
+ * worktree's `origin`, same host and path. Throws a one-line reason before any host request.
+ */
+async function assertProjectRemote(worktree: string | null, command: MergeCommand) {
+  let url = '';
+  try {
+    if (worktree) url = (await run('git', ['-C', worktree, 'remote', 'get-url', 'origin'])).stdout;
+  } catch {
+    url = '';
+  }
+  const origin = remoteRepo(url);
+  const label = CODE_HOST_LABEL[command.host];
+  if (!origin || origin.host !== command.host)
+    throw new Error(`The project has no ${label} origin remote; the merge needs one`);
+  const target = `${command.owner}/${command.repo}`;
+  if (origin.path !== target.toLowerCase())
+    throw new Error(
+      `The pull request is in ${target}, but this project's origin is ${origin.path}`,
+    );
+}
+
+/** Refuses (throws) unless every check on `sha` passed; #66 pending → `CHECKS_PENDING`. */
+async function assertChecks(host: CodeHost, sha: string, command: MergeCommand) {
+  const checks = await host.checks(sha, command.requiredChecks);
+  if (checks.bad.length)
+    throw new Error(`Required checks are not green: ${checks.bad.slice(0, 5).join(', ')}`);
+  // #66: nothing red, only checks still running or not started yet: the API asks again later.
+  if (command.waitForChecks && (checks.pending.length || checks.missing.length)) {
+    const names = [...checks.pending, ...checks.missing.map((n) => `${n} (not started)`)];
+    throw new Error(`${CHECKS_PENDING}${names.slice(0, 5).join(', ')}`);
+  }
+  if (checks.missing.length)
+    throw new Error(
+      checks.missing
+        .slice(0, 5)
+        .map((n) => `Check ${n} has not run`)
+        .join('; '),
+    );
+  if (checks.pending.length)
+    throw new Error(`Required checks are not green: ${checks.pending.slice(0, 5).join(', ')}`);
+}
+
+/**
+ * Merges one pull/merge request through its host's adapter (#74). Safe to repeat: an already
+ * merged one returns its merge commit. Refuses (throws a one-line reason) when the head is not
+ * the reviewed one, when a check is not green, or when the host sees the head move meanwhile.
+ */
+export async function mergePullRequest(
+  command: MergeCommand,
+  token: string | undefined,
+  request: typeof fetch = fetch,
+) {
+  if (command.checkRemote) await assertProjectRemote(command.worktree, command);
+  const host = codeHostFor(command, token, request);
+  const pull = await host.pull(command.number);
+  if (pull.merged) return pull.mergeSha ?? pull.headSha;
+  if (pull.state === 'closed')
+    throw new Error(`Pull request #${command.number} is closed without a merge`);
+  if (!command.trustHead) {
+    const reviewed = await reviewedHead(command.worktree);
+    if (!reviewed)
+      throw new Error(
+        'The reviewed commit is unknown (no review folder); approve the merge to continue',
+      );
+    if (reviewed !== pull.headSha)
+      throw new Error(
+        `The pull request head ${pull.headSha.slice(0, 7)} is not the reviewed commit ${reviewed.slice(0, 7)}; approve the merge to continue`,
+      );
+  }
+  await assertChecks(host, pull.headSha, command);
+  try {
+    return await host.merge(command.number, command.method, pull.headSha);
+  } catch (e) {
+    if (e instanceof HeadMovedError)
+      throw new Error('The pull request head moved while merging; approve the merge to try again', {
+        cause: e,
+      });
+    throw e;
+  }
+}
+
+/** The merged change request that reverted this merge (#174), through its host's adapter. */
+export async function findRevert(
+  item: RevertCheckItem,
+  token: string | undefined,
+  request: typeof fetch = fetch,
+) {
+  return codeHostFor(item, token, request).findRevert(item.number);
+}

@@ -32,6 +32,7 @@ export * from './tracker-query';
 export * from './tracker-link';
 export * from './goals';
 export * from './workflows';
+export * from './code-host';
 export * from './unattended';
 export * from './batches';
 export * from './platform';

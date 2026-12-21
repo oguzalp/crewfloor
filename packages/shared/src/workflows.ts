@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { credentialCarrierSchema } from './sealed';
 import { taskStatusSchema } from './task-sources';
+import { codeHostSchema, parseChangeRequestUrl } from './code-host';
 
 const stepName = z.string().trim().min(1).max(60);
 
@@ -687,7 +688,10 @@ export type WorkflowApproval = z.infer<typeof workflowApprovalSchema>;
 /** What the runner needs to merge one pull request; the runner resolves the token on the host. */
 export const mergeCommandSchema = z.object({
   runId: z.guid(),
-  owner: z.string().min(1).max(100),
+  // #74: absent on commands queued before code hosts existed, which were all GitHub.
+  host: codeHostSchema.default('github'),
+  // GitLab: the group path, subgroups included.
+  owner: z.string().min(1).max(255),
   repo: z.string().min(1).max(100),
   number: z.number().int().positive(),
   method: z.enum(['squash', 'merge', 'rebase']),
@@ -707,21 +711,6 @@ export const mergeCommandSchema = z.object({
 });
 export type MergeCommand = z.infer<typeof mergeCommandSchema>;
 
-/** #69: owner, repo and number of a github.com pull request link; null for anything else. */
-export function parsePullRequestUrl(url: string) {
-  const m = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)$/i.exec(url.trim());
-  return m ? { owner: m[1], repo: m[2], number: Number(m[3]) } : null;
-}
-
-/** #69: `owner/repo` (lower case) of a GitHub remote URL (https or ssh, `.git` optional); else null. */
-export function githubRemote(url: string) {
-  const m =
-    /^(?:https:\/\/(?:[^@/]+@)?github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i.exec(
-      url.trim(),
-    );
-  return m ? `${m[1]}/${m[2]}`.toLowerCase() : null;
-}
-
 /** #66: the error prefix of a merge run that stopped only because checks are still running. */
 export const CHECKS_PENDING = 'checks_pending: ';
 export const isChecksPending = (error: string | null | undefined) =>
@@ -733,6 +722,7 @@ export const revertCheckCommandSchema = z.object({
     .array(
       mergeCommandSchema.pick({
         runId: true,
+        host: true,
         owner: true,
         repo: true,
         number: true,
@@ -749,7 +739,12 @@ export const revertReportSchema = z.object({
     .array(
       z.object({
         runId: z.guid(),
-        revertedBy: z.string().url().startsWith('https://github.com/').max(500).nullable(),
+        revertedBy: z
+          .string()
+          .url()
+          .max(500)
+          .refine((u) => parseChangeRequestUrl(u) !== null, 'not a pull/merge request link')
+          .nullable(),
       }),
     )
     .max(50),

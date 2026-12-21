@@ -8,13 +8,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import {
-  CHECKS_PENDING,
-  githubRemote,
-  isChecksPending,
-  parsePullRequestUrl,
-} from '../packages/shared/src/index';
-import { findRevert, mergePullRequest } from '../apps/runner/src/github-merge';
+import { CHECKS_PENDING, isChecksPending } from '../packages/shared/src/index';
+import { findRevert, mergePullRequest } from '../apps/runner/src/code-host/merge-gate';
 
 const TOKEN = 'ghp_FAKEtoken0123456789abcdefABCDEF';
 let dir: string;
@@ -34,6 +29,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const command = (extra = {}) => ({
   runId: '00000000-0000-4000-8000-000000000001',
+  host: 'github' as const,
   owner: 'o',
   repo: 'r',
   number: 7,
@@ -260,33 +256,20 @@ describe('mergePullRequest', () => {
     ).rejects.toThrow('The project has no GitHub origin remote');
   });
 
-  it('#69: parses pull request links and GitHub remotes', () => {
-    expect(parsePullRequestUrl('https://github.com/acme/sf-app/pull/12')).toEqual({
-      owner: 'acme',
-      repo: 'sf-app',
-      number: 12,
-    });
-    expect(parsePullRequestUrl('https://github.com/acme/app/issues/12')).toBeNull();
-    expect(parsePullRequestUrl('https://gitlab.com/acme/app/pull/12')).toBeNull();
-    for (const url of [
-      'https://github.com/Acme/App.git',
-      'https://github.com/acme/app',
-      'https://x-access-token:t@github.com/acme/app.git',
-      'git@github.com:acme/app.git',
-      'ssh://git@github.com/acme/app.git',
-    ])
-      expect(githubRemote(url)).toBe('acme/app');
-    expect(githubRemote('https://gitlab.com/acme/app.git')).toBeNull();
-    expect(githubRemote('')).toBeNull();
-  });
-
   it('needs the token on the host', async () => {
     await expect(mergePullRequest(command(), undefined)).rejects.toThrow(/token is missing/);
   });
 });
 
 describe('findRevert (#174)', () => {
-  const item = { runId: command().runId, owner: 'o', repo: 'r', number: 7, connection: null };
+  const item = {
+    runId: command().runId,
+    host: 'github' as const,
+    owner: 'o',
+    repo: 'r',
+    number: 7,
+    connection: null,
+  };
   const TIMELINE = 'GET /repos/o/r/issues/7/timeline?per_page=100';
   /** A cross-referenced timeline event from a pull request (GitHub's issue event shape). */
   const ref = (
