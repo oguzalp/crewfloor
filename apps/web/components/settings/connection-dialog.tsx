@@ -5,6 +5,7 @@ import { Field } from '../shell/common';
 import { FormDialog } from '../shell/form-dialog';
 import { useWorkspace } from '../shell/workspace';
 import { SelectField } from '../ui/select-field';
+import { SecretField } from './connection-secret-field';
 import { basePlaceholders, connectionKinds, envPlaceholders } from './connection-kinds';
 
 export { connectionKinds };
@@ -53,8 +54,8 @@ export function ConnectionDialog({
       credentialRef: null,
       sealedSecret: await sealSecret(secret, sealKey),
       keyId: sealKey.keyId,
-      // Short keys get no hint, so it never gives away a large part of one.
-      secretHint: secret.length > 8 ? secret.slice(-4) : null,
+      // Short keys get no hint, so it never gives away a large part of one; a PEM's end is no hint.
+      secretHint: secret.length > 8 && current !== 'github_app' ? secret.slice(-4) : null,
     };
   };
   const submit = async (form: FormData) => {
@@ -63,6 +64,7 @@ export function ConnectionDialog({
       name: text('name'),
       ...(await credential(form)),
       baseUrl: current in basePlaceholders ? text('baseUrl') : null,
+      appId: current === 'github_app' ? text('appId') : null,
     };
     return connection
       ? request(`/connections/${connection.id}`, body, 'PATCH')
@@ -118,24 +120,22 @@ export function ConnectionDialog({
         </fieldset>
       )}
       {!local && source === 'sealed' && (
-        <Field
-          label={stored ? 'Replace secret (optional)' : 'Secret'}
-          hint={
-            !sealKey
-              ? 'The runner has not reported its key yet: start it (pnpm runner), or use an environment variable.'
-              : connection?.credentialSource === 'sealed' && !stored
-                ? 'The runner key changed: paste the key again.'
-                : 'Encrypted in this browser to the runner; Crewfloor stores only ciphertext and never shows the key again.'
-          }
-        >
+        <SecretField
+          kind={current}
+          stored={stored}
+          sealKey={!!sealKey}
+          rekey={connection?.credentialSource === 'sealed' && !stored}
+          hint={connection?.secretHint}
+        />
+      )}
+      {current === 'github_app' && (
+        <Field label="App ID" hint="On the App's settings page, under About.">
           <input
-            name="secret"
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            required={!stored}
-            maxLength={8000}
-            placeholder={stored ? `Stored key ending ${connection?.secretHint ?? '····'}` : ''}
+            name="appId"
+            required
+            inputMode="numeric"
+            pattern="[0-9]{1,12}"
+            defaultValue={connection?.appId ?? ''}
           />
         </Field>
       )}

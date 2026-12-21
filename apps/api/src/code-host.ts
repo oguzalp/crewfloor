@@ -1,6 +1,6 @@
 import type { TransactionSql } from 'postgres';
 import {
-  CODE_HOST_CONNECTION,
+  CODE_HOST_CONNECTIONS,
   CODE_HOST_LABEL,
   GITLAB_COM,
   gitlabBase,
@@ -14,7 +14,7 @@ import { NotFoundError } from './agents.js';
 export async function assertCodeHostConnection(id: string) {
   const [row] = await sql`SELECT kind FROM connections WHERE id=${id}`;
   if (!row) throw new NotFoundError('Connection not found');
-  if (!Object.values(CODE_HOST_CONNECTION).includes(row.kind))
+  if (!Object.values(CODE_HOST_CONNECTIONS).flat().includes(row.kind))
     throw new Error('Pick a GitHub, GitLab or Bitbucket token connection');
 }
 
@@ -68,11 +68,13 @@ export async function codeHostCredential(
   projectId: string,
   target: ChangeRequestRef,
 ): Promise<Carrier> {
-  const [row] = await tx`SELECT c.name, c.kind, c.credential_ref AS "credentialRef",
+  const [row] =
+    await tx`SELECT c.name, c.kind, c.app_id AS "appId", c.credential_ref AS "credentialRef",
       encode(c.sealed_secret,'base64') AS sealed, c.key_id AS "keyId", c.base_url AS "baseUrl"
     FROM projects p JOIN connections c ON c.id = p.code_host_connection_id WHERE p.id=${projectId}`;
-  if (!row || row.kind !== CODE_HOST_CONNECTION[target.host]) return hostVariable(target);
-  const { kind: _kind, ...carrier } = row;
+  if (!row || !CODE_HOST_CONNECTIONS[target.host].includes(row.kind)) return hostVariable(target);
+  // #8: the runner mints tokens for a `github_app` carrier, so it keeps its kind and App ID.
+  const carrier = { ...row };
   if (target.host !== 'gitlab') return { ...carrier, baseUrl: null } as Carrier;
   const base = gitlabBase(row.baseUrl);
   if (base !== (target.baseUrl ?? GITLAB_COM))

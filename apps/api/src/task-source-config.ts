@@ -55,11 +55,11 @@ const present = <Row extends { id: string; kind: string; webhookPendingToken: Bu
 
 // Which connection kind each tracker needs; F4 trackers add one entry.
 const connectionFor = {
-  github: ['github_token', 'a GitHub token'],
-  linear: ['linear_key', 'a Linear API key'],
-  jira: ['jira_token', 'a Jira API token'],
-  asana: ['asana_token', 'an Asana access token'],
-  notion: ['notion_token', 'a Notion integration token'],
+  github: [['github_token', 'github_app'], 'a GitHub token or GitHub App'],
+  linear: [['linear_key'], 'a Linear API key'],
+  jira: [['jira_token'], 'a Jira API token'],
+  asana: [['asana_token'], 'an Asana access token'],
+  notion: [['notion_token'], 'a Notion integration token'],
 } as const;
 
 export async function requireConnection(
@@ -67,13 +67,14 @@ export async function requireConnection(
   sourceKind: keyof typeof connectionFor,
   connectionId: string,
 ) {
-  const [kind, label] = connectionFor[sourceKind];
+  const [kinds, label] = connectionFor[sourceKind];
   const [connection] = await tx
     .select({ name: s.connections.name, kind: s.connections.kind })
     .from(s.connections)
     .where(eq(s.connections.id, connectionId));
   if (!connection) throw new Error('Connection not found');
-  if (connection.kind !== kind) throw new Error(`Connection "${connection.name}" is not ${label}`);
+  if (!(kinds as readonly string[]).includes(connection.kind))
+    throw new Error(`Connection "${connection.name}" is not ${label}`);
 }
 
 export async function listTaskSources() {

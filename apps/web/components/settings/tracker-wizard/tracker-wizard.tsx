@@ -30,8 +30,8 @@ export function TrackerWizard({
   const [draft, setDraft] = useState(() => (source ? draftFromSource(source) : newDraft('github')));
   const [step, setStep] = useState(0);
   const [problem, setProblem] = useState('');
-  const connections = snapshot.connections.filter(
-    (c) => c.kind === trackers[draft.kind].connection,
+  const connections = snapshot.connections.filter((c) =>
+    trackers[draft.kind].connections.includes(c.kind),
   );
   const current: Draft = {
     ...draft,

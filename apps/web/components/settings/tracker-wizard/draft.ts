@@ -2,12 +2,19 @@ import type { DiscoveredItem, TaskStatus, TrackerKind } from '@crewfloor/shared'
 
 type Row = Record<string, any>;
 
-export const trackers: Record<TrackerKind, { label: string; connection: string; needs: string }> = {
-  github: { label: 'GitHub', connection: 'github_token', needs: 'a GitHub token' },
-  linear: { label: 'Linear', connection: 'linear_key', needs: 'a Linear API key' },
-  jira: { label: 'Jira', connection: 'jira_token', needs: 'a Jira API token' },
-  asana: { label: 'Asana', connection: 'asana_token', needs: 'an Asana personal access token' },
-  notion: { label: 'Notion', connection: 'notion_token', needs: 'a Notion integration token' },
+export const trackers: Record<
+  TrackerKind,
+  { label: string; connections: readonly string[]; needs: string }
+> = {
+  github: {
+    label: 'GitHub',
+    connections: ['github_token', 'github_app'],
+    needs: 'a GitHub token or GitHub App',
+  },
+  linear: { label: 'Linear', connections: ['linear_key'], needs: 'a Linear API key' },
+  jira: { label: 'Jira', connections: ['jira_token'], needs: 'a Jira API token' },
+  asana: { label: 'Asana', connections: ['asana_token'], needs: 'an Asana personal access token' },
+  notion: { label: 'Notion', connections: ['notion_token'], needs: 'a Notion integration token' },
 };
 
 /** The statuses GitHub and Linear name a label or state for. */

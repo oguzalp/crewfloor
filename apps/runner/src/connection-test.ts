@@ -7,6 +7,7 @@ import {
 } from '@crewfloor/shared';
 import { openrouterBase, resolveSecret } from './config.js';
 import { API as GITHUB_API } from './github.js';
+import { appJwt } from './github-app.js';
 import { BITBUCKET_API } from './code-host/bitbucket.js';
 import { API as LINEAR_API } from './linear.js';
 import { BASE as ASANA_BASE } from './asana.js';
@@ -44,6 +45,28 @@ function probe(command: ConnectionTestCommand, key: string): Probe {
           // Fine-grained tokens send no scopes header; then no scopes are shown.
           const scopes = headers.get('x-oauth-scopes')?.trim();
           return named(login, scopes && `scopes: ${scopes}`);
+        },
+      };
+    case 'github_app':
+      // #8: the App's own JWT, signed here with the private key; the reply names the App.
+      return {
+        provider: 'GitHub',
+        url: `${GITHUB_API}/app`,
+        init: {
+          headers: {
+            ...UA,
+            Authorization: `Bearer ${appJwt(command.appId ?? '', key.replace(/\\n/g, '\n'))}`,
+            Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+          },
+        },
+        label: (json) => {
+          const app = z.object({
+            slug: z.string(),
+            owner: z.object({ login: z.string() }).nullish(),
+          });
+          const { slug, owner } = parseReply('GitHub', app, json, 'app');
+          return named(`${slug}[bot]`, owner?.login);
         },
       };
     case 'gitlab_token': {

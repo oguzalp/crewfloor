@@ -8196,6 +8196,7 @@
                       "claude_local_login",
                       "codex_local_login",
                       "github_token",
+                      "github_app",
                       "gitlab_token",
                       "bitbucket_token",
                       "linear_key",
@@ -8268,6 +8269,18 @@
                         "type": "string",
                         "maxLength": 500,
                         "format": "uri"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "appId": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{1,12}$"
                       },
                       {
                         "type": "null"
@@ -8346,6 +8359,7 @@
                       "claude_local_login",
                       "codex_local_login",
                       "github_token",
+                      "github_app",
                       "gitlab_token",
                       "bitbucket_token",
                       "linear_key",
@@ -8412,6 +8426,17 @@
                         "type": "string",
                         "maxLength": 500,
                         "format": "uri"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "appId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{1,12}$"
                       },
                       {
                         "type": "null"

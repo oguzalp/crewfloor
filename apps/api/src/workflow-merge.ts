@@ -117,7 +117,7 @@ export async function startMerge(
     github?.success && source.connection_id
       ? await tx<
           NonNullable<MergeRun['connection']>[]
-        >`SELECT name, credential_ref AS "credentialRef",
+        >`SELECT name, kind, app_id AS "appId", credential_ref AS "credentialRef",
         encode(sealed_secret,'base64') AS sealed, key_id AS "keyId"
         FROM connections WHERE id=${source.connection_id}`
       : [];
@@ -222,7 +222,7 @@ export async function revertCheckTick() {
     const due = await tx`SELECT r.id, r.input->'merge' AS merge, CASE WHEN c.id IS NOT NULL THEN
         json_build_object('name', c.name, 'credentialRef', c.credential_ref,
           'sealed', encode(c.sealed_secret,'base64'), 'keyId', c.key_id,
-          'baseUrl', c.base_url) END AS connection
+          'baseUrl', c.base_url, 'kind', c.kind, 'appId', c.app_id) END AS connection
       FROM runs r LEFT JOIN connections c ON c.name = r.input->'merge'->'connection'->>'name'
       WHERE r.input ? 'merge' AND r.status='completed' AND r.reverted_by IS NULL
         AND (r.revert_checked_at IS NULL OR (r.created_at > now() - interval '30 days'

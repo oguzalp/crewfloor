@@ -45,6 +45,8 @@ async function runQuery(
   const payload = trackerQueryCommandSchema.parse({
     connection: {
       name: c.name,
+      kind: c.kind,
+      appId: c.appId,
       credentialRef: c.credentialRef,
       sealed: c.sealedSecret,
       keyId: c.keyId,

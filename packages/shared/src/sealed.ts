@@ -74,5 +74,8 @@ export const credentialCarrierSchema = z.object({
   keyId: z.string().nullable().optional(),
   // #75: the connection's base URL; a code host token is only ever sent there.
   baseUrl: z.string().nullable().optional(),
+  // #8: a `github_app` connection holds the App's private key; tokens are minted from it.
+  kind: z.string().optional(),
+  appId: z.string().nullable().optional(),
 });
 export type CredentialCarrier = z.infer<typeof credentialCarrierSchema>;

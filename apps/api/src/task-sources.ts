@@ -192,6 +192,8 @@ export async function taskSourceTick() {
         ? await tx
             .select({
               name: s.connections.name,
+              kind: s.connections.kind,
+              appId: s.connections.appId,
               credentialRef: s.connections.credentialRef,
               sealed: s.connections.sealedSecret,
               keyId: s.connections.keyId,

@@ -1,12 +1,15 @@
 import {
+  DISCOVER_LIMIT,
   PREVIEW_LIMIT,
   redact,
   trackerQueryCommandSchema,
+  type CredentialCarrier,
   type ExternalTask,
   type TrackerQuery,
   type TrackerQueryResult,
 } from '@crewfloor/shared';
 import { resolveSecret } from './config.js';
+import { appRepositories, githubToken, ISSUES_PERMISSIONS } from './github-app.js';
 import { notionTaskSource } from './notion.js';
 import { taskSourceFactories } from './task-sources.js';
 import { discover } from './tracker-discover.js';
@@ -83,6 +86,25 @@ function answer(query: TrackerQuery, secret: string, request: typeof fetch) {
   return discover(query, secret, request);
 }
 
+/**
+ * #8: a GitHub App has no account of its own: it lists the repositories of its installations,
+ * and anything about one repository uses an installation token for that repository only.
+ */
+async function appQuery(connection: CredentialCarrier, query: TrackerQuery, request: typeof fetch) {
+  if (query.op === 'discover' && query.what === 'repos')
+    return {
+      items: (await appRepositories(connection, request))
+        .slice(0, DISCOVER_LIMIT)
+        .map((id) => ({ id, name: id })),
+    };
+  const config = 'config' in query ? (query.config as { owner?: unknown; repo?: unknown }) : {};
+  const repo = query.op === 'discover' ? query.parent : `${config.owner}/${config.repo}`;
+  if (!repo || !/^[\w.-]+\/[\w.-]+$/.test(repo))
+    throw new Error('Use a repository such as octocat/hello');
+  const token = await githubToken(connection, repo, ISSUES_PERMISSIONS, request);
+  return answer(query, token!, request);
+}
+
 /** Always resolves: a failure is one line without the key. */
 export async function runTrackerQuery(
   raw: unknown,
@@ -91,6 +113,7 @@ export async function runTrackerQuery(
   let secret: string | undefined;
   try {
     const { connection, query } = trackerQueryCommandSchema.parse(raw);
+    if (connection.kind === 'github_app') return await appQuery(connection, query, request);
     secret = resolveSecret(connection);
     return await answer(query, secret, request);
   } catch (e) {

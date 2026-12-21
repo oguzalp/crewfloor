@@ -5,6 +5,7 @@ export const connectionKinds: Record<string, string> = {
   claude_local_login: 'Claude Code: your own CLI on this machine only',
   codex_local_login: 'Codex: your own CLI on this machine only',
   github_token: 'GitHub token (Issues read/write)',
+  github_app: 'GitHub App (private key; per-repository tokens)',
   gitlab_token: 'GitLab access token (api scope: merge requests)',
   bitbucket_token: 'Bitbucket API or access token (pull requests read/write)',
   linear_key: 'Linear API key (issues read/write)',
@@ -14,6 +15,7 @@ export const connectionKinds: Record<string, string> = {
 };
 export const envPlaceholders: Record<string, string> = {
   github_token: 'GITHUB_TOKEN',
+  github_app: 'GITHUB_APP_PRIVATE_KEY',
   gitlab_token: 'GITLAB_TOKEN',
   bitbucket_token: 'BITBUCKET_TOKEN',
   linear_key: 'LINEAR_API_KEY',
