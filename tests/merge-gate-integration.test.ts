@@ -383,6 +383,31 @@ describe.skipIf(!enabled)('Merge gate on PostgreSQL (#49)', () => {
       });
     });
 
+    it('#76: a Bitbucket pull request merges with the host BITBUCKET_TOKEN or the project connection', async () => {
+      const link = 'Opened https://bitbucket.org/acme/app/pull-requests/8';
+      const { merge } = await printed(link);
+      expect((await commandsOf(merge.id))[0].payload).toMatchObject({
+        host: 'bitbucket',
+        owner: 'acme',
+        repo: 'app',
+        number: 8,
+        connection: { name: 'Host BITBUCKET_TOKEN', credentialRef: 'BITBUCKET_TOKEN' },
+      });
+      const [c] = await sql`INSERT INTO connections(name,kind,credential_ref)
+        VALUES(${'BB ' + randomUUID()},'bitbucket_token','ACME_BB') RETURNING id, name`;
+      await useConnection(c.id);
+      try {
+        const again = await printed(link);
+        expect((await commandsOf(again.merge.id))[0].payload.connection).toMatchObject({
+          name: c.name,
+          credentialRef: 'ACME_BB',
+        });
+      } finally {
+        await useConnection(null);
+        await sql`DELETE FROM connections WHERE id=${c.id}`;
+      }
+    });
+
     it("#75: a self-managed merge request merges with the project's GitLab connection", async () => {
       const c = await gitlabConnection('https://git.acme.io/');
       await useConnection(c.id);

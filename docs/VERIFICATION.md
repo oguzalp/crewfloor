@@ -140,3 +140,8 @@ Oguz ran OpenCode 2.5.1 (Homebrew) through a local Crewfloor on his Mac, agent o
 
 - Automated: `tests/gitlab-host.test.ts` (merge gate and revert check against hand-written GitLab REST v4 replies: squash with `sha` guard, token host, `allow_failure`, running and missing checks, 409 / 405, already merged, closed, rebase refused, revert lookup), `tests/code-host.test.ts` (self-managed links and remotes, base URL rules), `tests/connection-test.test.ts` (GitLab `/api/v4/user`, `PRIVATE-TOKEN`), `tests/merge-gate-integration.test.ts` (credential order, self-managed connection, unknown server, connection for another server).
 - Not yet done: a live merge on gitlab.com and on a self-managed GitLab. To do it: add a GitLab connection, pick it on a project whose `origin` is on GitLab, run a task whose step prints the merge request link, and check the merge commit, the run's artifact link, and (after reverting) the run's **Reverted** mark within an hour.
+
+## Bitbucket Cloud code host (#76) — 2026-12-21
+
+- Automated: `tests/bitbucket-host.test.ts` (merge gate and revert check against hand-written Bitbucket 2.0 replies: short-hash head, head re-read before the merge, build statuses by name or key, 202 task-status polling and give-up, status URL outside the API refused, declined, rebase refused, 4xx reason), `tests/connection-test.test.ts`, `tests/merge-gate-integration.test.ts` (host `BITBUCKET_TOKEN` and project connection).
+- Not yet done: a live merge on Bitbucket Cloud, and checking the Test connection call (`/2.0/repositories?role=member`) with an access token and with a personal API token.

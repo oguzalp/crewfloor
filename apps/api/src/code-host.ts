@@ -10,12 +10,12 @@ import {
 import { sql } from './db.js';
 import { NotFoundError } from './agents.js';
 
-/** #75: a project's code host connection must hold a GitHub or GitLab token. */
+/** #75: a project's code host connection must hold a GitHub, GitLab or Bitbucket token. */
 export async function assertCodeHostConnection(id: string) {
   const [row] = await sql`SELECT kind FROM connections WHERE id=${id}`;
   if (!row) throw new NotFoundError('Connection not found');
   if (!Object.values(CODE_HOST_CONNECTION).includes(row.kind))
-    throw new Error('Pick a GitHub or GitLab token connection');
+    throw new Error('Pick a GitHub, GitLab or Bitbucket token connection');
 }
 
 /** The base URLs of the GitLab connections: the only self-managed hosts a link may name. */
@@ -44,6 +44,14 @@ const hostVariable = (target: ChangeRequestRef): Carrier => {
       sealed: null,
       keyId: null,
       baseUrl: GITLAB_COM,
+    };
+  if (target.host === 'bitbucket')
+    return {
+      name: 'Host BITBUCKET_TOKEN',
+      credentialRef: 'BITBUCKET_TOKEN',
+      sealed: null,
+      keyId: null,
+      baseUrl: null,
     };
   throw new Error(
     `Pick a ${CODE_HOST_LABEL[target.host]} connection for this project in Settings → Projects`,

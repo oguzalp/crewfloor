@@ -66,6 +66,7 @@ export function githubHost(
   return {
     kind: 'github',
     methods: ['squash', 'merge', 'rebase'],
+    shaGuard: true,
     async pull(number) {
       const pull = await get(`/repos/${repo}/pulls/${number}`, pullSchema, 'pull request');
       return {

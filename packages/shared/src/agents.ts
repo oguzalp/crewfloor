@@ -14,6 +14,8 @@ export const connectionKindSchema = z.enum([
   'github_token',
   // #75: merge requests on gitlab.com or a self-managed GitLab (`base_url`).
   'gitlab_token',
+  // #76: pull requests on Bitbucket Cloud (API token or access token, Bearer).
+  'bitbucket_token',
   'linear_key',
   'jira_token',
   'asana_token',

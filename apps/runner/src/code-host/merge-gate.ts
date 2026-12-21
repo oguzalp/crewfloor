@@ -24,6 +24,26 @@ async function reviewedHead(worktree: string | null) {
 }
 
 /**
+ * #76: Bitbucket names a commit by a 12-character prefix; any other host by the full hash. A
+ * prefix shorter than 12 never counts as the same commit.
+ */
+const sameCommit = (head: string, full: string) =>
+  head === full || (head.length >= 12 && full.startsWith(head));
+
+/** Refuses unless the head is the commit the reviewer had checked out. */
+async function assertReviewed(worktree: string | null, head: string) {
+  const reviewed = await reviewedHead(worktree);
+  if (!reviewed)
+    throw new Error(
+      'The reviewed commit is unknown (no review folder); approve the merge to continue',
+    );
+  if (!sameCommit(head, reviewed))
+    throw new Error(
+      `The pull request head ${head.slice(0, 7)} is not the reviewed commit ${reviewed.slice(0, 7)}; approve the merge to continue`,
+    );
+}
+
+/**
  * #69: a change request found by its link must be in the project's own repository: the
  * worktree's `origin`, same host and path. Throws a one-line reason before any host request.
  */
@@ -85,24 +105,17 @@ export async function mergePullRequest(
   const host = codeHostFor(command, token, request);
   if (!host.methods.includes(command.method))
     throw new Error(
-      `${CODE_HOST_LABEL[host.kind]} cannot ${command.method} through its API; pick ${host.methods.join(' or ')} for this project (GitLab: set fast-forward in its project settings)`,
+      `${CODE_HOST_LABEL[host.kind]} cannot ${command.method} through its API; pick ${host.methods.join(' or ')} for this project (or set fast-forward merges on the host)`,
     );
   const pull = await host.pull(command.number);
   if (pull.merged) return pull.mergeSha ?? pull.headSha;
   if (pull.state === 'closed')
     throw new Error(`Pull request #${command.number} is closed without a merge`);
-  if (!command.trustHead) {
-    const reviewed = await reviewedHead(command.worktree);
-    if (!reviewed)
-      throw new Error(
-        'The reviewed commit is unknown (no review folder); approve the merge to continue',
-      );
-    if (reviewed !== pull.headSha)
-      throw new Error(
-        `The pull request head ${pull.headSha.slice(0, 7)} is not the reviewed commit ${reviewed.slice(0, 7)}; approve the merge to continue`,
-      );
-  }
+  if (!command.trustHead) await assertReviewed(command.worktree, pull.headSha);
   await assertChecks(host, pull.headSha, command);
+  // #76: a host whose merge call takes no head hash: read the head once more right before it.
+  if (!host.shaGuard && (await host.pull(command.number)).headSha !== pull.headSha)
+    throw new Error('The pull request head moved while merging; approve the merge to try again');
   try {
     return await host.merge(command.number, command.method, pull.headSha);
   } catch (e) {

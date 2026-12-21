@@ -1,4 +1,5 @@
 import { CODE_HOST_LABEL, GITLAB_COM, gitlabBase, type MergeCommand } from '@crewfloor/shared';
+import { bitbucketHost } from './bitbucket.js';
 import { githubHost } from './github.js';
 import { gitlabHost } from './gitlab.js';
 import type { CodeHost } from './types.js';
@@ -7,7 +8,7 @@ type Target = Pick<MergeCommand, 'host' | 'owner' | 'repo' | 'baseUrl' | 'connec
 
 /**
  * #74: the adapter for the command's host. Throws a one-line reason, before any request, when the
- * host token is missing, the host has no adapter yet, or (#75) a GitLab token would go to another
+ * host token is missing, or (#75) a GitLab token would go to another
  * server than its connection's.
  */
 export function codeHostFor(
@@ -16,10 +17,9 @@ export function codeHostFor(
   request: typeof fetch = fetch,
 ): CodeHost {
   const label = CODE_HOST_LABEL[target.host];
-  if (target.host === 'bitbucket')
-    throw new Error(`${label} pull requests are not supported yet (#76); merge it on ${label}`);
   if (!token) throw new Error(`${label} token is missing on this host`);
   if (target.host === 'github') return githubHost(target.owner, target.repo, token, request);
+  if (target.host === 'bitbucket') return bitbucketHost(target.owner, target.repo, token, request);
   const base = gitlabBase(target.baseUrl) ?? '';
   const allowed = gitlabBase(target.connection?.baseUrl ?? GITLAB_COM);
   if (!base || base !== allowed)

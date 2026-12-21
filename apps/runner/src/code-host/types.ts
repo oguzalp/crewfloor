@@ -25,6 +25,8 @@ export interface CodeHost {
   kind: CodeHostKind;
   /** The merge methods the host's API can do; the gate refuses others before reading anything. */
   methods: readonly MergeCommand['method'][];
+  /** The merge call refuses a head other than the one given (GitHub, GitLab); Bitbucket's cannot. */
+  shaGuard: boolean;
   pull(number: number): Promise<ChangeRequest>;
   checks(sha: string, required: string[]): Promise<CheckSummary>;
   /** Merges `number` only if its head is still `sha`; returns the merge commit. */
