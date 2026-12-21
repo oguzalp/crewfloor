@@ -1,5 +1,6 @@
 import { eq, sql as dsql } from 'drizzle-orm';
 import {
+  CHANGE_REQUEST_URL_PATTERN,
   githubSourceConfigSchema,
   handoffSchema,
   handoffText,
@@ -149,10 +150,12 @@ async function runRepo(tx: Pick<Tx, 'execute'>, runId: string) {
   return found ? { owner: found[1]!, repo: found[2]! } : null;
 }
 
-/** The last pull request URL of the given repository that the run printed. */
-/** #69: the latest github.com pull request link of any repository in the run's messages and tools. */
+/**
+ * #69, #74: the latest pull/merge request link (GitHub, GitLab or Bitbucket) of any repository in
+ * the run's messages and tools.
+ */
 export async function anyPullRequestUrl(tx: Pick<Tx, 'execute'>, runId: string) {
-  const pattern = 'https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+';
+  const pattern = CHANGE_REQUEST_URL_PATTERN;
   const rows = await tx.execute<{ text: string }>(dsql`
     SELECT data::text AS text FROM events
     WHERE run_id = ${runId} AND type IN ('message', 'tool') AND data::text ~* ${pattern}
@@ -161,6 +164,7 @@ export async function anyPullRequestUrl(tx: Pick<Tx, 'execute'>, runId: string) 
   return [...rows[0].text.matchAll(new RegExp(pattern, 'gi'))].at(-1)?.[0] ?? null;
 }
 
+/** The last GitHub pull request URL of the given repository that the run printed. */
 export async function pullRequestUrl(
   tx: Pick<Tx, 'execute'>,
   runId: string,

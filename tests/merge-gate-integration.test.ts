@@ -338,11 +338,33 @@ describe.skipIf(!enabled)('Merge gate on PostgreSQL (#49)', () => {
       expect(run).toMatchObject({ status: 'running', prompt: 'Merge pull request #12' });
       const [command] = await commandsOf(run.id);
       expect(command.payload).toMatchObject({
+        host: 'github',
         owner: 'acme',
         repo: 'app',
         number: 12,
         checkRemote: true,
         connection: { name: 'Host GITHUB_TOKEN', credentialRef: 'GITHUB_TOKEN' },
+      });
+    });
+
+    it('#74: a GitLab merge request link goes to the runner with its host, not "no link"', async () => {
+      const { taskId } = await fromSource('fake');
+      const [run] =
+        await sql`SELECT id FROM runs WHERE task_id=${taskId} ORDER BY created_at DESC LIMIT 1`;
+      await event(run.id, 'status', { status: 'running' }, 1);
+      const mr = 'https://gitlab.com/acme/platform/app/-/merge_requests/34';
+      await event(run.id, 'message', { text: `Opened ${mr}\nVERDICT: pass` }, 2);
+      await event(run.id, 'status', { status: 'completed', worktree: '/wt/merge' }, 3);
+      await sql`UPDATE runs SET updated_at=now() - interval '11 seconds' WHERE id=${run.id}`;
+      await workflows.workflowTick();
+      const merge = await mergeRun(taskId);
+      expect(merge.prompt).toBe('Merge pull request #34');
+      expect((await commandsOf(merge.id))[0].payload).toMatchObject({
+        host: 'gitlab',
+        owner: 'acme/platform',
+        repo: 'app',
+        number: 34,
+        checkRemote: true,
       });
     });
 
@@ -473,6 +495,7 @@ describe.skipIf(!enabled)('Merge gate on PostgreSQL (#49)', () => {
       ]);
       expect(command.payload.merges[0]).toEqual({
         runId: fresh,
+        host: 'github',
         owner: 'acme',
         repo: 'app',
         number: 12,

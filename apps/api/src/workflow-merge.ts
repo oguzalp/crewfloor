@@ -2,7 +2,7 @@ import type { TransactionSql } from 'postgres';
 import {
   CHECKS_PENDING,
   githubSourceConfigSchema,
-  parsePullRequestUrl,
+  parseChangeRequestUrl,
   outcomeOfVerdict,
   parseOutcome,
   revertCheckCommandSchema,
@@ -39,7 +39,7 @@ const HOST_GITHUB_TOKEN = {
 /**
  * Which pull request the gate merges. A retry after a refusal reuses the merge run's own; a task
  * from a GitHub source takes its repository's link (#49); any other task (#69) takes the latest
- * github.com link, and the runner checks it is the project's `origin`. The link is looked for in
+ * pull/merge request link of any code host (#74), and the runner checks it is the project's `origin`. The link is looked for in
  * the previous step first, then in the instance's earlier step runs, newest first: a reviewer
  * that names the pull request only as "#412" leaves it in the Developer's run.
  */
@@ -53,6 +53,7 @@ async function mergeTarget(
   const done = previous.input.merge;
   if (done)
     return {
+      host: (done.host ?? 'github') as MergeCommand['host'],
       owner: String(done.owner),
       repo: String(done.repo),
       number: Number(done.number),
@@ -75,10 +76,15 @@ async function mergeTarget(
       throw new Error(
         `No pull request of ${github.owner}/${github.repo} was found in the workflow's steps`,
       );
-    return { ...github, number: Number(url.split('/').at(-1)), checkRemote: false };
+    return {
+      host: 'github' as const,
+      ...github,
+      number: Number(url.split('/').at(-1)),
+      checkRemote: false,
+    };
   }
   const link = await first((id) => anyPullRequestUrl(db, id));
-  const parsed = link && parsePullRequestUrl(link);
+  const parsed = link && parseChangeRequestUrl(link);
   if (!parsed) throw new Error("No pull request link was found in the workflow's steps");
   return { ...parsed, checkRemote: true };
 }
@@ -141,8 +147,9 @@ export async function startMerge(
   const auto =
     human || retry || (project.merge_policy === 'auto_after_review' && passed && !review);
   const trustHead = human || (retry && attempt?.trustHead === true);
-  const { owner, repo, number, checkRemote } = target;
+  const { host, owner, repo, number, checkRemote } = target;
   const merge: MergeRun = {
+    host,
     owner,
     repo,
     number,
@@ -226,6 +233,7 @@ export async function revertCheckTick() {
     const payload = revertCheckCommandSchema.parse({
       merges: due.map(({ id, merge, connection }) => ({
         runId: id,
+        host: merge.host ?? 'github',
         owner: merge.owner,
         repo: merge.repo,
         number: merge.number,

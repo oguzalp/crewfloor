@@ -15,7 +15,7 @@ import { withPermissions } from './permissions.js';
 import { denialBudget } from './denial-budget.js';
 import { syncTaskSource } from './task-sources.js';
 import { runTrackerQuery } from './tracker-query.js';
-import { findRevert, mergePullRequest } from './github-merge.js';
+import { findRevert, mergePullRequest } from './code-host/merge-gate.js';
 import { prepareWorkspace, exec, githubRepo, validateProject } from './workspace.js';
 import { runSetupCommand } from './setup-command.js';
 import { acpAdapter } from './acp.js';
@@ -44,6 +44,7 @@ import { applyTranscriptTail, followUpTranscripts, type OutboxEvent } from './tr
 import { isTranscriptProvider, type TranscriptProvider } from './transcript-sources.js';
 import {
   redact,
+  changeRequestUrl,
   mergeCommandSchema,
   revertCheckCommandSchema,
   boundEventData,
@@ -405,7 +406,7 @@ async function execute(command: any) {
         const sha = await mergePullRequest(merge, token);
         await emit(merge.runId, 'artifact', {
           kind: 'merge',
-          pr: `https://github.com/${merge.owner}/${merge.repo}/pull/${merge.number}`,
+          pr: changeRequestUrl(merge.host, merge.owner, merge.repo, merge.number),
           sha,
         });
         await emit(merge.runId, 'status', { status: 'completed' });
