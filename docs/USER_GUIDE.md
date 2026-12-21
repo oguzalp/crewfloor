@@ -529,6 +529,10 @@ The runner refuses and the workflow waits with a "Merge failed" card when the pu
 
 Instead of a personal token, Crewfloor can use your own GitHub App (#8): every merge, revert check and Issues sync then gets a token for one repository that expires within an hour.
 
+**The quick way:** in **Settings → Connections**, click **Create GitHub App**, give it a name (unique on GitHub) and optionally an organization, and **Continue on GitHub**. GitHub shows the App with the right permissions already filled in; create it, and GitHub sends you back to Crewfloor. The runner fetches the new App, seals its private key to its own key (the API never sees it) and adds a **GitHub App** connection; the page then links to **Install it on your repositories**. This needs the runner online and `WEB_ORIGIN` set to the address you open Crewfloor at, because GitHub sends you back there. The link from GitHub works once, within an hour.
+
+**By hand:**
+
 1. On GitHub, **Settings → Developer settings → GitHub Apps → New GitHub App**. Turn webhooks off. Repository permissions: **Contents** read and write, **Pull requests** read and write, **Issues** read and write, **Checks** read, **Commit statuses** read (Metadata read is added for you).
 2. Note the **App ID**, generate a **private key** (a `.pem` file), and **Install App** on the repositories Crewfloor should reach.
 3. In **Settings → Connections**, add a connection of kind **GitHub App**, enter the App ID and paste the whole private key (or name a host variable holding it; a one-line value with `\n` works). **Test** shows `<app>[bot]` and the account that owns the App.

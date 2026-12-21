@@ -5,6 +5,7 @@ import { Empty, PanelHeading } from '../shell/common';
 import { connectionState, relative, runnerOnline } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
 import { ConnectionDialog, connectionKinds } from './connection-dialog';
+import { GithubAppSetup, GithubAppSetupStatus } from './github-app-setup';
 
 type Row = Record<string, any>;
 
@@ -45,11 +46,15 @@ export function ConnectionsPanel() {
         title="Connections"
         count={snapshot.connections.length}
         right={
-          <button className="text-button teal" onClick={() => edit(null)}>
-            <Plus size={14} /> Add connection
-          </button>
+          <>
+            <GithubAppSetup />
+            <button className="text-button teal" onClick={() => edit(null)}>
+              <Plus size={14} /> Add connection
+            </button>
+          </>
         }
       />
+      <GithubAppSetupStatus />
       {!runnerOnline(runner, now) && (
         <p className="subtle px-3">
           Runner offline

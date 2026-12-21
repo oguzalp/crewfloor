@@ -33,6 +33,7 @@ export * from './tracker-link';
 export * from './goals';
 export * from './workflows';
 export * from './code-host';
+export * from './github-app-setup';
 export * from './unattended';
 export * from './batches';
 export * from './platform';

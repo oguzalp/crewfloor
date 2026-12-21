@@ -141,6 +141,11 @@ Oguz ran OpenCode 2.5.1 (Homebrew) through a local Crewfloor on his Mac, agent o
 - Automated: `tests/gitlab-host.test.ts` (merge gate and revert check against hand-written GitLab REST v4 replies: squash with `sha` guard, token host, `allow_failure`, running and missing checks, 409 / 405, already merged, closed, rebase refused, revert lookup), `tests/code-host.test.ts` (self-managed links and remotes, base URL rules), `tests/connection-test.test.ts` (GitLab `/api/v4/user`, `PRIVATE-TOKEN`), `tests/merge-gate-integration.test.ts` (credential order, self-managed connection, unknown server, connection for another server).
 - Not yet done: a live merge on gitlab.com and on a self-managed GitLab. To do it: add a GitLab connection, pick it on a project whose `origin` is on GitLab, run a task whose step prints the merge request link, and check the merge commit, the run's artifact link, and (after reverting) the run's **Reverted** mark within an hour.
 
+## Create GitHub App button (#8, part 8c) — 2026-12-21
+
+- Automated: `tests/github-app-setup.test.ts` (manifest permissions, webhooks off, callback URL, form action for a user and an organization, input rules; the runner conversion seals the PEM openable only with the runner key, sends no auth, keeps no client or webhook secret, explains a used code), `tests/github-app-setup-integration.test.ts` (state single-use and one-hour expiry, wrong state queues nothing, the runner answer creates a sealed connection once, an unknown command is ignored, a failure is shown).
+- Not yet done: the real flow on github.com (create, come back, install) and a screenshot of the Connections page.
+
 ## GitHub App per-run token (#8, part 8b) — 2026-12-21
 
 - Automated: `tests/run-github.test.ts` (one-repository token with the run permissions, bot identity looked up with the installation token, no host token in the env, `git credential fill` answered by the run helper, refresh into the 0600 file, every token revoked and the folder deleted on close and on a failed start, git config appended after the host's), `tests/concurrency-integration.test.ts` (the launch payload carries the project's App connection and no token connection).

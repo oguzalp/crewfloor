@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  githubAppSetupRequestSchema,
   acceptInviteSchema,
   agentFieldsSchema,
   agentMetricsQuerySchema,
@@ -351,6 +352,15 @@ const sections: Section[] = [
       'POST /connections/{id}/test': {
         summary: 'Test a connection on the runner',
         queued: true,
+      },
+      'POST /github-app/setup': {
+        summary: 'Start Create GitHub App: returns the manifest form to post to GitHub (#8c)',
+        body: githubAppSetupRequestSchema,
+      },
+      'GET /github-app/setup': { summary: 'The Create GitHub App progress (no secrets)' },
+      'GET /github-app/callback': {
+        summary: "GitHub's redirect after creating the App; its single-use state is the credential",
+        public: true,
       },
       'GET /model-catalog': {
         summary:
