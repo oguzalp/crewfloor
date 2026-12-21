@@ -3,6 +3,8 @@ import {
   PICK_BATCH,
   redact,
   taskSourceSyncCommandSchema,
+  githubSourceConfigSchema,
+  type CredentialCarrier,
   type TaskCommentsSync,
   type OutboxItem,
   type TaskSource,
@@ -11,6 +13,7 @@ import {
 } from '@crewfloor/shared';
 import { asanaTaskSource } from './asana.js';
 import { resolveSecret } from './config.js';
+import { githubToken, ISSUES_PERMISSIONS } from './github-app.js';
 import { githubTaskSource } from './github.js';
 import { jiraTaskSource } from './jira.js';
 import { notionTaskSource } from './notion.js';
@@ -142,6 +145,18 @@ async function pullMatching(
   }
 }
 
+/** #8: a GitHub source with a GitHub App connection syncs with an installation token for its repository. */
+async function sourceSecret(
+  kind: string,
+  config: unknown,
+  connection: CredentialCarrier | null | undefined,
+) {
+  if (!connection) return undefined;
+  if (kind !== 'github' || connection.kind !== 'github_app') return resolveSecret(connection);
+  const { owner, repo } = githubSourceConfigSchema.parse(config);
+  return githubToken(connection, `${owner}/${repo}`, ISSUES_PERMISSIONS);
+}
+
 /**
  * Pushes pending outbound changes, re-reads the tasks a webhook named, pulls up to 20 pages and posts each one back, then reads the
  * comments of every pulled task and every active one. The secret is read here, on the host, and
@@ -161,7 +176,7 @@ export async function syncTaskSource(
   try {
     const factory = factories[command.kind];
     if (!factory) throw new Error(`Unknown task source kind "${command.kind}"`);
-    const secret = command.connection ? resolveSecret(command.connection) : undefined;
+    const secret = await sourceSecret(command.kind, command.config, command.connection);
     const source = factory(command.config, secret);
     const delivered: string[] = [];
     const failed: { id: string; error: string }[] = [];

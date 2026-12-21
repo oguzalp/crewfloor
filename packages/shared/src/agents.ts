@@ -12,6 +12,8 @@ export const connectionKindSchema = z.enum([
   'codex_local_login',
   // Task source credentials; no runtime lists them, so agents cannot pick them.
   'github_token',
+  // #8: a GitHub App (App ID + private key); the runner mints per-repository installation tokens.
+  'github_app',
   // #75: merge requests on gitlab.com or a self-managed GitLab (`base_url`).
   'gitlab_token',
   // #76: pull requests on Bitbucket Cloud (API token or access token, Bearer).
@@ -382,6 +384,12 @@ export const connectionFieldsSchema = z.object({
   // The last four characters, computed in the browser, so the list can tell keys apart.
   secretHint: z.string().max(4).nullable().default(null),
   baseUrl: z.string().url().max(500).nullable().default(null),
+  appId: z
+    .string()
+    .trim()
+    .regex(/^\d{1,12}$/, 'The App ID is a number')
+    .nullable()
+    .default(null),
 });
 export const connectionSchema = connectionFieldsSchema.superRefine((x, c) => {
   const issue = (message: string) => c.addIssue({ code: 'custom', message });
@@ -396,6 +404,12 @@ export const connectionSchema = connectionFieldsSchema.superRefine((x, c) => {
     if (x.sealedSecret === null || x.keyId === null) issue('Paste the key to seal it');
     if (x.credentialRef !== null) issue('Sealed connections have no environment variable');
   }
+  if ((x.kind === 'github_app') !== (x.appId !== null))
+    issue(
+      x.appId === null
+        ? 'A GitHub App connection needs its App ID'
+        : 'Only GitHub App connections have an App ID',
+    );
   if (x.kind === 'gitlab_token' && !gitlabBase(x.baseUrl))
     issue('Use an https GitLab URL such as https://gitlab.example.com');
 });
@@ -403,6 +417,7 @@ export const connectionSchema = connectionFieldsSchema.superRefine((x, c) => {
 /** The `connection.test` runner command (#219): one "who am I" call with the connection's key. */
 export const connectionTestCommandSchema = credentialCarrierSchema.extend({
   connectionId: z.guid(),
+  appId: z.string().nullable().default(null),
   kind: connectionKindSchema,
   baseUrl: z.string().nullable(),
   // Jira needs a site and the account email; both come from a Jira task source on this connection.

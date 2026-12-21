@@ -408,6 +408,24 @@ describe.skipIf(!enabled)('Merge gate on PostgreSQL (#49)', () => {
       }
     });
 
+    it("#8: a project's GitHub App connection reaches the runner with its kind and App ID", async () => {
+      const [app] = await sql`INSERT INTO connections(name,kind,credential_ref,app_id)
+        VALUES(${'App ' + randomUUID()},'github_app','ACME_APP_KEY','42') RETURNING id, name`;
+      await useConnection(app.id);
+      try {
+        const { merge } = await printed(`Opened ${PR}.`);
+        expect((await commandsOf(merge.id))[0].payload.connection).toMatchObject({
+          name: app.name,
+          credentialRef: 'ACME_APP_KEY',
+          kind: 'github_app',
+          appId: '42',
+        });
+      } finally {
+        await useConnection(null);
+        await sql`DELETE FROM connections WHERE id=${app.id}`;
+      }
+    });
+
     it("#75: a self-managed merge request merges with the project's GitLab connection", async () => {
       const c = await gitlabConnection('https://git.acme.io/');
       await useConnection(c.id);

@@ -1,13 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import {
-  assertSecureApiUrl,
-  connectionStatus,
-  resolveSecret,
-  root,
-  runnerConfig,
-} from './config.js';
+import { assertSecureApiUrl, connectionStatus, root, runnerConfig } from './config.js';
 import { runnerKey } from './runner-key.js';
 import { ApiError, flushOutbox } from './outbox.js';
 import { backup, listBackups, recordMaintenance, restore } from './maintenance.js';
@@ -15,6 +9,7 @@ import { withPermissions } from './permissions.js';
 import { denialBudget } from './denial-budget.js';
 import { syncTaskSource } from './task-sources.js';
 import { runTrackerQuery } from './tracker-query.js';
+import { codeHostToken, MERGE_PERMISSIONS, REVERT_PERMISSIONS } from './code-host/token.js';
 import { findRevert, mergePullRequest } from './code-host/merge-gate.js';
 import { prepareWorkspace, exec, githubRepo, validateProject } from './workspace.js';
 import { runSetupCommand } from './setup-command.js';
@@ -402,7 +397,7 @@ async function execute(command: any) {
     else if (command.type === 'merge-pr') {
       const merge = mergeCommandSchema.parse(command.payload);
       try {
-        const token = merge.connection ? resolveSecret(merge.connection) : undefined;
+        const token = await codeHostToken(merge, MERGE_PERMISSIONS);
         const sha = await mergePullRequest(merge, token);
         await emit(merge.runId, 'artifact', {
           kind: 'merge',
@@ -419,7 +414,7 @@ async function execute(command: any) {
       const failed: string[] = [];
       for (const item of revertCheckCommandSchema.parse(command.payload).merges) {
         try {
-          const token = item.connection ? resolveSecret(item.connection) : undefined;
+          const token = await codeHostToken(item, REVERT_PERMISSIONS);
           checked.push({ runId: item.runId, revertedBy: await findRevert(item, token) });
         } catch (e: any) {
           failed.push(`${item.owner}/${item.repo}#${item.number}: ${e.message}`);

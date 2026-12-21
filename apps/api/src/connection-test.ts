@@ -39,6 +39,7 @@ connectionTestRoutes.post('/connections/:id/test', async (req, res) => {
     sealed: c.sealedSecret,
     keyId: c.keyId,
     baseUrl: c.baseUrl,
+    appId: c.appId,
     jira: jira ? jiraSourceConfigSchema.parse(jira.config) : null,
   });
   // The partial unique index (migration 0038) keeps one pending test per connection.

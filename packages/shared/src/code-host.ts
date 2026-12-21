@@ -13,11 +13,11 @@ export const CODE_HOST_LABEL: Record<CodeHostKind, string> = {
   bitbucket: 'Bitbucket',
 };
 
-/** The connection kind that holds each host's token. */
-export const CODE_HOST_CONNECTION: Record<CodeHostKind, string> = {
-  github: 'github_token',
-  gitlab: 'gitlab_token',
-  bitbucket: 'bitbucket_token',
+/** The connection kinds that hold each host's token (#8: a GitHub App mints them). */
+export const CODE_HOST_CONNECTIONS: Record<CodeHostKind, readonly string[]> = {
+  github: ['github_token', 'github_app'],
+  gitlab: ['gitlab_token'],
+  bitbucket: ['bitbucket_token'],
 };
 
 export const GITLAB_COM = 'https://gitlab.com';

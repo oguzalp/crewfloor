@@ -304,6 +304,8 @@ export const connections = pgTable('connections', {
   keyId: text('key_id'),
   secretHint: text('secret_hint'),
   baseUrl: text('base_url'),
+  // #8: the App ID of a `github_app` connection; null for every other kind.
+  appId: text('app_id'),
   // The last Test connection result (#219); cleared on every edit.
   accountLabel: text('account_label'),
   checkedAt: timestamp('checked_at', { withTimezone: true }),

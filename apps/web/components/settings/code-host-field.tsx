@@ -6,6 +6,7 @@ type Row = Record<string, any>;
 
 const KINDS: Record<string, string> = {
   github_token: 'GitHub',
+  github_app: 'GitHub App',
   gitlab_token: 'GitLab',
   bitbucket_token: 'Bitbucket',
 };

@@ -525,6 +525,17 @@ In the same dialog, **Required checks** takes check names separated by commas (f
 
 The runner refuses and the workflow waits with a "Merge failed" card when the pull request head is not the commit the reviewer worked on, when a check is not green, or when GitHub rejects the merge. **Try again** merges the pull request's current head (checks must still be green). To check it works: run a task to a passing review and watch the pull request merge once, then the task turn done.
 
+### Connect GitHub with a GitHub App
+
+Instead of a personal token, Crewfloor can use your own GitHub App (#8): every merge, revert check and Issues sync then gets a token for one repository that expires within an hour.
+
+1. On GitHub, **Settings → Developer settings → GitHub Apps → New GitHub App**. Turn webhooks off. Repository permissions: **Contents** read and write, **Pull requests** read and write, **Issues** read and write, **Checks** read, **Commit statuses** read (Metadata read is added for you).
+2. Note the **App ID**, generate a **private key** (a `.pem` file), and **Install App** on the repositories Crewfloor should reach.
+3. In **Settings → Connections**, add a connection of kind **GitHub App**, enter the App ID and paste the whole private key (or name a host variable holding it; a one-line value with `\n` works). **Test** shows `<app>[bot]` and the account that owns the App.
+4. Use it like a GitHub token: pick it under **Code host connection** on a project, or as the connection of a GitHub task source.
+
+If the App is not installed on a repository, the merge stops with "The GitHub App is not installed on owner/repo". Agents in runs still push with the runner host's own GitHub login for now. To check it works: run a task to its merge step and see the merge done by the App's bot in the pull request's timeline.
+
 ### Merge GitLab merge requests
 
 The merge step works with GitLab too (#75): gitlab.com and self-managed servers.

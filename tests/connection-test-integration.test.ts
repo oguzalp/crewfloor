@@ -88,6 +88,7 @@ describe.skipIf(!enabled)('Test connection on PostgreSQL (#219)', () => {
       keyId: null,
       baseUrl: null,
       jira: null,
+      appId: null,
     });
   });
 
