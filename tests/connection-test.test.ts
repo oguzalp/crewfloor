@@ -43,6 +43,14 @@ afterAll(() => {
 describe('Test connection per provider', () => {
   const cases: [Kind, string, unknown, string, Partial<ConnectionTestCommand>?][] = [
     ['github_token', 'https://api.github.com/user', { login: 'octo' }, 'octo'],
+    ['gitlab_token', 'https://gitlab.com/api/v4/user', { username: 'ada' }, '@ada'],
+    [
+      'gitlab_token',
+      'https://git.acme.io/api/v4/user',
+      { username: 'project_7_bot', name: 'Crewfloor' },
+      '@project_7_bot · Crewfloor',
+      { baseUrl: 'https://git.acme.io/' },
+    ],
     [
       'linear_key',
       'https://api.linear.app/graphql',
@@ -102,6 +110,7 @@ describe('Test connection per provider', () => {
       return header(calls[0], name);
     };
     expect(await auth('github_token', 'authorization')).toBe(`Bearer ${SECRET}`);
+    expect(await auth('gitlab_token', 'private-token')).toBe(SECRET);
     expect(await auth('linear_key', 'authorization')).toBe(SECRET);
     expect(await auth('anthropic_key', 'x-api-key')).toBe(SECRET);
     expect(await auth('notion_token', 'notion-version')).toBe('2022-06-28');

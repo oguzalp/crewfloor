@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { credentialCarrierSchema, keyIdSchema, sealedSecretSchema } from './sealed';
 import { jiraSourceConfigSchema } from './task-sources';
+import { gitlabBase } from './code-host';
 
 export const runtimeSchema = z.enum(['claude', 'codex', 'openrouter', 'acp']);
 export type Runtime = z.infer<typeof runtimeSchema>;
@@ -11,6 +12,8 @@ export const connectionKindSchema = z.enum([
   'codex_local_login',
   // Task source credentials; no runtime lists them, so agents cannot pick them.
   'github_token',
+  // #75: merge requests on gitlab.com or a self-managed GitLab (`base_url`).
+  'gitlab_token',
   'linear_key',
   'jira_token',
   'asana_token',
@@ -391,6 +394,8 @@ export const connectionSchema = connectionFieldsSchema.superRefine((x, c) => {
     if (x.sealedSecret === null || x.keyId === null) issue('Paste the key to seal it');
     if (x.credentialRef !== null) issue('Sealed connections have no environment variable');
   }
+  if (x.kind === 'gitlab_token' && !gitlabBase(x.baseUrl))
+    issue('Use an https GitLab URL such as https://gitlab.example.com');
 });
 
 /** The `connection.test` runner command (#219): one "who am I" call with the connection's key. */

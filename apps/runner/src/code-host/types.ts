@@ -23,6 +23,8 @@ export class HeadMovedError extends Error {}
  */
 export interface CodeHost {
   kind: CodeHostKind;
+  /** The merge methods the host's API can do; the gate refuses others before reading anything. */
+  methods: readonly MergeCommand['method'][];
   pull(number: number): Promise<ChangeRequest>;
   checks(sha: string, required: string[]): Promise<CheckSummary>;
   /** Merges `number` only if its head is still `sha`; returns the merge commit. */

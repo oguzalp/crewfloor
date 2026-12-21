@@ -53,6 +53,7 @@ import { mcpRoute } from './mcp/route.js';
 import { buildOpenApi } from './openapi.js';
 import { createTask } from './tasks.js';
 import { errorHandler } from './errors.js';
+import { assertCodeHostConnection } from './code-host.js';
 import { hookRoute } from './webhooks.js';
 import { authRoutes, currentSessionId, publicAuthRoutes, requireAuth } from './auth-routes.js';
 import { eventStreams } from './request-limits.js';
@@ -226,6 +227,7 @@ app.post('/api/v1/projects', async (req, res) => {
 app.patch('/api/v1/projects/:id', async (req, res) => {
   const input = projectMergeSchema.parse(req.body);
   if (input.runnerId) await assertRebindable(z.guid().parse(req.params.id), input.runnerId);
+  if (input.codeHostConnectionId) await assertCodeHostConnection(input.codeHostConnectionId);
   const [row] = await db
     .update(s.projects)
     .set(input)

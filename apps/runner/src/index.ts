@@ -406,7 +406,7 @@ async function execute(command: any) {
         const sha = await mergePullRequest(merge, token);
         await emit(merge.runId, 'artifact', {
           kind: 'merge',
-          pr: changeRequestUrl(merge.host, merge.owner, merge.repo, merge.number),
+          pr: changeRequestUrl(merge.host, merge.owner, merge.repo, merge.number, merge.baseUrl),
           sha,
         });
         await emit(merge.runId, 'status', { status: 'completed' });

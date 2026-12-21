@@ -65,6 +65,7 @@ export function githubHost(
   ): Promise<z.infer<S>> => parseReply('GitHub', schema, (await call('GET', path)).json, what);
   return {
     kind: 'github',
+    methods: ['squash', 'merge', 'rebase'],
     async pull(number) {
       const pull = await get(`/repos/${repo}/pulls/${number}`, pullSchema, 'pull request');
       return {
