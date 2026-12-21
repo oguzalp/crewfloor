@@ -142,4 +142,34 @@ describe.skipIf(!enabled)('Concurrency limits on PostgreSQL (#46)', () => {
       await sql`UPDATE projects SET setup_command=NULL WHERE id=${projectId}`;
     }
   });
+
+  it("#8b: hands the project's GitHub App connection to the runner, never a token connection", async () => {
+    const [app] = await sql`INSERT INTO connections(name,kind,credential_ref,app_id)
+      VALUES(${'App ' + randomUUID()},'github_app','ACME_APP_KEY','77') RETURNING id, name`;
+    const [pat] = await sql`INSERT INTO connections(name,kind,credential_ref)
+      VALUES(${'PAT ' + randomUUID()},'github_token','ACME_PAT') RETURNING id`;
+    const payloadOf = async () => {
+      const id = await run(null);
+      await service.dispatch();
+      const [command] =
+        await sql`SELECT payload FROM commands WHERE run_id=${id} AND type='launch'`;
+      return command.payload;
+    };
+    try {
+      await sql`UPDATE projects SET code_host_connection_id=${app.id} WHERE id=${projectId}`;
+      expect((await payloadOf()).githubApp).toEqual({
+        name: app.name,
+        kind: 'github_app',
+        credentialRef: 'ACME_APP_KEY',
+        sealed: null,
+        keyId: null,
+        appId: '77',
+      });
+      await sql`UPDATE projects SET code_host_connection_id=${pat.id} WHERE id=${projectId}`;
+      expect((await payloadOf()).githubApp).toBeUndefined();
+    } finally {
+      await sql`UPDATE projects SET code_host_connection_id=NULL WHERE id=${projectId}`;
+      await sql`DELETE FROM connections WHERE id IN (${app.id}, ${pat.id})`;
+    }
+  });
 });

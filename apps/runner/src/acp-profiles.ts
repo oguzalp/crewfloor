@@ -5,7 +5,13 @@ import {
   type Permissions,
   type RunInput,
 } from '@crewfloor/shared';
-import { controlPlaneSecrets, credentialPaths, resolveSecret, runnerConfig } from './config.js';
+import {
+  controlPlaneSecrets,
+  credentialPaths,
+  resolveSecret,
+  runnerConfig,
+  withRunEnv,
+} from './config.js';
 
 /** #114: how Crewfloor launches one ACP agent. Code, never user input. */
 export interface AcpProfile {
@@ -97,7 +103,7 @@ const profiles: Record<AcpAgent, Omit<AcpProfile, 'id' | 'label'>> = {
       return runnerConfig.opencode;
     },
     args: ['acp'],
-    env: opencodeEnv,
+    env: (input) => withRunEnv(opencodeEnv(input), input),
   },
 };
 

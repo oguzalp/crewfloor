@@ -534,7 +534,7 @@ Instead of a personal token, Crewfloor can use your own GitHub App (#8): every m
 3. In **Settings → Connections**, add a connection of kind **GitHub App**, enter the App ID and paste the whole private key (or name a host variable holding it; a one-line value with `\n` works). **Test** shows `<app>[bot]` and the account that owns the App.
 4. Use it like a GitHub token: pick it under **Code host connection** on a project, or as the connection of a GitHub task source.
 
-If the App is not installed on a repository, the merge stops with "The GitHub App is not installed on owner/repo". Agents in runs still push with the runner host's own GitHub login for now. To check it works: run a task to its merge step and see the merge done by the App's bot in the pull request's timeline.
+If the App is not installed on a repository, the merge stops with "The GitHub App is not installed on owner/repo". Runs of that project get their own token too (#8): it reaches only the project's repository, `git` and `gh` use it instead of the host's GitHub login, commits are authored by `<app>[bot]`, and it is revoked when the run ends. A run whose `origin` is not on github.com goes ahead without it and says so. `gh` keeps the token it got at the start, so a `gh` call more than an hour into a run fails; `git` always gets a fresh one. To check it works: run a task that pushes a branch and opens a pull request, and see the commits and the pull request by the App's bot, then the merge.
 
 ### Merge GitLab merge requests
 

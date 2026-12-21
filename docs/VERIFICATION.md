@@ -141,6 +141,11 @@ Oguz ran OpenCode 2.5.1 (Homebrew) through a local Crewfloor on his Mac, agent o
 - Automated: `tests/gitlab-host.test.ts` (merge gate and revert check against hand-written GitLab REST v4 replies: squash with `sha` guard, token host, `allow_failure`, running and missing checks, 409 / 405, already merged, closed, rebase refused, revert lookup), `tests/code-host.test.ts` (self-managed links and remotes, base URL rules), `tests/connection-test.test.ts` (GitLab `/api/v4/user`, `PRIVATE-TOKEN`), `tests/merge-gate-integration.test.ts` (credential order, self-managed connection, unknown server, connection for another server).
 - Not yet done: a live merge on gitlab.com and on a self-managed GitLab. To do it: add a GitLab connection, pick it on a project whose `origin` is on GitLab, run a task whose step prints the merge request link, and check the merge commit, the run's artifact link, and (after reverting) the run's **Reverted** mark within an hour.
 
+## GitHub App per-run token (#8, part 8b) — 2026-12-21
+
+- Automated: `tests/run-github.test.ts` (one-repository token with the run permissions, bot identity looked up with the installation token, no host token in the env, `git credential fill` answered by the run helper, refresh into the 0600 file, every token revoked and the folder deleted on close and on a failed start, git config appended after the host's), `tests/concurrency-integration.test.ts` (the launch payload carries the project's App connection and no token connection).
+- Not yet done: a live run that pushes and opens a pull request as the App's bot, and checking that GitHub refuses the token after the run.
+
 ## GitHub App connection (#8, part 8a) — 2026-12-21
 
 - Automated: `tests/github-app.test.ts` (JWT claims and RS256 signature against a generated key, installation lookup and per-repository token with only the asked permissions, cache and expiry margin, not-installed message, redirects not followed, revoke, repository listing, schema rule for the App ID, Test connection via `/app`), `tests/merge-gate-integration.test.ts` (a project's App connection reaches the runner with its kind and App ID).
