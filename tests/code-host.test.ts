@@ -13,7 +13,6 @@ import {
   revertCheckCommandSchema,
   revertReportSchema,
 } from '../packages/shared/src/index';
-import { findRevert, mergePullRequest } from '../apps/runner/src/code-host/merge-gate';
 
 const RUN = '00000000-0000-4000-8000-000000000001';
 const base = {
@@ -164,18 +163,5 @@ describe('command schemas', () => {
     expect(report('https://git.acme.io/o/r/-/merge_requests/9')).toBe(true);
     expect(report('http://git.acme.io/o/r/-/merge_requests/9')).toBe(false);
     expect(report('https://evil.example/x')).toBe(false);
-  });
-});
-
-describe('hosts without an adapter yet', () => {
-  const never = (() => {
-    throw new Error('no request expected');
-  }) as unknown as typeof fetch;
-
-  it('stops a Bitbucket merge with a clear reason, before any request', async () => {
-    const command = mergeCommandSchema.parse({ ...base, host: 'bitbucket' });
-    const text = 'Bitbucket pull requests are not supported yet';
-    await expect(mergePullRequest(command, 'tok', never)).rejects.toThrow(text);
-    await expect(findRevert({ ...command }, 'tok', never)).rejects.toThrow(text);
   });
 });

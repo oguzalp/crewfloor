@@ -82,6 +82,7 @@ export function gitlabHost(
     kind: 'gitlab',
     // GitLab's own project setting decides fast-forward; its API merges or squashes (D3).
     methods: ['squash', 'merge'],
+    shaGuard: true,
     async pull(number) {
       const m = await mr(number);
       branch = m.source_branch;

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /**
  * #74: the code hosts a project's `origin` can live on. The runner merges, reads checks and looks
- * for reverts through one adapter per host: GitHub, GitLab (#75); Bitbucket comes with #76.
+ * for reverts through one adapter per host: GitHub, GitLab (#75) and Bitbucket Cloud (#76).
  */
 export const codeHostSchema = z.enum(['github', 'gitlab', 'bitbucket']);
 export type CodeHostKind = z.infer<typeof codeHostSchema>;
@@ -13,10 +13,11 @@ export const CODE_HOST_LABEL: Record<CodeHostKind, string> = {
   bitbucket: 'Bitbucket',
 };
 
-/** The connection kind that holds each host's token (Bitbucket's comes with #76). */
-export const CODE_HOST_CONNECTION: Partial<Record<CodeHostKind, string>> = {
+/** The connection kind that holds each host's token. */
+export const CODE_HOST_CONNECTION: Record<CodeHostKind, string> = {
   github: 'github_token',
   gitlab: 'gitlab_token',
+  bitbucket: 'bitbucket_token',
 };
 
 export const GITLAB_COM = 'https://gitlab.com';

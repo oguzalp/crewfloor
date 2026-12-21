@@ -5,34 +5,11 @@ import { Field } from '../shell/common';
 import { FormDialog } from '../shell/form-dialog';
 import { useWorkspace } from '../shell/workspace';
 import { SelectField } from '../ui/select-field';
+import { basePlaceholders, connectionKinds, envPlaceholders } from './connection-kinds';
+
+export { connectionKinds };
 
 type Row = Record<string, any>;
-
-export const connectionKinds: Record<string, string> = {
-  anthropic_key: 'Anthropic API key',
-  openrouter_key: 'OpenRouter API key',
-  claude_local_login: 'Claude Code: your own CLI on this machine only',
-  codex_local_login: 'Codex: your own CLI on this machine only',
-  github_token: 'GitHub token (Issues read/write)',
-  gitlab_token: 'GitLab access token (api scope: merge requests)',
-  linear_key: 'Linear API key (issues read/write)',
-  jira_token: 'Jira API token (issues read/write)',
-  asana_token: 'Asana personal access token (tasks read/write)',
-  notion_token: 'Notion integration token (pages read/update/comment)',
-};
-const envPlaceholders: Record<string, string> = {
-  github_token: 'GITHUB_TOKEN',
-  gitlab_token: 'GITLAB_TOKEN',
-  linear_key: 'LINEAR_API_KEY',
-  jira_token: 'JIRA_API_TOKEN',
-  asana_token: 'ASANA_ACCESS_TOKEN',
-  notion_token: 'NOTION_API_TOKEN',
-};
-
-const basePlaceholders: Record<string, string> = {
-  openrouter_key: 'https://openrouter.ai/api/v1',
-  gitlab_token: 'https://gitlab.com', // #75: empty = gitlab.com
-};
 
 const sources = [
   ['sealed', 'Paste key'],

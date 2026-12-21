@@ -4,10 +4,14 @@ import { SelectField } from '../ui/select-field';
 
 type Row = Record<string, any>;
 
-const KINDS: Record<string, string> = { github_token: 'GitHub', gitlab_token: 'GitLab' };
+const KINDS: Record<string, string> = {
+  github_token: 'GitHub',
+  gitlab_token: 'GitLab',
+  bitbucket_token: 'Bitbucket',
+};
 
 /**
- * #75: the GitHub or GitLab token connection the merge gate uses for this project's pull and
+ * #75, #76: the GitHub, GitLab or Bitbucket token connection the merge gate uses for this project's pull and
  * merge requests (a task from a GitHub source keeps using its own connection).
  */
 export function CodeHostField({
@@ -30,7 +34,7 @@ export function CodeHostField({
         }
       >
         <option value="">
-          Runner host variable (GITHUB_TOKEN, or GITLAB_TOKEN for gitlab.com)
+          Runner host variable (GITHUB_TOKEN, BITBUCKET_TOKEN, or GITLAB_TOKEN for gitlab.com)
         </option>
         {options.map((c: Row) => (
           <option key={c.id} value={c.id}>
@@ -40,8 +44,8 @@ export function CodeHostField({
         ))}
       </SelectField>
       <span className="text-xs text-muted-foreground">
-        The merge step uses this token for pull requests (GitHub) or merge requests (GitLab, also
-        self-managed). Tasks from a GitHub source keep their own connection.
+        The merge step uses this token for pull requests (GitHub, Bitbucket Cloud) or merge requests
+        (GitLab, also self-managed). Tasks from a GitHub source keep their own connection.
       </span>
     </label>
   );

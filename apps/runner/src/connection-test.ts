@@ -7,6 +7,7 @@ import {
 } from '@crewfloor/shared';
 import { openrouterBase, resolveSecret } from './config.js';
 import { API as GITHUB_API } from './github.js';
+import { BITBUCKET_API } from './code-host/bitbucket.js';
 import { API as LINEAR_API } from './linear.js';
 import { BASE as ASANA_BASE } from './asana.js';
 import { BASE as NOTION_BASE, VERSION as NOTION_VERSION } from './notion.js';
@@ -60,6 +61,19 @@ function probe(command: ConnectionTestCommand, key: string): Probe {
         },
       };
     }
+    case 'bitbucket_token':
+      // #76: API tokens and access tokens both take Bearer; an access token has no user, so a
+      // repository list proves the key instead.
+      return {
+        provider: 'Bitbucket',
+        url: `${BITBUCKET_API}/repositories?role=member&pagelen=1`,
+        init: { headers: bearer },
+        label: (json) => {
+          const page = z.object({ values: z.array(z.object({ full_name: z.string() })) });
+          const [first] = parseReply('Bitbucket', page, json, 'repositories').values;
+          return first ? `sees ${first.full_name.split('/')[0]}` : null;
+        },
+      };
     case 'linear_key':
       return {
         provider: 'Linear',

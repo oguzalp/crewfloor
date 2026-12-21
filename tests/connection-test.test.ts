@@ -45,6 +45,12 @@ describe('Test connection per provider', () => {
     ['github_token', 'https://api.github.com/user', { login: 'octo' }, 'octo'],
     ['gitlab_token', 'https://gitlab.com/api/v4/user', { username: 'ada' }, '@ada'],
     [
+      'bitbucket_token',
+      'https://api.bitbucket.org/2.0/repositories?role=member&pagelen=1',
+      { values: [{ full_name: 'acme/app' }] },
+      'sees acme',
+    ],
+    [
       'gitlab_token',
       'https://git.acme.io/api/v4/user',
       { username: 'project_7_bot', name: 'Crewfloor' },
@@ -111,6 +117,7 @@ describe('Test connection per provider', () => {
     };
     expect(await auth('github_token', 'authorization')).toBe(`Bearer ${SECRET}`);
     expect(await auth('gitlab_token', 'private-token')).toBe(SECRET);
+    expect(await auth('bitbucket_token', 'authorization')).toBe(`Bearer ${SECRET}`);
     expect(await auth('linear_key', 'authorization')).toBe(SECRET);
     expect(await auth('anthropic_key', 'x-api-key')).toBe(SECRET);
     expect(await auth('notion_token', 'notion-version')).toBe('2022-06-28');
