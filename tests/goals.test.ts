@@ -10,6 +10,11 @@ describe('goal schemas', () => {
       status: 'active',
     });
   });
+  it('takes one project (#154)', () => {
+    const projectId = '00000000-0000-4000-8000-000000000002';
+    expect(goalSchema.parse({ title: 'Ship', projectId })).toMatchObject({ projectId });
+    expect(goalSchema.safeParse({ title: 'Ship', projectId: 'web' }).success).toBe(false);
+  });
   it('refuses unknown statuses and non-dates', () => {
     expect(goalSchema.safeParse({ title: 'x', status: 'paused' }).success).toBe(false);
     expect(goalSchema.safeParse({ title: 'x', targetDate: 'soon' }).success).toBe(false);

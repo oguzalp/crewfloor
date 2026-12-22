@@ -51,7 +51,7 @@ Milestones are defined in [ROADMAP.md](ROADMAP.md).
 | Schedules & routines  | Cron + time zone, "needs my OK", one catch-up for missed runs                                                                       | exists (#50)                               |
 | Calendar              | Finished runs, scheduled tasks, routines projected forward, milestones                                                              | F2                                         |
 | CEO chat              | One natural-language entry point; the CEO splits work across departments                                                            | F2                                         |
-| Goals                 | Tasks link to goals so agents see the "why"                                                                                         | exists (#53)                               |
+| Goals                 | Tasks link to goals so agents see the "why"; Run goal works through them (#154)                                                     | exists (#53)                               |
 | 3D office             | Departments, desks, live states, hand-off and subagent animations, external sessions as guests                                      | F1 (live data), F3 (polish)                |
 | Voice                 | Per-agent TTS for summaries and approvals; push-to-talk to the CEO                                                                  | F3                                         |
 | External sessions     | Observe Claude Code, Codex and Cursor sessions started outside Crewfloor (observation only)                                         | exists, F1 (new UI)                        |

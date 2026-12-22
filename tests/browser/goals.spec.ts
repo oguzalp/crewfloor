@@ -43,3 +43,57 @@ test('a goal on the Tasks board shows 0/3, then 1/3 when a linked task is done',
     expect(drawer.getByLabel(`Goal of ${titles[0]}`)).toHaveAttribute('data-value', ''),
   );
 });
+
+test('#154: Run goal previews the goal’s tasks without labels and starts them in its project', async ({
+  page,
+}) => {
+  const suffix = Date.now().toString(36);
+  await page.goto('/tasks');
+  await signIn(page);
+  await expect(page.getByRole('heading', { name: 'Tasks', exact: true })).toBeVisible();
+  const post = async (url: string, data: object) => {
+    const response = await page.request.post(`/api/v1${url}`, { data });
+    expect(response.ok(), `${url}: ${await response.text()}`).toBeTruthy();
+    return response.json();
+  };
+  const project = await post('/projects', {
+    name: `Goal project ${suffix}`,
+    path: `${process.cwd()}/test-results/goal-${suffix}`,
+  });
+  // No agent has the role, so a started task waits instead of running.
+  const workflow = await post('/workflows', {
+    name: `Goal workflow ${suffix}`,
+    projectId: project.id,
+    steps: [
+      {
+        name: 'Develop',
+        targetKind: 'role',
+        target: `Nobody ${suffix}`,
+        promptTemplate: 'Goal fixture; do not execute',
+        transition: { on_complete: { end: true } },
+      },
+    ],
+  });
+  await post(`/workflows/${workflow.id}/enable`, {});
+  const goal = await post('/goals', { title: `Run me ${suffix}`, projectId: project.id });
+  await post('/tasks', { title: `In goal ${suffix}`, description: '', goalId: goal.id });
+  await post('/tasks', { title: `Not in goal ${suffix}`, description: '' });
+  await page.reload();
+
+  const card = page.getByRole('article', { name: `Goal Run me ${suffix}` });
+  await expect(card).toContainText(`Goal project ${suffix}`);
+  await card.getByRole('button', { name: `Run goal Run me ${suffix}` }).click();
+  const dialog = page.getByRole('dialog', { name: 'Run goal' });
+  await expect(dialog.getByLabel('Project', { exact: true })).toBeDisabled();
+  await expect(dialog.getByLabel('Workflow', { exact: true })).toContainText(workflow.name);
+  await expect(dialog.getByLabel('Label', { exact: true })).toBeHidden();
+  await dialog.getByRole('button', { name: 'Preview' }).click();
+  await expect(dialog.getByRole('list', { name: 'Start order' }).getByRole('listitem')).toHaveText([
+    `In goal ${suffix}`,
+  ]);
+  await dialog.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const strip = page.getByRole('article', { name: `Batch Goal Run me ${suffix}` });
+  await expect(strip).toContainText('0/1 done');
+  await strip.getByRole('button', { name: 'Cancel batch' }).click();
+});

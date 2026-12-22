@@ -16,6 +16,8 @@ export const batchFilterSchema = z
     milestone: z.number().int().positive().optional(),
     labels: z.array(label).max(10).optional(),
     numbers: z.array(z.number().int().positive()).max(500).optional(),
+    // #154: the tasks linked to this goal; the batch then runs the goal and closes it when all are done.
+    goalId: z.guid().optional(),
   })
   .strict();
 export type BatchFilter = z.infer<typeof batchFilterSchema>;

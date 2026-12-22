@@ -8,6 +8,8 @@ export const goalSchema = z.object({
   description: z.string().max(5000).default(''),
   targetDate: z.string().date().nullable().default(null),
   status: goalStatusSchema.default('active'),
+  // #154: the one project its tasks run in; may be left out while there is only one project.
+  projectId: z.guid().optional(),
 });
 export type GoalInput = z.infer<typeof goalSchema>;
 
@@ -17,6 +19,7 @@ export const goalUpdateSchema = z
     description: goalSchema.shape.description.removeDefault(),
     targetDate: goalSchema.shape.targetDate.removeDefault(),
     status: goalStatusSchema,
+    projectId: z.guid(),
   })
   .partial();
 

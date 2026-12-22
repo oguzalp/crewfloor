@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { TransactionSql } from 'postgres';
 import {
+  batchFilterSchema,
   batchPauseTitles,
   heldBy,
   itemStatusOf,
@@ -14,6 +15,7 @@ import {
 } from '@crewfloor/shared';
 import { sql } from './db.js';
 import { createInstance } from './workflows.js';
+import { closeFinishedGoal } from './goals.js';
 import { refillBatch, taken } from './batches.js';
 import { errorText, loadKillSwitch, lockWorkflows, startGuarded } from './workflow-steps.js';
 
@@ -179,7 +181,9 @@ export async function advanceBatch(batchId: string) {
           ? 'kill_switch'
           : null;
     // #65: a rolling batch takes the tasks that match it now; the 60 s catch-up comes here too.
-    if (batch.rolling) await refillBatch(tx, batch);
+    // #154: so does a goal batch, but it ends once nothing is left.
+    const { goalId } = batchFilterSchema.parse(batch.filter);
+    if (batch.rolling || goalId) await refillBatch(tx, batch);
     const items = await tx<BatchItemState[]>`SELECT task_id AS "taskId", position, status
       FROM batch_items WHERE batch_id=${batchId}`;
     const state: BatchState = {
@@ -195,6 +199,7 @@ export async function advanceBatch(batchId: string) {
     if (next.done && batch.rolling && !(batch.max_tasks && taken(items) >= batch.max_tasks)) return;
     if (next.done) {
       await tx`UPDATE batches SET status='done', ended_at=now() WHERE id=${batchId}`;
+      if (goalId) await closeFinishedGoal(tx, goalId);
       const counts = Object.fromEntries(
         ['done', 'escalated', 'skipped'].map((s) => [
           s,
