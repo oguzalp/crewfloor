@@ -50,6 +50,7 @@ async function runQuery(
       credentialRef: c.credentialRef,
       sealed: c.sealedSecret,
       keyId: c.keyId,
+      credentialSource: c.credentialSource,
     },
     query,
   });

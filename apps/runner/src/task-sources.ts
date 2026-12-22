@@ -12,7 +12,7 @@ import {
   type TaskSourceSyncResult,
 } from '@crewfloor/shared';
 import { asanaTaskSource } from './asana.js';
-import { resolveSecret } from './config.js';
+import { connectionSecret } from './oauth.js';
 import { githubToken, ISSUES_PERMISSIONS } from './github-app.js';
 import { githubTaskSource } from './github.js';
 import { jiraTaskSource } from './jira.js';
@@ -152,7 +152,7 @@ async function sourceSecret(
   connection: CredentialCarrier | null | undefined,
 ) {
   if (!connection) return undefined;
-  if (kind !== 'github' || connection.kind !== 'github_app') return resolveSecret(connection);
+  if (kind !== 'github' || connection.kind !== 'github_app') return connectionSecret(connection);
   const { owner, repo } = githubSourceConfigSchema.parse(config);
   return githubToken(connection, `${owner}/${repo}`, ISSUES_PERMISSIONS);
 }

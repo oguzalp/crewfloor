@@ -1,11 +1,13 @@
 'use client';
 import { useState } from 'react';
+import { OAUTH_PROVIDERS, oauthProviderSchema } from '@crewfloor/shared';
 import { KeyRound, Plus, ShieldCheck } from 'lucide-react';
 import { Empty, PanelHeading } from '../shell/common';
 import { connectionState, relative, runnerOnline } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
 import { ConnectionDialog, connectionKinds } from './connection-dialog';
 import { GithubAppSetup, GithubAppSetupStatus } from './github-app-setup';
+import { OauthConnect, OauthStatus } from './oauth-connect';
 
 type Row = Record<string, any>;
 
@@ -22,6 +24,8 @@ const badges = {
 export function ConnectionsPanel() {
   const { snapshot, now, act, request } = useWorkspace();
   const runner = snapshot.settings.runner;
+  // #9: the OAuth apps the runner has in its .env.
+  const providers = oauthProviderSchema.options.filter((p) => runner?.oauthProviders?.includes(p));
   const [editing, setEditing] = useState<Row | null>(null);
   const [open, setOpen] = useState(false);
   const edit = (connection: Row | null) => {
@@ -48,6 +52,9 @@ export function ConnectionsPanel() {
         right={
           <>
             <GithubAppSetup />
+            {providers.map((provider) => (
+              <OauthConnect key={provider} provider={provider} />
+            ))}
             <button className="text-button teal" onClick={() => edit(null)}>
               <Plus size={14} /> Add connection
             </button>
@@ -55,6 +62,7 @@ export function ConnectionsPanel() {
         }
       />
       <GithubAppSetupStatus />
+      <OauthStatus />
       {!runnerOnline(runner, now) && (
         <p className="subtle px-3">
           Runner offline
@@ -79,6 +87,7 @@ export function ConnectionsPanel() {
                   {c.credentialSource === 'sealed' && (
                     <code>sealed key{c.secretHint ? ` ····${c.secretHint}` : ''}</code>
                   )}
+                  {c.credentialSource === 'oauth' && <code>signed in with OAuth</code>}
                   {c.baseUrl && <small> · {c.baseUrl}</small>}
                   {state === 'missing' && (
                     <small className="error-text">
@@ -87,7 +96,9 @@ export function ConnectionsPanel() {
                   )}
                   {state === 'rekey' && (
                     <small className="error-text">
-                      The runner key changed: edit and paste the key again
+                      {c.credentialSource === 'oauth'
+                        ? 'The runner key changed: reconnect'
+                        : 'The runner key changed: edit and paste the key again'}
                     </small>
                   )}
                   {c.checkedAt && (
@@ -104,6 +115,10 @@ export function ConnectionsPanel() {
                         Test
                       </button>
                     )}
+                    {c.credentialSource === 'oauth' &&
+                      providers
+                        .filter((p) => OAUTH_PROVIDERS[p].kind === c.kind)
+                        .map((p) => <OauthConnect key={p} provider={p} connectionId={c.id} />)}
                     <button className="text-button" onClick={() => edit(c)}>
                       Edit
                     </button>

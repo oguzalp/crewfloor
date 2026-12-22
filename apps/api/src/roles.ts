@@ -32,6 +32,8 @@ export function requiredRole(method: string, path: string): Role {
   const p = path.toLowerCase().replace(/\/+$/, '');
   if (p.startsWith('/auth/')) return 'viewer';
   if (p === '/audit') return 'admin';
+  // Reads too: a sign-in's authorize URL holds the state its public callback accepts (#9).
+  if (/^\/oauth(\/|$)/.test(p)) return 'admin';
   // Reads too: the member list and open invites are the owner's alone.
   if (/^\/(members|invites)(\/|$)/.test(p)) return 'owner';
   if (safeMethods.includes(method.toUpperCase())) return 'viewer';
@@ -43,7 +45,7 @@ export const roleAllows = (role: Role, needed: Role) => roleRank(role) >= roleRa
 // Routes a personal token never reaches, whatever its scopes (#83): account, token and member
 // management, the audit log, and backup / restore.
 const tokenNever =
-  /^\/(auth|api-tokens|members|invites)(\/|$)|^\/audit$|^\/settings\/(backup|restore)$/;
+  /^\/(auth|api-tokens|members|invites|oauth)(\/|$)|^\/audit$|^\/settings\/(backup|restore)$/;
 // First match wins. A write that matches none needs a scope that does not exist yet (`never`).
 const tokenWriteRules: [RegExp, ApiTokenScope][] = [
   [/^\/(tasks|tasks-archived|goals)(\/|$)/, 'tasks:write'],

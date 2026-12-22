@@ -306,10 +306,26 @@ export const connections = pgTable('connections', {
   baseUrl: text('base_url'),
   // #8: the App ID of a `github_app` connection; null for every other kind.
   appId: text('app_id'),
+  // #9: one authorization of an `oauth` connection; a refresh keeps it, reconnecting replaces it.
+  oauthGrant: uuid('oauth_grant'),
+  oauthScopes: text('oauth_scopes'),
+  tokenExpiresAt: timestamp('token_expires_at', { withTimezone: true }),
   // The last Test connection result (#219); cleared on every edit.
   accountLabel: text('account_label'),
   checkedAt: timestamp('checked_at', { withTimezone: true }),
   lastError: text('last_error'),
+  createdAt: created(),
+});
+/** #9: one OAuth sign-in from "Connect with …" to its connection. */
+export const oauthAttempts = pgTable('oauth_attempts', {
+  id: id(),
+  provider: text('provider').notNull(),
+  status: text('status').notNull().default('starting'),
+  // The callback's only credential, single use.
+  state: text('state').unique(),
+  authorizeUrl: text('authorize_url'),
+  connectionId: uuid('connection_id'),
+  error: text('error'),
   createdAt: created(),
 });
 // #100: a provider plan limit per sign-in or connection (`claude:local`, `connection:<id>`).
