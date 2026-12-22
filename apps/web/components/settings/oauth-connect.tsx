@@ -2,7 +2,12 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Link2, Loader2 } from 'lucide-react';
-import { OAUTH_PROVIDERS, type OauthAttempt, type OauthProvider } from '@crewfloor/shared';
+import {
+  codeHostSchema,
+  OAUTH_PROVIDERS,
+  type OauthAttempt,
+  type OauthProvider,
+} from '@crewfloor/shared';
 import { useWorkspace } from '../shell/workspace';
 
 const POLL_MS = 1000;
@@ -75,10 +80,13 @@ export function OauthStatus() {
     );
   if (!id || !attempt) return null;
   const { label } = OAUTH_PROVIDERS[attempt.provider];
+  const next = codeHostSchema.safeParse(attempt.provider).success
+    ? 'Pick it as a code host connection in Settings → Projects.'
+    : `Pick the connection in a ${label} task source.`;
   return (
     <p className={`alert mx-3${attempt.status === 'failed' ? ' error' : ''}`} role="status">
       {attempt.status === 'done'
-        ? `${label} is connected. Pick the connection in a ${label} task source.`
+        ? `${label} is connected. ${next}`
         : (attempt.error ?? `The runner is finishing the ${label} sign-in…`)}
     </p>
   );

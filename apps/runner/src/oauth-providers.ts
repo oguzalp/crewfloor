@@ -3,7 +3,8 @@ import type { OauthProvider } from '@crewfloor/shared';
 import { readJiraSites } from './jira-access.js';
 import { API as LINEAR_API } from './linear.js';
 import { BASE as NOTION_API } from './notion.js';
-import { post, tokenReply, type OauthAdapter } from './oauth-client.js';
+import { BITBUCKET_API } from './code-host/bitbucket.js';
+import { oauthBase, post, tokenReply, type OauthAdapter } from './oauth-client.js';
 import { parseReply, safeJson, send } from './tracker-http.js';
 
 const linear: OauthAdapter = {
@@ -93,7 +94,7 @@ const asana: OauthAdapter = {
 };
 
 // The OAuth endpoints exist only in newer API versions than the one the tracker adapter pins.
-const NOTION_BASIC = { basic: true, headers: { 'Notion-Version': '2026-03-11' } };
+const NOTION_BASIC = { json: true, basic: true, headers: { 'Notion-Version': '2026-03-11' } };
 const notion: OauthAdapter = {
   pkce: false,
   authorizeParams: { owner: 'user' },
@@ -120,7 +121,7 @@ const jira: OauthAdapter = {
   },
   async token(params, request) {
     const url = 'https://auth.atlassian.com/oauth/token';
-    return tokenReply('jira', await post('jira', url, params, 'sign-in', request, {}));
+    return tokenReply('jira', await post('jira', url, params, 'sign-in', request, { json: true }));
   },
   // `Bearer` tells the adapter to use Atlassian's gateway instead of the site (jira-access.ts).
   secret: (accessToken) => `Bearer ${accessToken}`,
@@ -136,4 +137,71 @@ const jira: OauthAdapter = {
   revoke: async () => undefined,
 };
 
-export const providers: Record<OauthProvider, OauthAdapter> = { linear, asana, notion, jira };
+/** One GET that names the account; the token goes only to `url`'s host. */
+async function whoAmI<S extends z.ZodTypeAny>(
+  label: string,
+  url: string,
+  token: string,
+  schema: S,
+  request: typeof fetch,
+) {
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/json',
+    'User-Agent': 'crewfloor',
+  };
+  const response = await send(label, request, url, { redirect: 'manual', headers }, 'account');
+  if (!response.ok) throw new Error(`${label} answered HTTP ${response.status} for account`);
+  return parseReply(label, schema, safeJson(await response.text()), 'account');
+}
+
+const gitlab: OauthAdapter = {
+  pkce: true,
+  // `api` merges and opens merge requests, `write_repository` lets Git push.
+  authorizeParams: { scope: 'api write_repository' },
+  async token(params, request) {
+    const url = `${oauthBase('gitlab')}/oauth/token`;
+    return tokenReply('gitlab', await post('gitlab', url, params, 'sign-in', request));
+  },
+  // `Bearer` tells the code host adapter that this is no access token (code-host/gitlab.ts).
+  secret: (accessToken) => `Bearer ${accessToken}`,
+  async account({ accessToken }, request) {
+    const schema = z.object({ username: z.string() });
+    const url = `${oauthBase('gitlab')}/api/v4/user`;
+    return `@${(await whoAmI('GitLab', url, accessToken, schema, request)).username}`.slice(0, 300);
+  },
+  async revoke({ accessToken }, request) {
+    // GitLab ends the refresh token with it.
+    const url = `${oauthBase('gitlab')}/oauth/revoke`;
+    await post('gitlab', url, { token: accessToken }, 'revoke', request);
+  },
+};
+
+const bitbucket: OauthAdapter = {
+  pkce: false,
+  // Bitbucket takes the permissions ticked on the OAuth consumer, not a scope parameter.
+  authorizeParams: {},
+  async token(params, request) {
+    const url = 'https://bitbucket.org/site/oauth2/access_token';
+    const json = await post('bitbucket', url, params, 'sign-in', request, { basic: true });
+    return tokenReply('bitbucket', json);
+  },
+  secret: (accessToken) => accessToken,
+  async account({ accessToken }, request) {
+    const schema = z.object({ display_name: z.string() });
+    const url = `${BITBUCKET_API}/user`;
+    const me = await whoAmI('Bitbucket', url, accessToken, schema, request);
+    return me.display_name.slice(0, 300);
+  },
+  // Bitbucket documents no revoke endpoint; the USER_GUIDE says where people end the access.
+  revoke: async () => undefined,
+};
+
+export const providers: Record<OauthProvider, OauthAdapter> = {
+  linear,
+  asana,
+  notion,
+  jira,
+  gitlab,
+  bitbucket,
+};

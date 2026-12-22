@@ -4,6 +4,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import {
   OAUTH_PROVIDERS,
+  oauthAuthorizeUrl,
   oauthProviderSchema,
   sealSecret,
   type CredentialCarrier,
@@ -14,7 +15,7 @@ import {
 } from '@crewfloor/shared';
 import { openCarrier, resolveSecret, runnerConfig } from './config.js';
 import { runnerKey } from './runner-key.js';
-import { clientOf, type TokenReply } from './oauth-client.js';
+import { clientOf, oauthBase, type TokenReply } from './oauth-client.js';
 import { providers } from './oauth-providers.js';
 
 const ATTEMPT_TTL_MS = 15 * 60_000;
@@ -29,6 +30,8 @@ const storedSchema = z.object({
   // Milliseconds; null = the provider gave no expiry.
   expiresAt: z.number().nullable(),
   scopes: z.string(),
+  // #77: the GitLab instance that gave the tokens; they never go to another one.
+  baseUrl: z.string().nullable().default(null),
 });
 type Stored = z.infer<typeof storedSchema>;
 
@@ -60,7 +63,7 @@ export async function startOauth(command: {
     const state = randomBytes(32).toString('base64url');
     const verifier = randomBytes(48).toString('base64url');
     await writePrivate(`attempt-${attemptId}`, JSON.stringify({ verifier, at: Date.now() }));
-    const url = new URL(OAUTH_PROVIDERS[provider].authorizeUrl);
+    const url = new URL(oauthAuthorizeUrl(provider, oauthBase(provider)));
     const { pkce, authorizeParams } = providers[provider];
     const query = new URLSearchParams({
       client_id: client.id,
@@ -75,7 +78,7 @@ export async function startOauth(command: {
     });
     // Asana documents %20 between scopes, not the `+` of a form.
     url.search = query.toString().replaceAll('+', '%20');
-    return { authorizeUrl: url.toString(), state };
+    return { authorizeUrl: url.toString(), state, baseUrl: oauthBase(provider) };
   } catch (e) {
     return failure(e);
   }
@@ -94,6 +97,7 @@ const stored = (
   refreshToken: reply.refreshToken ?? before?.refreshToken ?? null,
   expiresAt: reply.expiresIn === null ? null : Date.now() + reply.expiresIn * 1000,
   scopes: reply.scopes ?? before?.scopes ?? '',
+  baseUrl: oauthBase(provider),
 });
 async function seal(tokens: Stored): Promise<OauthTokens> {
   const { keyId, publicKey } = runnerKey();
@@ -132,7 +136,7 @@ export async function exchangeOauth(
     );
     const tokens = stored(command.provider, randomUUID(), reply);
     const accountLabel = await adapter.account(reply, request);
-    return { ...(await seal(tokens)), accountLabel };
+    return { ...(await seal(tokens)), accountLabel, baseUrl: tokens.baseUrl };
   } catch (e) {
     return failure(e);
   }
@@ -178,9 +182,18 @@ async function latest(carrier: CredentialCarrier): Promise<Stored> {
   return tokens;
 }
 
+/** Tokens and the client secret go only to the instance they belong to. */
+function assertSameBase({ provider, baseUrl }: Stored, name: string) {
+  if (baseUrl !== oauthBase(provider))
+    throw new Error(
+      `Connection "${name}" is for ${baseUrl}, not GITLAB_OAUTH_BASE_URL: reconnect it in Settings › Connections`,
+    );
+}
+
 async function refresh(tokens: Stored, name: string, request: typeof fetch): Promise<Stored> {
   if (!tokens.refreshToken)
     throw new Error(`Connection "${name}" expired: reconnect it in Settings › Connections`);
+  assertSameBase(tokens, name);
   const reply = await providers[tokens.provider].token(
     { grant_type: 'refresh_token', refresh_token: tokens.refreshToken },
     request,
@@ -226,5 +239,6 @@ export async function revokeOauth(carrier: CredentialCarrier, request: typeof fe
   const tokens = await latest(carrier);
   newest.delete(tokens.grantId);
   await drop(`grant-${tokens.grantId}`);
+  assertSameBase(tokens, carrier.name);
   await providers[tokens.provider].revoke(tokens, request);
 }

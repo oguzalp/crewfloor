@@ -393,14 +393,18 @@ describe.skipIf(!enabled)('Merge gate on PostgreSQL (#49)', () => {
         number: 8,
         connection: { name: 'Host BITBUCKET_TOKEN', credentialRef: 'BITBUCKET_TOKEN' },
       });
-      const [c] = await sql`INSERT INTO connections(name,kind,credential_ref)
-        VALUES(${'BB ' + randomUUID()},'bitbucket_token','ACME_BB') RETURNING id, name`;
+      // #77: an OAuth sign-in keeps its source, so the runner refreshes it instead of using it as a key.
+      const [c] =
+        await sql`INSERT INTO connections(name,kind,credential_source,sealed_secret,key_id,oauth_grant)
+        VALUES(${'BB ' + randomUUID()},'bitbucket_token','oauth','x','0123456789abcdef',${randomUUID()})
+        RETURNING id, name`;
       await useConnection(c.id);
       try {
         const again = await printed(link);
         expect((await commandsOf(again.merge.id))[0].payload.connection).toMatchObject({
           name: c.name,
-          credentialRef: 'ACME_BB',
+          credentialSource: 'oauth',
+          keyId: '0123456789abcdef',
         });
       } finally {
         await useConnection(null);

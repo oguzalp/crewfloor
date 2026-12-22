@@ -27,6 +27,10 @@ const mergedListSchema = z.array(
 const PASSED = new Set(['success', 'skipped', 'manual']);
 const BAD = new Set(['failed', 'canceled', 'canceling']);
 
+/** A pasted access token has its own header; an OAuth sign-in's secret starts with `Bearer` (#77). */
+export const gitlabAuth = (token: string): Record<string, string> =>
+  token.startsWith('Bearer ') ? { Authorization: token } : { 'PRIVATE-TOKEN': token };
+
 /** One GitLab REST v4 call; the token goes only to `base`, and redirects are not followed. */
 function gitlabCall(base: string, token: string, request: typeof fetch) {
   return async function call(method: string, path: string, body?: unknown) {
@@ -39,7 +43,7 @@ function gitlabCall(base: string, token: string, request: typeof fetch) {
         method,
         redirect: 'manual',
         headers: {
-          'PRIVATE-TOKEN': token,
+          ...gitlabAuth(token),
           Accept: 'application/json',
           'User-Agent': 'crewfloor',
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),

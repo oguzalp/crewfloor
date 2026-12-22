@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { OAUTH_PROVIDERS, type OauthProvider } from '@crewfloor/shared';
+import { gitlabBase, OAUTH_PROVIDERS, type OauthProvider } from '@crewfloor/shared';
 import { parseReply, safeJson, send } from './tracker-http.js';
 
 export type TokenReply = {
@@ -34,6 +34,17 @@ export function clientOf(provider: OauthProvider) {
   return id && secret ? { id, secret } : null;
 }
 
+/** #77: the GitLab instance your OAuth app is on (`GITLAB_OAUTH_BASE_URL`); null for the others. */
+export function oauthBase(provider: OauthProvider) {
+  if (provider !== 'gitlab') return null;
+  const base = gitlabBase(process.env.GITLAB_OAUTH_BASE_URL);
+  if (!base)
+    throw new Error(
+      'GITLAB_OAUTH_BASE_URL must be an https URL such as https://gitlab.example.com',
+    );
+  return base;
+}
+
 const tokenSchema = z.object({
   access_token: z.string().min(1),
   refresh_token: z.string().nullish(),
@@ -42,8 +53,8 @@ const tokenSchema = z.object({
 });
 
 /**
- * One post to a token or revoke endpoint: a form, or with `json` a JSON body. The client goes in
- * the body, or with `json.basic` in the Authorization header. Errors never hold a token or the client secret.
+ * One post to a token or revoke endpoint: a form, or JSON with `json`. The client goes in the body,
+ * or with `basic` in the Authorization header. Errors never hold a token or the client secret.
  */
 export async function post(
   provider: OauthProvider,
@@ -51,28 +62,25 @@ export async function post(
   params: Record<string, string>,
   what: string,
   request: typeof fetch,
-  json?: { basic?: boolean; headers?: Record<string, string> },
+  how: { json?: boolean; basic?: boolean; headers?: Record<string, string> } = {},
 ) {
   const { label } = OAUTH_PROVIDERS[provider];
   const client = clientOf(provider);
   if (!client) throw new Error(`No ${label} OAuth app on this host`);
-  const common = { Accept: 'application/json', 'User-Agent': 'crewfloor' };
   const auth = Buffer.from(`${client.id}:${client.secret}`).toString('base64');
-  const withClient = { ...params, client_id: client.id, client_secret: client.secret };
-  const init = json
-    ? {
-        headers: {
-          ...common,
-          ...json.headers,
-          ...(json.basic && { Authorization: `Basic ${auth}` }),
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(json.basic ? params : withClient),
-      }
-    : {
-        headers: { ...common, 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams(withClient).toString(),
-      };
+  const body = how.basic
+    ? params
+    : { ...params, client_id: client.id, client_secret: client.secret };
+  const init = {
+    headers: {
+      Accept: 'application/json',
+      'User-Agent': 'crewfloor',
+      ...how.headers,
+      ...(how.basic && { Authorization: `Basic ${auth}` }),
+      'Content-Type': how.json ? 'application/json' : 'application/x-www-form-urlencoded',
+    },
+    body: how.json ? JSON.stringify(body) : new URLSearchParams(body).toString(),
+  };
   const response = await send(
     label,
     request,

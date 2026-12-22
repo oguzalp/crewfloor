@@ -544,6 +544,15 @@ If the App is not installed on a repository, the merge stops with "The GitHub Ap
 
 The merge step works with GitLab too (#75): gitlab.com and self-managed servers.
 
+**With OAuth (#77):** sign in to GitLab instead of pasting a token; the runner renews the sign-in by itself.
+
+- In GitLab, create an application (your user settings, a group's settings or the admin area → **Applications**): confidential, redirect URI `<WEB_ORIGIN>/api/v1/oauth/callback/gitlab`, scopes **api** and **write_repository**.
+- Put its ID and secret in the host `.env` as `GITLAB_OAUTH_CLIENT_ID` and `GITLAB_OAUTH_CLIENT_SECRET`; for a self-managed server also `GITLAB_OAUTH_BASE_URL` (for example `https://gitlab.example.com`). Restart the runner.
+- In **Settings → Connections**, click **Connect with GitLab** and approve, then go on with step 3. **Remove** also ends the access at GitLab.
+- The sign-in reaches every project that person can reach; GitLab cannot limit it to one. Sign in with a separate account that is a member of the needed projects only, or use a project access token as below.
+
+**With an access token:**
+
 1. In GitLab, create an access token with the **api** scope (a project access token with the **Developer** role or higher is enough; `read_api` cannot merge).
 2. In **Settings → Connections**, add a connection of kind **GitLab access token**, paste the token (or name a host variable such as `GITLAB_TOKEN`), and for a self-managed server enter its URL (for example `https://gitlab.example.com`; leave it empty for gitlab.com). **Test** shows the token's user.
 3. In **Settings → Projects**, open the project and pick that connection under **Code host connection**. Without one, gitlab.com merge requests use the runner host's `GITLAB_TOKEN`; a self-managed one stops with "Pick a GitLab connection for this project".
@@ -554,6 +563,15 @@ The gate applies the same rules as on GitHub: the reviewed head, the required ch
 ### Merge Bitbucket pull requests
 
 The merge step works with Bitbucket Cloud too (#76); Bitbucket Data Center is not covered.
+
+**With OAuth (#77):** sign in to Bitbucket instead of pasting a token; the runner renews the sign-in by itself.
+
+- In Bitbucket, **Workspace settings → OAuth consumers → Add consumer**: callback URL `<WEB_ORIGIN>/api/v1/oauth/callback/bitbucket`, permissions **Account: Read**, **Repositories: Write** and **Pull requests: Write**.
+- Put its key and secret in the host `.env` as `BITBUCKET_OAUTH_CLIENT_ID` and `BITBUCKET_OAUTH_CLIENT_SECRET`, and restart the runner.
+- In **Settings → Connections**, click **Connect with Bitbucket** and approve, then go on with step 3.
+- The sign-in reaches every repository that person can reach, so a separate account is safer here too. **Remove** deletes the tokens in Crewfloor only; to end the access at Bitbucket, delete the OAuth consumer. A sign-in unused for three months expires: **Reconnect** then.
+
+**With a token:**
 
 1. Create a token: an [API token with scopes](https://support.atlassian.com/bitbucket-cloud/docs/using-api-tokens/) (Atlassian account → Security → **Create API token with scopes**, app Bitbucket) with repository read/write and pull request read/write, or a workspace, project or repository access token with the same permissions. App passwords no longer work on Bitbucket Cloud.
 2. In **Settings → Connections**, add a connection of kind **Bitbucket API or access token** and paste the token (or name a host variable such as `BITBUCKET_TOKEN`). **Test** lists one repository the token sees.

@@ -70,7 +70,8 @@ export async function codeHostCredential(
 ): Promise<Carrier> {
   const [row] =
     await tx`SELECT c.name, c.kind, c.app_id AS "appId", c.credential_ref AS "credentialRef",
-      encode(c.sealed_secret,'base64') AS sealed, c.key_id AS "keyId", c.base_url AS "baseUrl"
+      encode(c.sealed_secret,'base64') AS sealed, c.key_id AS "keyId", c.base_url AS "baseUrl",
+      c.credential_source AS "credentialSource"
     FROM projects p JOIN connections c ON c.id = p.code_host_connection_id WHERE p.id=${projectId}`;
   if (!row || !CODE_HOST_CONNECTIONS[target.host].includes(row.kind)) return hostVariable(target);
   // #8: the runner mints tokens for a `github_app` carrier, so it keeps its kind and App ID.
