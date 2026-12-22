@@ -14,6 +14,7 @@ import { ContinueForm } from './continue-form';
 import { RunPrompt } from './run-prompt';
 import { StepReportSection } from './step-report';
 import { RunSections } from './run-sections';
+import { RunWaiting } from './run-waiting';
 import { DecidedApprovals, type DecidedApproval } from './decided-approvals';
 import { RunTests, type RunTestSuite } from './run-tests';
 import { Markdown } from '../ui/markdown';
@@ -167,20 +168,8 @@ export function RunDetail({ id }: { id: string }) {
           )}
         </div>
       )}
-      {run.status === 'queued' && run.reason === 'runner_offline' && (
-        <div className="alert">
-          Waiting for the host runner. Start it with <code>pnpm start:local</code>.
-        </div>
-      )}
-      {run.status === 'queued' && run.reason === 'slots_full' && (
-        <div className="alert">
-          Waiting for a free slot: the parallel run limit in Settings is reached.
-        </div>
-      )}
+      <RunWaiting run={run} />
       <ProviderLimitAlert run={run} />
-      {run.status === 'queued' && run.reason === 'agent_busy' && (
-        <div className="alert">Waiting for its agent: the agent is at its parallel run limit.</div>
-      )}
       {run.error && <div className="alert error">{run.error}</div>}
       {run.report && <StepReportSection report={run.report} />}
       {/* #20: the agent's final answer, stored at the run's end; the timeline only has fragments. */}
