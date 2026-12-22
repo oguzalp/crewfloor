@@ -35,6 +35,9 @@ describe('batchCreateSchema', () => {
     expect(parsed.excludeLabels).toBeUndefined();
     expect(batchCreateSchema.safeParse({ ...parsed, maxParallel: 0 }).success).toBe(false);
     expect(batchCreateSchema.safeParse({ ...parsed, filter: { owner: 'x' } }).success).toBe(false);
+    // #154: a goal is a filter like the others.
+    const goalId = '00000000-0000-4000-8000-000000000004';
+    expect(batchCreateSchema.parse({ ...parsed, filter: { goalId } }).filter).toEqual({ goalId });
   });
 });
 

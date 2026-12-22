@@ -60,6 +60,10 @@ export const goals = pgTable('goals', {
   description: text('description').notNull().default(''),
   targetDate: date('target_date'),
   status: text('status').notNull().default('active'),
+  // #154: the one project its tasks run in; null on goals made before this until their first run.
+  projectId: uuid('project_id').references((): AnyPgColumn => projects.id, {
+    onDelete: 'set null',
+  }),
   createdAt: created(),
 });
 export const tasks = pgTable(

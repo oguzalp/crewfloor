@@ -128,6 +128,7 @@ export async function seedWorld(client: DemoClient): Promise<DemoWorld> {
         title: g.title,
         description: g.description,
         targetDate: days(g.days),
+        projectId: world.projects.get(g.project)!.id,
       }),
     );
   await client.call('POST', '/budgets', {

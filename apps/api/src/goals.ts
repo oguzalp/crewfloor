@@ -1,10 +1,13 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { eq, getTableColumns, sql as dsql } from 'drizzle-orm';
+import type { TransactionSql } from 'postgres';
+import { eq, getTableColumns, isNull, sql as dsql } from 'drizzle-orm';
 import { goalSchema, goalUpdateSchema } from '@crewfloor/shared';
-import { db, type Tx } from './db.js';
+import { db, sql, type Tx } from './db.js';
 import * as s from './schema.js';
 import { NotFoundError } from './agents.js';
+import { ConflictError } from './errors.js';
+import { lockWorkflows } from './workflow-steps.js';
 
 /** Every goal with its progress: done tasks over all tasks linked to it (counts, no weighting). */
 export function listGoals() {
@@ -20,19 +23,68 @@ export function listGoals() {
     .orderBy(s.goals.createdAt);
 }
 
+/** #154: the named project, else the only active one; a workspace with no project yet has none. */
+async function goalProject(projectId?: string) {
+  if (projectId) {
+    const [row] = await db
+      .select({ id: s.projects.id })
+      .from(s.projects)
+      .where(eq(s.projects.id, projectId));
+    if (!row) throw new NotFoundError('Project not found');
+    return projectId;
+  }
+  const projects = await db
+    .select({ id: s.projects.id })
+    .from(s.projects)
+    .where(isNull(s.projects.archivedAt))
+    .limit(2);
+  if (projects.length > 1) throw new Error('Choose a project for this goal');
+  return projects[0]?.id ?? null;
+}
+
 export async function createGoal(raw: unknown) {
-  const [row] = await db.insert(s.goals).values(goalSchema.parse(raw)).returning();
+  const input = goalSchema.parse(raw);
+  const projectId = await goalProject(input.projectId);
+  const [row] = await db
+    .insert(s.goals)
+    .values({ ...input, projectId })
+    .returning();
   return row;
 }
 
 export async function updateGoal(id: string, raw: unknown) {
-  const [row] = await db
-    .update(s.goals)
-    .set(goalUpdateSchema.parse(raw))
-    .where(eq(s.goals.id, id))
-    .returning();
+  const patch = goalUpdateSchema.parse(raw);
+  if (patch.projectId) await moveGoal(id, await goalProject(patch.projectId));
+  const [row] = await db.update(s.goals).set(patch).where(eq(s.goals.id, id)).returning();
   if (!row) throw new NotFoundError('Goal not found');
   return row;
+}
+
+/** A goal keeps its project while a batch works through it; that batch runs in the old project. */
+async function moveGoal(id: string, projectId: string | null) {
+  await sql.begin(async (tx) => {
+    await lockWorkflows(tx);
+    const [open] = await tx`SELECT 1 FROM batches WHERE status IN ('running','paused')
+      AND filter->>'goalId'=${id} AND project_id IS DISTINCT FROM ${projectId}`;
+    if (open) throw new ConflictError('A batch is running this goal; cancel it first');
+    await tx`UPDATE goals SET project_id=${projectId} WHERE id=${id}`;
+  });
+}
+
+/** #154: only an active goal runs, and only in its own project (if it has one yet). */
+export async function assertGoalRuns(tx: TransactionSql, goalId: string, projectId: string) {
+  const [goal] = await tx`SELECT status, project_id FROM goals WHERE id=${goalId} FOR UPDATE`;
+  if (!goal) throw new NotFoundError('Goal not found');
+  if (goal.status !== 'active') throw new ConflictError('Only an active goal can run');
+  if (goal.project_id && goal.project_id !== projectId)
+    throw new Error('The goal belongs to another project; pick its project');
+}
+
+/** Closes an active goal once it has tasks and every one on the board (or archived) is done. */
+export async function closeFinishedGoal(tx: TransactionSql, goalId: string) {
+  await tx`UPDATE goals SET status='done' WHERE id=${goalId} AND status='active'
+    AND EXISTS (SELECT 1 FROM tasks WHERE goal_id=${goalId})
+    AND NOT EXISTS (SELECT 1 FROM tasks WHERE goal_id=${goalId} AND status <> 'done')`;
 }
 
 /** The foreign key's ON DELETE SET NULL unlinks the goal's tasks; they are never deleted. */

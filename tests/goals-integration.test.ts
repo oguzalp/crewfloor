@@ -10,6 +10,7 @@ if (enabled) {
 
 describe.skipIf(!enabled)('Goals on PostgreSQL', () => {
   let sql: any, goals: any, tasks: any, service: any;
+  const projectId = randomUUID();
   const progress = async (id: string) => {
     const goal = (await goals.listGoals()).find((g: any) => g.id === id);
     return `${goal.doneCount}/${goal.taskCount}`;
@@ -30,13 +31,18 @@ describe.skipIf(!enabled)('Goals on PostgreSQL', () => {
     goals = await import('../apps/api/src/goals');
     tasks = await import('../apps/api/src/task-sources');
     service = await import('../apps/api/src/service');
+    await sql`INSERT INTO projects(id,name,path) VALUES(${projectId},'goals',${'/test/' + projectId})`;
   });
   afterAll(async () => {
     await (await import('../apps/api/src/db')).closeDatabase();
   });
 
   it('creates, updates and validates goals', async () => {
-    const goal = await goals.createGoal({ title: '  Ship v1 ', targetDate: '2027-01-31' });
+    const goal = await goals.createGoal({
+      projectId,
+      title: '  Ship v1 ',
+      targetDate: '2027-01-31',
+    });
     expect(goal).toMatchObject({
       title: 'Ship v1',
       description: '',
@@ -45,21 +51,35 @@ describe.skipIf(!enabled)('Goals on PostgreSQL', () => {
     });
     const done = await goals.updateGoal(goal.id, { status: 'done' });
     expect(done).toMatchObject({ status: 'done', title: 'Ship v1', targetDate: '2027-01-31' });
-    await expect(goals.createGoal({ title: '' })).rejects.toThrow();
+    await expect(goals.createGoal({ projectId, title: '' })).rejects.toThrow();
     await expect(goals.updateGoal(goal.id, { status: 'paused' })).rejects.toThrow();
     await expect(goals.updateGoal(randomUUID(), { title: 'x' })).rejects.toThrow('Goal not found');
     await expect(goals.deleteGoal(randomUUID())).rejects.toThrow('Goal not found');
   });
 
+  it('belongs to one project; with several and none named it is refused (#154)', async () => {
+    const other = randomUUID();
+    await sql`INSERT INTO projects(id,name,path) VALUES(${other},'goals 2',${'/test/' + other})`;
+    await expect(goals.createGoal({ title: 'Where?' })).rejects.toThrow('Choose a project');
+    await expect(goals.createGoal({ title: 'x', projectId: randomUUID() })).rejects.toThrow(
+      'Project not found',
+    );
+    const goal = await goals.createGoal({ title: 'Here', projectId });
+    expect(goal.projectId).toBe(projectId);
+    expect(await goals.updateGoal(goal.id, { projectId: other })).toMatchObject({
+      projectId: other,
+    });
+  });
+
   it('counts done tasks over linked tasks: 0/3, then 1/3', async () => {
-    const goal = await goals.createGoal({ title: 'Progress' });
+    const goal = await goals.createGoal({ projectId, title: 'Progress' });
     const [first] = await linkedTasks(goal.id);
     expect(await progress(goal.id)).toBe('0/3');
     await tasks.patchTask(first, { status: 'done' });
     expect(await progress(goal.id)).toBe('1/3');
     await tasks.patchTask(first, { goalId: null });
     expect(await progress(goal.id)).toBe('0/2');
-    const empty = await goals.createGoal({ title: 'Empty' });
+    const empty = await goals.createGoal({ projectId, title: 'Empty' });
     expect(await progress(empty.id)).toBe('0/0');
   });
 
@@ -71,7 +91,7 @@ describe.skipIf(!enabled)('Goals on PostgreSQL', () => {
   });
 
   it('deleting a goal unlinks its tasks and keeps them', async () => {
-    const goal = await goals.createGoal({ title: 'Doomed' });
+    const goal = await goals.createGoal({ projectId, title: 'Doomed' });
     const ids = await linkedTasks(goal.id);
     await goals.deleteGoal(goal.id);
     const rows = await sql`SELECT goal_id FROM tasks WHERE id IN ${sql(ids)}`;
@@ -83,9 +103,11 @@ describe.skipIf(!enabled)('Goals on PostgreSQL', () => {
     await sql`UPDATE runs SET status='completed' WHERE status NOT IN ('completed','failed','cancelled','interrupted')`;
     await sql`DELETE FROM settings WHERE key='killSwitch'`;
     await sql`INSERT INTO settings(key,value) VALUES('runner',${sql.json({ lastSeen: new Date().toISOString() })}) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`;
-    const projectId = randomUUID();
-    await sql`INSERT INTO projects(id,name,path) VALUES(${projectId},'goals',${'/test/' + projectId})`;
-    const goal = await goals.createGoal({ title: 'Faster onboarding', description: 'Cut\nsetup' });
+    const goal = await goals.createGoal({
+      projectId,
+      title: 'Faster onboarding',
+      description: 'Cut\nsetup',
+    });
     const [taskId] = await linkedTasks(goal.id);
     const run = await service.enqueueRun({ projectId, taskId, provider: 'codex', prompt: 'Do it' });
     await service.dispatch();

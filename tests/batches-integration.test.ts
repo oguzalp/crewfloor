@@ -529,4 +529,97 @@ describe.skipIf(!enabled)('Backlog batches on PostgreSQL (#133)', () => {
       expect(await batchRow(id)).toMatchObject({ status: 'done' });
     });
   });
+
+  describe('goal batches (#154)', () => {
+    let goals: any;
+    beforeAll(async () => {
+      goals = await import('../apps/api/src/goals');
+    });
+    /** A goal whose tasks are the source's issues `linked`. */
+    const goalOf = async (sourceId: string, linked: number[]) => {
+      const goal = await goals.createGoal({ title: 'Goal ' + randomUUID(), projectId });
+      for (const n of linked) await link(sourceId, n, goal.id);
+      return goal.id as string;
+    };
+    const link = async (sourceId: string, n: number, goalId: string) => {
+      const [t] =
+        await sql`SELECT id FROM tasks WHERE source_id=${sourceId} AND external_id=${String(n)}`;
+      await sources.patchTask(t.id, { goalId });
+    };
+    const run = async (goalId: string, extra: object = {}) =>
+      batches.createBatch({
+        projectId,
+        workflowId: await workflow(),
+        filter: { goalId },
+        ...extra,
+      });
+    const goalRow = async (id: string) => (await sql`SELECT * FROM goals WHERE id=${id}`)[0];
+
+    it('takes only the goal, in dependency order; a task linked later joins; all done closes the goal', async () => {
+      const sourceId = await source([
+        { n: 1, body: 'Depends on #2' },
+        { n: 2 },
+        { n: 3 },
+        { n: 4 },
+      ]);
+      const goalId = await goalOf(sourceId, [1, 2]);
+      const { id } = await run(goalId, { maxParallel: 1 });
+      expect(await byStatus(id, 'pending')).toEqual(['2', '1']);
+      await batches.moveBatch(id, 'start');
+      expect(await byStatus(id, 'running')).toEqual(['2']);
+      await link(sourceId, 3, goalId);
+      await finish(id, '2');
+      await finish(id, '1');
+      expect((await goalRow(goalId)).status).toBe('active');
+      expect(await byStatus(id, 'running')).toEqual(['3']);
+      await finish(id, '3');
+      expect((await items(id)).map((x: any) => x.n)).toEqual(['2', '1', '3']);
+      expect(await batchRow(id)).toMatchObject({ status: 'done' });
+      expect((await goalRow(goalId)).status).toBe('done');
+      await expect(run(goalId)).rejects.toThrow('Only an active goal can run');
+    });
+
+    it('stays active when a task escalated or was held back', async () => {
+      const sourceId = await source([{ n: 1 }, { n: 2 }, { n: 3, labels: ['manual'] }]);
+      const failed = await goalOf(sourceId, [1]);
+      const a = await run(failed, { start: true });
+      await finish(a.id, '1', 'failed');
+      expect(await batchRow(a.id)).toMatchObject({ status: 'done' });
+      expect((await goalRow(failed)).status).toBe('active');
+
+      const held = await goalOf(sourceId, [2, 3]);
+      const b = await run(held, { start: true });
+      await finish(b.id, '2');
+      expect(await batchRow(b.id)).toMatchObject({ status: 'done' });
+      expect((await goalRow(held)).status).toBe('active');
+    });
+
+    it('runs only in the goal’s project; a goal without one gets it at the start', async () => {
+      const sourceId = await source([{ n: 1 }]);
+      const goalId = await goalOf(sourceId, [1]);
+      const other = randomUUID();
+      await sql`INSERT INTO projects(id,name,path) VALUES(${other},'other',${'/test/' + other})`;
+      await sql`UPDATE goals SET project_id=${other} WHERE id=${goalId}`;
+      await expect(run(goalId)).rejects.toThrow('belongs to another project');
+
+      await sql`UPDATE goals SET project_id=NULL WHERE id=${goalId}`;
+      const { id } = await run(goalId);
+      expect((await goalRow(goalId)).project_id).toBeNull();
+      await batches.moveBatch(id, 'start');
+      expect((await goalRow(goalId)).project_id).toBe(projectId);
+      await expect(goals.updateGoal(goalId, { projectId: other })).rejects.toThrow(
+        'A batch is running this goal',
+      );
+      await batches.moveBatch(id, 'cancel');
+    });
+
+    it('refuses rolling, a missing goal and a goal with nothing to run', async () => {
+      const goalId = await goalOf(await source([{ n: 1 }]), [1]);
+      await expect(run(goalId, { rolling: true })).rejects.toThrow('turn rolling off');
+      await expect(run(randomUUID())).rejects.toThrow('Goal not found');
+      await expect(run(await goalOf(await source([]), []))).rejects.toThrow(
+        'No task of this goal can run',
+      );
+    });
+  });
 });

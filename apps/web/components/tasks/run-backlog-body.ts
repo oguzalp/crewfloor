@@ -1,7 +1,7 @@
 type Row = Record<string, any>;
 
-/** Builds the POST /batches body; the name says what the batch covers, so strips tell batches apart. */
-export function batchBody(form: FormData, sources: Row[], projectId: string) {
+/** The dialog's fields as the POST /batches body; the name says what the batch covers, so strips tell batches apart. */
+export function batchBody(form: FormData, sources: Row[], projectId: string, goal?: Row) {
   const milestone = Number(form.get('milestone')) || undefined;
   const label = String(form.get('label') ?? '').trim() || undefined;
   const sourceId = String(form.get('sourceId') ?? '') || null;
@@ -13,7 +13,7 @@ export function batchBody(form: FormData, sources: Row[], projectId: string) {
     .map((x) => x.trim())
     .filter(Boolean);
   const name = [
-    source?.name ?? 'All tasks',
+    goal ? `Goal ${goal.title}` : (source?.name ?? 'All tasks'),
     milestone && `milestone ${milestone}`,
     label && `label ${label}`,
   ]
@@ -28,6 +28,10 @@ export function batchBody(form: FormData, sources: Row[], projectId: string) {
     rolling: form.get('rolling') === 'on',
     maxTasks,
     excludeLabels,
-    filter: { ...(milestone && { milestone }), ...(label && { labels: [label] }) },
+    filter: {
+      ...(goal && { goalId: goal.id }),
+      ...(milestone && { milestone }),
+      ...(label && { labels: [label] }),
+    },
   };
 }

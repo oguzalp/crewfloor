@@ -161,18 +161,21 @@ export const demoAgents: DemoAgent[] = [
 export const demoGoals = [
   {
     key: 'beta',
+    project: 'web',
     title: 'Launch the public beta',
     description: 'Everything a first outside user needs: sign-in, onboarding, export and docs.',
     days: 21,
   },
   {
     key: 'sf',
+    project: 'sf',
     title: 'Ship the Salesforce connector v1',
     description: 'Notes sync both ways with Contacts and Accounts; listed as an unmanaged package.',
     days: 35,
   },
   {
     key: 'support',
+    project: 'web',
     title: 'Cut support response time in half',
     description: 'Median first response under 2 hours by the end of the quarter.',
     days: 60,

@@ -60,6 +60,7 @@ export async function listActiveGoals() {
     .map((g) => ({
       id: g.id,
       title: g.title,
+      project_id: g.projectId,
       target_date: g.targetDate,
       tasks: g.taskCount,
       done: g.doneCount,

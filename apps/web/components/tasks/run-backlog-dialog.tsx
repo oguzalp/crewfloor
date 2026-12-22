@@ -5,20 +5,31 @@ import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
 import { Field } from '../shell/common';
 import { useWorkspace } from '../shell/workspace';
+import { BacklogFilterFields } from './backlog-filter-fields';
 import { BatchPreview } from './batch-preview';
 import { SelectField } from '../ui/select-field';
 import { batchBody } from './run-backlog-body';
 
 type Row = Record<string, any>;
 
-/** Run backlog: pick the tasks and a workflow, check the preview (a draft batch), then start it. */
-export function RunBacklogDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+/**
+ * Run backlog: pick the tasks and a workflow, check the preview (a draft batch), then start it.
+ * With `goal` (#154) the tasks are the goal's, in the goal's project.
+ */
+export function RunBacklogDialog({
+  open,
+  onClose,
+  goal,
+}: {
+  open: boolean;
+  onClose: () => void;
+  goal?: Row;
+}) {
   const { act, error, setError, loading, request, snapshot, selectedProject } = useWorkspace();
   const [sources, setSources] = useState<Row[]>([]);
   const [workflows, setWorkflows] = useState<Row[]>([]);
   const [projectId, setProjectId] = useState('');
   const [preview, setPreview] = useState<Row | null>(null);
-  const [sourceId, setSourceId] = useState('');
 
   useEffect(() => {
     if (!open) return;
@@ -31,9 +42,7 @@ export function RunBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
       .catch((e: Error) => setError(e.message));
   }, [open, request, setError]);
 
-  // #70: local tasks have no milestone; only the label filter applies to them.
-  const local = sources.find((s) => s.id === sourceId)?.kind === 'local';
-  const project = projectId || selectedProject || snapshot.projects[0]?.id || '';
+  const project = goal?.projectId || projectId || selectedProject || snapshot.projects[0]?.id || '';
   const projectWorkflows = workflows.filter((w) => w.projectId === project);
 
   // A draft holds no task, but cancelling it keeps the batch list to batches the user started.
@@ -56,8 +65,12 @@ export function RunBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
     <Dialog
       open={open}
       onOpenChange={(v) => !v && close()}
-      title="Run backlog"
-      description="Run open tasks through a workflow, one source or all of them. Check the preview, then start."
+      title={goal ? 'Run goal' : 'Run backlog'}
+      description={
+        goal
+          ? `Run the open tasks of “${goal.title}” through a workflow. Tasks linked later join while it runs; when all are done, the goal is done.`
+          : 'Run open tasks through a workflow, one source or all of them. Check the preview, then start.'
+      }
     >
       {error && (
         <div className="alert error" role="alert">
@@ -81,40 +94,17 @@ export function RunBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
           className="dialog-form"
           onSubmit={(e) => {
             e.preventDefault();
-            const body = batchBody(new FormData(e.currentTarget), sources, project);
+            const body = batchBody(new FormData(e.currentTarget), sources, project, goal);
             void act(async () => setPreview(await request('/batches', body)));
           }}
         >
-          <Field label="Tasks">
-            <SelectField
-              name="sourceId"
-              aria-label="Task source"
-              onChange={(e) => setSourceId(e.target.value)}
-            >
-              {/* #93: every task on the board, local and imported. */}
-              <option value="">All tasks</option>
-              {sources.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </SelectField>
-          </Field>
-          <div className="form-row">
-            {!local && (
-              <Field label="Milestone number">
-                <input name="milestone" type="number" min={1} placeholder="Any" />
-              </Field>
-            )}
-            <Field label="Label">
-              <input name="label" maxLength={50} placeholder="Any" />
-            </Field>
-          </div>
+          {!goal && <BacklogFilterFields sources={sources} />}
           <Field label="Project">
             <SelectField
               aria-label="Project"
               value={project}
               onChange={(e) => setProjectId(e.target.value)}
+              disabled={!!goal?.projectId}
               required
             >
               {snapshot.projects.map((p) => (
@@ -129,7 +119,13 @@ export function RunBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
               label="Workflow"
               hint={projectWorkflows.length ? undefined : 'No enabled workflow in this project.'}
             >
-              <SelectField name="workflowId" aria-label="Workflow" required>
+              <SelectField
+                // Remount when the list loads or the project changes, so its first workflow is picked.
+                key={projectWorkflows.map((w) => w.id).join()}
+                name="workflowId"
+                aria-label="Workflow"
+                required
+              >
                 {projectWorkflows.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.name}
@@ -155,10 +151,12 @@ export function RunBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
           <Field label="Stop after" hint="Tasks to take; empty means no limit.">
             <input name="maxTasks" type="number" min={1} max={500} placeholder="No limit" />
           </Field>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" name="rolling" className="size-3.5 accent-accent" />
-            Keep picking up new tasks that match
-          </label>
+          {!goal && (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="rolling" className="size-3.5 accent-accent" />
+              Keep picking up new tasks that match
+            </label>
+          )}
           <div className="dialog-actions">
             <Button type="button" variant="ghost" onClick={close}>
               Cancel

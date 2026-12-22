@@ -184,9 +184,20 @@ For a standalone request, use **Launch agent** on **Runs**, the command bar on *
 
 ### Link tasks to a goal
 
-1. On **Tasks**, select **New goal** in the Goals strip above the board. Enter a **Goal title**, optionally **Why it matters** and a **Target date**, and select **Save**.
-2. On each task card, choose the goal in the goal select. The goal card counts done tasks over linked tasks, such as 1/3, and updates as tasks move to **Done**.
+1. On **Tasks**, select **New goal** in the Goals strip above the board. Enter a **Goal title**, optionally **Why it matters** and a **Target date**, choose the **Project** its tasks run in, and select **Save**. A goal belongs to one project; a goal made before this has none until you first run it.
+2. Open each task and choose the goal in its drawer. The goal card counts done tasks over linked tasks, such as 1/3, and updates as tasks move to **Done**.
 3. A run on a linked task starts with one line naming the goal and why it matters, so the agent sees the reason for its work. The agent panel shows the goal under **Works on**.
+
+#### Run a goal
+
+**Run goal** on an active goal's card runs its open tasks through a workflow, without labels (#154). Pick one of the project's enabled workflows and how many tasks may run at once, check the **Preview** (tasks start after the ones they depend on), then **Start**. It is a backlog batch named after the goal, so the strip above the board shows it with **Pause**, **Resume** and **Cancel batch**, and it pauses on escalations and budgets as described under [Run a backlog through a workflow](#run-a-backlog-through-a-workflow).
+
+- A task you link to the goal while it runs joins within about a minute. The batch ends when nothing is left.
+- When it ends and every task of the goal is done, the goal becomes **done** by itself. If a task escalated, was held back by a hold label or already ran the workflow without finishing, the goal stays **active**; finish that task, then set the goal's status yourself.
+- Tasks have no project of their own: **Run goal** always runs them in the goal's project, but a run you launch by hand on a linked task still uses the project you pick there.
+- To check it works: link two local tasks to a goal, select **Run goal**, and watch the goal card go from 0/2 to 2/2 and its status to **done**.
+
+Through the API: `POST /api/v1/batches` with `{"projectId", "workflowId", "filter": {"goalId": "…"}, "start": true}`.
 
 Change a goal's status (active, done, dropped) on its card. Deleting a goal keeps its tasks; they only lose the link.
 

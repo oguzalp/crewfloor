@@ -11,6 +11,7 @@ import {
 import { sql } from './db.js';
 import { NotFoundError } from './agents.js';
 import { ConflictError } from './errors.js';
+import { assertGoalRuns } from './goals.js';
 import { lockWorkflows } from './workflow-steps.js';
 import { advanceBatch, batchEvent } from './batch-advance.js';
 
@@ -22,6 +23,7 @@ type Task = {
   status: string;
   labels: string[];
   milestone: number | null;
+  goalId: string | null;
   ran: boolean;
   inBatch: boolean;
 };
@@ -40,12 +42,19 @@ async function assertReferences(tx: TransactionSql, input: Input) {
   if (!workflow.enabled) throw new ConflictError('Enable the workflow before running a batch');
   if (workflow.project_id !== input.projectId)
     throw new Error('The workflow works in another project; pick its project');
+  if (input.filter.goalId) {
+    if (input.rolling)
+      throw new Error(
+        'A goal batch already takes new tasks and ends with its goal; turn rolling off',
+      );
+    await assertGoalRuns(tx, input.filter.goalId, input.projectId);
+  }
 }
 
 // shortcut: filters the board's tasks in memory; fine for one user's board, move to SQL past ~10k tasks.
 async function matchingTasks(tx: TransactionSql, input: Input) {
   const tasks = await tx<Task[]>`SELECT t.id, t.title, t.external_id AS "externalId", t.status,
-      t.labels, t.milestone,
+      t.labels, t.milestone, t.goal_id AS "goalId",
       -- #100: a stopped (cancelled) instance never finished, so a new batch may try the task again.
       EXISTS (SELECT 1 FROM workflow_instances i WHERE i.workflow_id=${input.workflowId}
         AND i.task_id=t.id AND i.status <> 'cancelled') AS ran,
@@ -55,9 +64,10 @@ async function matchingTasks(tx: TransactionSql, input: Input) {
     FROM tasks t WHERE t.archived_at IS NULL
       ${input.sourceId ? tx`AND t.source_id=${input.sourceId}` : tx``}
     ORDER BY t.created_at`;
-  const { milestone, labels = [], numbers } = input.filter;
+  const { milestone, labels = [], numbers, goalId } = input.filter;
   return tasks.filter(
     (t) =>
+      (!goalId || t.goalId === goalId) &&
       (milestone === undefined || t.milestone === milestone) &&
       labels.every((l) => t.labels.includes(l)) &&
       (!numbers || numbers.map(String).includes(t.externalId ?? '')),
@@ -131,9 +141,11 @@ export async function createBatch(raw: unknown) {
     }
     if (!picked.order.length && !input.rolling)
       throw new Error(
-        input.sourceId
-          ? 'No open task of this source matches the filter'
-          : 'No open task matches the filter',
+        input.filter.goalId
+          ? 'No task of this goal can run: each is done, held back, in another batch or already ran this workflow'
+          : input.sourceId
+            ? 'No open task of this source matches the filter'
+            : 'No open task matches the filter',
       );
     const [batch] = await tx`INSERT INTO batches(name,source_id,filter,project_id,workflow_id,
         max_parallel,max_escalations,exclude_labels,rolling,max_tasks)
@@ -164,7 +176,7 @@ export const taken = (items: { status: string }[]) =>
 const rejoinable = ['excluded', 'in_batch'];
 
 /**
- * #65: appends the tasks that match a rolling batch now and are not items yet (or were skipped
+ * #65: appends the tasks that match a rolling (or, #154, a goal) batch now and are not items yet (or were skipped
  * only for a label or another batch), in dependency order after the last position. Tasks it would
  * skip are left out, so no rows pile up; a dependency cycle among them joins as `skipped` `cycle`.
  * Runs inside advanceBatch's transaction, under the workflows lock and the batch row lock.
@@ -279,7 +291,14 @@ const moves: Record<BatchAction, { from: string[]; to: string }> = {
 
 async function applyMove(tx: TransactionSql, id: string, action: BatchAction) {
   if (action === 'start') {
-    await tx`UPDATE batches SET status='running', started_at=now() WHERE id=${id}`;
+    const [batch] = await tx`UPDATE batches SET status='running', started_at=now() WHERE id=${id}
+      RETURNING project_id, filter`;
+    const { goalId } = batchFilterSchema.parse(batch.filter);
+    if (goalId) {
+      // #154: the goal may have changed since the preview; a goal without a project gets this one.
+      await assertGoalRuns(tx, goalId, batch.project_id);
+      await tx`UPDATE goals SET project_id=${batch.project_id} WHERE id=${goalId}`;
+    }
     // A task another open batch took since the preview stays with that batch.
     await tx`UPDATE batch_items bi SET status='skipped', reason='in_batch', updated_at=now()
       WHERE bi.batch_id=${id} AND bi.status='pending' AND EXISTS (SELECT 1 FROM batch_items o

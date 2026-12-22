@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Play, Plus, Trash2 } from 'lucide-react';
 import { goalStatusSchema } from '@crewfloor/shared';
 import { Button } from '../ui/button';
 import { Field } from '../shell/common';
@@ -9,6 +9,7 @@ import { label } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
 import { MarkdownEditor } from '../ui/markdown-editor';
 import { SelectField } from '../ui/select-field';
+import { RunBacklogDialog } from './run-backlog-dialog';
 
 type Row = Record<string, any>;
 
@@ -16,21 +17,30 @@ type Row = Record<string, any>;
 export function GoalsStrip() {
   const { snapshot } = useWorkspace();
   const [open, setOpen] = useState(false);
+  const [runId, setRunId] = useState<string | null>(null);
   return (
     <section aria-label="Goals" className="goals-strip">
       {snapshot.goals.map((goal) => (
-        <GoalCard key={goal.id} goal={goal} />
+        <GoalCard key={goal.id} goal={goal} onRun={() => setRunId(goal.id)} />
       ))}
       <Button variant="outline" onClick={() => setOpen(true)}>
         <Plus size={14} /> New goal
       </Button>
       <GoalDialog open={open} onClose={() => setOpen(false)} />
+      <RunBacklogDialog
+        // Remount per goal, so the dialog starts in its project.
+        key={runId}
+        open={!!runId}
+        goal={snapshot.goals.find((g) => g.id === runId)}
+        onClose={() => setRunId(null)}
+      />
     </section>
   );
 }
 
-function GoalCard({ goal }: { goal: Row }) {
-  const { act, request } = useWorkspace();
+function GoalCard({ goal, onRun }: { goal: Row; onRun: () => void }) {
+  const { act, request, snapshot } = useWorkspace();
+  const project = snapshot.projects.find((p) => p.id === goal.projectId);
   const percent = goal.taskCount ? Math.round((goal.doneCount / goal.taskCount) * 100) : 0;
   return (
     <article className="goal-card" aria-label={`Goal ${goal.title}`}>
@@ -40,6 +50,7 @@ function GoalCard({ goal }: { goal: Row }) {
           {goal.doneCount}/{goal.taskCount}
         </span>{' '}
         tasks done{goal.targetDate ? ` · due ${goal.targetDate}` : ''}
+        {project ? ` · ${project.name}` : ''}
       </p>
       <div
         role="meter"
@@ -68,6 +79,17 @@ function GoalCard({ goal }: { goal: Row }) {
             </option>
           ))}
         </SelectField>
+        {goal.status === 'active' && goal.doneCount < goal.taskCount && (
+          <Button
+            size="sm"
+            variant="outline"
+            aria-label={`Run goal ${goal.title}`}
+            title="Run its open tasks through a workflow"
+            onClick={onRun}
+          >
+            <Play size={12} /> Run goal
+          </Button>
+        )}
         <Button
           size="icon"
           variant="ghost"
@@ -82,7 +104,7 @@ function GoalCard({ goal }: { goal: Row }) {
 }
 
 function GoalDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { request } = useWorkspace();
+  const { request, snapshot, selectedProject } = useWorkspace();
   return (
     <FormDialog
       open={open}
@@ -93,6 +115,7 @@ function GoalDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
           title: form.get('title'),
           description: form.get('description'),
           targetDate: form.get('targetDate') || null,
+          projectId: form.get('projectId') || undefined,
         })
       }
     >
@@ -106,6 +129,22 @@ function GoalDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
           placeholder="Agents see this with their task."
         />
       </Field>
+      {snapshot.projects.length > 0 && (
+        <Field label="Project" hint="The goal’s tasks run here.">
+          <SelectField
+            name="projectId"
+            aria-label="Project"
+            defaultValue={selectedProject ?? snapshot.projects[0].id}
+            required
+          >
+            {snapshot.projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </SelectField>
+        </Field>
+      )}
       <Field label="Target date">
         <input name="targetDate" type="date" />
       </Field>
