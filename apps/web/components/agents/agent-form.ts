@@ -1,13 +1,13 @@
 import {
   agentTemplates,
+  firstConnection,
   permissionsFor,
-  runtimeCatalog,
   runtimeDefaults,
+  templateAgent,
   type AgentInput,
   type AgentTemplateKey,
-  type CommandRules,
-  type PermissionDefaults,
   type Runtime,
+  type TemplateContext,
 } from '@crewfloor/shared';
 import type { ApiIssue } from '../../lib/api';
 
@@ -16,16 +16,7 @@ export type AgentForm = Omit<AgentInput, 'budgetMonthlyUsd' | 'runCapUsd'> & {
   budgetMonthlyUsd: string;
   runCapUsd: string;
 };
-export type FormContext = {
-  departments: { id: string; name: string }[];
-  skills: { id: string; slug: string }[];
-  connections: { id: string; kind: string }[];
-  mcpServers: { id: string; name: string }[];
-  /** Saved in Settings → Policies; missing runtimes use the built-in defaults. */
-  permissionDefaults?: PermissionDefaults;
-  /** #26: saved in Settings → Policies; new agents start with them. */
-  commandRuleDefaults?: CommandRules;
-};
+export type FormContext = TemplateContext;
 
 const money = (value: number | null) => (value === null ? '' : String(value));
 const amount = (value: string) => (value.trim() === '' ? null : Number(value));
@@ -80,11 +71,6 @@ export function changedFields(form: AgentForm, initial: AgentForm): Partial<Agen
   );
 }
 
-export function firstConnection(runtime: Runtime, connections: FormContext['connections']) {
-  const kinds: string[] = runtimeCatalog[runtime].connections;
-  return connections.find((c) => kinds.includes(c.kind))?.id ?? null;
-}
-
 export function applyRuntime(
   form: AgentForm,
   runtime: Runtime,
@@ -106,34 +92,15 @@ export function applyRuntime(
 /** A new agent from a template; `missing*` count template skills and MCP servers not set up here. */
 export function templateForm(key: AgentTemplateKey, name: string, ctx: FormContext) {
   const template = agentTemplates[key];
-  const skillIds = template.skillSlugs
-    .map((slug) => ctx.skills.find((s) => s.slug === slug)?.id)
-    .filter((id): id is string => !!id);
-  const mcpGrants = template.mcpServers
-    .map((server) => ctx.mcpServers.find((m) => m.name === server)?.id)
-    .filter((id): id is string => !!id)
-    .map((serverId) => ({ serverId, tools: null }));
   const form: AgentForm = {
-    ...template.fields,
-    name,
-    departmentId: ctx.departments.find((d) => d.name === template.department)?.id ?? null,
-    reportsTo: null,
-    connectionId: firstConnection(template.fields.runtime, ctx.connections),
-    permissions: permissionsFor(template.fields.runtime, ctx.permissionDefaults),
-    commandRules: ctx.commandRuleDefaults ?? template.fields.commandRules,
-    skillIds,
-    skillPins: {},
-    mcpGrants,
-    pluginIds: [],
-    disabledPluginIds: [],
-    disabledSkillIds: [],
+    ...templateAgent(key, name, ctx),
     budgetMonthlyUsd: '',
     runCapUsd: '',
   };
   return {
     form,
-    missingSkills: template.skillSlugs.length - skillIds.length,
-    missingMcp: template.mcpServers.length - mcpGrants.length,
+    missingSkills: template.skillSlugs.length - form.skillIds.length,
+    missingMcp: template.mcpServers.length - form.mcpGrants.length,
   };
 }
 
