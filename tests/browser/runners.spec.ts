@@ -39,6 +39,7 @@ test('add a runner, see it listed and in the project dialog, revoke it (#67)', a
     // A second live runner makes the project dialog offer a runner.
     await page.goto('/settings/projects');
     await page.getByRole('button', { name: 'Add project' }).click();
+    await page.getByRole('dialog').getByRole('tab', { name: 'Existing folder' }).click();
     await expect(page.getByRole('dialog').getByLabel('Runner')).toBeVisible();
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
 

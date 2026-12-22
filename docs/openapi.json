@@ -1445,6 +1445,116 @@
         }
       }
     },
+    "/projects/new": {
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Start a project from nothing: the runner makes its folder, `achieve` its first goal",
+        "operationId": "postProjectsNew",
+        "x-required-role": "admin",
+        "x-token-scope": "never",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "achieve": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 5000
+                  },
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "runnerId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/projects/{id}/create-folder": {
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Ask the runner again to make a new project's folder",
+        "operationId": "postProjectsIdCreateFolder",
+        "x-required-role": "admin",
+        "x-token-scope": "never",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/projects/{id}": {
       "patch": {
         "tags": [
@@ -1529,6 +1639,9 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "runInPlace": {
+                    "type": "boolean"
                   },
                   "setupCommand": {
                     "anyOf": [

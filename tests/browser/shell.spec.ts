@@ -398,6 +398,6 @@ test('the Project switcher filters by typing, picks with the keyboard and persis
   // The top bar must not clip the list: toBeVisible ignores clipping, toBeInViewport does not.
   await expect(page.getByRole('option', { name: `Alpha ${suffix}` })).toBeInViewport();
   await page.getByRole('option', { name: 'Add project', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Connect a project' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Add a project' })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('am-selected-project'))).toBe(alpha.id);
 });

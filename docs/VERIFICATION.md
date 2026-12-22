@@ -6,6 +6,11 @@ Approved architecture: Docker web/API/worker/PostgreSQL plus a native Node host 
 
 Events and commands use durable IDs. Runtime status, observation freshness and task status are separate. Each Git run uses an isolated branch/worktree. Completed execution requests human task review.
 
+## New project from scratch, part 1 (#158) — 2026-12-22
+
+- Automated: `tests/new-project.test.ts` (folder names, path rules, the two files, repeated command, refusals for existing folders, symlinks, missing parents and repositories; skill copies replaced or kept; a repository without a commit; in-place runs and their diff; the one-writer rule), `tests/new-project-integration.test.ts` (real API with a played runner: goal, refusal until ready, failure, retry, removal, foreign answers, duplicate path, `folder_busy`), `tests/browser/new-project.spec.ts`.
+- Not yet done: a run by a real agent in a new project.
+
 ## Review and verification — 2026-09-14
 
 ### Non-paid release follow-up

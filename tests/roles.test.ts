@@ -120,6 +120,8 @@ const expected: Record<string, Role | 'public'> = {
   'POST /task-sources/preview': 'admin',
   'POST /task-imports': 'admin',
   'POST /projects': 'admin',
+  'POST /projects/new': 'admin',
+  'POST /projects/:id/create-folder': 'admin',
   'PATCH /projects/:id': 'admin',
   'POST /projects/:id/archive': 'admin',
   'POST /projects/:id/unarchive': 'admin',

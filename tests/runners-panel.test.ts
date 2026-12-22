@@ -20,6 +20,7 @@ const runner = (over: Partial<Runner>): Runner => ({
   projectCount: 0,
   protocolVersion: null,
   providers: {},
+  projectRoots: [],
   ...over,
 });
 

@@ -138,13 +138,16 @@ Three terms help distinguish what you see:
 ### 1. Add a project
 
 1. Open **Settings** and select **Add project**.
-2. Enter a **Project name** you will recognize.
-3. Enter the existing folder's **Absolute path**, such as `/Users/you/Projects/my-app`.
-4. Select **Save**.
+2. To start something new, stay on **New project**: enter a **Project name** and, if you like, **What do you want to achieve?**. Any kind of work fits: software, research, marketing. Then select **Create project**.
+3. To use a folder you already have, choose **Existing folder**, enter a **Project name** and the folder's **Absolute path**, such as `/Users/you/Projects/my-app`, and select **Save**.
 
-The runner validates the folder against `PROJECT_ROOTS` before execution. Adding a project registers its location; it does not create or clone a repository.
+**A new project** (#158) gets a folder named after it in the first `PROJECT_ROOTS` entry; the dialog shows the path, and **Advanced** lets you change it (and the runner, when you have more than one). The runner makes the folder with two files: `AGENTS.md` with the name and what you want to achieve, and `CLAUDE.md`, which points Claude to it. Nothing else is added: agents, permissions and skills stay in Crewfloor, and `.claude/skills` or `.agents/skills` appears only when a run uses a library skill. What you want to achieve also becomes the project's first goal on **Tasks**. The row in **Settings → Projects** says **Making its folder…** until the runner is done. If it says **Failed**, the reason is below the path (for example, the folder already exists; Crewfloor never writes to a folder it did not make): fix it and select **Retry**, or select **Remove**. Runs are refused until the folder is there.
 
-For a Git project, ensure the repository has at least one commit. Each new run starts in a separate **worktree**, a working copy attached to the same repository. The default starting point is committed `HEAD`; uncommitted changes in your original checkout are not included. For a non-Git folder, work happens directly in that folder, with one writing run at a time.
+Runs of a new project work in its folder, one at a time; another run waits with "Waiting for the project folder". That stays so when an agent sets up Git in it, and runs then show a diff of what changed since they started. A remote repository is not needed. When you want runs side by side, or pull requests, connect a remote and turn on **Separate worktree per run** in the project's settings: each run then works on its own branch, which has to be merged. To check it works: create a project, wait for its **Settings** button, and launch a run that writes a file; the file is in the project's folder.
+
+For an existing folder, the runner checks the path against `PROJECT_ROOTS` before execution. Adding it registers its location; it does not create or clone a repository.
+
+In an existing Git project with at least one commit, each new run starts in a separate **worktree**, a working copy attached to the same repository. The default starting point is committed `HEAD`; uncommitted changes in your original checkout are not included. For a non-Git folder, or a repository without a commit, work happens directly in that folder, with one writing run at a time. **Separate worktree per run** in the project's settings switches a Git project between the two.
 
 A new worktree has no installed dependencies or build output. To prepare it, open the project in **Settings → Projects** and enter a **Setup command**, for example `pnpm install --frozen-lockfile && pnpm build`. The host runner runs it with your shell in each new worktree before the agent starts (not when a run continues in its worktree), without Crewfloor's own secrets in its environment, for up to 15 minutes. Its output tail shows in the run's timeline; a failure fails the run with that output. Empty the field to turn it off.
 
