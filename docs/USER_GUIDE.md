@@ -833,6 +833,14 @@ Editing a source's site, project, labels, statuses or mapping starts a fresh imp
 
 Crewfloor can import the tasks of one Asana project and keep them in step.
 
+**With OAuth (#9):** connect your own Asana app instead of pasting a token. Crewfloor then acts as the person who signs in, and the runner renews the sign-in by itself.
+
+- In Asana's developer console, create an app. Under **OAuth**, add the redirect URL `<WEB_ORIGIN>/api/v1/oauth/callback/asana` and allow these scopes: `tasks:read`, `tasks:write`, `stories:read`, `stories:write`, `projects:read`, `tags:read`, `tags:write`, `workspaces:read`, `workspaces.typeahead:read`, `users:read`.
+- Put its client ID and secret in the host `.env` as `ASANA_OAUTH_CLIENT_ID` and `ASANA_OAUTH_CLIENT_SECRET`, and restart the runner.
+- In **Settings → Connections**, click **Connect with Asana** and approve. Then add the tracker (step 3 below). **Reconnect** and **Remove** work as for [Linear](#import-linear-issues).
+
+**With a personal access token:**
+
 1. In Asana → **Settings → Apps → Developer apps** (developer console), create a personal access token for the account Crewfloor should act as. Add `ASANA_ACCESS_TOKEN=<token>` to the host `.env` and restart the runner (`pnpm runner`).
 2. In **Settings → Connections**, add a connection of kind **Asana personal access token (tasks read/write)** with the environment variable name `ASANA_ACCESS_TOKEN`.
 3. In **Settings → Trackers**, select **Add tracker** ([the five steps](#import-github-issues)) and choose Asana:
@@ -849,6 +857,14 @@ Editing a source's project, section, tag or mapping starts a fresh import; tasks
 ## Import Notion pages
 
 Crewfloor can import the pages of one Notion database and keep them in step.
+
+**With OAuth (#9):** connect your own public Notion integration instead of pasting a token.
+
+- In Notion's integration settings, create a **public** integration with the read, update and comment capabilities and the redirect URI `<WEB_ORIGIN>/api/v1/oauth/callback/notion`.
+- Put its client ID and secret in the host `.env` as `NOTION_OAUTH_CLIENT_ID` and `NOTION_OAUTH_CLIENT_SECRET`, and restart the runner.
+- In **Settings → Connections**, click **Connect with Notion** and pick the pages to share; include the database you want to import. Then add the tracker (step 4 below). To share another database later, use **Reconnect** or the database's **••• → Connections**.
+
+**With an internal integration token:**
 
 1. In Notion → **Settings → Connections → Develop or manage integrations**, create an internal integration with the read, update and comment capabilities. Add `NOTION_API_TOKEN=<token>` to the host `.env` and restart the runner (`pnpm runner`).
 2. Open the database, then **••• → Connections** and add your integration. Without this Notion answers 404.

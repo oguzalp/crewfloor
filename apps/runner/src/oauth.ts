@@ -14,7 +14,8 @@ import {
 } from '@crewfloor/shared';
 import { openCarrier, resolveSecret, runnerConfig } from './config.js';
 import { runnerKey } from './runner-key.js';
-import { clientOf, providers, type TokenReply } from './oauth-providers.js';
+import { clientOf, type TokenReply } from './oauth-client.js';
+import { providers } from './oauth-providers.js';
 
 const ATTEMPT_TTL_MS = 15 * 60_000;
 /** A token this close to its end is refreshed before it is used. */
@@ -60,15 +61,20 @@ export async function startOauth(command: {
     const verifier = randomBytes(48).toString('base64url');
     await writePrivate(`attempt-${attemptId}`, JSON.stringify({ verifier, at: Date.now() }));
     const url = new URL(OAUTH_PROVIDERS[provider].authorizeUrl);
-    url.search = new URLSearchParams({
+    const { pkce, authorizeParams } = providers[provider];
+    const query = new URLSearchParams({
       client_id: client.id,
       redirect_uri: command.redirectUri,
       response_type: 'code',
       state,
-      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
-      code_challenge_method: 'S256',
-      ...providers[provider].authorizeParams,
-    }).toString();
+      ...(pkce && {
+        code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+        code_challenge_method: 'S256',
+      }),
+      ...authorizeParams,
+    });
+    // Asana documents %20 between scopes, not the `+` of a form.
+    url.search = query.toString().replaceAll('+', '%20');
     return { authorizeUrl: url.toString(), state };
   } catch (e) {
     return failure(e);
@@ -120,12 +126,12 @@ export async function exchangeOauth(
         grant_type: 'authorization_code',
         code: command.code,
         redirect_uri: command.redirectUri,
-        code_verifier: attempt.verifier,
+        ...(adapter.pkce && { code_verifier: attempt.verifier }),
       },
       request,
     );
     const tokens = stored(command.provider, randomUUID(), reply);
-    const accountLabel = await adapter.account(tokens.accessToken, request);
+    const accountLabel = await adapter.account(reply, request);
     return { ...(await seal(tokens)), accountLabel };
   } catch (e) {
     return failure(e);

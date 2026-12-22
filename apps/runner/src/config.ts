@@ -73,8 +73,10 @@ export const controlPlaneSecrets = [
   'CREWFLOOR_TOKEN',
   // The private key that opens sealed connections (#219).
   'CREWFLOOR_RUNNER_KEY',
-  // The secret of your own OAuth app (#9): only the runner's token calls use it.
+  // The secrets of your own OAuth apps (#9): only the runner's token calls use them.
   'LINEAR_OAUTH_CLIENT_SECRET',
+  'ASANA_OAUTH_CLIENT_SECRET',
+  'NOTION_OAUTH_CLIENT_SECRET',
 ];
 
 /**

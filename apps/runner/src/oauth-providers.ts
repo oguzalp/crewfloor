@@ -1,105 +1,21 @@
 import { z } from 'zod';
-import { OAUTH_PROVIDERS, type OauthProvider } from '@crewfloor/shared';
+import type { OauthProvider } from '@crewfloor/shared';
 import { API as LINEAR_API } from './linear.js';
+import { BASE as NOTION_API } from './notion.js';
+import { post, tokenReply, type OauthAdapter } from './oauth-client.js';
 import { parseReply, safeJson, send } from './tracker-http.js';
 
-export type TokenReply = {
-  accessToken: string;
-  refreshToken: string | null;
-  /** Seconds; null = no expiry given. */
-  expiresIn: number | null;
-  scopes: string | null;
-};
-type Adapter = {
-  /** Scopes and provider extras of the authorize URL. */
-  authorizeParams: Record<string, string>;
-  token: (params: Record<string, string>, request: typeof fetch) => Promise<TokenReply>;
-  /** What the tracker adapter puts where a pasted key goes. */
-  secret: (accessToken: string) => string;
-  account: (accessToken: string, request: typeof fetch) => Promise<string | null>;
-  revoke: (
-    tokens: { accessToken: string; refreshToken: string | null },
-    request: typeof fetch,
-  ) => Promise<void>;
-};
-
-/** Your own OAuth app, from the runner's `.env`; null = not set up on this host. */
-export function clientOf(provider: OauthProvider) {
-  const prefix = `${provider.toUpperCase()}_OAUTH_CLIENT`;
-  const id = process.env[`${prefix}_ID`];
-  const secret = process.env[`${prefix}_SECRET`];
-  return id && secret ? { id, secret } : null;
-}
-
-const tokenSchema = z.object({
-  access_token: z.string().min(1),
-  refresh_token: z.string().nullish(),
-  expires_in: z.number().nullish(),
-  scope: z.union([z.string(), z.array(z.string())]).nullish(),
-});
-
-/** One form post to a token or revoke endpoint; errors never hold a token or the client secret. */
-async function form(
-  provider: OauthProvider,
-  url: string,
-  params: Record<string, string>,
-  what: string,
-  request: typeof fetch,
-) {
-  const { label } = OAUTH_PROVIDERS[provider];
-  const client = clientOf(provider);
-  if (!client) throw new Error(`No ${label} OAuth app on this host`);
-  const response = await send(
-    label,
-    request,
-    url,
-    {
-      method: 'POST',
-      redirect: 'manual',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        Accept: 'application/json',
-        'User-Agent': 'crewfloor',
-      },
-      body: new URLSearchParams({
-        ...params,
-        client_id: client.id,
-        client_secret: client.secret,
-      }).toString(),
-    },
-    what,
-  );
-  const json = safeJson(await response.text().catch(() => ''));
-  if (response.ok) return json;
-  // Only the standard error code is shown (RFC 6749 §5.2), never the provider's text.
-  const code = z.object({ error: z.string().regex(/^[a-z_]{1,60}$/) }).safeParse(json).data?.error;
-  if (code === 'invalid_grant')
-    throw new Error(`${label} no longer accepts this sign-in: reconnect it in Settings`);
-  throw new Error(`${label} ${what} failed: HTTP ${response.status}${code ? ` ${code}` : ''}`);
-}
-
-const linear: Adapter = {
+const linear: OauthAdapter = {
+  pkce: true,
   // `actor=app`: status changes and comments show as the app, not as the person who connected.
   authorizeParams: { scope: 'read,write', actor: 'app', prompt: 'consent' },
   async token(params, request) {
-    const json = await form(
-      'linear',
-      'https://api.linear.app/oauth/token',
-      params,
-      'sign-in',
-      request,
-    );
-    const reply = parseReply('Linear', tokenSchema, json, 'token');
-    return {
-      accessToken: reply.access_token,
-      refreshToken: reply.refresh_token ?? null,
-      expiresIn: reply.expires_in ?? null,
-      scopes: Array.isArray(reply.scope) ? reply.scope.join(' ') : (reply.scope ?? null),
-    };
+    const url = 'https://api.linear.app/oauth/token';
+    return tokenReply('linear', await post('linear', url, params, 'sign-in', request));
   },
   // Personal keys go without `Bearer`, OAuth tokens with it.
   secret: (accessToken) => `Bearer ${accessToken}`,
-  async account(accessToken, request) {
+  async account({ accessToken }, request) {
     const response = await send(
       'Linear',
       request,
@@ -134,7 +50,7 @@ const linear: Adapter = {
   },
 };
 const revokeLinear = (token: string, hint: string, request: typeof fetch) =>
-  form(
+  post(
     'linear',
     'https://api.linear.app/oauth/revoke',
     { token, token_type_hint: hint },
@@ -142,4 +58,56 @@ const revokeLinear = (token: string, hint: string, request: typeof fetch) =>
     request,
   );
 
-export const providers: Record<OauthProvider, Adapter> = { linear };
+/** Every call the Asana adapter makes; the app in Asana's developer console must allow them too. */
+const ASANA_SCOPES = [
+  'tasks:read',
+  'tasks:write',
+  'stories:read',
+  'stories:write',
+  'projects:read',
+  'tags:read',
+  'tags:write',
+  'workspaces:read',
+  'workspaces.typeahead:read',
+  'users:read',
+].join(' ');
+const asana: OauthAdapter = {
+  pkce: true,
+  authorizeParams: { scope: ASANA_SCOPES },
+  async token(params, request) {
+    const url = 'https://app.asana.com/-/oauth_token';
+    const json = await post('asana', url, params, 'sign-in', request);
+    const who = z.object({ data: z.object({ name: z.string() }) }).safeParse(json).data;
+    // The reply names no scopes: Asana grants what was asked for or refuses the sign-in.
+    return { ...tokenReply('asana', json, who?.data.name), scopes: ASANA_SCOPES };
+  },
+  secret: (accessToken) => accessToken,
+  account: async (reply) => reply.account,
+  async revoke({ refreshToken }, request) {
+    // Asana takes only the refresh token and ends its access tokens with it.
+    if (!refreshToken) return;
+    const url = 'https://app.asana.com/-/oauth_revoke';
+    await post('asana', url, { token: refreshToken }, 'revoke', request);
+  },
+};
+
+// The OAuth endpoints exist only in newer API versions than the one the tracker adapter pins.
+const NOTION_BASIC = { headers: { 'Notion-Version': '2026-03-11' } };
+const notion: OauthAdapter = {
+  pkce: false,
+  authorizeParams: { owner: 'user' },
+  async token(params, request) {
+    const url = `${NOTION_API}/oauth/token`;
+    const json = await post('notion', url, params, 'sign-in', request, NOTION_BASIC);
+    const who = z.object({ workspace_name: z.string().nullish() }).safeParse(json).data;
+    return tokenReply('notion', json, who?.workspace_name);
+  },
+  secret: (accessToken) => accessToken,
+  account: async (reply) => reply.account,
+  async revoke({ accessToken }, request) {
+    const url = `${NOTION_API}/oauth/revoke`;
+    await post('notion', url, { token: accessToken }, 'revoke', request, NOTION_BASIC);
+  },
+};
+
+export const providers: Record<OauthProvider, OauthAdapter> = { linear, asana, notion };
