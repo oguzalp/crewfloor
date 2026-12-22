@@ -8,7 +8,7 @@ import {
   type TrackerQuery,
   type TrackerQueryResult,
 } from '@crewfloor/shared';
-import { resolveSecret } from './config.js';
+import { connectionSecret } from './oauth.js';
 import { appRepositories, githubToken, ISSUES_PERMISSIONS } from './github-app.js';
 import { notionTaskSource } from './notion.js';
 import { taskSourceFactories } from './task-sources.js';
@@ -114,7 +114,7 @@ export async function runTrackerQuery(
   try {
     const { connection, query } = trackerQueryCommandSchema.parse(raw);
     if (connection.kind === 'github_app') return await appQuery(connection, query, request);
-    secret = resolveSecret(connection);
+    secret = await connectionSecret(connection, request);
     return await answer(query, secret, request);
   } catch (e) {
     let message = e instanceof Error ? e.message : String(e);

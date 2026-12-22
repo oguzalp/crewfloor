@@ -16,6 +16,7 @@ const expected: Record<string, Role | 'public'> = {
   // Tracker webhooks (#68): the signature over the raw body is the credential.
   'POST /hooks/:sourceId': 'public',
   'GET /github-app/callback': 'public',
+  'GET /oauth/callback/:provider': 'public',
   'POST /auth/logout': 'viewer',
   'POST /auth/password': 'viewer',
   'GET /auth/sessions': 'viewer',
@@ -74,6 +75,8 @@ const expected: Record<string, Role | 'public'> = {
   'DELETE /connections/:id': 'admin',
   'POST /connections/:id/test': 'admin',
   'POST /github-app/setup': 'admin',
+  'POST /oauth/:provider/start': 'admin',
+  'GET /oauth/attempts/:id': 'admin',
   'GET /github-app/setup': 'viewer',
   'GET /model-catalog': 'viewer',
   'POST /model-catalog/refresh': 'admin',

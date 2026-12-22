@@ -1,0 +1,224 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { z } from 'zod';
+import {
+  OAUTH_PROVIDERS,
+  oauthProviderSchema,
+  sealSecret,
+  type CredentialCarrier,
+  type OauthExchangeResult,
+  type OauthProvider,
+  type OauthStartResult,
+  type OauthTokens,
+} from '@crewfloor/shared';
+import { openCarrier, resolveSecret, runnerConfig } from './config.js';
+import { runnerKey } from './runner-key.js';
+import { clientOf, providers, type TokenReply } from './oauth-providers.js';
+
+const ATTEMPT_TTL_MS = 15 * 60_000;
+/** A token this close to its end is refreshed before it is used. */
+const MARGIN_MS = 5 * 60_000;
+
+const storedSchema = z.object({
+  provider: oauthProviderSchema,
+  grantId: z.guid(),
+  accessToken: z.string(),
+  refreshToken: z.string().nullable(),
+  // Milliseconds; null = the provider gave no expiry.
+  expiresAt: z.number().nullable(),
+  scopes: z.string(),
+});
+type Stored = z.infer<typeof storedSchema>;
+
+const dir = () => path.join(runnerConfig.state, 'oauth');
+async function writePrivate(name: string, content: string) {
+  await fs.mkdir(dir(), { recursive: true, mode: 0o700 });
+  await fs.writeFile(path.join(dir(), name), content, { mode: 0o600 });
+}
+const read = (name: string) => fs.readFile(path.join(dir(), name), 'utf8').catch(() => null);
+const drop = (name: string) => fs.rm(path.join(dir(), name), { force: true });
+const failure = (e: unknown) => ({
+  error: (e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 500),
+});
+
+/** The providers whose OAuth app is set up on this host; reported in every heartbeat. */
+export const configuredOauth = () =>
+  oauthProviderSchema.options.filter((provider) => clientOf(provider) !== null);
+
+/** #9: the sign-in's authorize URL. Its PKCE verifier stays in a private file on this host. */
+export async function startOauth(command: {
+  attemptId: string;
+  provider: OauthProvider;
+  redirectUri: string;
+}): Promise<OauthStartResult> {
+  try {
+    const { provider, attemptId } = command;
+    const client = clientOf(provider);
+    if (!client) throw new Error(`No ${OAUTH_PROVIDERS[provider].label} OAuth app on this host`);
+    const state = randomBytes(32).toString('base64url');
+    const verifier = randomBytes(48).toString('base64url');
+    await writePrivate(`attempt-${attemptId}`, JSON.stringify({ verifier, at: Date.now() }));
+    const url = new URL(OAUTH_PROVIDERS[provider].authorizeUrl);
+    url.search = new URLSearchParams({
+      client_id: client.id,
+      redirect_uri: command.redirectUri,
+      response_type: 'code',
+      state,
+      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+      code_challenge_method: 'S256',
+      ...providers[provider].authorizeParams,
+    }).toString();
+    return { authorizeUrl: url.toString(), state };
+  } catch (e) {
+    return failure(e);
+  }
+}
+
+const stored = (
+  provider: OauthProvider,
+  grantId: string,
+  reply: TokenReply,
+  before?: Stored,
+): Stored => ({
+  provider,
+  grantId,
+  accessToken: reply.accessToken,
+  // A provider that does not rotate sends no new refresh token: the old one stays good.
+  refreshToken: reply.refreshToken ?? before?.refreshToken ?? null,
+  expiresAt: reply.expiresIn === null ? null : Date.now() + reply.expiresIn * 1000,
+  scopes: reply.scopes ?? before?.scopes ?? '',
+});
+async function seal(tokens: Stored): Promise<OauthTokens> {
+  const { keyId, publicKey } = runnerKey();
+  return {
+    grantId: tokens.grantId,
+    sealed: await sealSecret(JSON.stringify(tokens), { keyId, publicKey }),
+    keyId,
+    expiresAt: tokens.expiresAt === null ? null : new Date(tokens.expiresAt).toISOString(),
+    scopes: tokens.scopes,
+  };
+}
+
+/** #9: turns the callback's one-time code into sealed tokens and the account they belong to. */
+export async function exchangeOauth(
+  command: { attemptId: string; provider: OauthProvider; redirectUri: string; code: string },
+  request: typeof fetch = fetch,
+): Promise<OauthExchangeResult> {
+  const file = `attempt-${command.attemptId}`;
+  try {
+    const attempt = JSON.parse((await read(file)) ?? 'null') as {
+      verifier: string;
+      at: number;
+    } | null;
+    await drop(file);
+    if (!attempt || Date.now() - attempt.at > ATTEMPT_TTL_MS)
+      throw new Error('This sign-in expired or was already used; connect again');
+    const adapter = providers[command.provider];
+    const reply = await adapter.token(
+      {
+        grant_type: 'authorization_code',
+        code: command.code,
+        redirect_uri: command.redirectUri,
+        code_verifier: attempt.verifier,
+      },
+      request,
+    );
+    const tokens = stored(command.provider, randomUUID(), reply);
+    const accountLabel = await adapter.account(tokens.accessToken, request);
+    return { ...(await seal(tokens)), accountLabel };
+  } catch (e) {
+    return failure(e);
+  }
+}
+
+/** Posts refreshed tokens to the API; set once by the runner's main loop. */
+let save: (tokens: OauthTokens) => Promise<unknown> = async () => undefined;
+export const saveOauthTokensWith = (fn: typeof save) => {
+  save = fn;
+};
+
+// Commands carry the tokens as they were when queued, so the newest per grant is kept here.
+const newest = new Map<string, Stored>();
+const refreshing = new Map<string, Promise<Stored>>();
+const later = (a: Stored, b: Stored | null | undefined) =>
+  b && (b.expiresAt ?? 0) > (a.expiresAt ?? 0) ? b : a;
+/** Tests only: forgets the tokens held in memory, as a restart does. */
+export const forgetOauthTokens = () => newest.clear();
+
+/** Kept on disk until the API has them: a lost rotated refresh token would end the connection. */
+async function persist(tokens: OauthTokens) {
+  const file = `grant-${tokens.grantId}`;
+  await writePrivate(file, JSON.stringify(tokens));
+  await save(tokens).then(
+    () => drop(file),
+    () => undefined,
+  );
+}
+
+async function latest(carrier: CredentialCarrier): Promise<Stored> {
+  const queued = storedSchema.parse(JSON.parse(openCarrier(carrier)));
+  await refreshing.get(queued.grantId)?.catch(() => undefined);
+  const file = await read(`grant-${queued.grantId}`);
+  let tokens = later(queued, newest.get(queued.grantId));
+  if (file) {
+    const unsaved = JSON.parse(file) as OauthTokens;
+    const opened = openCarrier({ ...carrier, sealed: unsaved.sealed, keyId: unsaved.keyId });
+    tokens = later(tokens, storedSchema.parse(JSON.parse(opened)));
+    await persist(await seal(tokens));
+  }
+  tokens = later(tokens, newest.get(queued.grantId));
+  newest.set(queued.grantId, tokens);
+  return tokens;
+}
+
+async function refresh(tokens: Stored, name: string, request: typeof fetch): Promise<Stored> {
+  if (!tokens.refreshToken)
+    throw new Error(`Connection "${name}" expired: reconnect it in Settings › Connections`);
+  const reply = await providers[tokens.provider].token(
+    { grant_type: 'refresh_token', refresh_token: tokens.refreshToken },
+    request,
+  );
+  const next = stored(tokens.provider, tokens.grantId, reply, tokens);
+  newest.set(next.grantId, next);
+  await persist(await seal(next));
+  return next;
+}
+
+/** One refresh at a time per grant: a rotated refresh token works only once. */
+function refreshOnce(tokens: Stored, name: string, request: typeof fetch) {
+  const running = refreshing.get(tokens.grantId);
+  if (running) return running;
+  const started = refresh(tokens, name, request).finally(() => refreshing.delete(tokens.grantId));
+  refreshing.set(tokens.grantId, started);
+  return started;
+}
+
+/**
+ * The secret a tracker call sends: the pasted or host key, or for an OAuth connection its access
+ * token in the form the tracker's adapter expects, refreshed first when it is about to expire.
+ */
+export async function connectionSecret(
+  carrier: CredentialCarrier,
+  request: typeof fetch = fetch,
+): Promise<string> {
+  if (carrier.credentialSource !== 'oauth') return resolveSecret(carrier);
+  let tokens = await latest(carrier);
+  const now = Date.now();
+  if (tokens.expiresAt !== null && tokens.expiresAt - MARGIN_MS < now)
+    try {
+      tokens = await refreshOnce(tokens, carrier.name, request);
+    } catch (e) {
+      // Still valid for a moment: use it, the next call tries again.
+      if (tokens.expiresAt === null || tokens.expiresAt <= now) throw e;
+    }
+  return providers[tokens.provider].secret(tokens.accessToken);
+}
+
+/** Ends the authorization at the provider when its connection is removed. */
+export async function revokeOauth(carrier: CredentialCarrier, request: typeof fetch = fetch) {
+  const tokens = await latest(carrier);
+  newest.delete(tokens.grantId);
+  await drop(`grant-${tokens.grantId}`);
+  await providers[tokens.provider].revoke(tokens, request);
+}

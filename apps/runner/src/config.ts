@@ -73,6 +73,8 @@ export const controlPlaneSecrets = [
   'CREWFLOOR_TOKEN',
   // The private key that opens sealed connections (#219).
   'CREWFLOOR_RUNNER_KEY',
+  // The secret of your own OAuth app (#9): only the runner's token calls use it.
+  'LINEAR_OAUTH_CLIENT_SECRET',
 ];
 
 /**
@@ -81,6 +83,14 @@ export const controlPlaneSecrets = [
  * never the value.
  */
 export function resolveSecret(connection: CredentialCarrier, key?: RunnerKey) {
+  // Its content is a token set, not a key: connectionSecret() (oauth.ts) reads and refreshes it.
+  if (connection.credentialSource === 'oauth')
+    throw new Error(`Connection "${connection.name}" is an OAuth sign-in, not a key`);
+  return openCarrier(connection, key);
+}
+
+/** The carrier's raw content, whatever its source. */
+export function openCarrier(connection: CredentialCarrier, key?: RunnerKey) {
   if (connection.sealed) {
     // Outside the try: an unreadable key file is its own error, not "re-enter the key".
     const opener = key ?? runnerKey();
@@ -99,10 +109,6 @@ export function resolveSecret(connection: CredentialCarrier, key?: RunnerKey) {
   return value;
 }
 
-/**
- * Do not give provider child processes the application's control-plane secrets. An API-key
- * connection is resolved on this host here, so its value never leaves this machine.
- */
 /** #8b: applies a run's own variables (the App token, the bot identity) over the child env. */
 export function withRunEnv(env: NodeJS.ProcessEnv, input: Pick<RunInput, 'runEnv'>) {
   for (const [key, value] of Object.entries(input.runEnv ?? {}))
@@ -111,6 +117,10 @@ export function withRunEnv(env: NodeJS.ProcessEnv, input: Pick<RunInput, 'runEnv
   return env;
 }
 
+/**
+ * Do not give provider child processes the application's control-plane secrets. An API-key
+ * connection is resolved on this host here, so its value never leaves this machine.
+ */
 export function providerEnvironment(
   provider: 'codex' | 'claude',
   connection?: RunInput['connection'],

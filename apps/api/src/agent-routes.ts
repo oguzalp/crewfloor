@@ -83,6 +83,16 @@ agentRoutes.patch('/connections/:id', async (req, res) => {
   const connectionId = id(req.params.id);
   const [current] = await db.select().from(s.connections).where(eq(s.connections.id, connectionId));
   if (!current) throw new NotFoundError('Connection not found');
+  // #9: only the name of an OAuth connection can change; new tokens come from reconnecting.
+  if (current.credentialSource === 'oauth') {
+    const { name } = z.strictObject({ name: connectionFieldsSchema.shape.name }).parse(req.body);
+    const [renamed] = await db
+      .update(s.connections)
+      .set({ name })
+      .where(eq(s.connections.id, connectionId))
+      .returning(s.connectionView);
+    return void res.json(renamed);
+  }
   const next = connectionSchema.parse({
     ...current,
     ...patchSchema(connectionFieldsSchema).parse(req.body),
@@ -135,8 +145,22 @@ agentRoutes.delete('/connections/:id', async (req, res) => {
     const [row] = await tx
       .delete(s.connections)
       .where(eq(s.connections.id, connectionId))
-      .returning({ id: s.connections.id });
+      .returning();
     if (!row) throw new NotFoundError('Connection not found');
+    // #9: the runner, which alone can read the tokens, ends the authorization at the provider.
+    if (row.credentialSource === 'oauth')
+      await tx.insert(s.commands).values({
+        type: 'oauth.revoke',
+        payload: {
+          connection: {
+            name: row.name,
+            credentialRef: null,
+            sealed: row.sealedSecret,
+            keyId: row.keyId,
+            credentialSource: 'oauth',
+          },
+        },
+      });
   });
   res.json({ ok: true });
 });

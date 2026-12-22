@@ -197,6 +197,7 @@ export async function taskSourceTick() {
               credentialRef: s.connections.credentialRef,
               sealed: s.connections.sealedSecret,
               keyId: s.connections.keyId,
+              credentialSource: s.connections.credentialSource,
             })
             .from(s.connections)
             .where(eq(s.connections.id, source.connectionId))

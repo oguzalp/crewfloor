@@ -1,0 +1,85 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Link2, Loader2 } from 'lucide-react';
+import { OAUTH_PROVIDERS, type OauthAttempt, type OauthProvider } from '@crewfloor/shared';
+import { useWorkspace } from '../shell/workspace';
+
+const POLL_MS = 1000;
+const wait = () => new Promise((r) => setTimeout(r, POLL_MS));
+
+/** #9: "Connect with …": the runner makes the sign-in address, then this tab goes there. */
+export function OauthConnect({
+  provider,
+  connectionId = null,
+}: {
+  provider: OauthProvider;
+  connectionId?: string | null;
+}) {
+  const { act, request } = useWorkspace();
+  const [busy, setBusy] = useState(false);
+  const { label } = OAUTH_PROVIDERS[provider];
+  const connect = async () => {
+    const { id } = (await request(`/oauth/${provider}/start`, { connectionId })) as { id: string };
+    for (let i = 0; i < 30; i++) {
+      const attempt = (await request(`/oauth/attempts/${id}`)) as OauthAttempt;
+      if (attempt.error) throw new Error(attempt.error);
+      if (attempt.authorizeUrl) return window.location.assign(attempt.authorizeUrl);
+      await wait();
+    }
+    throw new Error('The runner did not answer. Is it running?');
+  };
+  return (
+    <button
+      className="text-button"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        void act(connect, `Opening ${label}`).finally(() => setBusy(false));
+      }}
+    >
+      {busy ? <Loader2 size={14} className="spin" /> : <Link2 size={14} />}{' '}
+      {connectionId ? 'Reconnect' : `Connect with ${label}`}
+    </button>
+  );
+}
+
+/** After the provider sends the browser back: the sign-in's progress and its outcome. */
+export function OauthStatus() {
+  const { request } = useWorkspace();
+  const id = useSearchParams().get('oauth');
+  const [attempt, setAttempt] = useState<OauthAttempt | null>(null);
+  useEffect(() => {
+    if (!id || id === 'expired') return;
+    let stop = false;
+    void (async () => {
+      while (!stop) {
+        const next = (await request(`/oauth/attempts/${id}`).catch(
+          () => null,
+        )) as OauthAttempt | null;
+        if (stop) return;
+        setAttempt(next);
+        if (next?.status !== 'exchanging') return;
+        await wait();
+      }
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [id, request]);
+  if (id === 'expired')
+    return (
+      <p className="alert error mx-3" role="alert">
+        The sign-in expired or was already used. Connect again.
+      </p>
+    );
+  if (!id || !attempt) return null;
+  const { label } = OAUTH_PROVIDERS[attempt.provider];
+  return (
+    <p className={`alert mx-3${attempt.status === 'failed' ? ' error' : ''}`} role="status">
+      {attempt.status === 'done'
+        ? `${label} is connected. Pick the connection in a ${label} task source.`
+        : (attempt.error ?? `The runner is finishing the ${label} sign-in…`)}
+    </p>
+  );
+}

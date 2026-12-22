@@ -86,6 +86,7 @@ describe.skipIf(!enabled)('Test connection on PostgreSQL (#219)', () => {
       credentialRef: 'CREWFLOOR_TEST_GITHUB',
       sealed: null,
       keyId: null,
+      credentialSource: 'env',
       baseUrl: null,
       jira: null,
       appId: null,

@@ -38,6 +38,7 @@ connectionTestRoutes.post('/connections/:id/test', async (req, res) => {
     credentialRef: c.credentialRef,
     sealed: c.sealedSecret,
     keyId: c.keyId,
+    credentialSource: c.credentialSource,
     baseUrl: c.baseUrl,
     appId: c.appId,
     jira: jira ? jiraSourceConfigSchema.parse(jira.config) : null,
@@ -84,7 +85,9 @@ connectionTestRoutes.post('/runner/connections/:id/test', async (req, res) => {
       AND m.payload->>'connectionId' = c.id::text
       AND m.payload->>'kind' = c.kind
       AND m.payload->>'credentialRef' IS NOT DISTINCT FROM c.credential_ref
-      AND decode(m.payload->>'sealed','base64') IS NOT DISTINCT FROM c.sealed_secret
+      -- #9: the test itself may refresh an OAuth connection's tokens.
+      AND (c.credential_source='oauth'
+        OR decode(m.payload->>'sealed','base64') IS NOT DISTINCT FROM c.sealed_secret)
       AND m.payload->>'baseUrl' IS NOT DISTINCT FROM c.base_url`;
   res.json({ ok: true });
 });

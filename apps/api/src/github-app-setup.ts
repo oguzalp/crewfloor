@@ -89,7 +89,7 @@ githubAppCallbackRoutes.get('/github-app/callback', async (req, res) => {
 });
 
 /** Unique connection name: the App's name, then "(2)", "(3)"… if taken. */
-async function freeName(base: string) {
+export async function freeName(base: string) {
   const taken = new Set(
     (await db.select({ name: s.connections.name }).from(s.connections)).map((r) => r.name),
   );

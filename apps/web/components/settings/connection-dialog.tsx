@@ -37,6 +37,8 @@ export function ConnectionDialog({
   const [source, setSource] = useState<string>(connection?.credentialSource ?? 'sealed');
   const current = connection?.kind ?? kind;
   const local = current.endsWith('_local_login');
+  // #9: an OAuth connection holds no key to edit; new tokens come from Reconnect.
+  const oauth = connection?.credentialSource === 'oauth';
   // A stored key still opens on this runner; otherwise it must be pasted again.
   const stored = connection?.credentialSource === 'sealed' && connection.keyId === sealKey?.keyId;
   const credential = async (form: FormData) => {
@@ -60,6 +62,7 @@ export function ConnectionDialog({
   };
   const submit = async (form: FormData) => {
     const text = (name: string) => String(form.get(name) ?? '').trim() || null;
+    if (oauth) return request(`/connections/${connection.id}`, { name: text('name') }, 'PATCH');
     const body = {
       name: text('name'),
       ...(await credential(form)),
@@ -97,7 +100,7 @@ export function ConnectionDialog({
           ))}
         </SelectField>
       </Field>
-      {!local && (
+      {!local && !oauth && (
         <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
           <legend className="mb-2 text-label font-medium">Key source</legend>
           <div className="flex gap-1">

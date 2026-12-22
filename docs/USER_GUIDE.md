@@ -793,6 +793,15 @@ A tracker holds at most 200 picked items, and a pick cannot be removed yet. Both
 
 Crewfloor can import the issues of one Linear project in one team as tasks and keep them in step.
 
+**With OAuth (#9):** instead of a personal key you can connect your own Linear OAuth app. Status changes and comments then show as the app, not as you, and the runner renews the sign-in by itself.
+
+- In Linear, **Settings → API → OAuth applications**, create an application with the callback URL `<WEB_ORIGIN>/api/v1/oauth/callback/linear` (locally `http://127.0.0.1:4311/api/v1/oauth/callback/linear`; it must match the address you open Crewfloor at).
+- Put its client ID and secret in the host `.env` as `LINEAR_OAUTH_CLIENT_ID` and `LINEAR_OAUTH_CLIENT_SECRET`, and restart the runner.
+- In **Settings → Connections**, click **Connect with Linear** and approve. You come back to Crewfloor, and the new connection shows your workspace's name; **Test** shows the app. Continue with the task source below.
+- **Reconnect** on the connection signs in again (for example when it was revoked in Linear); **Remove** also ends the authorization at Linear.
+
+**With a personal API key:**
+
 1. In Linear's account settings, create a personal API key. Add `LINEAR_API_KEY=<key>` to the host `.env` and restart the runner (`pnpm runner`).
 2. In **Settings → Connections**, add a connection of kind **Linear API key (issues read/write)** with the environment variable name `LINEAR_API_KEY`.
 3. In **Settings → Trackers**, select **Add tracker** ([the five steps](#import-github-issues)). Pick the team and project, optionally labels (an issue needs all of them), and the states for **In progress**, **Review** and **Blocked**. A new source pre-fills them from the team's started states.

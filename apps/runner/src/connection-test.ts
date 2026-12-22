@@ -5,7 +5,8 @@ import {
   type ConnectionTestCommand,
   type ConnectionTestResult,
 } from '@crewfloor/shared';
-import { openrouterBase, resolveSecret } from './config.js';
+import { openrouterBase } from './config.js';
+import { connectionSecret } from './oauth.js';
 import { API as GITHUB_API } from './github.js';
 import { appJwt } from './github-app.js';
 import { BITBUCKET_API } from './code-host/bitbucket.js';
@@ -190,7 +191,7 @@ export async function testConnection(
 ): Promise<Omit<ConnectionTestResult, 'commandId'>> {
   let key: string | undefined;
   try {
-    key = resolveSecret(command);
+    key = await connectionSecret(command, request);
     const { provider, url, init, label } = probe(command, key);
     const response = await send(
       provider,

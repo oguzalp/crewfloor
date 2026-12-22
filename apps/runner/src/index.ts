@@ -28,6 +28,13 @@ import { createRunRegistry } from './run-registry.js';
 import { checkMcp } from './mcp-health.js';
 import { testConnection } from './connection-test.js';
 import { convertManifest } from './github-app-setup.js';
+import {
+  configuredOauth,
+  exchangeOauth,
+  revokeOauth,
+  saveOauthTokensWith,
+  startOauth,
+} from './oauth.js';
 import { listModels } from './models-list.js';
 import {
   localProviders,
@@ -50,6 +57,9 @@ import {
   mcpCheckCommandSchema,
   connectionTestCommandSchema,
   githubAppConvertCommandSchema,
+  oauthExchangeCommandSchema,
+  oauthRevokeCommandSchema,
+  oauthStartCommandSchema,
   modelsListCommandSchema,
   localCaptureSchema,
   type MaintenanceResult,
@@ -124,6 +134,7 @@ async function api(endpoint: string, body?: unknown) {
   }
   return response.json();
 }
+saveOauthTokensWith((tokens) => api('oauth/tokens', tokens));
 async function atomic(file: string, value: unknown) {
   const tmp = file + '.tmp';
   await fs.writeFile(tmp, JSON.stringify(value), { mode: 0o600 });
@@ -387,6 +398,14 @@ async function execute(command: any) {
     } else if (command.type === 'github-app.convert') {
       const { code } = githubAppConvertCommandSchema.parse(command.payload);
       await api(`github-app/${command.id}`, await convertManifest(code));
+    } else if (command.type === 'oauth.start') {
+      const start = oauthStartCommandSchema.parse(command.payload);
+      await api(`oauth/attempts/${start.attemptId}/start`, await startOauth(start));
+    } else if (command.type === 'oauth.exchange') {
+      const exchange = oauthExchangeCommandSchema.parse(command.payload);
+      await api(`oauth/attempts/${exchange.attemptId}/result`, await exchangeOauth(exchange));
+    } else if (command.type === 'oauth.revoke') {
+      await revokeOauth(oauthRevokeCommandSchema.parse(command.payload).connection);
     } else if (command.type === 'models.list') {
       const list = modelsListCommandSchema.parse(command.payload);
       await api('model-catalog', { commandId: command.id, ...(await listModels(list)) });
@@ -599,6 +618,7 @@ async function loop() {
         providers,
         connections: connectionStatus(credentialRefs),
         sealKey: { keyId, publicKey },
+        oauthProviders: configuredOauth(),
         projectRoots: cfg.roots,
         localObservation: await readLocalObservation(),
         localCapture: await readCaptureLevels(),

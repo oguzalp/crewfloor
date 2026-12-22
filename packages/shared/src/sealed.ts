@@ -77,5 +77,7 @@ export const credentialCarrierSchema = z.object({
   // #8: a `github_app` connection holds the App's private key; tokens are minted from it.
   kind: z.string().optional(),
   appId: z.string().nullable().optional(),
+  // #9: `oauth` = the sealed content is a token set the runner refreshes.
+  credentialSource: z.string().optional(),
 });
 export type CredentialCarrier = z.infer<typeof credentialCarrierSchema>;

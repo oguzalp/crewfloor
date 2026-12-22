@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   githubAppSetupRequestSchema,
+  oauthStartRequestSchema,
   acceptInviteSchema,
   agentFieldsSchema,
   agentMetricsQuerySchema,
@@ -352,6 +353,16 @@ const sections: Section[] = [
       'POST /connections/{id}/test': {
         summary: 'Test a connection on the runner',
         queued: true,
+      },
+      'POST /oauth/{provider}/start': {
+        summary: 'Start an OAuth sign-in; poll the returned id for the authorize URL (#9)',
+        body: oauthStartRequestSchema,
+        queued: true,
+      },
+      'GET /oauth/attempts/{id}': { summary: 'The progress of an OAuth sign-in' },
+      'GET /oauth/callback/{provider}': {
+        summary: "The provider's redirect after a sign-in; its single-use state is the credential",
+        public: true,
       },
       'POST /github-app/setup': {
         summary: 'Start Create GitHub App: returns the manifest form to post to GitHub (#8c)',
