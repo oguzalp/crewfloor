@@ -2,7 +2,9 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { and, eq, gt, lt, sql as dsql } from 'drizzle-orm';
 import {
+  gitlabBase,
   OAUTH_PROVIDERS,
+  oauthAuthorizeUrl,
   oauthCallbackPath,
   oauthExchangeResultSchema,
   oauthProviderSchema,
@@ -26,6 +28,12 @@ const guid = (raw: string) => z.guid().parse(raw);
 const redirectUri = (provider: OauthProvider) =>
   `${config.origin.replace(/\/$/, '')}${oauthCallbackPath(provider)}`;
 const oneLine = (error: string) => redact(error).replace(/\s+/g, ' ').slice(0, 500);
+/** GitLab's instance as the runner names it; no other provider has one. */
+function instance(provider: OauthProvider, baseUrl: string | null) {
+  if (provider !== 'gitlab') return null;
+  if (!baseUrl || gitlabBase(baseUrl) !== baseUrl) throw new Error('Unexpected GitLab address');
+  return baseUrl;
+}
 const settle = (id: string, from: string, error: string) =>
   db
     .update(s.oauthAttempts)
@@ -131,7 +139,9 @@ oauthRoutes.post('/runner/oauth/attempts/:id/start', async (req, res) => {
   // The browser is sent to this address: only the provider's own page is accepted.
   if (
     !provider.success ||
-    !result.authorizeUrl.startsWith(`${OAUTH_PROVIDERS[provider.data].authorizeUrl}?`)
+    !result.authorizeUrl.startsWith(
+      `${oauthAuthorizeUrl(provider.data, instance(provider.data, result.baseUrl))}?`,
+    )
   )
     throw new Error('Unexpected authorize URL');
   await db
@@ -156,7 +166,8 @@ oauthRoutes.post('/runner/oauth/attempts/:id/result', async (req, res) => {
       .where(and(eq(s.oauthAttempts.id, id), eq(s.oauthAttempts.status, 'exchanging')))
       .for('update');
     if (!attempt) return;
-    const { label, kind } = OAUTH_PROVIDERS[oauthProviderSchema.parse(attempt.provider)];
+    const provider = oauthProviderSchema.parse(attempt.provider);
+    const { label, kind } = OAUTH_PROVIDERS[provider];
     const tokens = {
       sealedSecret: result.sealed,
       keyId: result.keyId,
@@ -164,6 +175,8 @@ oauthRoutes.post('/runner/oauth/attempts/:id/result', async (req, res) => {
       oauthScopes: result.scopes,
       tokenExpiresAt: result.expiresAt ? new Date(result.expiresAt) : null,
       accountLabel: account,
+      // #77: the token goes only to merge requests on this instance (code-host.ts).
+      baseUrl: instance(provider, result.baseUrl),
       checkedAt: new Date(),
       lastError: null,
     };

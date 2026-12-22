@@ -1,19 +1,29 @@
 import { z } from 'zod';
+import { GITLAB_COM } from './code-host';
 import { credentialCarrierSchema, keyIdSchema, sealedSecretSchema } from './sealed';
 
 /**
  * #9: OAuth connections. The runner holds the client secret and the PKCE verifier, exchanges the
  * code and refreshes the tokens; the API only ever stores them sealed to the runner key.
  */
-export const oauthProviderSchema = z.enum(['linear', 'asana', 'notion', 'jira']);
+export const oauthProviderSchema = z.enum([
+  'linear',
+  'asana',
+  'notion',
+  'jira',
+  'gitlab',
+  'bitbucket',
+]);
 export type OauthProvider = z.infer<typeof oauthProviderSchema>;
 
+type OauthKind =
+  'linear_key' | 'asana_token' | 'notion_token' | 'jira_token' | 'gitlab_token' | 'bitbucket_token';
 /** `kind`: the connection an OAuth sign-in makes, the same one a pasted key makes. */
 export const OAUTH_PROVIDERS: Record<
   OauthProvider,
   {
     label: string;
-    kind: 'linear_key' | 'asana_token' | 'notion_token' | 'jira_token';
+    kind: OauthKind;
     authorizeUrl: string;
   }
 > = {
@@ -37,7 +47,24 @@ export const OAUTH_PROVIDERS: Record<
     kind: 'jira_token',
     authorizeUrl: 'https://auth.atlassian.com/authorize',
   },
+  // #77: a self-managed GitLab has its own address; see oauthAuthorizeUrl().
+  gitlab: {
+    label: 'GitLab',
+    kind: 'gitlab_token',
+    authorizeUrl: `${GITLAB_COM}/oauth/authorize`,
+  },
+  bitbucket: {
+    label: 'Bitbucket',
+    kind: 'bitbucket_token',
+    authorizeUrl: 'https://bitbucket.org/site/oauth2/authorize',
+  },
 };
+
+/** The provider's sign-in page; `baseUrl` is the GitLab instance (`gitlabBase()` form). */
+export const oauthAuthorizeUrl = (provider: OauthProvider, baseUrl: string | null) =>
+  provider === 'gitlab' && baseUrl
+    ? `${baseUrl}/oauth/authorize`
+    : OAUTH_PROVIDERS[provider].authorizeUrl;
 
 export const oauthCallbackPath = (provider: OauthProvider) => `/api/v1/oauth/callback/${provider}`;
 
@@ -46,6 +73,8 @@ export const oauthStartRequestSchema = z.object({
   connectionId: z.guid().nullable().default(null),
 });
 
+/** #77: the GitLab instance the runner signs in to; null for every other provider. */
+const baseUrlSchema = z.url().max(500).nullable().default(null);
 const errorSchema = z.object({ error: z.string().min(1) });
 /** The `oauth.start` runner command and its answer. */
 export const oauthStartCommandSchema = z.object({
@@ -54,7 +83,11 @@ export const oauthStartCommandSchema = z.object({
   redirectUri: z.url(),
 });
 export const oauthStartResultSchema = z.union([
-  z.object({ authorizeUrl: z.url().max(4000), state: z.string().regex(/^[\w-]{32,100}$/) }),
+  z.object({
+    authorizeUrl: z.url().max(4000),
+    state: z.string().regex(/^[\w-]{32,100}$/),
+    baseUrl: baseUrlSchema,
+  }),
   errorSchema,
 ]);
 export type OauthStartResult = z.infer<typeof oauthStartResultSchema>;
@@ -73,7 +106,10 @@ export const oauthTokensSchema = z.object({
 });
 export type OauthTokens = z.infer<typeof oauthTokensSchema>;
 export const oauthExchangeResultSchema = z.union([
-  oauthTokensSchema.extend({ accountLabel: z.string().max(300).nullable() }),
+  oauthTokensSchema.extend({
+    accountLabel: z.string().max(300).nullable(),
+    baseUrl: baseUrlSchema,
+  }),
   errorSchema,
 ]);
 export type OauthExchangeResult = z.infer<typeof oauthExchangeResultSchema>;

@@ -221,7 +221,7 @@ export async function revertCheckTick() {
     // The connection is read again by name, so a replaced key or variable applies to old merges.
     const due = await tx`SELECT r.id, r.input->'merge' AS merge, CASE WHEN c.id IS NOT NULL THEN
         json_build_object('name', c.name, 'credentialRef', c.credential_ref,
-          'sealed', encode(c.sealed_secret,'base64'), 'keyId', c.key_id,
+          'sealed', encode(c.sealed_secret,'base64'), 'keyId', c.key_id, 'credentialSource', c.credential_source,
           'baseUrl', c.base_url, 'kind', c.kind, 'appId', c.app_id) END AS connection
       FROM runs r LEFT JOIN connections c ON c.name = r.input->'merge'->'connection'->>'name'
       WHERE r.input ? 'merge' AND r.status='completed' AND r.reverted_by IS NULL

@@ -1,6 +1,6 @@
 import type { MergeCommand } from '@crewfloor/shared';
-import { resolveSecret } from '../config.js';
 import { githubToken, type AppPermissions } from '../github-app.js';
+import { connectionSecret } from '../oauth.js';
 
 export { MERGE_PERMISSIONS } from '../github-app.js';
 /** The revert check reads pull requests and the issue timeline only. */
@@ -12,7 +12,8 @@ export const REVERT_PERMISSIONS: AppPermissions = {
 
 /**
  * #8: the token for one merge or revert check: an installation token for that repository when
- * the connection is a GitHub App, the connection's own token otherwise.
+ * the connection is a GitHub App, the connection's own token otherwise (#77: refreshed first when
+ * it comes from an OAuth sign-in).
  */
 export async function codeHostToken(
   target: Pick<MergeCommand, 'host' | 'owner' | 'repo' | 'connection'>,
@@ -22,5 +23,5 @@ export async function codeHostToken(
   if (!target.connection) return undefined;
   if (target.host === 'github')
     return githubToken(target.connection, `${target.owner}/${target.repo}`, permissions, request);
-  return resolveSecret(target.connection);
+  return connectionSecret(target.connection, request);
 }

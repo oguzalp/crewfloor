@@ -10,6 +10,7 @@ import { connectionSecret } from './oauth.js';
 import { API as GITHUB_API } from './github.js';
 import { appJwt } from './github-app.js';
 import { BITBUCKET_API } from './code-host/bitbucket.js';
+import { gitlabAuth } from './code-host/gitlab.js';
 import { isJiraOauth, jiraSites, RESOURCES, resourcesSchema } from './jira-access.js';
 import { API as LINEAR_API } from './linear.js';
 import { BASE as ASANA_BASE } from './asana.js';
@@ -78,7 +79,7 @@ function probe(command: ConnectionTestCommand, key: string): Probe {
       return {
         provider: 'GitLab',
         url: `${base}/api/v4/user`,
-        init: { headers: { ...UA, 'PRIVATE-TOKEN': key } },
+        init: { headers: { ...UA, ...gitlabAuth(key) } },
         label: (json) => {
           const me = z.object({ username: z.string(), name: z.string().optional() });
           const { username, name } = parseReply('GitLab', me, json, 'user');

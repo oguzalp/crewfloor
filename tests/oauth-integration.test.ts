@@ -202,6 +202,35 @@ describe.skipIf(!enabled)('OAuth connections on PostgreSQL (#9)', () => {
     expect((await row(c.connectionId)).account_label).toBe('Crewfloor app');
   });
 
+  it('#77: takes a GitLab sign-in only on the named https server and stores that address', async () => {
+    const { json } = await send('POST', '/oauth/gitlab/start', {});
+    const state = crypto.randomBytes(32).toString('base64url');
+    const start = (authorizeUrl: string, baseUrl: string | null) =>
+      send('POST', `/runner/oauth/attempts/${json.id}/start`, { authorizeUrl, state, baseUrl });
+    const page = `https://git.acme.io/oauth/authorize?state=${state}`;
+    expect((await start(page, null)).status).toBe(400);
+    expect((await start(page, 'https://gitlab.com')).status).toBe(400);
+    expect((await start(page.replace('https', 'http'), 'http://git.acme.io')).status).toBe(400);
+    expect((await start(page, 'https://git.acme.io')).status).toBe(200);
+    await send('GET', `/oauth/callback/gitlab?code=c&state=${state}`);
+    await send('POST', `/runner/oauth/attempts/${json.id}/result`, {
+      grantId: randomUUID(),
+      sealed: await seal('tokens'),
+      keyId,
+      expiresAt: inAnHour(2),
+      scopes: 'api write_repository',
+      accountLabel: '@crew',
+      baseUrl: 'https://git.acme.io',
+    });
+    const { connectionId } = await attempt(json.id);
+    const [c] = await sql`SELECT name, kind, base_url FROM connections WHERE id=${connectionId}`;
+    expect(c).toEqual({
+      name: 'GitLab @crew',
+      kind: 'gitlab_token',
+      base_url: 'https://git.acme.io',
+    });
+  });
+
   it('can be renamed but not edited, and removing it queues the revoke', async () => {
     const c = await connect();
     const path = `/connections/${c.connectionId}`;
