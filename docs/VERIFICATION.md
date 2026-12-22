@@ -141,6 +141,11 @@ Oguz ran OpenCode 2.5.1 (Homebrew) through a local Crewfloor on his Mac, agent o
 - Automated: `tests/gitlab-host.test.ts` (merge gate and revert check against hand-written GitLab REST v4 replies: squash with `sha` guard, token host, `allow_failure`, running and missing checks, 409 / 405, already merged, closed, rebase refused, revert lookup), `tests/code-host.test.ts` (self-managed links and remotes, base URL rules), `tests/connection-test.test.ts` (GitLab `/api/v4/user`, `PRIVATE-TOKEN`), `tests/merge-gate-integration.test.ts` (credential order, self-managed connection, unknown server, connection for another server).
 - Not yet done: a live merge on gitlab.com and on a self-managed GitLab. To do it: add a GitLab connection, pick it on a project whose `origin` is on GitLab, run a task whose step prints the merge request link, and check the merge commit, the run's artifact link, and (after reverting) the run's **Reverted** mark within an hour.
 
+## Agents push with the connected account (#77, part 77b) — 2026-12-22
+
+- Automated: `tests/run-code-host.test.ts` (`git credential fill` answered by the run's helper for GitLab and Bitbucket, the file follows a refresh, a second run does not end the first one's token, host tokens removed, `origin` on another server, cleanup), `tests/concurrency-integration.test.ts` (the launch payload carries an OAuth connection and no pasted token).
+- Not yet done: a live run that pushes and opens a merge or pull request on GitLab and Bitbucket, and `glab` with the run's variables.
+
 ## Connect with GitLab and Bitbucket (#77, part 77a) — 2026-12-22
 
 - Automated: `tests/code-host-oauth.test.ts` (sign-in on the configured GitLab server, refresh before a merge, Bearer header, revoke, a changed server address, Bitbucket with Basic auth), `tests/oauth-integration.test.ts` (GitLab address rule and stored address), `tests/merge-gate-integration.test.ts` (an OAuth connection reaches the merge command as one).

@@ -26,14 +26,16 @@ export async function validateProject(input: string, roots = runnerConfig.roots)
  * a run. Only that pair is returned: a remote URL can carry a token.
  */
 export async function githubRepo(cwd: string) {
+  const found = (await originUrl(cwd))?.match(
+    /^(?:https:\/\/(?:[^/@]+@)?|ssh:\/\/git@|git@)github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/,
+  );
+  return found?.[1];
+}
+/** `origin` as Git has it. It can carry a token: never log or send it. */
+export async function originUrl(cwd: string) {
   try {
     const { stdout } = await exec('git', ['-C', cwd, 'remote', 'get-url', 'origin']);
-    const found = stdout
-      .trim()
-      .match(
-        /^(?:https:\/\/(?:[^/@]+@)?|ssh:\/\/git@|git@)github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/,
-      );
-    return found?.[1];
+    return stdout.trim();
   } catch {
     return undefined; // Not a Git folder, or no origin: the run goes ahead without it.
   }

@@ -150,6 +150,8 @@ export const saveOauthTokensWith = (fn: typeof save) => {
 
 // Commands carry the tokens as they were when queued, so the newest per grant is kept here.
 const newest = new Map<string, Stored>();
+// #77: runs that hold a grant's token in a file; every refresh writes the new one there.
+const followers = new Map<string, Set<(accessToken: string) => Promise<unknown>>>();
 const refreshing = new Map<string, Promise<Stored>>();
 const later = (a: Stored, b: Stored | null | undefined) =>
   b && (b.expiresAt ?? 0) > (a.expiresAt ?? 0) ? b : a;
@@ -200,6 +202,9 @@ async function refresh(tokens: Stored, name: string, request: typeof fetch): Pro
   );
   const next = stored(tokens.provider, tokens.grantId, reply, tokens);
   newest.set(next.grantId, next);
+  await Promise.allSettled(
+    [...(followers.get(next.grantId) ?? [])].map((f) => f(next.accessToken)),
+  );
   await persist(await seal(next));
   return next;
 }
@@ -222,16 +227,65 @@ export async function connectionSecret(
   request: typeof fetch = fetch,
 ): Promise<string> {
   if (carrier.credentialSource !== 'oauth') return resolveSecret(carrier);
+  const tokens = await freshTokens(carrier, () => MARGIN_MS, request);
+  return providers[tokens.provider].secret(tokens.accessToken);
+}
+
+async function freshTokens(
+  carrier: CredentialCarrier,
+  margin: (tokens: Stored) => number,
+  request: typeof fetch,
+) {
   let tokens = await latest(carrier);
   const now = Date.now();
-  if (tokens.expiresAt !== null && tokens.expiresAt - MARGIN_MS < now)
+  if (tokens.expiresAt !== null && tokens.expiresAt - margin(tokens) < now)
     try {
       tokens = await refreshOnce(tokens, carrier.name, request);
     } catch (e) {
       // Still valid for a moment: use it, the next call tries again.
       if (tokens.expiresAt === null || tokens.expiresAt <= now) throw e;
     }
-  return providers[tokens.provider].secret(tokens.accessToken);
+  return tokens;
+}
+
+/** A run's API token should last a while, so it starts with a fresh one when it can. */
+const RUN_MARGIN_MS = 90 * 60_000;
+/**
+ * #77: a run's hold on an OAuth connection: `write` gets the access token now and again after
+ * every refresh, whoever asked for it. GitLab ends the old token on a refresh, so while another run
+ * uses the grant the token is refreshed only when it is about to expire.
+ */
+export async function followAccessToken(
+  carrier: CredentialCarrier,
+  write: (accessToken: string) => Promise<unknown>,
+  request: typeof fetch = fetch,
+  checkMs = 60_000,
+) {
+  const inUse = (tokens: Stored) =>
+    followers.get(tokens.grantId)?.size ? MARGIN_MS : RUN_MARGIN_MS;
+  const { grantId, accessToken } = await freshTokens(carrier, inUse, request);
+  const group = followers.get(grantId) ?? new Set();
+  followers.set(grantId, group.add(write));
+  const stop = () => {
+    clearInterval(timer);
+    group.delete(write);
+    if (!group.size && followers.get(grantId) === group) followers.delete(grantId);
+  };
+  // A failed refresh is tried again a minute later; the file keeps the old token until then.
+  const timer = setInterval(
+    () => void connectionSecret(carrier, request).catch(() => undefined),
+    checkMs,
+  );
+  timer.unref();
+  try {
+    // Another run may have refreshed since: the newest token is the one that works.
+    const current = newest.get(grantId)?.accessToken ?? accessToken;
+    await write(current);
+    return { accessToken: current, stop };
+  } catch (e) {
+    stop();
+    throw e;
+  }
 }
 
 /** Ends the authorization at the provider when its connection is removed. */

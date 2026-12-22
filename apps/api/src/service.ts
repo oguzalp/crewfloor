@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, inArray, isNull, ne, not, sql as dsql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, not, or, sql as dsql, type SQL } from 'drizzle-orm';
 import { db, sql, type Tx } from './db.js';
 import { assertProjectActive } from './project-archive.js';
 import { resolveLaunch } from './launch-agent.js';
@@ -54,6 +54,8 @@ import {
   foreignRunError,
   sessionObservationSchema,
   type TaskStatus,
+  type CredentialCarrier,
+  type RunInput,
 } from '@crewfloor/shared';
 
 export async function enqueueRun(
@@ -597,6 +599,19 @@ export const runnerOnline = (runner: { lastSeen?: string } | undefined, now = Da
 
 // Transient wait reasons only: 'budget' is owned by blockRun()/allowBudget(). Writes only on change.
 type WaitReason = 'runner_offline' | 'slots_full' | 'agent_busy' | 'provider_limit' | null;
+/** The launch payload's code host part: an App (#8b) or a GitLab or Bitbucket sign-in (#77). */
+function runCodeHost(
+  c: (Omit<CredentialCarrier, 'name'> & { name: string | null }) | null,
+): Pick<RunInput, 'githubApp' | 'codeHost'> {
+  if (!c?.name) return {};
+  const { name, kind, credentialRef, sealed, keyId, appId, baseUrl } = c;
+  if (kind === 'github_app')
+    return { githubApp: { name, kind, credentialRef, sealed, keyId, appId } };
+  return {
+    codeHost: { name, kind, credentialRef, sealed, keyId, baseUrl, credentialSource: 'oauth' },
+  };
+}
+
 const markWaiting = (tx: Tx, reason: WaitReason, only?: SQL) =>
   tx
     .update(s.runs)
@@ -652,13 +667,16 @@ export async function dispatch(now = new Date()) {
         path: s.projects.path,
         runnerId: s.projects.runnerId,
         setupCommand: s.projects.setupCommand,
-        // #8b: a GitHub App picked as the project's code host gives the run its own token.
-        githubApp: {
+        // #8b: a GitHub App picked as the project's code host gives the run its own token; #77: a
+        // GitLab or Bitbucket sign-in lends it the connected account's.
+        codeHost: {
           name: s.connections.name,
           credentialRef: s.connections.credentialRef,
           sealed: s.connections.sealedSecret,
           keyId: s.connections.keyId,
           appId: s.connections.appId,
+          kind: s.connections.kind,
+          baseUrl: s.connections.baseUrl,
         },
         departmentId: s.agents.departmentId,
         agentCap: s.agents.maxConcurrentRuns,
@@ -673,7 +691,13 @@ export async function dispatch(now = new Date()) {
         s.connections,
         and(
           eq(s.connections.id, s.projects.codeHostConnectionId),
-          eq(s.connections.kind, 'github_app'),
+          or(
+            eq(s.connections.kind, 'github_app'),
+            and(
+              eq(s.connections.credentialSource, 'oauth'),
+              inArray(s.connections.kind, ['gitlab_token', 'bitbucket_token']),
+            ),
+          ),
         ),
       )
       .where(eq(s.runs.status, 'queued'))
@@ -695,7 +719,7 @@ export async function dispatch(now = new Date()) {
       path,
       runnerId,
       setupCommand,
-      githubApp,
+      codeHost,
       departmentId,
       agentCap,
       goal,
@@ -734,7 +758,7 @@ export async function dispatch(now = new Date()) {
         provider: run.provider,
         prompt,
         ...(setupCommand ? { setupCommand } : {}),
-        ...(githubApp?.name ? { githubApp: { ...githubApp, kind: 'github_app' } } : {}),
+        ...runCodeHost(codeHost),
       };
       // shortcut: the launch command row holds the token until the run ends; it is refused after.
       const platform = mintPlatformToken();
