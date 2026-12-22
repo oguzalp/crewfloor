@@ -32,7 +32,8 @@ export const GITHUB_APP_CALLBACK = '/api/v1/github-app/callback';
 
 /**
  * The manifest GitHub reads; `origin` is Crewfloor's web address (`WEB_ORIGIN`), where GitHub
- * sends the browser back. Webhooks stay off, so no public URL is needed.
+ * sends the browser back. No `hook_attributes`: GitHub refuses a hook URL it cannot reach, such as
+ * 127.0.0.1, even for an inactive hook, and Crewfloor uses no webhooks.
  */
 export function githubAppManifest(request: GithubAppSetupRequest, origin: string) {
   origin = origin.replace(/\/$/, '');
@@ -40,7 +41,6 @@ export function githubAppManifest(request: GithubAppSetupRequest, origin: string
     name: request.name,
     url: origin,
     redirect_url: `${origin}${GITHUB_APP_CALLBACK}`,
-    hook_attributes: { url: `${origin}/api/v1/github-app/webhook`, active: false },
     public: false,
     default_permissions: GITHUB_APP_PERMISSIONS,
     default_events: [],
