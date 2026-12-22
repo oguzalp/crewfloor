@@ -141,6 +141,11 @@ Oguz ran OpenCode 2.5.1 (Homebrew) through a local Crewfloor on his Mac, agent o
 - Automated: `tests/gitlab-host.test.ts` (merge gate and revert check against hand-written GitLab REST v4 replies: squash with `sha` guard, token host, `allow_failure`, running and missing checks, 409 / 405, already merged, closed, rebase refused, revert lookup), `tests/code-host.test.ts` (self-managed links and remotes, base URL rules), `tests/connection-test.test.ts` (GitLab `/api/v4/user`, `PRIVATE-TOKEN`), `tests/merge-gate-integration.test.ts` (credential order, self-managed connection, unknown server, connection for another server).
 - Not yet done: a live merge on gitlab.com and on a self-managed GitLab. To do it: add a GitLab connection, pick it on a project whose `origin` is on GitLab, run a task whose step prints the merge request link, and check the merge commit, the run's artifact link, and (after reverting) the run's **Reverted** mark within an hour.
 
+## OAuth for Asana and Notion (#9, part 9b) — 2026-12-22
+
+- Automated: `tests/oauth.test.ts` (Asana scopes and PKCE, refresh token kept when the reply has none, revoke with the refresh token; Notion Basic auth without PKCE, tokens without expiry, error codes without the provider's text, revoke; client secrets kept from agents).
+- Not yet done: live sign-ins with a real Asana app and a real public Notion integration, including whether Notion accepts a local `http://127.0.0.1` redirect URI, and the longer connection list in the browser.
+
 ## OAuth connections, core and Linear (#9, part 9a) — 2026-12-22
 
 - Automated: `tests/oauth.test.ts` (PKCE challenge and one-time verifier, sealed tokens without readable content, one refresh for parallel and stale commands, refreshed tokens kept across a restart while the API is down, a failed refresh, revoke, the client secret kept from agents), `tests/oauth-integration.test.ts` (single-use state and 15-minute limit, denied sign-in, foreign authorize URL refused, refreshed tokens stored only for the same grant and only newer, reconnect, rename only, revoke on removal).

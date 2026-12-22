@@ -207,9 +207,107 @@ describe('#9 OAuth on the runner', () => {
     ).rejects.toThrow('Linear revoke failed: HTTP 400');
   });
 
+  it('signs in to Asana with its scopes, keeps the refresh token and revokes that one', async () => {
+    vi.stubEnv('ASANA_OAUTH_CLIENT_ID', 'client-a');
+    vi.stubEnv('ASANA_OAUTH_CLIENT_SECRET', 'asana-sentinel');
+    const attemptId = randomUUID();
+    const started = await oauth.startOauth({ attemptId, provider: 'asana', redirectUri });
+    if ('error' in started) throw new Error(started.error);
+    expect(started.authorizeUrl).toMatch(/^https:\/\/app\.asana\.com\/-\/oauth_authorize\?/);
+    expect(started.authorizeUrl).toContain('scope=tasks%3Aread%20tasks%3Awrite%20');
+    expect(started.authorizeUrl).toContain('code_challenge_method=S256');
+
+    const { calls, request } = linear((form) => [
+      200,
+      form.grant_type === 'authorization_code'
+        ? { access_token: 'a-1', refresh_token: 'r-1', expires_in: 60, data: { name: 'Oguz' } }
+        : { access_token: 'a-2', expires_in: 3600, data: { name: 'Oguz' } },
+    ]);
+    const command = { attemptId, provider: 'asana' as const, redirectUri, code: 'code-1' };
+    const result = await oauth.exchangeOauth(command, request);
+    if ('error' in result) throw new Error(result.error);
+    expect(result).toMatchObject({ accountLabel: 'Oguz' });
+    expect(calls[0].form.code_verifier).toBeTruthy();
+    const c: CredentialCarrier = {
+      name: 'Asana Oguz',
+      credentialRef: null,
+      credentialSource: 'oauth',
+      keyId: result.keyId,
+      sealed: result.sealed,
+    };
+    // Expires in a minute: refreshed; the reply has no new refresh token, so the first one stays.
+    expect(await oauth.connectionSecret(c, request)).toBe('a-2');
+    await oauth.revokeOauth(c, request);
+    expect(calls.slice(1).map((x) => [x.url, x.form.refresh_token ?? x.form.token])).toEqual([
+      ['https://app.asana.com/-/oauth_token', 'r-1'],
+      ['https://app.asana.com/-/oauth_revoke', 'r-1'],
+    ]);
+  });
+
+  it('signs in to Notion with Basic auth and no PKCE; a token without expiry is used as it is', async () => {
+    vi.stubEnv('NOTION_OAUTH_CLIENT_ID', 'client-n');
+    vi.stubEnv('NOTION_OAUTH_CLIENT_SECRET', 'notion-sentinel');
+    const attemptId = randomUUID();
+    const started = await oauth.startOauth({ attemptId, provider: 'notion', redirectUri });
+    if ('error' in started) throw new Error(started.error);
+    const url = new URL(started.authorizeUrl);
+    expect(url.origin + url.pathname).toBe('https://api.notion.com/v1/oauth/authorize');
+    expect(url.searchParams.get('owner')).toBe('user');
+    expect(url.searchParams.has('code_challenge')).toBe(false);
+
+    const calls: { url: string; headers: Headers; body: unknown }[] = [];
+    let refuse = false;
+    const request = (async (to: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      calls.push({ url: to, headers: new Headers(init.headers), body });
+      return refuse
+        ? Response.json(
+            { object: 'error', code: 'invalid_grant', message: 'notion-sentinel' },
+            { status: 400 },
+          )
+        : Response.json({ access_token: 'n-1', refresh_token: 'nr-1', workspace_name: 'Acme HQ' });
+    }) as unknown as typeof fetch;
+    const command = { attemptId, provider: 'notion' as const, redirectUri, code: 'code-1' };
+    const result = await oauth.exchangeOauth(command, request);
+    if ('error' in result) throw new Error(result.error);
+    expect(result).toMatchObject({ accountLabel: 'Acme HQ', expiresAt: null });
+    expect(calls[0].url).toBe('https://api.notion.com/v1/oauth/token');
+    expect(calls[0].headers.get('authorization')).toBe(
+      `Basic ${Buffer.from('client-n:notion-sentinel').toString('base64')}`,
+    );
+    expect(calls[0].body).toEqual({
+      grant_type: 'authorization_code',
+      code: 'code-1',
+      redirect_uri: redirectUri,
+    });
+    const c: CredentialCarrier = {
+      name: 'Notion Acme HQ',
+      credentialRef: null,
+      credentialSource: 'oauth',
+      keyId: result.keyId,
+      sealed: result.sealed,
+    };
+    expect(await oauth.connectionSecret(c, request)).toBe('n-1');
+    expect(calls).toHaveLength(1);
+    await oauth.revokeOauth(c, request);
+    expect(calls[1]).toMatchObject({
+      url: 'https://api.notion.com/v1/oauth/revoke',
+      body: { token: 'n-1' },
+    });
+    refuse = true;
+    await expect(oauth.revokeOauth(c, request)).rejects.toThrow(
+      'Notion no longer accepts this sign-in: reconnect it in Settings',
+    );
+  });
+
   it('is offered only with a client id and secret, and agents never get the secret', () => {
+    for (const name of ['ASANA', 'NOTION']) vi.stubEnv(`${name}_OAUTH_CLIENT_ID`, '');
     expect(oauth.configuredOauth()).toEqual(['linear']);
-    expect(config.providerEnvironment('claude').LINEAR_OAUTH_CLIENT_SECRET).toBeUndefined();
+    for (const name of ['LINEAR', 'ASANA', 'NOTION']) {
+      vi.stubEnv(`${name}_OAUTH_CLIENT_SECRET`, 'client-sentinel');
+      const env = config.providerEnvironment('claude');
+      expect(env[`${name}_OAUTH_CLIENT_SECRET`]).toBeUndefined();
+    }
     vi.stubEnv('LINEAR_OAUTH_CLIENT_SECRET', '');
     expect(oauth.configuredOauth()).toEqual([]);
     vi.stubEnv('LINEAR_OAUTH_CLIENT_SECRET', 'client-sentinel');

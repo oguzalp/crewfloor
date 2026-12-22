@@ -5,18 +5,28 @@ import { credentialCarrierSchema, keyIdSchema, sealedSecretSchema } from './seal
  * #9: OAuth connections. The runner holds the client secret and the PKCE verifier, exchanges the
  * code and refreshes the tokens; the API only ever stores them sealed to the runner key.
  */
-export const oauthProviderSchema = z.enum(['linear']);
+export const oauthProviderSchema = z.enum(['linear', 'asana', 'notion']);
 export type OauthProvider = z.infer<typeof oauthProviderSchema>;
 
 /** `kind`: the connection an OAuth sign-in makes, the same one a pasted key makes. */
 export const OAUTH_PROVIDERS: Record<
   OauthProvider,
-  { label: string; kind: 'linear_key'; authorizeUrl: string }
+  { label: string; kind: 'linear_key' | 'asana_token' | 'notion_token'; authorizeUrl: string }
 > = {
   linear: {
     label: 'Linear',
     kind: 'linear_key',
     authorizeUrl: 'https://linear.app/oauth/authorize',
+  },
+  asana: {
+    label: 'Asana',
+    kind: 'asana_token',
+    authorizeUrl: 'https://app.asana.com/-/oauth_authorize',
+  },
+  notion: {
+    label: 'Notion',
+    kind: 'notion_token',
+    authorizeUrl: 'https://api.notion.com/v1/oauth/authorize',
   },
 };
 
