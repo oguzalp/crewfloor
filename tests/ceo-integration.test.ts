@@ -367,4 +367,117 @@ describe.skipIf(!enabled)('CEO plans on PostgreSQL (#51a)', () => {
     await migrations.migrate();
     expect((await sql`SELECT to_regclass('ceo_plans') AS t`)[0].t).toBe('ceo_plans');
   });
+
+  describe('goal runs (#156)', () => {
+    let goals: any, batches: any, ceoGoals: any;
+
+    beforeAll(async () => {
+      goals = await import('../apps/api/src/goals');
+      batches = await import('../apps/api/src/batches');
+      ceoGoals = await import('../apps/api/src/ceo-goals');
+    });
+    const workflow = async (project = projectId) => {
+      const [w] =
+        await sql`INSERT INTO workflows(name,project_id,enabled) VALUES(${'Goal wf ' + randomUUID()},${project},true) RETURNING id`;
+      await sql`INSERT INTO workflow_steps(workflow_id,position,name,target_kind,target,prompt_template,transition)
+        VALUES(${w.id},0,'Develop','role',${role},'Do it',${sql.json({ on_complete: { end: true } })})`;
+      return w.id as string;
+    };
+    /** A goal with `n` tasks in a project of its own, so its workflows are only the test's. */
+    const setup = async (n = 2) => {
+      const project = randomUUID();
+      await sql`INSERT INTO projects(id,name,path,auto_confirm_plans) VALUES(${project},${'g ' + project},${'/test/' + project},true)`;
+      const goal = await goals.createGoal({ title: 'Goal ' + randomUUID(), projectId: project });
+      for (let i = 0; i < n; i++)
+        await sql`INSERT INTO tasks(title,goal_id) VALUES(${`G${i}`},${goal.id})`;
+      return { project, goalId: goal.id as string, title: goal.title as string };
+    };
+    const batchesOf = (goalId: string) =>
+      sql`SELECT * FROM batches WHERE filter->>'goalId'=${goalId}`;
+    const planRow = async (id: string) => (await sql`SELECT * FROM ceo_plans WHERE id=${id}`)[0];
+
+    it('the context names active goals with progress, not finished ones', async () => {
+      const { goalId, title } = await setup();
+      await sql`UPDATE tasks SET status='done' WHERE goal_id=${goalId} AND title='G0'`;
+      expect(await ceo.ceoContext()).toContain(`"${title}" goal_id ${goalId}`);
+      expect(await ceo.ceoContext()).toMatch(new RegExp(`${goalId}, project .*, 1/2 tasks done`));
+      await goals.updateGoal(goalId, { status: 'done' });
+      expect(await ceo.ceoContext()).not.toContain(goalId);
+    });
+
+    it('always waits, in the goal’s project with its only workflow; confirming twice starts one batch', async () => {
+      const { project, goalId } = await setup();
+      const wf = await workflow(project);
+      const before = (await sql`SELECT count(*)::int AS n FROM tasks`)[0].n;
+      const reply = await plans.proposePlan(await ceoRun('Finish it'), { goal: { goalId } });
+      expect(reply.status).toBe('waiting');
+      expect(await planRow(reply.planId)).toMatchObject({
+        project_id: project,
+        auto: false,
+        tasks: [],
+        goal: { goalId, workflowId: wf, maxParallel: 2 },
+      });
+      expect(await batchesOf(goalId)).toHaveLength(0);
+
+      await plans.confirmPlan(reply.planId, { goal: { workflowId: wf, maxParallel: 1 } });
+      await plans.confirmPlan(reply.planId, {});
+      const rows = await batchesOf(goalId);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ status: 'running', max_parallel: 1, project_id: project });
+      expect((await planRow(reply.planId)).batch_id).toBe(rows[0].id);
+      expect((await batches.getBatch(rows[0].id)).counts).toMatchObject({ running: 1, pending: 1 });
+      expect((await sql`SELECT count(*)::int AS n FROM tasks`)[0].n).toBe(before);
+
+      expect(await plans.undoPlan(reply.planId)).toMatchObject({ cancelled: 1 });
+      expect((await batchesOf(goalId))[0].status).toBe('cancelled');
+      const live = await sql`SELECT 1 FROM workflow_instances i JOIN tasks t ON t.id=i.task_id
+        WHERE t.goal_id=${goalId} AND i.status IN ('running','waiting')`;
+      expect(live).toHaveLength(1);
+    });
+
+    it('asks for a workflow when several could run it, and takes the one chosen on the card', async () => {
+      const { project, goalId } = await setup();
+      const [first, second] = [await workflow(project), await workflow(project)];
+      const elsewhere = await workflow();
+      const reply = await plans.proposePlan(await ceoRun(), {
+        goal: { goalId, workflowId: elsewhere },
+      });
+      expect((await planRow(reply.planId)).goal.workflowId).toBeNull();
+      await expect(plans.confirmPlan(reply.planId, {})).rejects.toThrow('Choose a workflow');
+      await sql`UPDATE tasks SET status='done' WHERE goal_id=${goalId} AND title='G0'`;
+      expect(await ceoGoals.previewGoalPlan(reply.planId, first)).toMatchObject({
+        tasks: [{ title: 'G1' }],
+        skipped: [{ title: 'G0', reason: 'done' }],
+      });
+      await plans.confirmPlan(reply.planId, { goal: { workflowId: second } });
+      expect((await batchesOf(goalId))[0]).toMatchObject({ workflow_id: second });
+    });
+
+    it('a goal that can no longer run is refused with the reason and starts nothing', async () => {
+      const { project, goalId } = await setup();
+      const wf = await workflow(project);
+      const reply = await plans.proposePlan(await ceoRun(), { goal: { goalId } });
+      await goals.updateGoal(goalId, { status: 'dropped' });
+      await expect(plans.confirmPlan(reply.planId, {})).rejects.toThrow('Only an active goal');
+      await goals.updateGoal(goalId, { status: 'active' });
+      await sql`UPDATE tasks SET status='done' WHERE goal_id=${goalId}`;
+      await expect(ceoGoals.previewGoalPlan(reply.planId, wf)).rejects.toThrow(
+        'No task of this goal can run',
+      );
+      await expect(plans.confirmPlan(reply.planId, {})).rejects.toThrow('No task of this goal');
+      expect(await planRow(reply.planId)).toMatchObject({ status: 'proposed', batch_id: null });
+      expect(await batchesOf(goalId)).toHaveLength(0);
+    });
+
+    it('refuses tasks and a goal together, neither, and an unknown goal', async () => {
+      const { goalId } = await setup(0);
+      const run = await ceoRun();
+      const tasks = [{ title: 'x', agentOrRole: role }];
+      await expect(plans.proposePlan(run, { tasks, goal: { goalId } })).rejects.toThrow('not both');
+      await expect(plans.proposePlan(run, {})).rejects.toThrow('not both');
+      await expect(plans.proposePlan(run, { goal: { goalId: randomUUID() } })).rejects.toThrow(
+        'Goal not found',
+      );
+    });
+  });
 });

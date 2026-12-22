@@ -1,4 +1,7 @@
-import { terminal, type PlanTask } from '@crewfloor/shared';
+import { terminal, type PlanGoal, type PlanTask } from '@crewfloor/shared';
+
+/** #156: the goal a plan runs instead of listing tasks. */
+export type GoalPlan = PlanGoal & { title: string };
 
 /** A row of GET /ceo/plans (#51). `created[i]` belongs to `tasks[i]`. */
 export type CeoPlan = {
@@ -9,6 +12,8 @@ export type CeoPlan = {
   message: string;
   summary: string;
   tasks: PlanTask[];
+  goal: GoalPlan | null;
+  batchId: string | null;
   status: 'proposed' | 'confirmed' | 'dismissed' | 'undone';
   auto: boolean;
   reason: string | null;
@@ -49,6 +54,10 @@ export const canConfirm = (tasks: PlanTask[]) =>
 /** #136: a step that starts an existing task, with the source's key when it has one. */
 export const existingLabel = (task: PlanTask) =>
   task.taskId ? `Existing task${task.taskKey ? ` · ${task.taskKey}` : ''}` : null;
+
+/** The card's parallel limit as the API takes it (1 to 10), else null. */
+export const parallelLimit = (value: string) =>
+  /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 10 ? Number(value) : null;
 
 export const createLabel = (count: number) => `Create ${count} task${count === 1 ? '' : 's'}`;
 

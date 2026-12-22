@@ -6172,6 +6172,44 @@
         }
       }
     },
+    "/ceo/plans/{id}/goal-preview": {
+      "get": {
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "Tasks a goal plan would run and skip with ?workflowId=",
+        "operationId": "getCeoPlansIdGoalPreview",
+        "x-required-role": "viewer",
+        "x-token-scope": "read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/ceo/plans/{id}/confirm": {
       "post": {
         "tags": [
@@ -6263,6 +6301,31 @@
                       },
                       "additionalProperties": false
                     }
+                  },
+                  "goal": {
+                    "type": "object",
+                    "properties": {
+                      "workflowId": {
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "maxParallel": {
+                        "default": 2,
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false

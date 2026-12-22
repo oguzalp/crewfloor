@@ -126,46 +126,66 @@ async function selectTasks(tx: TransactionSql, input: Selection, known = new Set
  */
 export async function createBatch(raw: unknown) {
   const parsed = batchCreateSchema.parse(raw);
-  const { id, parallelism } = await sql.begin(async (tx) => {
-    await lockWorkflows(tx);
-    const input = { ...parsed, excludeLabels: parsed.excludeLabels ?? (await holdLabels(tx)) };
-    await assertReferences(tx, input);
-    const picked = await selectTasks(tx, input);
-    if (!('cycle' in picked) && input.maxTasks)
-      picked.order = picked.order.slice(0, input.maxTasks);
-    if ('cycle' in picked) {
-      const title = (id: string) => picked.tasks.find((t) => t.id === id)!.title;
-      throw new Error(
-        `Dependency cycle: ${[...picked.cycle!, picked.cycle![0]].map(title).join(' → ')}`,
-      );
-    }
-    if (!picked.order.length && !input.rolling)
-      throw new Error(
-        input.filter.goalId
-          ? 'No task of this goal can run: each is done, held back, in another batch or already ran this workflow'
-          : input.sourceId
-            ? 'No open task of this source matches the filter'
-            : 'No open task matches the filter',
-      );
-    const [batch] = await tx`INSERT INTO batches(name,source_id,filter,project_id,workflow_id,
+  const { id, parallelism } = await sql.begin((tx) => createBatchIn(tx, parsed));
+  const batch = parsed.start ? await moveBatch(id, 'start') : await getBatch(id);
+  return { ...batch, parallelism };
+}
+
+/** The tasks a batch would run now, in order, and the ones it would skip; writes nothing (#156). */
+export async function previewBatch(parsed: Input) {
+  return sql.begin(async (tx) => {
+    const { picked } = await pickTasks(tx, parsed);
+    const title = (id: string) => picked.tasks.find((t) => t.id === id)!.title;
+    return {
+      tasks: picked.order.map((id) => ({ id, title: title(id) })),
+      skipped: picked.skipped.map((x) => ({ ...x, title: title(x.id) })),
+    };
+  });
+}
+
+/** Checks the batch's references and selects its tasks; refuses a cycle and an empty selection. */
+async function pickTasks(tx: TransactionSql, parsed: Input) {
+  const input = { ...parsed, excludeLabels: parsed.excludeLabels ?? (await holdLabels(tx)) };
+  await assertReferences(tx, input);
+  const picked = await selectTasks(tx, input);
+  if ('cycle' in picked) {
+    const title = (id: string) => picked.tasks.find((t) => t.id === id)!.title;
+    throw new Error(
+      `Dependency cycle: ${[...picked.cycle!, picked.cycle![0]].map(title).join(' → ')}`,
+    );
+  }
+  if (input.maxTasks) picked.order = picked.order.slice(0, input.maxTasks);
+  if (!picked.order.length && !input.rolling)
+    throw new Error(
+      input.filter.goalId
+        ? 'No task of this goal can run: each is done, held back, in another batch or already ran this workflow'
+        : input.sourceId
+          ? 'No open task of this source matches the filter'
+          : 'No open task matches the filter',
+    );
+  return { input, picked };
+}
+
+/** `createBatch()` inside the caller's transaction (#156); always a draft, `start` is the caller's. */
+export async function createBatchIn(tx: TransactionSql, parsed: Input) {
+  await lockWorkflows(tx);
+  const { input, picked } = await pickTasks(tx, parsed);
+  const [batch] = await tx`INSERT INTO batches(name,source_id,filter,project_id,workflow_id,
         max_parallel,max_escalations,exclude_labels,rolling,max_tasks)
       VALUES(${input.name},${input.sourceId},${tx.json(input.filter)},${input.projectId},
         ${input.workflowId},${input.maxParallel},${input.maxEscalations},${input.excludeLabels},
         ${input.rolling},${input.maxTasks})
       RETURNING id`;
-    const rows = [
-      ...picked.order.map((taskId) => ({ taskId, status: 'pending', reason: null })),
-      ...picked.skipped.map((x) => ({ taskId: x.id, status: 'skipped', reason: x.reason })),
-    ].map((x, position) => ({ batch_id: batch.id, task_id: x.taskId, position, ...x }));
-    if (rows.length)
-      await tx`INSERT INTO batch_items ${tx(rows, 'batch_id', 'task_id', 'position', 'status', 'reason')}`;
-    return {
-      id: batch.id as string,
-      parallelism: Math.min(picked.parallelism, input.maxParallel),
-    };
-  });
-  const batch = parsed.start ? await moveBatch(id, 'start') : await getBatch(id);
-  return { ...batch, parallelism };
+  const rows = [
+    ...picked.order.map((taskId) => ({ taskId, status: 'pending', reason: null })),
+    ...picked.skipped.map((x) => ({ taskId: x.id, status: 'skipped', reason: x.reason })),
+  ].map((x, position) => ({ batch_id: batch.id, task_id: x.taskId, position, ...x }));
+  if (rows.length)
+    await tx`INSERT INTO batch_items ${tx(rows, 'batch_id', 'task_id', 'position', 'status', 'reason')}`;
+  return {
+    id: batch.id as string,
+    parallelism: Math.min(picked.parallelism, input.maxParallel),
+  };
 }
 
 /** The items a batch has taken: every one it did not skip (#93). */
@@ -323,18 +343,21 @@ async function applyMove(tx: TransactionSql, id: string, action: BatchAction) {
 
 /** Start, pause, resume or cancel. Repeating the move is a no-op; a start or resume advances at once. */
 export async function moveBatch(id: string, action: BatchAction) {
-  const { from, to } = moves[action];
-  await sql.begin(async (tx) => {
-    await lockWorkflows(tx);
-    const [batch] = await tx`SELECT status FROM batches WHERE id=${id} FOR UPDATE`;
-    if (!batch) throw new NotFoundError('Batch not found');
-    if (batch.status === to) return;
-    if (!from.includes(batch.status))
-      throw new ConflictError(`A ${batch.status} batch cannot ${action}`);
-    await applyMove(tx, id, action);
-  });
-  if (to === 'running') await advanceBatch(id);
+  await sql.begin((tx) => moveBatchIn(tx, id, action));
+  if (moves[action].to === 'running') await advanceBatch(id);
   return getBatch(id);
+}
+
+/** `moveBatch()` inside the caller's transaction (#156); after a start the caller advances it. */
+export async function moveBatchIn(tx: TransactionSql, id: string, action: BatchAction) {
+  const { from, to } = moves[action];
+  await lockWorkflows(tx);
+  const [batch] = await tx`SELECT status FROM batches WHERE id=${id} FOR UPDATE`;
+  if (!batch) throw new NotFoundError('Batch not found');
+  if (batch.status === to) return;
+  if (!from.includes(batch.status))
+    throw new ConflictError(`A ${batch.status} batch cannot ${action}`);
+  await applyMove(tx, id, action);
 }
 
 /** A `batch` inbox item: allow resumes the paused batch, deny cancels it. */

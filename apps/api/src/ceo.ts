@@ -12,6 +12,7 @@ import {
 } from '@crewfloor/shared';
 import { sql } from './db.js';
 import { createAgent } from './agents.js';
+import { goalContext, previewGoalPlan } from './ceo-goals.js';
 import { confirmPlan, dismissPlan, listPlans, storePlan, undoPlan } from './ceo-plans.js';
 import { enqueueRun } from './service.js';
 
@@ -48,17 +49,19 @@ export async function ensureCeo() {
 }
 
 /**
- * What the CEO may see: names, roles, runtimes, ids, workflow names and triggers, and open tasks
+ * What the CEO may see: names, roles, runtimes, ids, workflow names and triggers, active goals
+ * with their progress (#156), and open tasks
  * with their key, status, labels and dependencies. Never run transcripts, connections,
  * credentials or instructions. Tasks whose key the message names come first (#136).
  */
 export async function ceoContext(message = '') {
-  const [departments, agents, workflows, projects, tasks] = await Promise.all([
+  const [departments, agents, workflows, projects, tasks, goals] = await Promise.all([
     sql`SELECT name FROM departments ORDER BY name`,
     sql`SELECT id, name, role, runtime FROM agents WHERE archived_at IS NULL AND role <> 'ceo' ORDER BY name`,
     sql`SELECT id, name, trigger->>'status' AS status FROM workflows WHERE enabled ORDER BY name`,
     sql`SELECT id, name FROM projects ORDER BY name`,
     openTasks(),
+    goalContext(),
   ]);
   const list = (rows: readonly unknown[], line: (r: any) => string) =>
     rows.length ? rows.map((r) => `- ${line(r)}`).join('\n') : '- none';
@@ -75,6 +78,7 @@ export async function ceoContext(message = '') {
       list(workflows, (w) => `${w.name} id ${w.id}${w.status ? ` (starts on ${w.status})` : ''}`),
     'Projects:\n' + list(projects, (p) => `${p.name} id ${p.id}`),
   ];
+  if (goals) sections.push(goals);
   if (named.length) sections.push('Tasks named in the message:\n' + list(named, taskLine));
   sections.push('Next task by the rule: ' + (next ? taskLine(next) : 'none'));
   sections.push('Open tasks:\n' + list(rankTasks(tasks).slice(0, TASK_LIMIT), taskLine));
@@ -155,6 +159,9 @@ ceoRoutes.post('/ceo/messages', async (req, res) => {
 });
 ceoRoutes.get('/ceo/plans', async (_req, res) => {
   res.json(await listPlans());
+});
+ceoRoutes.get('/ceo/plans/:id/goal-preview', async (req, res) => {
+  res.json(await previewGoalPlan(id(req.params.id), id(req.query.workflowId)));
 });
 ceoRoutes.post('/ceo/plans/:id/confirm', async (req, res) => {
   res.json(await confirmPlan(id(req.params.id), req.body));

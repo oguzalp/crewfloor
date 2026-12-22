@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { ProposedGoal } from './ceo-goal-plan';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import {
@@ -34,16 +35,25 @@ export function CeoPlanCard({ plan, onChange }: Props) {
     >
       <p className="text-sm font-medium">{plan.message}</p>
       {plan.summary && <p className="text-xs text-muted">{plan.summary}</p>}
-      {plan.status === 'proposed' ? (
+      {plan.status === 'proposed' && plan.goal ? (
+        <ProposedGoal plan={plan} goal={plan.goal} disabled={loading} post={post} />
+      ) : plan.status === 'proposed' ? (
         <ProposedPlan plan={plan} disabled={loading} post={post} />
       ) : (
         <>
           <StatusLine plan={plan} />
-          <TaskTitles plan={plan} />
+          {plan.goal ? (
+            <p className="text-xs">Goal {plan.goal.title} · follow its batch on Tasks</p>
+          ) : (
+            <TaskTitles plan={plan} />
+          )}
           {undone && (
             <p role="status" className="text-xs text-muted">
-              Cancelled {undone.cancelled}.
-              {undone.started.length > 0 &&
+              {plan.goal
+                ? `Batch cancelled. ${undone.cancelled} not started, ${undone.started.length} already started and kept.`
+                : `Cancelled ${undone.cancelled}.`}
+              {!plan.goal &&
+                undone.started.length > 0 &&
                 ` Already started, kept: ${startedTitles(plan, undone.started).join(', ')}.`}
             </p>
           )}
@@ -74,7 +84,11 @@ function StatusLine({ plan }: { plan: CeoPlan }) {
   if (plan.status === 'confirmed')
     return (
       <Badge variant="done" className="self-start">
-        {plan.auto && plan.source === 'ceo' ? 'Created automatically' : 'Created'}
+        {plan.auto && plan.source === 'ceo'
+          ? 'Created automatically'
+          : plan.goal
+            ? 'Goal run started'
+            : 'Created'}
       </Badge>
     );
   return (

@@ -316,6 +316,9 @@ const sections: Section[] = [
       },
       'POST /ceo/messages': { summary: 'Ask the CEO to plan work', body: ceoMessageSchema },
       'GET /ceo/plans': { summary: 'CEO plans' },
+      'GET /ceo/plans/{id}/goal-preview': {
+        summary: 'Tasks a goal plan would run and skip with ?workflowId=',
+      },
       'POST /ceo/plans/{id}/confirm': {
         summary: 'Create the planned tasks',
         body: confirmPlanSchema,

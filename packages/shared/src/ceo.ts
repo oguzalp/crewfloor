@@ -51,18 +51,37 @@ export const planTasksSchema = z
     });
   });
 
-/** Body of the platform tool `propose_plan`. */
+/** #156: a plan that runs a whole goal as a backlog batch instead of listing tasks. */
+export const planGoalSchema = z
+  .object({
+    goalId: z.guid(),
+    // Null = the CEO named none and the project has several; the confirm card asks.
+    workflowId: z.guid().nullable().default(null),
+    maxParallel: z.number().int().min(1).max(10).default(2),
+  })
+  .strict();
+export type PlanGoal = z.infer<typeof planGoalSchema>;
+
+/** Body of the platform tool `propose_plan`: a task list, or a goal to run (#156). */
 export const proposePlanSchema = z
   .object({
     summary: z.string().trim().max(2000).default(''),
-    tasks: planTasksSchema,
+    tasks: planTasksSchema.optional(),
+    goal: planGoalSchema.optional(),
   })
-  .strict();
+  .strict()
+  .refine((p) => !!p.tasks !== !!p.goal, 'Propose tasks or a goal, not both');
 
 export const ceoMessageSchema = z
   .object({ message: z.string().trim().min(1).max(4000), projectId: z.guid().optional() })
   .strict();
-export const confirmPlanSchema = z.object({ tasks: planTasksSchema.optional() }).strict();
+export const confirmPlanSchema = z
+  .object({
+    tasks: planTasksSchema.optional(),
+    // #156: what the card changed on a goal plan; the goal itself is fixed.
+    goal: planGoalSchema.omit({ goalId: true }).optional(),
+  })
+  .strict();
 
 export type PlanFacts = {
   title: string;

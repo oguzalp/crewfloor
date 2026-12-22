@@ -125,9 +125,11 @@ function registerPlanning(server: McpServer, call: Call) {
     'propose_plan',
     {
       description:
-        'CEO only: propose the tasks that reach the user goal, each for an agent (id), a role or a workflow; to start an existing task give its task_id; call once',
+        'CEO only: propose the tasks that reach the user goal, each for an agent (id), a role or a workflow; to start an existing task give its task_id; to run a whole goal give goal_id and no tasks; call once',
       inputSchema: {
         summary: z.string().optional(),
+        goal_id: z.string().optional().describe('Run this goal: its open tasks, instead of tasks'),
+        goal_workflow_id: z.string().optional().describe('With goal_id: the workflow to run it in'),
         tasks: z
           .array(
             z.object({
@@ -143,19 +145,33 @@ function registerPlanning(server: McpServer, call: Call) {
                 .describe('Indexes of earlier steps that must finish first (workflow steps only)'),
             }),
           )
-          .min(1),
+          .optional()
+          .describe('Required without goal_id'),
       },
     },
-    guarded(({ summary, tasks }) =>
+    guarded(({ summary, tasks = [], goal_id, goal_workflow_id }) =>
       call('propose_plan', {
         ...(summary ? { summary } : {}),
-        tasks: tasks.map(({ agent_or_role, workflow_id, project_id, task_id, ...t }) => ({
-          ...t,
-          ...(agent_or_role ? { agentOrRole: agent_or_role } : {}),
-          ...(workflow_id ? { workflowId: workflow_id } : {}),
-          ...(project_id ? { projectId: project_id } : {}),
-          ...(task_id ? { taskId: task_id } : {}),
-        })),
+        ...(goal_id
+          ? {
+              goal: {
+                goalId: goal_id,
+                ...(goal_workflow_id ? { workflowId: goal_workflow_id } : {}),
+              },
+            }
+          : {}),
+        // Models often send `tasks: []` next to a goal; without a goal the API refuses the empty list.
+        ...(tasks.length || !goal_id
+          ? {
+              tasks: tasks.map(({ agent_or_role, workflow_id, project_id, task_id, ...t }) => ({
+                ...t,
+                ...(agent_or_role ? { agentOrRole: agent_or_role } : {}),
+                ...(workflow_id ? { workflowId: workflow_id } : {}),
+                ...(project_id ? { projectId: project_id } : {}),
+                ...(task_id ? { taskId: task_id } : {}),
+              })),
+            }
+          : {}),
       }),
     ),
   );

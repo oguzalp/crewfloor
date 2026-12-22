@@ -79,6 +79,14 @@ describe('platform MCP server tools (fake API)', () => {
     });
   });
 
+  it('maps a goal without tasks, and keeps an empty list for the API to refuse (#156)', async () => {
+    const { call, calls } = await connect([{ body: {} }, { body: {} }]);
+    await call('propose_plan', { goal_id: 'g', goal_workflow_id: 'w', tasks: [] });
+    expect(calls[0].body).toEqual({ goal: { goalId: 'g', workflowId: 'w' } });
+    await call('propose_plan', {});
+    expect(calls[1].body).toEqual({ tasks: [] });
+  });
+
   it('posts to the run route with the run token only', async () => {
     const { call, calls } = await connect([{ body: { task: { title: 'T' }, handoff: null } }]);
     expect(await call('read_task')).toEqual({

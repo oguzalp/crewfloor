@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
+import { choose } from './select';
 import { signIn } from './sign-in';
 
 const suffix = Date.now().toString(36);
@@ -38,6 +39,10 @@ function seedPlan(message: string, count: number) {
     agentOrRole: role,
   }));
   const plan = { runId: null, source: 'ceo', projectId, message, summary: '', tasks };
+  return store(plan);
+}
+
+function store(plan: object) {
   const out = execFileSync(
     process.execPath,
     ['--import', 'tsx', 'tests/fixtures/seed-ceo-plan.ts', JSON.stringify(plan)],
@@ -90,6 +95,45 @@ test('a plan over the limit falls back to the card with the reason; Dismiss', as
   await expect(card).toContainText('plan has 2 tasks, limit 1');
   await card.getByRole('button', { name: 'Dismiss' }).click();
   await expect(card.getByText('Dismissed', { exact: true })).toBeVisible();
+});
+
+test('#156: a goal plan shows its tasks, takes a workflow and starts the batch', async ({
+  page,
+}) => {
+  const api = async (url: string, data: object) => {
+    const response = await page.request.post(`/api/v1${url}`, { data });
+    expect(response.ok(), `${url}: ${await response.text()}`).toBeTruthy();
+    return response.json();
+  };
+  // Nobody has the role, so a started task waits instead of running.
+  const step = {
+    name: 'Develop',
+    targetKind: 'role',
+    target: `Nobody ${suffix}`,
+    promptTemplate: 'CEO goal fixture; do not execute',
+    transition: { on_complete: { end: true } },
+  };
+  const names = [`Goal wf A ${suffix}`, `Goal wf B ${suffix}`];
+  for (const name of names) {
+    const { id } = await api('/workflows', { name, projectId, steps: [step] });
+    await api(`/workflows/${id}/enable`, {});
+  }
+  const goal = await api('/goals', { title: `CEO goal ${suffix}`, projectId });
+  await api('/tasks', { title: `Goal work ${suffix}`, description: '', goalId: goal.id });
+
+  const message = `Finish the goal ${suffix}`;
+  const plan = { runId: null, projectId, message, summary: '' };
+  store({ ...plan, goal: { goalId: goal.id, workflowId: null, maxParallel: 2 } });
+  const card = await openCard(page, message);
+  await expect(card).toContainText('a goal run always asks first');
+  const run = card.getByRole('button', { name: 'Run goal' });
+  await expect(run).toBeDisabled();
+  await choose(card.getByLabel('Workflow', { exact: true }), { label: names[1] });
+  await expect(card.getByRole('list', { name: 'Start order' })).toHaveText(`Goal work ${suffix}`);
+  await run.click();
+  await expect(card.getByText('Goal run started', { exact: true })).toBeVisible();
+  await card.getByRole('button', { name: 'Undo' }).click();
+  await expect(card.getByRole('status')).toContainText('Batch cancelled.');
 });
 
 test('Send asks for text, then hands the message to the CEO and waits for its plan', async ({

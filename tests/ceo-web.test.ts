@@ -7,6 +7,7 @@ import {
   createLabel,
   editTask,
   groupByDay,
+  parallelLimit,
   removeTask,
   startedTitles,
   type CeoPlan,
@@ -20,6 +21,8 @@ const plan = (over: Partial<CeoPlan>): CeoPlan => ({
   message: 'm',
   summary: '',
   tasks: [],
+  goal: null,
+  batchId: null,
   status: 'proposed',
   auto: false,
   reason: null,
@@ -31,6 +34,13 @@ const tasks = [
   { title: 'A', brief: 'a', agentOrRole: 'dev' },
   { title: 'B', brief: 'b', agentOrRole: 'qa' },
 ];
+
+describe('parallelLimit (#156)', () => {
+  it('takes 1 to 10 and refuses the rest', () => {
+    expect(['1', '10'].map(parallelLimit)).toEqual([1, 10]);
+    expect(['', '0', '11', '2.5', '-1'].map(parallelLimit)).toEqual([null, null, null, null, null]);
+  });
+});
 
 describe('groupByDay', () => {
   it('groups newest-first plans by local day, keeping order', () => {
