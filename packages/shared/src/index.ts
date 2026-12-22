@@ -291,6 +291,8 @@ export interface RunInput extends Launch {
   readOnly?: boolean;
   // #8b: the project's GitHub App connection; the runner mints the run's own token from it.
   githubApp?: CredentialCarrier | null;
+  // #77: the project's GitLab or Bitbucket OAuth connection; the run pushes with its token.
+  codeHost?: CredentialCarrier | null;
   // #8b: runner-side only, set at run start: variables to set (string) or remove (null).
   runEnv?: Record<string, string | null>;
 }

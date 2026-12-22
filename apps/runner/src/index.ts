@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { assertSecureApiUrl, connectionStatus, root, runnerConfig } from './config.js';
 import { runnerKey } from './runner-key.js';
+import { startRunCodeHost } from './run-code-host.js';
 import { startRunGithub, type RunGithub } from './run-github.js';
 import { ApiError, flushOutbox } from './outbox.js';
 import { backup, listBackups, recordMaintenance, restore } from './maintenance.js';
@@ -225,7 +226,7 @@ async function execute(command: any) {
       const input = command.payload as RunInput;
       const controller = runs.start(input.id);
       let workspace: Awaited<ReturnType<typeof prepareWorkspace>> | undefined;
-      let github: RunGithub | undefined;
+      let codeHost: RunGithub | undefined;
       try {
         if (controller.signal.aborted) throw new Error('Cancelled before execution');
         // The OpenRouter loop has no file system or shell: no worktree, folder lock or diff.
@@ -239,10 +240,18 @@ async function execute(command: any) {
         });
         // #8b: a project on a GitHub App: the run's own token, never the host's GitHub login.
         if (workspace && input.githubApp) {
-          if (repo) github = await startRunGithub(input.githubApp, repo);
+          if (repo) codeHost = await startRunGithub(input.githubApp, repo);
           else
             await emit(input.id, 'error', {
               message: `GitHub App ${input.githubApp.name}: origin is not a github.com repository, so this run has no App token`,
+            });
+        }
+        // #77: a project on a GitLab or Bitbucket sign-in: the run pushes as that account.
+        if (workspace && input.codeHost) {
+          codeHost = await startRunCodeHost(input.codeHost, workspace.cwd);
+          if (!codeHost)
+            await emit(input.id, 'error', {
+              message: `Connection ${input.codeHost.name}: origin is not a repository on its server, so this run has no token from it`,
             });
         }
         for (const slug of workspace?.projectSkills ?? [])
@@ -327,7 +336,7 @@ async function execute(command: any) {
               ...input,
               path: workspace?.cwd ?? input.path,
               plugins: plugins.usable,
-              ...(github ? { runEnv: github.env } : {}),
+              ...(codeHost ? { runEnv: codeHost.env } : {}),
             },
             context,
           );
@@ -365,7 +374,7 @@ async function execute(command: any) {
           ...(limit ? { reason: 'provider_limit', resetsAt: limit.resetsAt } : {}),
         });
       } finally {
-        await github?.close().catch(() => undefined);
+        await codeHost?.close().catch(() => undefined);
         await workspace?.release();
         runs.finish(input.id);
       }

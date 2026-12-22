@@ -49,18 +49,38 @@ export async function appIdentity(
   return { name: login, email: `${user.id}+${login}@users.noreply.github.com` };
 }
 
+/** What Git needs to use a run's token on one host. */
+export type GitHost = {
+  /** `https://host[:port]`, without a path. */
+  origin: string;
+  /** The https address ssh remotes are rewritten to, with a trailing slash. */
+  root: string;
+  /** The ssh prefixes that are rewritten. */
+  ssh: string[];
+  username: string;
+};
+const GITHUB: GitHost = {
+  origin: 'https://github.com',
+  root: 'https://github.com/',
+  ssh: ['git@github.com:', 'ssh://git@github.com/'],
+  username: 'x-access-token',
+};
+
 /**
  * Git config for the child through `GIT_CONFIG_COUNT/KEY/VALUE`, after any the host already set:
- * github.com credentials come only from the helper (an empty value drops the host's helpers), and
- * ssh remotes on github.com go over https, so they use the run's token too.
+ * the code host's credentials come only from the helper (an empty value drops the host's helpers),
+ * and its ssh remotes go over https, so they use the run's token too.
  */
-export function gitConfigEnv(helper: string, host: NodeJS.ProcessEnv = process.env) {
+export function gitConfigEnv(
+  helper: string,
+  host: NodeJS.ProcessEnv = process.env,
+  git: GitHost = GITHUB,
+) {
   const start = Number.parseInt(host.GIT_CONFIG_COUNT ?? '0', 10) || 0;
   const pairs: [string, string][] = [
-    ['credential.https://github.com.helper', ''],
-    ['credential.https://github.com.helper', helper],
-    ['url.https://github.com/.insteadOf', 'git@github.com:'],
-    ['url.https://github.com/.insteadOf', 'ssh://git@github.com/'],
+    [`credential.${git.origin}.helper`, ''],
+    [`credential.${git.origin}.helper`, helper],
+    ...git.ssh.map((prefix): [string, string] => [`url.${git.root}.insteadOf`, prefix]),
   ];
   const env: Record<string, string> = { GIT_CONFIG_COUNT: String(start + pairs.length) };
   pairs.forEach(([key, value], i) => {
@@ -70,15 +90,33 @@ export function gitConfigEnv(helper: string, host: NodeJS.ProcessEnv = process.e
   return env;
 }
 
-const helperScript = (tokenFile: string) =>
+const helperScript = (tokenFile: string, username: string) =>
   [
     '#!/bin/sh',
     '# Crewfloor run credential helper (#8b): answers `get` with the run token.',
     '[ "$1" = get ] || exit 0',
-    'echo username=x-access-token',
+    `echo username=${username}`,
     `printf 'password=%s\\n' "$(cat '${tokenFile.replace(/'/g, `'\\''`)}')"`,
     '',
   ].join('\n');
+
+/** A fresh private folder with the token file and the helper that reads it each time Git asks. */
+export async function tokenFolder(username: string) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'crewfloor-gh-'));
+  const tokenFile = path.join(dir, 'token');
+  const helper = path.join(dir, 'credential-helper');
+  await fs.writeFile(helper, helperScript(tokenFile, username), { mode: 0o700 });
+  return {
+    tokenFile,
+    helper,
+    // Renamed into place, so Git never reads half a token.
+    write: async (token: string) => {
+      await fs.writeFile(`${tokenFile}.new`, token, { mode: 0o600 });
+      await fs.rename(`${tokenFile}.new`, tokenFile);
+    },
+    remove: () => fs.rm(dir, { recursive: true, force: true }),
+  };
+}
 
 export type RunGithub = {
   /** Variables to set (a string) or remove (null) in the agent's environment. */
@@ -109,30 +147,32 @@ export async function startRunGithub(
     }
     return token;
   };
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'crewfloor-gh-'));
-  const tokenFile = path.join(dir, 'token');
-  const helper = path.join(dir, 'credential-helper');
-  const write = (token: string) => fs.writeFile(tokenFile, token, { mode: 0o600 });
+  const folder = await tokenFolder(GITHUB.username);
   let timer: NodeJS.Timeout | undefined;
   const close = async () => {
     closed = true;
     if (timer) clearInterval(timer);
     timer = undefined;
     await Promise.allSettled(tokens.map((t) => revokeInstallationToken(t, request)));
-    await fs.rm(dir, { recursive: true, force: true });
+    await folder.remove();
   };
   try {
     const token = await mint();
-    await write(token);
-    await fs.writeFile(helper, helperScript(tokenFile), { mode: 0o700 });
+    await folder.write(token);
     const bot = await appIdentity(carrier, token, request);
     // A failed refresh keeps the old token in the file; git fails once it expires.
-    timer = setInterval(() => void mint().then(write, () => undefined), refreshMs);
+    timer = setInterval(
+      () =>
+        void mint()
+          .then(folder.write)
+          .catch(() => undefined),
+      refreshMs,
+    );
     timer.unref();
     const env: Record<string, string | null> = Object.fromEntries(
       HOST_TOKENS.map((k) => [k, null]),
     );
-    Object.assign(env, gitConfigEnv(helper), {
+    Object.assign(env, gitConfigEnv(folder.helper), {
       GH_TOKEN: token,
       GITHUB_TOKEN: token,
       GIT_AUTHOR_NAME: bot.name,

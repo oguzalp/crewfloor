@@ -143,6 +143,40 @@ describe.skipIf(!enabled)('Concurrency limits on PostgreSQL (#46)', () => {
     }
   });
 
+  it("#77: hands the project's GitLab or Bitbucket sign-in to the runner, never a pasted token", async () => {
+    const [signIn] =
+      await sql`INSERT INTO connections(name,kind,credential_source,sealed_secret,key_id,oauth_grant,base_url)
+      VALUES(${'GL ' + randomUUID()},'gitlab_token','oauth','x','0123456789abcdef',${randomUUID()},'https://git.acme.io')
+      RETURNING id, name`;
+    const [pasted] = await sql`INSERT INTO connections(name,kind,credential_ref)
+      VALUES(${'GL ' + randomUUID()},'gitlab_token','ACME_GL') RETURNING id`;
+    const payloadOf = async (connectionId: string) => {
+      await sql`UPDATE projects SET code_host_connection_id=${connectionId} WHERE id=${projectId}`;
+      const id = await run(null);
+      await service.dispatch();
+      const [command] =
+        await sql`SELECT payload FROM commands WHERE run_id=${id} AND type='launch'`;
+      return command.payload;
+    };
+    try {
+      const payload = await payloadOf(signIn.id);
+      expect(payload.codeHost).toEqual({
+        name: signIn.name,
+        kind: 'gitlab_token',
+        credentialRef: null,
+        credentialSource: 'oauth',
+        sealed: Buffer.from('x').toString('base64'),
+        keyId: '0123456789abcdef',
+        baseUrl: 'https://git.acme.io',
+      });
+      expect(payload.githubApp).toBeUndefined();
+      expect((await payloadOf(pasted.id)).codeHost).toBeUndefined();
+    } finally {
+      await sql`UPDATE projects SET code_host_connection_id=NULL WHERE id=${projectId}`;
+      await sql`DELETE FROM connections WHERE id IN (${signIn.id}, ${pasted.id})`;
+    }
+  });
+
   it("#8b: hands the project's GitHub App connection to the runner, never a token connection", async () => {
     const [app] = await sql`INSERT INTO connections(name,kind,credential_ref,app_id)
       VALUES(${'App ' + randomUUID()},'github_app','ACME_APP_KEY','77') RETURNING id, name`;

@@ -548,7 +548,8 @@ The merge step works with GitLab too (#75): gitlab.com and self-managed servers.
 
 - In GitLab, create an application (your user settings, a group's settings or the admin area → **Applications**): confidential, redirect URI `<WEB_ORIGIN>/api/v1/oauth/callback/gitlab`, scopes **api** and **write_repository**.
 - Put its ID and secret in the host `.env` as `GITLAB_OAUTH_CLIENT_ID` and `GITLAB_OAUTH_CLIENT_SECRET`; for a self-managed server also `GITLAB_OAUTH_BASE_URL` (for example `https://gitlab.example.com`). Restart the runner.
-- In **Settings → Connections**, click **Connect with GitLab** and approve, then go on with step 3. **Remove** also ends the access at GitLab.
+- In **Settings → Connections**, click **Connect with GitLab** and approve, then do step 3 (pick it under **Code host connection**). **Remove** also ends the access at GitLab.
+- Runs of that project push and open merge requests as the signed-in account; skip step 4. The project's `origin` must be on that server. `git` always gets the current token. `glab` works too, but it keeps the token it got at the start: GitLab ends that one after two hours or at the next renewal, so in a long run use `git push -o merge_request.create` or read the current token from `$GITLAB_TOKEN_FILE` (send it as `Authorization: Bearer`). Commits keep the host's Git name and email.
 - The sign-in reaches every project that person can reach; GitLab cannot limit it to one. Sign in with a separate account that is a member of the needed projects only, or use a project access token as below.
 
 **With an access token:**
@@ -568,7 +569,8 @@ The merge step works with Bitbucket Cloud too (#76); Bitbucket Data Center is no
 
 - In Bitbucket, **Workspace settings → OAuth consumers → Add consumer**: callback URL `<WEB_ORIGIN>/api/v1/oauth/callback/bitbucket`, permissions **Account: Read**, **Repositories: Write** and **Pull requests: Write**.
 - Put its key and secret in the host `.env` as `BITBUCKET_OAUTH_CLIENT_ID` and `BITBUCKET_OAUTH_CLIENT_SECRET`, and restart the runner.
-- In **Settings → Connections**, click **Connect with Bitbucket** and approve, then go on with step 3.
+- In **Settings → Connections**, click **Connect with Bitbucket** and approve, then do step 3 (pick it under **Code host connection**).
+- Runs of that project push as the signed-in account; skip the remote setup in step 4. `git` always gets the current token. The step that opens the pull request uses the REST call from step 4 with `$BITBUCKET_TOKEN`, the token from the run's start; it is valid for two hours at most, and `$BITBUCKET_TOKEN_FILE` always holds the current one.
 - The sign-in reaches every repository that person can reach, so a separate account is safer here too. **Remove** deletes the tokens in Crewfloor only; to end the access at Bitbucket, delete the OAuth consumer. A sign-in unused for three months expires: **Reconnect** then.
 
 **With a token:**
