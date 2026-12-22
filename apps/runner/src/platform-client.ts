@@ -1,9 +1,21 @@
 // HTTP side of the platform MCP server (#47): one POST per tool call to the run's platform route.
-import { PLATFORM_TOKEN_HEADER } from '@crewfloor/shared';
+import {
+  DELIVERABLE_HEADER,
+  PLATFORM_TOKEN_HEADER,
+  type DeliverableUpload,
+} from '@crewfloor/shared';
 
 const POLL_MS = 3000;
 
-export type PlatformEnv = { api: string; runId: string; runToken: string };
+export type PlatformEnv = {
+  api: string;
+  runId: string;
+  runToken: string;
+  /** #159: the run's folder; absent for an agent that works without one. */
+  folder?: string;
+  /** #159: files that hold the runner's own credentials. */
+  privateFiles?: string[];
+};
 
 export class PlatformError extends Error {
   constructor(
@@ -14,27 +26,47 @@ export class PlatformError extends Error {
   }
 }
 
+async function post(
+  env: PlatformEnv,
+  request: typeof fetch,
+  tool: string,
+  headers: Record<string, string>,
+  body: BodyInit,
+  timeoutMs: number,
+) {
+  const res = await request(`${env.api}/api/v1/runner/runs/${env.runId}/platform/${tool}`, {
+    method: 'POST',
+    headers: { [PLATFORM_TOKEN_HEADER]: env.runToken, ...headers },
+    body,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const json = (await res.json().catch(() => undefined)) as Record<string, unknown> | undefined;
+  if (!res.ok)
+    throw new PlatformError(String(json?.error ?? `Crewfloor answered ${res.status}`), res.status);
+  return json ?? {};
+}
+
 export function platformCaller(env: PlatformEnv, request: typeof fetch) {
-  return async (tool: string, body: Record<string, unknown> = {}) => {
-    const res = await request(`${env.api}/api/v1/runner/runs/${env.runId}/platform/${tool}`, {
-      method: 'POST',
-      headers: {
-        [PLATFORM_TOKEN_HEADER]: env.runToken,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(30_000),
-    });
-    const json = (await res.json().catch(() => undefined)) as Record<string, unknown> | undefined;
-    if (!res.ok)
-      throw new PlatformError(
-        String(json?.error ?? `Crewfloor answered ${res.status}`),
-        res.status,
-      );
-    return json ?? {};
-  };
+  return (tool: string, body: Record<string, unknown> = {}) =>
+    post(env, request, tool, { 'Content-Type': 'application/json' }, JSON.stringify(body), 30_000);
 }
 export type Call = ReturnType<typeof platformCaller>;
+
+/** #159: the file is the body; its name, title and hash travel in one header. */
+export function deliverableUploader(env: PlatformEnv, request: typeof fetch) {
+  return (meta: DeliverableUpload, bytes: Uint8Array<ArrayBuffer>) =>
+    post(
+      env,
+      request,
+      'add_deliverable',
+      {
+        'Content-Type': 'application/octet-stream',
+        [DELIVERABLE_HEADER]: encodeURIComponent(JSON.stringify(meta)),
+      },
+      bytes,
+      120_000,
+    );
+}
 
 /**
  * Repeats an idempotent call (same caller-chosen id) until `decided`; a transport failure or 5xx is

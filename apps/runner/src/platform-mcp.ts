@@ -4,7 +4,14 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { redact } from '@crewfloor/shared';
-import { platformCaller, untilDecided, type Call, type PlatformEnv } from './platform-client.js';
+import { readDeliverable } from './deliverable-file.js';
+import {
+  deliverableUploader,
+  platformCaller,
+  untilDecided,
+  type Call,
+  type PlatformEnv,
+} from './platform-client.js';
 
 /**
  * The platform MCP server `crewfloor` (#47): a stdio process the provider starts for every run.
@@ -115,6 +122,34 @@ function registerReporting(server: McpServer, call: Call) {
     guarded(async ({ to_step, ...rest }) => {
       await call('handoff', { ...rest, ...(to_step ? { toStep: to_step } : {}) });
       return HANDOFF_DONE;
+    }),
+  );
+}
+
+/** #159: a file for the person, read from the run's folder or given as text. */
+function registerDeliverables(server: McpServer, env: PlatformEnv, request: typeof fetch) {
+  const upload = deliverableUploader(env, request);
+  server.registerTool(
+    'add_deliverable',
+    {
+      description:
+        "Hand a finished file to the user, who opens, approves or asks for changes to it on the task. Use it for results a person should open (a report, a draft, an image, a spreadsheet), not for source code or working files. Give `path` for a file in this run's folder, or `name` and `content` for text. The same name again adds a new version. At most 10 MB per file and 20 files per run",
+      inputSchema: {
+        path: z.string().optional().describe("File in this run's folder"),
+        content: z.string().optional().describe('The text of the file, instead of path'),
+        name: z
+          .string()
+          .optional()
+          .describe('File name such as report.md; required with content, else taken from path'),
+        title: z.string().optional().describe('Short title for the user'),
+      },
+    },
+    guarded(async (args) => {
+      const { meta, bytes } = await readDeliverable(args, env);
+      const saved = await upload(meta, bytes);
+      return saved.unchanged
+        ? `${meta.name} is unchanged: version ${saved.version} already has this content.`
+        : `Added ${meta.name} (version ${saved.version}). The user can open it on the task.`;
     }),
   );
 }
@@ -247,6 +282,7 @@ export function createPlatformServer(
   const server = new McpServer({ name: 'crewfloor', version: MCP_SDK_TESTED_VERSION });
   const call = platformCaller(env, deps.request ?? fetch);
   registerReporting(server, call);
+  registerDeliverables(server, env, deps.request ?? fetch);
   registerPlanning(server, call);
   registerWaiting(server, call, deps.wait ?? ((ms) => new Promise((r) => setTimeout(r, ms))));
   return server;
@@ -256,6 +292,11 @@ const envSchema = z.object({
   CREWFLOOR_API_URL: z.string().url(),
   CREWFLOOR_RUN_ID: z.guid(),
   CREWFLOOR_RUN_TOKEN: z.string().min(1),
+  CREWFLOOR_RUN_FOLDER: z.string().min(1).optional(),
+  CREWFLOOR_PRIVATE_FILES: z
+    .string()
+    .default('[]')
+    .transform((v) => z.array(z.string()).parse(JSON.parse(v))),
 });
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -264,6 +305,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     api: e.CREWFLOOR_API_URL,
     runId: e.CREWFLOOR_RUN_ID,
     runToken: e.CREWFLOOR_RUN_TOKEN,
+    ...(e.CREWFLOOR_RUN_FOLDER ? { folder: e.CREWFLOOR_RUN_FOLDER } : {}),
+    privateFiles: e.CREWFLOOR_PRIVATE_FILES,
   };
   await createPlatformServer(env).connect(new StdioServerTransport());
 }
