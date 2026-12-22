@@ -45,6 +45,7 @@ import {
   pluginSettingsSchema,
   priceInputSchema,
   projectMergeSchema,
+  newProjectSchema,
   projectSchema,
   questionAnswersSchema,
   runnerCreateSchema,
@@ -172,6 +173,16 @@ const sections: Section[] = [
     description: 'Projects (working folders on a runner host).',
     ops: {
       'POST /projects': { summary: 'Add a project', body: projectSchema },
+      'POST /projects/new': {
+        summary:
+          'Start a project from nothing: the runner makes its folder, `achieve` its first goal',
+        queued: true,
+        body: newProjectSchema,
+      },
+      'POST /projects/{id}/create-folder': {
+        summary: "Ask the runner again to make a new project's folder",
+        queued: true,
+      },
       'PATCH /projects/{id}': {
         summary: 'Change merge policy, runner and other project settings',
         body: projectMergeSchema,

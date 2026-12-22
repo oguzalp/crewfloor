@@ -43,6 +43,7 @@ export * from './ceo-tasks';
 export * from './conversations';
 export * from './api-tokens';
 export * from './runners';
+export * from './new-project';
 export * from './auth';
 export * from './doctor/types';
 export * from './doctor/thresholds';
@@ -113,6 +114,8 @@ export const projectMergeSchema = z
     runnerId: z.guid(),
     // #75: a github_token or gitlab_token connection; null = the runner host's variable.
     codeHostConnectionId: z.guid().nullable(),
+    // #158: false = a worktree per run, true = runs work in the project's own folder.
+    runInPlace: z.boolean(),
     // #28: an empty command clears it.
     setupCommand: z
       .string()
@@ -270,6 +273,8 @@ export interface RunInput extends Launch {
   budgetCapUsd?: number;
   // Capability token for the platform tools of this run only (#47); never in the provider's env.
   platformToken?: string;
+  // #158: the project's runs work in its own folder, without a worktree.
+  runInPlace?: boolean;
   // #28: the project's setup command, run in a new worktree before the provider starts.
   setupCommand?: string | null;
   // Earlier chat turns an OpenRouter conversation replays after the system message (#122).

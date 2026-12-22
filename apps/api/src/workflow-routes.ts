@@ -204,7 +204,7 @@ export async function deleteWorkflow(id: string) {
 async function setEnabled(id: string, enabled: boolean) {
   if (enabled) {
     const [project] = await db
-      .select({ archivedAt: s.projects.archivedAt })
+      .select({ archivedAt: s.projects.archivedAt, folderStatus: s.projects.folderStatus })
       .from(s.workflows)
       .innerJoin(s.projects, eq(s.projects.id, s.workflows.projectId))
       .where(eq(s.workflows.id, id));

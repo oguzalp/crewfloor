@@ -67,7 +67,7 @@ export async function enqueueRun(
   const [project] = await db.select().from(s.projects).where(eq(s.projects.id, input.projectId));
   if (!project) throw new Error('Project not found');
   // A replay of an accepted run id still answers with the stored run below.
-  if (project.archivedAt) {
+  if (project.archivedAt || project.folderStatus !== 'ready') {
     const [accepted] = await db.select({ id: s.runs.id }).from(s.runs).where(eq(s.runs.id, id));
     if (!accepted) assertProjectActive(project);
   }
@@ -598,7 +598,8 @@ export const runnerOnline = (runner: { lastSeen?: string } | undefined, now = Da
   !!runner?.lastSeen && now - new Date(runner.lastSeen).getTime() < 20000;
 
 // Transient wait reasons only: 'budget' is owned by blockRun()/allowBudget(). Writes only on change.
-type WaitReason = 'runner_offline' | 'slots_full' | 'agent_busy' | 'provider_limit' | null;
+type WaitReason =
+  'runner_offline' | 'slots_full' | 'agent_busy' | 'folder_busy' | 'provider_limit' | null;
 /** The launch payload's code host part: an App (#8b) or a GitLab or Bitbucket sign-in (#77). */
 function runCodeHost(
   c: (Omit<CredentialCarrier, 'name'> & { name: string | null }) | null,
@@ -619,7 +620,7 @@ const markWaiting = (tx: Tx, reason: WaitReason, only?: SQL) =>
     .where(
       and(
         eq(s.runs.status, 'queued'),
-        dsql`(${s.runs.reason} IS NULL OR ${s.runs.reason} IN ('runner_offline','slots_full','agent_busy','provider_limit'))`,
+        dsql`(${s.runs.reason} IS NULL OR ${s.runs.reason} IN ('runner_offline','slots_full','agent_busy','folder_busy','provider_limit'))`,
         dsql`${s.runs.reason} IS DISTINCT FROM ${reason}`,
         only,
       ),
@@ -638,8 +639,23 @@ const activeByAgent = async (tx: Tx) =>
   );
 
 /**
+ * #158: whether a run would share its project's folder with a run that writes there. Only projects
+ * whose runs work in place; the runner would refuse such a run, so it waits here instead. The
+ * read-only branches of a parallel step share the folder; the OpenRouter loop never touches it.
+ */
+type FolderUse = { projectId: string; provider: string; input: unknown };
+const usesFolder = (r: FolderUse) => r.provider !== 'openrouter';
+const readsOnly = (r: FolderUse) => (r.input as { readOnly?: boolean } | null)?.readOnly === true;
+export const folderTaken = (run: FolderUse, active: FolderUse[]) =>
+  usesFolder(run) &&
+  active.some(
+    (a) => a.projectId === run.projectId && usesFolder(a) && !(readsOnly(run) && readsOnly(a)),
+  );
+
+/**
  * Launches queued runs into `settings.concurrency.maxRuns` slots, oldest first. A run whose agent
- * is at its `max_concurrent_runs` waits with reason 'agent_busy' and the scan moves on. A run whose
+ * is at its `max_concurrent_runs` waits with reason 'agent_busy', one whose folder another run is
+ * writing in with 'folder_busy' (#158), and the scan moves on. A run whose
  * budget has no room stays queued with reason 'budget' and is checked again every tick, so it never
  * starves the runs behind it and starts by itself once the period rolls over.
  */
@@ -667,6 +683,7 @@ export async function dispatch(now = new Date()) {
         path: s.projects.path,
         runnerId: s.projects.runnerId,
         setupCommand: s.projects.setupCommand,
+        runInPlace: s.projects.runInPlace,
         // #8b: a GitHub App picked as the project's code host gives the run its own token; #77: a
         // GitLab or Bitbucket sign-in lends it the connected account's.
         codeHost: {
@@ -700,11 +717,22 @@ export async function dispatch(now = new Date()) {
           ),
         ),
       )
-      .where(eq(s.runs.status, 'queued'))
+      // #158: nothing starts before the runner made the project's folder.
+      .where(and(eq(s.runs.status, 'queued'), eq(s.projects.folderStatus, 'ready')))
       .orderBy(s.runs.createdAt)
       .limit(50)
       .for('update', { of: s.runs, skipLocked: true });
     const busyAgents = await activeByAgent(tx);
+    const inFolders: FolderUse[] = await tx
+      .select({ projectId: s.runs.projectId, provider: s.runs.provider, input: s.runs.input })
+      .from(s.runs)
+      .innerJoin(s.projects, eq(s.projects.id, s.runs.projectId))
+      .where(
+        and(
+          eq(s.projects.runInPlace, true),
+          inArray(s.runs.status, ['dispatching', 'running', 'waiting_approval']),
+        ),
+      );
     // #100: a sign-in at its plan limit holds its runs until the reset; the others still launch.
     const limited = await heldRuns(
       tx,
@@ -712,6 +740,7 @@ export async function dispatch(now = new Date()) {
       now,
     );
     const busyRuns: string[] = [];
+    const folderRuns: string[] = [];
     const offlineRuns: string[] = [];
     const limitedRuns: string[] = [];
     for (const {
@@ -719,6 +748,7 @@ export async function dispatch(now = new Date()) {
       path,
       runnerId,
       setupCommand,
+      runInPlace,
       codeHost,
       departmentId,
       agentCap,
@@ -742,6 +772,10 @@ export async function dispatch(now = new Date()) {
         busyRuns.push(run.id);
         continue;
       }
+      if (runInPlace && folderTaken(run, inFolders)) {
+        folderRuns.push(run.id);
+        continue;
+      }
       const budget = await reserve(tx, run, now);
       if (!budget.ok) {
         await blockRun(tx, run, budget.budget, budget.cap);
@@ -758,6 +792,7 @@ export async function dispatch(now = new Date()) {
         provider: run.provider,
         prompt,
         ...(setupCommand ? { setupCommand } : {}),
+        ...(runInPlace ? { runInPlace } : {}),
         ...runCodeHost(codeHost),
       };
       // shortcut: the launch command row holds the token until the run ends; it is refused after.
@@ -778,14 +813,16 @@ export async function dispatch(now = new Date()) {
         .where(eq(s.runs.id, run.id));
       slots--;
       if (run.agentId) busyAgents.set(run.agentId, agentActive + 1);
+      if (runInPlace) inFolders.push(run);
     }
     // Runs still queued were past the break (no slot), busy, offline, or held/budget (cleared/untouched).
     if (busyRuns.length) await markWaiting(tx, 'agent_busy', inArray(s.runs.id, busyRuns));
+    if (folderRuns.length) await markWaiting(tx, 'folder_busy', inArray(s.runs.id, folderRuns));
     if (offlineRuns.length)
       await markWaiting(tx, 'runner_offline', inArray(s.runs.id, offlineRuns));
     if (limitedRuns.length)
       await markWaiting(tx, 'provider_limit', inArray(s.runs.id, limitedRuns));
-    const parked = [...busyRuns, ...offlineRuns, ...limitedRuns];
+    const parked = [...busyRuns, ...folderRuns, ...offlineRuns, ...limitedRuns];
     await markWaiting(
       tx,
       slots <= 0 ? 'slots_full' : null,

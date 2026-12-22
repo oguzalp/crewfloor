@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { parseSkill, type RunInput } from '@crewfloor/shared';
@@ -77,6 +78,37 @@ async function lockFolder(cwd: string, input: RunInput) {
   return lock;
 }
 
+/**
+ * #158: the hashes of the skill copies Crewfloor wrote to a file, newest first. In a folder that
+ * runs share, a library skill that changed since the last run may then replace its own old copy,
+ * while a file somebody else wrote or edited is left alone.
+ */
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+const copiesFile = (target: string) =>
+  path.join(runnerConfig.state, 'skill-copies', `${sha256(target)}.json`);
+const ownCopies = async (target: string): Promise<string[]> => {
+  try {
+    const hashes: unknown = JSON.parse(await fs.readFile(copiesFile(target), 'utf8'));
+    return Array.isArray(hashes) ? hashes.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return []; // No record, or a damaged one: treated as somebody else's file.
+  }
+};
+/** Recorded before the write, so a crash in between never makes our copy look foreign. */
+async function recordCopy(target: string, content: string) {
+  const file = copiesFile(target);
+  const hashes = [...new Set([sha256(content), ...(await ownCopies(target))])].slice(0, 5);
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, JSON.stringify(hashes), { mode: 0o600 });
+}
+
+/** The commit a folder is at; null in a repository without one. */
+const headOf = (cwd: string) =>
+  exec('git', ['-C', cwd, 'rev-parse', '--verify', '--quiet', 'HEAD^{commit}']).then(
+    ({ stdout }) => stdout.trim(),
+    () => null,
+  );
+
 /** A skill file; another branch run in the same folder may have written the same one just now. */
 async function writeSkill(target: string, content: string) {
   try {
@@ -99,11 +131,21 @@ export async function prepareWorkspace(input: RunInput) {
   } catch {
     /* Best-effort discovery or cleanup: unavailable sources are skipped. */
   }
+  // #158: a repository without a commit has nothing to cut a worktree from: its runs work in the
+  // folder, as in a plain one.
+  const head = isGit ? await headOf(project) : null;
+  const inPlace =
+    input.runInPlace || (isGit && !head && (!input.baseRef || input.baseRef === 'HEAD'));
   if (input.worktree) {
     const target = await fs.realpath(input.worktree);
     if (target !== project && !(await worktreeRoots()).some((r) => within(r, target)))
       throw new Error('Invalid continuation worktree');
     cwd = target;
+  } else if (isGit && inPlace) {
+    if (input.baseRef && input.baseRef !== 'HEAD')
+      throw new Error(
+        "This project's runs work in its folder, so a run cannot start from another Git ref",
+      );
   } else if (isGit) {
     const ref = input.baseRef || 'HEAD';
     if (ref.startsWith('-')) throw new Error('Invalid Git ref');
@@ -129,6 +171,9 @@ export async function prepareWorkspace(input: RunInput) {
     ]);
     base = stdout.trim();
   }
+  // A run in the project's own folder shows what changed since it started, a continuation too: other
+  // runs may have committed there in between.
+  if (isGit && cwd === project) base = await headOf(cwd);
   const baseFile = path.join(
     runnerConfig.state,
     'bases',
@@ -168,6 +213,11 @@ export async function prepareWorkspace(input: RunInput) {
           projectSkills.push(slug);
           continue;
         }
+        if (old !== skill.content && (await ownCopies(target)).includes(sha256(old))) {
+          await recordCopy(target, skill.content);
+          await fs.writeFile(target, skill.content);
+          continue;
+        }
         if (old !== skill.content)
           throw new Error(
             `Skill collision: ${slug}. Rename the library copy or resolve the project skill before retrying.`,
@@ -175,6 +225,7 @@ export async function prepareWorkspace(input: RunInput) {
       } catch (e: any) {
         if (e.code !== 'ENOENT') throw e;
         await fs.mkdir(path.dirname(target), { recursive: true });
+        await recordCopy(target, skill.content);
         await writeSkill(target, skill.content);
       }
     }
@@ -188,6 +239,8 @@ export async function prepareWorkspace(input: RunInput) {
     release: () => fs.unlink(lock).catch(() => {}),
     diff: async () => {
       if (!isGit) return { text: 'Non-Git workspace: no Git diff available', files: [] };
+      if (cwd === project && !base)
+        return { text: 'No commit to compare with yet: no Git diff available', files: [] };
       // Against the start commit: committed and uncommitted work both show (#21).
       const from = base && /^[0-9a-f]{7,64}$/.test(base) ? base : 'HEAD';
       const { stdout } = await exec('git', ['-C', cwd, 'diff', from, '--no-ext-diff', '--'], {

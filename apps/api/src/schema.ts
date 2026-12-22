@@ -50,6 +50,12 @@ export const projects = pgTable('projects', {
   setupCommand: text('setup_command'),
   // #75: the GitHub or GitLab token connection the merge gate uses; null = the host variable.
   codeHostConnectionId: uuid('code_host_connection_id'),
+  // #158: `creating` until the runner made a new project's folder, `failed` with the reason.
+  folderStatus: text('folder_status').notNull().default('ready'),
+  folderError: text('folder_error'),
+  folderCheckedAt: timestamp('folder_checked_at', { withTimezone: true }),
+  // #158: runs work in the project's folder instead of a worktree each.
+  runInPlace: boolean('run_in_place').notNull().default(false),
   createdAt: created(),
   // Archived by the user: out of pickers, no new runs; its runs, chats and workflows stay.
   archivedAt: timestamp('archived_at', { withTimezone: true }),
