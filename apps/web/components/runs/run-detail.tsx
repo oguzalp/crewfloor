@@ -3,7 +3,7 @@ import { ProviderLimitAlert } from '../settings/plan-usage';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { RunUsageSummary } from '@crewfloor/shared';
+import type { Deliverable, RunUsageSummary } from '@crewfloor/shared';
 import { GitBranch, Loader2, Square } from 'lucide-react';
 import { Button } from '../ui/button';
 import { ProviderIcon, StatusBadge } from '../shell/common';
@@ -16,6 +16,7 @@ import { StepReportSection } from './step-report';
 import { RunSections } from './run-sections';
 import { RunWaiting } from './run-waiting';
 import { DecidedApprovals, type DecidedApproval } from './decided-approvals';
+import { DeliverableList } from '../deliverables/deliverable-list';
 import { RunTests, type RunTestSuite } from './run-tests';
 import { Markdown } from '../ui/markdown';
 import { findProject } from '../shell/lib/snapshot';
@@ -33,7 +34,11 @@ export function RunDetail({ id }: { id: string }) {
     usage?: RunUsageSummary;
     approvals?: DecidedApproval[];
     tests?: RunTestSuite[];
+    deliverables?: Deliverable[];
   } | null>(null);
+
+  // A decision on a file shows at once, not at the next poll.
+  const reload = () => request(`/runs/${id}`).then(setDetails, (e: Error) => setError(e.message));
 
   const [missing, setMissing] = useState<string | null>(null);
   useEffect(() => {
@@ -77,7 +82,7 @@ export function RunDetail({ id }: { id: string }) {
       </div>
     );
 
-  const { run, events, usage, approvals, tests } = details;
+  const { run, events, usage, approvals, tests, deliverables } = details;
   const projectName = findProject(snapshot, run.projectId)?.name || 'Project';
 
   return (
@@ -150,6 +155,12 @@ export function RunDetail({ id }: { id: string }) {
       </div>
       <DecidedApprovals approvals={approvals} />
       <RunTests tests={tests} />
+      {!!deliverables?.length && (
+        <section className="run-reply" aria-label="Deliverables">
+          <h4 className="text-sm font-semibold">Deliverables</h4>
+          <DeliverableList items={deliverables} onDecided={() => void reload()} />
+        </section>
+      )}
       {run.worktree && (
         <div className="worktree-path">
           <GitBranch size={14} />
