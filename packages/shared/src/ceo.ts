@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { agentTemplates, proposeName } from './agent-templates';
+import { agentNameMaxLength } from './agents';
 
 /**
  * One task of a CEO plan (#51): exactly one target, an agent or role or a workflow. With `taskId`
@@ -62,15 +64,89 @@ export const planGoalSchema = z
   .strict();
 export type PlanGoal = z.infer<typeof planGoalSchema>;
 
-/** Body of the platform tool `propose_plan`: a task list, or a goal to run (#156). */
+/** #158: what the CEO asks before it plans a new project; an empty answer leaves it to the CEO. */
+export const ceoQuestionSchema = z
+  .object({
+    question: z.string().trim().min(1).max(500),
+    options: z.array(z.string().trim().min(1).max(200)).max(6).default([]),
+    answer: z.string().max(2000).optional(),
+  })
+  .strict();
+export type CeoQuestion = z.infer<typeof ceoQuestionSchema>;
+export const answerQuestionsSchema = z
+  .object({ answers: z.array(z.string().trim().max(2000)).min(1).max(4) })
+  .strict();
+
+/** #158: an agent the plan hires from a built-in template when it is confirmed. */
+export const proposedHireSchema = z
+  .object({
+    template: z.string().trim().min(1).max(100),
+    name: z.string().trim().min(1).max(agentNameMaxLength).optional(),
+  })
+  .strict();
+/** The stored hire; the plan's tasks name it by `key`, so the card can rename it. */
+export type PlanHire = { key: string; template: string; name: string; agentId?: string };
+
+/**
+ * Gives every hire a key and a free name, and points the tasks that name a hire (by its name,
+ * template, label or role) to that key. An agent id is never a hire.
+ */
+export function planHires(
+  proposed: z.infer<typeof proposedHireSchema>[],
+  tasks: PlanTask[],
+  taken: string[],
+): { hires: PlanHire[]; tasks: PlanTask[] } {
+  const names = [...taken];
+  const hires = proposed.map((h, i) => {
+    const template = Object.hasOwn(agentTemplates, h.template)
+      ? agentTemplates[h.template]
+      : undefined;
+    if (!template)
+      throw new Error(
+        `Unknown template "${h.template}"; use one of ${Object.keys(agentTemplates).join(', ')}`,
+      );
+    const name = proposeName(h.name ?? template.label, names);
+    names.push(name);
+    return { key: `hire-${i + 1}`, template: h.template, name };
+  });
+  const same = (a: string | undefined, b: string) => a?.trim().toLowerCase() === b.toLowerCase();
+  const hireFor = (target: string | undefined) =>
+    hires.find((h, i) => same(target, h.name) || same(target, proposed[i].name ?? h.name)) ??
+    hires.find((h) => {
+      const t = agentTemplates[h.template];
+      return [h.template, t.label, t.fields.role].some((x) => same(target, x));
+    });
+  return {
+    hires,
+    tasks: tasks.map((t) => {
+      const hire = hireFor(t.agentOrRole);
+      return hire ? { ...t, agentOrRole: hire.key } : t;
+    }),
+  };
+}
+
+/**
+ * Body of the platform tool `propose_plan`: a task list with the agents to hire for it (#158), a
+ * goal to run (#156), or questions to answer first (#158).
+ */
 export const proposePlanSchema = z
   .object({
     summary: z.string().trim().max(2000).default(''),
     tasks: planTasksSchema.optional(),
     goal: planGoalSchema.optional(),
+    hires: z.array(proposedHireSchema).max(5).default([]),
+    questions: z
+      .array(ceoQuestionSchema.omit({ answer: true }))
+      .min(1)
+      .max(4)
+      .optional(),
   })
   .strict()
-  .refine((p) => !!p.tasks !== !!p.goal, 'Propose tasks or a goal, not both');
+  .refine(
+    (p) => [p.tasks, p.goal, p.questions].filter(Boolean).length === 1,
+    'Propose tasks, a goal or questions, only one of them',
+  )
+  .refine((p) => !p.hires.length || !!p.tasks, 'Hire agents only together with tasks');
 
 export const ceoMessageSchema = z
   .object({ message: z.string().trim().min(1).max(4000), projectId: z.guid().optional() })
@@ -80,6 +156,16 @@ export const confirmPlanSchema = z
     tasks: planTasksSchema.optional(),
     // #156: what the card changed on a goal plan; the goal itself is fixed.
     goal: planGoalSchema.omit({ goalId: true }).optional(),
+    // #158: the hires that stay, renamed or not.
+    hires: z
+      .array(
+        z.object({
+          key: z.string().max(20),
+          name: z.string().trim().min(1).max(agentNameMaxLength),
+        }),
+      )
+      .max(5)
+      .optional(),
   })
   .strict();
 

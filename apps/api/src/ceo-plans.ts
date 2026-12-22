@@ -5,9 +5,12 @@ import {
   heldBy,
   launchSchema,
   planDecision,
+  planHires,
   proposePlanSchema,
+  type CeoQuestion,
   type KillSwitch,
   type PlanFacts,
+  type PlanHire,
   type PlanTask,
 } from '@crewfloor/shared';
 import { sql } from './db.js';
@@ -17,6 +20,7 @@ import { resolveLaunch } from './launch-agent.js';
 import { targetAgent } from './platform-assign.js';
 import type { PlatformRun } from './platform-token.js';
 import { advanceBatch } from './batch-advance.js';
+import { activeNames, hireIn } from './ceo-hires.js';
 import { confirmGoalIn, storeGoalPlan, undoGoalIn } from './ceo-goals.js';
 import { cancelRun } from './service.js';
 import { loadKillSwitch, lockWorkflows, pickAgent } from './workflow-steps.js';
@@ -74,10 +78,10 @@ const withProject = (tasks: PlanTask[], projectId: string): Resolved[] =>
  * step with `taskId` starts that existing task instead (#136), unless something already works on
  * it; a step with `after` waits on those steps' tasks through the workflow's dependency wait.
  */
-async function createTasks(tx: TransactionSql, tasks: Resolved[]) {
+async function createTasks(tx: TransactionSql, tasks: Resolved[], goal: PlanGoalLink) {
   const created: Created[] = [];
   for (const t of tasks) {
-    const taskId = t.taskId ?? (await insertTask(tx, t));
+    const taskId = t.taskId ?? (await insertTask(tx, t, goal));
     for (const n of t.after ?? []) {
       const on = created[n].taskId;
       await tx`INSERT INTO task_dependencies(task_id,depends_on_task_id,depends_on_ref)
@@ -103,9 +107,14 @@ async function createTasks(tx: TransactionSql, tasks: Resolved[]) {
   return created;
 }
 
-const insertTask = async (tx: TransactionSql, t: Resolved) =>
-  (await tx`INSERT INTO tasks(title,description) VALUES(${t.title},${t.brief}) RETURNING id`)[0]
-    .id as string;
+/** The goal new tasks are linked to (#158); a goal holds tasks of its own project only. */
+type PlanGoalLink = { goal_id: string | null; project_id: string };
+
+const insertTask = async (tx: TransactionSql, t: Resolved, goal: PlanGoalLink) =>
+  (
+    await tx`INSERT INTO tasks(title,description,goal_id) VALUES(${t.title},${t.brief},
+      ${t.projectId === goal.project_id ? goal.goal_id : null}) RETURNING id`
+  )[0].id as string;
 
 /** Why an existing task is left alone: an open workflow or a live run is already on it. */
 async function busyReason(tx: TransactionSql, taskId: string) {
@@ -129,8 +138,10 @@ async function queueRun(tx: TransactionSql, t: Resolved, taskId: string) {
     launchSchema.parse({ projectId: t.projectId, taskId, agentId, prompt }),
   );
   const input = { ...launch, ...carry, plannedBy: 'ceo' };
-  const [run] = await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,agent_id)
-    VALUES(${launch.projectId},${taskId},${launch.provider!},${launch.prompt},${tx.json(input)},${agentId}) RETURNING id`;
+  // clock_timestamp(): now() is the same for the whole plan, and runs start in this order (#158).
+  const [run] =
+    await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,agent_id,created_at)
+    VALUES(${launch.projectId},${taskId},${launch.provider!},${launch.prompt},${tx.json(input)},${agentId},clock_timestamp()) RETURNING id`;
   return run.id as string;
 }
 
@@ -168,6 +179,9 @@ type NewPlan = {
   message: string;
   summary: string;
   tasks: PlanTask[];
+  // #158
+  goalId?: string | null;
+  hires?: PlanHire[];
 };
 
 /**
@@ -179,25 +193,58 @@ export async function storePlan(plan: NewPlan) {
     await lockWorkflows(tx);
     const tasks = await withTaskInfo(tx, withProject(plan.tasks, plan.projectId));
     const ks = await loadKillSwitch(tx);
+    const hires = plan.hires ?? [];
     const decision =
       plan.source === 'direct'
         ? ({ auto: true } as const)
-        : planDecision(await Promise.all(tasks.map((t) => facts(tx, t, ks))));
+        : hires.length
+          ? ({ auto: false, reason: 'hiring agents always asks first' } as const)
+          : planDecision(await Promise.all(tasks.map((t) => facts(tx, t, ks))));
     const [row] =
-      await tx`INSERT INTO ceo_plans(run_id,source,project_id,message,summary,tasks,auto,reason)
+      await tx`INSERT INTO ceo_plans(run_id,source,project_id,message,summary,tasks,auto,reason,goal_id,hires)
       VALUES(${plan.runId},${plan.source},${plan.projectId},${plan.message},${plan.summary},
-        ${tx.json(tasks)},${decision.auto},${decision.auto ? null : decision.reason})
-      ON CONFLICT (run_id) DO NOTHING RETURNING id`;
+        ${tx.json(tasks)},${decision.auto},${decision.auto ? null : decision.reason},
+        ${plan.goalId ?? null},${tx.json(hires)})
+      ON CONFLICT (run_id) DO NOTHING RETURNING id, project_id, goal_id, hires`;
     if (!row) throw new ConflictError('This run already proposed a plan');
-    if (decision.auto) await confirmIn(tx, row.id, tasks);
+    if (decision.auto) await confirmIn(tx, row as ConfirmRow, tasks);
     return (await tx`SELECT * FROM ceo_plans WHERE id=${row.id}`)[0];
   });
 }
 
-async function confirmIn(tx: TransactionSql, id: string, tasks: Resolved[]) {
-  const created = await createTasks(tx, tasks);
+type ConfirmRow = PlanGoalLink & { id: string; hires: PlanHire[] };
+
+/** Hires the plan's agents, then creates its tasks; any failure rolls both back (#158). */
+async function confirmIn(
+  tx: TransactionSql,
+  plan: ConfirmRow,
+  chosen: Resolved[],
+  kept?: { key: string; name: string }[],
+) {
+  const { hires, tasks } = await hireIn(tx, plan.hires, kept, chosen);
+  const created = await createTasks(tx, tasks as Resolved[], plan);
   await tx`UPDATE ceo_plans SET status='confirmed', tasks=${tx.json(tasks)}, created=${tx.json(created)},
-    resolved_at=now() WHERE id=${id}`;
+    hires=${tx.json(hires)}, resolved_at=now() WHERE id=${plan.id}`;
+}
+
+/** The CEO asks before it plans a new project (#158): one round, answered on the card. */
+export async function storeQuestions(
+  plan: {
+    runId: string | null;
+    projectId: string;
+    message: string;
+    summary: string;
+    goalId: string;
+  },
+  questions: CeoQuestion[],
+) {
+  const [row] =
+    await sql`INSERT INTO ceo_plans(run_id,source,project_id,message,summary,tasks,questions,goal_id)
+    VALUES(${plan.runId},'ceo',${plan.projectId},${plan.message},${plan.summary},'[]',
+      ${sql.json(questions)},${plan.goalId})
+    ON CONFLICT (run_id) DO NOTHING RETURNING *`;
+  if (!row) throw new ConflictError('This run already proposed a plan');
+  return row;
 }
 
 /** The platform tool `propose_plan`: only the CEO agent may call it. */
@@ -205,11 +252,38 @@ export async function proposePlan(run: PlatformRun, raw: unknown) {
   const body = proposePlanSchema.parse(raw);
   const [agent] = run.agentId ? await sql`SELECT role FROM agents WHERE id=${run.agentId}` : [];
   if (agent?.role !== 'ceo') throw new ForbiddenError('Only the CEO can propose a plan');
-  const message = (run.input as { ceoMessage?: string }).ceoMessage ?? '';
-  const common = { runId: run.id, projectId: run.projectId, message, summary: body.summary };
+  const input = run.input as {
+    ceoMessage?: string;
+    ceoGoalId?: string;
+    ceoAnswers?: CeoQuestion[];
+  };
+  const common = {
+    runId: run.id,
+    projectId: run.projectId,
+    message: input.ceoMessage ?? '',
+    summary: body.summary,
+  };
+  if (body.questions) {
+    if (!input.ceoGoalId) throw new Error('Only a new project takes questions; propose tasks');
+    if (input.ceoAnswers?.length)
+      throw new Error('The user already answered your questions; propose tasks');
+    const asked = await storeQuestions({ ...common, goalId: input.ceoGoalId }, body.questions);
+    return { planId: asked.id, status: 'waiting', note: 'The user answers on a card. End here.' };
+  }
+  if (body.goal && input.ceoGoalId)
+    throw new Error('This goal has no tasks yet; propose its tasks instead');
   const plan = body.goal
     ? await storeGoalPlan({ ...common, goal: body.goal })
-    : await storePlan({ ...common, source: 'ceo', tasks: body.tasks! });
+    : await storePlan({
+        ...common,
+        source: 'ceo',
+        goalId: input.ceoGoalId,
+        ...planHires(
+          body.hires,
+          body.tasks!,
+          body.hires.length ? await sql.begin(activeNames) : [],
+        ),
+      });
   return plan.status === 'confirmed'
     ? { planId: plan.id, status: 'created', note: 'The tasks were created and are starting.' }
     : {
@@ -231,17 +305,18 @@ async function lockedPlan(tx: TransactionSql, id: string) {
  * starts its batch, once (#156).
  */
 export async function confirmPlan(id: string, raw: unknown) {
-  const { tasks, goal } = confirmPlanSchema.parse(raw ?? {});
+  const { tasks, goal, hires } = confirmPlanSchema.parse(raw ?? {});
   let batchId: string | null = null;
   const confirmed = await sql.begin(async (tx) => {
     const plan = await lockedPlan(tx, id);
     if (plan.status === 'confirmed') return plan;
     if (plan.status !== 'proposed') throw new ConflictError(`The plan is already ${plan.status}`);
+    if ((plan.questions as unknown[]).length) throw new ConflictError('Answer the questions first');
     if (plan.goal)
       batchId = await confirmGoalIn(tx, plan as Parameters<typeof confirmGoalIn>[1], goal ?? {});
     else {
       const chosen = withProject(tasks ?? (plan.tasks as PlanTask[]), plan.project_id);
-      await confirmIn(tx, id, await withTaskInfo(tx, chosen));
+      await confirmIn(tx, plan as unknown as ConfirmRow, await withTaskInfo(tx, chosen), hires);
     }
     return (await tx`SELECT * FROM ceo_plans WHERE id=${id}`)[0];
   });
@@ -253,7 +328,8 @@ export async function dismissPlan(id: string) {
   return sql.begin(async (tx) => {
     const plan = await lockedPlan(tx, id);
     if (plan.status === 'dismissed') return plan;
-    if (plan.status !== 'proposed') throw new ConflictError(`The plan is already ${plan.status}`);
+    if (!['proposed', 'blocked'].includes(plan.status))
+      throw new ConflictError(`The plan is already ${plan.status}`);
     return (
       await tx`UPDATE ceo_plans SET status='dismissed', resolved_at=now() WHERE id=${id} RETURNING *`
     )[0];
@@ -295,6 +371,6 @@ async function cancelInstanceIn(tx: TransactionSql, instanceId: string) {
 }
 
 export const listPlans = () =>
-  sql`SELECT id, run_id AS "runId", source, project_id AS "projectId", message, summary, tasks, goal, batch_id AS "batchId", status,
+  sql`SELECT id, run_id AS "runId", source, project_id AS "projectId", message, summary, tasks, hires, questions, goal, batch_id AS "batchId", status,
     auto, reason, created, created_at AS "createdAt", resolved_at AS "resolvedAt"
     FROM ceo_plans ORDER BY created_at DESC LIMIT 100`;

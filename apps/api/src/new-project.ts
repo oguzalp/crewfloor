@@ -10,6 +10,7 @@ import {
 import { and, desc, eq, sql as dsql } from 'drizzle-orm';
 import { db } from './db.js';
 import { NotFoundError } from './agents.js';
+import { startProjectCeo } from './ceo-start.js';
 import { ConflictError } from './errors.js';
 import { assertLiveRunner, runnerReports } from './runners.js';
 import * as s from './schema.js';
@@ -111,7 +112,7 @@ newProjectRoutes.post('/projects/:id/create-folder', async (req, res) => {
 newProjectRoutes.post('/runner/projects/:id/folder', async (req, res) => {
   const id = uuid(req.params.id);
   const { commandId, error } = projectFolderResultSchema.parse(req.body);
-  await db
+  const [changed] = await db
     .update(s.projects)
     .set({
       folderStatus: error === null ? 'ready' : 'failed',
@@ -126,6 +127,8 @@ newProjectRoutes.post('/runner/projects/:id/folder', async (req, res) => {
           AND m.type = 'project.create' AND m.payload->>'projectId' = ${id}
           AND m.runner_id = ${req.runner!.id})`,
       ),
-    );
+    )
+    .returning({ status: s.projects.folderStatus });
+  if (changed?.status === 'ready') await startProjectCeo(id);
   res.json({ ok: true });
 });

@@ -3,8 +3,13 @@ import {
   agentFieldsSchema,
   agentNameMaxLength,
   agentSchema,
+  permissionsFor,
   permissionsSchema,
+  runtimeCatalog,
   runtimeDefaults,
+  type CommandRules,
+  type PermissionDefaults,
+  type Runtime,
 } from './agents';
 import builtIn from './agent-templates.json' with { type: 'json' };
 
@@ -76,6 +81,50 @@ export const builtInTemplates = builtInTemplatesSchema.parse(builtIn);
 export const agentTemplates: Record<string, AgentTemplate> = builtInTemplates.templates;
 export const agentPacks: Record<string, AgentPack> = builtInTemplates.packs;
 export type AgentTemplateKey = string;
+
+/** What an install offers a template: its departments, skills, connections and MCP servers. */
+export type TemplateContext = {
+  departments: { id: string; name: string }[];
+  skills: { id: string; slug: string }[];
+  connections: { id: string; kind: string }[];
+  mcpServers: { id: string; name: string }[];
+  /** Saved in Settings → Policies; missing runtimes use the built-in defaults. */
+  permissionDefaults?: PermissionDefaults;
+  /** #26: saved in Settings → Policies; new agents start with them. */
+  commandRuleDefaults?: CommandRules;
+};
+
+export function firstConnection(runtime: Runtime, connections: TemplateContext['connections']) {
+  const kinds: string[] = runtimeCatalog[runtime].connections;
+  return connections.find((c) => kinds.includes(c.kind))?.id ?? null;
+}
+
+/** The agent a built-in template makes on this install, without budgets. */
+export function templateAgent(key: AgentTemplateKey, name: string, ctx: TemplateContext) {
+  const template = agentTemplates[key];
+  const skillIds = template.skillSlugs
+    .map((slug) => ctx.skills.find((s) => s.slug === slug)?.id)
+    .filter((id): id is string => !!id);
+  const mcpGrants = template.mcpServers
+    .map((server) => ctx.mcpServers.find((m) => m.name === server)?.id)
+    .filter((id): id is string => !!id)
+    .map((serverId) => ({ serverId, tools: null }));
+  return {
+    ...template.fields,
+    name,
+    departmentId: ctx.departments.find((d) => d.name === template.department)?.id ?? null,
+    reportsTo: null,
+    connectionId: firstConnection(template.fields.runtime, ctx.connections),
+    permissions: permissionsFor(template.fields.runtime, ctx.permissionDefaults),
+    commandRules: ctx.commandRuleDefaults ?? template.fields.commandRules,
+    skillIds,
+    skillPins: {},
+    mcpGrants,
+    pluginIds: [],
+    disabledPluginIds: [],
+    disabledSkillIds: [],
+  };
+}
 
 /** A saved template keeps every agent setting except its identity (the name). */
 export const templateDataSchema = agentFieldsSchema.omit({ name: true });

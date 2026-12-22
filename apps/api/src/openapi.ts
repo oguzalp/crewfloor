@@ -14,6 +14,7 @@ import {
   budgetInputSchema,
   budgetPolicySchema,
   budgetUpdateSchema,
+  answerQuestionsSchema,
   ceoMessageSchema,
   changePasswordSchema,
   commandRulesSchema,
@@ -336,6 +337,11 @@ const sections: Section[] = [
       },
       'POST /ceo/plans/{id}/dismiss': { summary: 'Dismiss a plan' },
       'POST /ceo/plans/{id}/undo': { summary: 'Undo a confirmed plan' },
+      'POST /ceo/plans/{id}/answer': {
+        summary: "Answer the CEO's questions about a new project",
+        body: answerQuestionsSchema,
+      },
+      'POST /ceo/plans/{id}/retry': { summary: 'Let the CEO try a new project again' },
     },
   },
   {

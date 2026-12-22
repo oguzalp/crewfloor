@@ -125,7 +125,7 @@ function registerPlanning(server: McpServer, call: Call) {
     'propose_plan',
     {
       description:
-        'CEO only: propose the tasks that reach the user goal, each for an agent (id), a role or a workflow; to start an existing task give its task_id; to run a whole goal give goal_id and no tasks; call once',
+        'CEO only: propose the tasks that reach the user goal, each for an agent (id), a role or a workflow; to start an existing task give its task_id; to run a whole goal give goal_id and no tasks; questions and hires only when the message says so; call once',
       inputSchema: {
         summary: z.string().optional(),
         goal_id: z.string().optional().describe('Run this goal: its open tasks, instead of tasks'),
@@ -146,10 +146,23 @@ function registerPlanning(server: McpServer, call: Call) {
             }),
           )
           .optional()
-          .describe('Required without goal_id'),
+          .describe('Required without goal_id or questions'),
+        hires: z
+          .array(
+            z.object({
+              template: z.string().describe('Template key from the message'),
+              name: z.string().optional(),
+            }),
+          )
+          .optional()
+          .describe('Agents to hire with these tasks; tasks name them in agent_or_role'),
+        questions: z
+          .array(z.object({ question: z.string(), options: z.array(z.string()).optional() }))
+          .optional()
+          .describe('1 to 4 questions for the user, instead of tasks'),
       },
     },
-    guarded(({ summary, tasks = [], goal_id, goal_workflow_id }) =>
+    guarded(({ summary, tasks = [], goal_id, goal_workflow_id, hires, questions }) =>
       call('propose_plan', {
         ...(summary ? { summary } : {}),
         ...(goal_id
@@ -160,8 +173,10 @@ function registerPlanning(server: McpServer, call: Call) {
               },
             }
           : {}),
+        ...(hires?.length ? { hires } : {}),
+        ...(questions?.length ? { questions } : {}),
         // Models often send `tasks: []` next to a goal; without a goal the API refuses the empty list.
-        ...(tasks.length || !goal_id
+        ...(tasks.length || !(goal_id || questions?.length)
           ? {
               tasks: tasks.map(({ agent_or_role, workflow_id, project_id, task_id, ...t }) => ({
                 ...t,

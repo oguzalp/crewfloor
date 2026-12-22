@@ -30,10 +30,16 @@ You never do the work yourself and never create tasks any other way. After propo
 /** The CEO agent: the first active agent with role `ceo`, created on first use and editable like any agent. */
 export async function ensureCeo() {
   const [existing] =
-    await sql`SELECT id FROM agents WHERE role='ceo' AND archived_at IS NULL LIMIT 1`;
-  if (existing) return existing.id as string;
+    await sql`SELECT id, runtime, connection_id FROM agents WHERE role='ceo' AND archived_at IS NULL LIMIT 1`;
   const [connection] =
     await sql`SELECT id FROM connections WHERE kind='openrouter_key' ORDER BY created_at LIMIT 1`;
+  if (existing) {
+    // Made before there was a connection (#158): without one an OpenRouter agent can never run.
+    if (existing.runtime === 'openrouter' && !existing.connection_id && connection)
+      await sql`UPDATE agents SET connection_id=${connection.id}, updated_at=now()
+        WHERE id=${existing.id} AND connection_id IS NULL`;
+    return existing.id as string;
+  }
   const defaults = runtimeDefaults.openrouter;
   const agent = await createAgent({
     name: 'CEO',

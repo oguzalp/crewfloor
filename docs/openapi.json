@@ -6439,6 +6439,28 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "hires": {
+                    "maxItems": 5,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string",
+                          "maxLength": 20
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 16
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "name"
+                      ]
+                    }
                   }
                 },
                 "additionalProperties": false
@@ -6515,6 +6537,117 @@
         ],
         "summary": "Undo a confirmed plan",
         "operationId": "postCeoPlansIdUndo",
+        "x-required-role": "member",
+        "x-token-scope": "never",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/ceo/plans/{id}/answer": {
+      "post": {
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "Answer the CEO's questions about a new project",
+        "operationId": "postCeoPlansIdAnswer",
+        "x-required-role": "member",
+        "x-token-scope": "never",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "answers": {
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 2000
+                    }
+                  }
+                },
+                "required": [
+                  "answers"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/ceo/plans/{id}/retry": {
+      "post": {
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "Let the CEO try a new project again",
+        "operationId": "postCeoPlansIdRetry",
         "x-required-role": "member",
         "x-token-scope": "never",
         "security": [
