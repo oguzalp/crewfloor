@@ -473,8 +473,10 @@ describe.skipIf(!enabled)('CEO plans on PostgreSQL (#51a)', () => {
       const { goalId } = await setup(0);
       const run = await ceoRun();
       const tasks = [{ title: 'x', agentOrRole: role }];
-      await expect(plans.proposePlan(run, { tasks, goal: { goalId } })).rejects.toThrow('not both');
-      await expect(plans.proposePlan(run, {})).rejects.toThrow('not both');
+      await expect(plans.proposePlan(run, { tasks, goal: { goalId } })).rejects.toThrow(
+        'only one of them',
+      );
+      await expect(plans.proposePlan(run, {})).rejects.toThrow('only one of them');
       await expect(plans.proposePlan(run, { goal: { goalId: randomUUID() } })).rejects.toThrow(
         'Goal not found',
       );

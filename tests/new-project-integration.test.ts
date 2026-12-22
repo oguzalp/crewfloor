@@ -100,6 +100,11 @@ describe.skipIf(!mcpTestsEnabled)('new project from scratch', () => {
 
     expect((await answer(project.id, null)).status).toBe(200);
     expect((await folder(project.id)).folder_status).toBe('ready');
+    // The CEO starts on the goal: a run, or a card that says why it cannot.
+    const [ceo] = await sql`SELECT
+      (SELECT count(*)::int FROM runs WHERE project_id=${project.id} AND input ? 'ceoGoalId') +
+      (SELECT count(*)::int FROM ceo_plans WHERE project_id=${project.id} AND status='blocked') AS n`;
+    expect(ceo.n).toBe(1);
     expect((await launch(project.id)).status).toBe(201);
     // A late failure of an earlier command does not take the folder away.
     await answer(project.id, 'late');

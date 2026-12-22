@@ -226,7 +226,8 @@ async function replaceNested(tx: Tx, agentId: string, agent: AgentInput) {
   await saveMonthlyBudget(tx, agentId, agent);
 }
 
-function columns({
+/** The agent's own columns: everything but the nested rows and the budget. */
+export function agentColumns({
   subagents: _s,
   skillIds: _k,
   skillPins: _p,
@@ -244,7 +245,7 @@ function columns({
 /** Inserts a parsed agent with its nested rows; the caller holds `lockAgents` in `tx`. */
 export async function insertAgent(tx: Tx, agent: AgentInput) {
   await checkReferences(tx, agent, null);
-  const [row] = await tx.insert(s.agents).values(columns(agent)).returning();
+  const [row] = await tx.insert(s.agents).values(agentColumns(agent)).returning();
   await replaceNested(tx, row.id, agent);
   return row.id;
 }
@@ -279,7 +280,7 @@ export async function updateAgent(
     const updatedAt = new Date();
     await tx
       .update(s.agents)
-      .set({ ...columns(agent), updatedAt })
+      .set({ ...agentColumns(agent), updatedAt })
       .where(eq(s.agents.id, id));
     await replaceNested(tx, id, agent);
     await audit?.(tx, current, updatedAt);

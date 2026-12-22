@@ -22,6 +22,7 @@ import { enqueueStatus } from './task-sources.js';
 import { enqueueRunResult, storeReply } from './run-result.js';
 import { resolveWorkflowApproval } from './workflow-approvals.js';
 import { resolveBatchApproval } from './batches.js';
+import { noteStartWithoutPlan } from './ceo-blocked.js';
 import { mintPlatformToken } from './platform-token.js';
 import {
   carrySessionFields,
@@ -233,6 +234,7 @@ export async function ingest(raw: unknown, runnerId?: string) {
         }
         if (terminal(status)) {
           await storeReply(tx, e.runId);
+          await noteStartWithoutPlan(tx, e.runId);
           await settleRun(tx, e.runId, true);
           await tx.update(s.commands).set({ status: 'done' }).where(eq(s.commands.runId, e.runId));
           await tx
@@ -569,6 +571,7 @@ export async function cancelRun(id: string): Promise<'cancelled' | 'signalled' |
         .update(s.runs)
         .set({ status: 'cancelled', updatedAt: new Date() })
         .where(eq(s.runs.id, id));
+      await noteStartWithoutPlan(tx, id);
       // A run blocked by its budget may still have a card in the inbox.
       await tx
         .update(s.approvals)

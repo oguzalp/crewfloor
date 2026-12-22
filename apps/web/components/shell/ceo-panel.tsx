@@ -19,7 +19,7 @@ export function CeoPanel() {
     request('/ceo/plans').then(setPlans, (e: Error) => setError(e.message));
   }, [request, setError, latestEvent, ceoPendingRun]);
 
-  const status = ceoStatus(ceoPendingRun, plans, snapshot.runs as { id: string; status: string }[]);
+  const status = ceoStatus(ceoPendingRun, plans, snapshot.runs as Parameters<typeof ceoStatus>[2]);
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       {status === 'thinking' && (

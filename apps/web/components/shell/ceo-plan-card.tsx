@@ -1,18 +1,11 @@
 'use client';
 import { useState } from 'react';
 import { ProposedGoal } from './ceo-goal-plan';
+import { ProposedPlan } from './ceo-proposed-plan';
+import { Answers, BlockedStart, CeoQuestions } from './ceo-questions';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
-import {
-  assignee,
-  canConfirm,
-  createLabel,
-  editTask,
-  existingLabel,
-  removeTask,
-  startedTitles,
-  type CeoPlan,
-} from './lib/ceo';
+import { assignee, existingLabel, startedTitles, templateLabel, type CeoPlan } from './lib/ceo';
 import { useWorkspace } from './workspace';
 
 type Props = { plan: CeoPlan; onChange: () => Promise<void> };
@@ -35,7 +28,11 @@ export function CeoPlanCard({ plan, onChange }: Props) {
     >
       <p className="text-sm font-medium">{plan.message}</p>
       {plan.summary && <p className="text-xs text-muted">{plan.summary}</p>}
-      {plan.status === 'proposed' && plan.goal ? (
+      {plan.status === 'blocked' ? (
+        <BlockedStart plan={plan} disabled={loading} post={post} />
+      ) : plan.status === 'proposed' && plan.questions.length ? (
+        <CeoQuestions plan={plan} disabled={loading} post={post} />
+      ) : plan.status === 'proposed' && plan.goal ? (
         <ProposedGoal plan={plan} goal={plan.goal} disabled={loading} post={post} />
       ) : plan.status === 'proposed' ? (
         <ProposedPlan plan={plan} disabled={loading} post={post} />
@@ -47,6 +44,7 @@ export function CeoPlanCard({ plan, onChange }: Props) {
           ) : (
             <TaskTitles plan={plan} />
           )}
+          {plan.questions.length > 0 && <Answers plan={plan} />}
           {undone && (
             <p role="status" className="text-xs text-muted">
               {plan.goal
@@ -91,9 +89,10 @@ function StatusLine({ plan }: { plan: CeoPlan }) {
             : 'Created'}
       </Badge>
     );
+  const labels: Record<string, string> = { undone: 'Undone', answered: 'Answered' };
   return (
     <Badge variant="idle" className="self-start">
-      {plan.status === 'undone' ? 'Undone' : 'Dismissed'}
+      {labels[plan.status] ?? 'Dismissed'}
     </Badge>
   );
 }
@@ -102,81 +101,23 @@ function TaskTitles({ plan }: { plan: CeoPlan }) {
   const { snapshot } = useWorkspace();
   return (
     <ul className="flex flex-col gap-1 text-xs">
+      {plan.status !== 'dismissed' &&
+        plan.hires.map((h) => (
+          <li key={h.key}>
+            {h.name} <span className="text-faint">· hired, {templateLabel(h)}</span>
+          </li>
+        ))}
       {plan.tasks.map((t, i) => {
         const skipped = plan.created?.[i]?.skipped;
         return (
           <li key={i}>
-            {t.title} <span className="text-faint">· {assignee(t, snapshot.agents)}</span>
+            {t.title}{' '}
+            <span className="text-faint">· {assignee(t, snapshot.agents, plan.hires)}</span>
             {existingLabel(t) && <span className="text-faint"> · {existingLabel(t)}</span>}
             {skipped && <span className="text-muted"> · left as it was: {skipped}</span>}
           </li>
         );
       })}
     </ul>
-  );
-}
-
-type Post = (action: string, body?: object, message?: string) => Promise<void>;
-
-function ProposedPlan({ plan, disabled, post }: { plan: CeoPlan; disabled: boolean; post: Post }) {
-  const { snapshot } = useWorkspace();
-  const [tasks, setTasks] = useState(plan.tasks);
-  return (
-    <>
-      {plan.reason && <p className="text-xs text-muted">Needs your confirmation: {plan.reason}.</p>}
-      <ol className="flex flex-col gap-2">
-        {tasks.map((t, i) => (
-          <li key={i} className="flex flex-col gap-1 rounded-control border border-line p-2">
-            {t.taskId ? (
-              <p className="text-sm">
-                {t.title} <span className="text-xs text-faint">· {existingLabel(t)}</span>
-              </p>
-            ) : (
-              <input
-                aria-label={`Task ${i + 1} title`}
-                className="rounded-control border border-line bg-bg-2 px-2 py-1 text-sm"
-                value={t.title}
-                onChange={(e) => setTasks(editTask(tasks, i, { title: e.target.value }))}
-              />
-            )}
-            <textarea
-              aria-label={`Task ${i + 1} brief`}
-              rows={2}
-              className="rounded-control border border-line bg-bg-2 px-2 py-1 text-xs"
-              value={t.brief}
-              onChange={(e) => setTasks(editTask(tasks, i, { brief: e.target.value }))}
-            />
-            <div className="flex items-center justify-between text-xs text-faint">
-              For {assignee(t, snapshot.agents)}
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-label={`Remove task ${i + 1}`}
-                onClick={() => setTasks(removeTask(tasks, i))}
-              >
-                Remove
-              </Button>
-            </div>
-          </li>
-        ))}
-      </ol>
-      <div className="flex items-center justify-end gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={disabled}
-          onClick={() => void post('dismiss')}
-        >
-          Dismiss
-        </Button>
-        <Button
-          size="sm"
-          disabled={disabled || !canConfirm(tasks)}
-          onClick={() => void post('confirm', { tasks }, 'Tasks created')}
-        >
-          {createLabel(tasks.length)}
-        </Button>
-      </div>
-    </>
   );
 }

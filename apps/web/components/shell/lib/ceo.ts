@@ -1,4 +1,11 @@
-import { terminal, type PlanGoal, type PlanTask } from '@crewfloor/shared';
+import {
+  agentTemplates,
+  terminal,
+  type CeoQuestion,
+  type PlanGoal,
+  type PlanHire,
+  type PlanTask,
+} from '@crewfloor/shared';
 
 /** #156: the goal a plan runs instead of listing tasks. */
 export type GoalPlan = PlanGoal & { title: string };
@@ -12,9 +19,12 @@ export type CeoPlan = {
   message: string;
   summary: string;
   tasks: PlanTask[];
+  // #158: agents hired on confirm, and what the CEO asks before it plans.
+  hires: PlanHire[];
+  questions: CeoQuestion[];
   goal: GoalPlan | null;
   batchId: string | null;
-  status: 'proposed' | 'confirmed' | 'dismissed' | 'undone';
+  status: 'proposed' | 'confirmed' | 'dismissed' | 'undone' | 'answered' | 'blocked';
   auto: boolean;
   reason: string | null;
   // #136: `skipped` says why an existing task was left as it was.
@@ -59,11 +69,22 @@ export const existingLabel = (task: PlanTask) =>
 export const parallelLimit = (value: string) =>
   /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 10 ? Number(value) : null;
 
-export const createLabel = (count: number) => `Create ${count} task${count === 1 ? '' : 's'}`;
+const counted = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+export const createLabel = (count: number, hires = 0) =>
+  `${hires ? `Hire ${counted(hires, 'agent')} and create` : 'Create'} ${counted(count, 'task')}`;
+
+export const templateLabel = (hire: PlanHire) =>
+  agentTemplates[hire.template]?.label ?? hire.template;
 
 /** Who a task goes to: an agent's name (by id), else the role, else a workflow. */
-export function assignee(task: PlanTask, agents: Record<string, any>[]) {
+export function assignee(
+  task: PlanTask,
+  agents: Record<string, any>[],
+  hires: { key: string; name: string }[] = [],
+) {
   if (task.workflowId) return 'a workflow';
+  const hire = hires.find((h) => h.key === task.agentOrRole);
+  if (hire) return `${hire.name} (new)`;
   return agents.find((a) => a.id === task.agentOrRole)?.name ?? `role ${task.agentOrRole}`;
 }
 
@@ -73,13 +94,18 @@ export const startedTitles = (plan: CeoPlan, started: string[]) =>
     started.includes(c.taskId) ? [plan.tasks[i]?.title ?? c.taskId] : [],
   );
 
+const planned = (plans: CeoPlan[], runId: string) => plans.some((p) => p.runId === runId);
+
 /** After Send: the CEO run still works on a plan, finished without one, or the plan is there. */
 export function ceoStatus(
   pendingRunId: string | null,
   plans: CeoPlan[],
-  runs: { id: string; status: string }[],
+  runs: { id: string; status: string; input?: { ceoGoalId?: string } | null }[],
 ) {
-  if (!pendingRunId || plans.some((p) => p.runId === pendingRunId)) return null;
+  // #158: a new project's run starts by itself, so no Send is waiting for it.
+  if (runs.some((r) => r.input?.ceoGoalId && !terminal(r.status) && !planned(plans, r.id)))
+    return 'thinking';
+  if (!pendingRunId || planned(plans, pendingRunId)) return null;
   const run = runs.find((r) => r.id === pendingRunId);
   return run && terminal(run.status) ? 'no-plan' : 'thinking';
 }
