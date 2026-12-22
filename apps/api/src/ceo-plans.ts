@@ -16,6 +16,8 @@ import { ConflictError, ForbiddenError } from './errors.js';
 import { resolveLaunch } from './launch-agent.js';
 import { targetAgent } from './platform-assign.js';
 import type { PlatformRun } from './platform-token.js';
+import { advanceBatch } from './batch-advance.js';
+import { confirmGoalIn, storeGoalPlan, undoGoalIn } from './ceo-goals.js';
 import { cancelRun } from './service.js';
 import { loadKillSwitch, lockWorkflows, pickAgent } from './workflow-steps.js';
 import { startInstanceIn } from './workflows.js';
@@ -204,14 +206,10 @@ export async function proposePlan(run: PlatformRun, raw: unknown) {
   const [agent] = run.agentId ? await sql`SELECT role FROM agents WHERE id=${run.agentId}` : [];
   if (agent?.role !== 'ceo') throw new ForbiddenError('Only the CEO can propose a plan');
   const message = (run.input as { ceoMessage?: string }).ceoMessage ?? '';
-  const plan = await storePlan({
-    runId: run.id,
-    source: 'ceo',
-    projectId: run.projectId,
-    message,
-    summary: body.summary,
-    tasks: body.tasks,
-  });
+  const common = { runId: run.id, projectId: run.projectId, message, summary: body.summary };
+  const plan = body.goal
+    ? await storeGoalPlan({ ...common, goal: body.goal })
+    : await storePlan({ ...common, source: 'ceo', tasks: body.tasks! });
   return plan.status === 'confirmed'
     ? { planId: plan.id, status: 'created', note: 'The tasks were created and are starting.' }
     : {
@@ -228,17 +226,27 @@ async function lockedPlan(tx: TransactionSql, id: string) {
   return plan;
 }
 
-/** Confirm card: the edited task list (default: the proposed one) becomes tasks, once. */
+/**
+ * Confirm card: the edited task list (default: the proposed one) becomes tasks, once; a goal plan
+ * starts its batch, once (#156).
+ */
 export async function confirmPlan(id: string, raw: unknown) {
-  const { tasks } = confirmPlanSchema.parse(raw ?? {});
-  return sql.begin(async (tx) => {
+  const { tasks, goal } = confirmPlanSchema.parse(raw ?? {});
+  let batchId: string | null = null;
+  const confirmed = await sql.begin(async (tx) => {
     const plan = await lockedPlan(tx, id);
     if (plan.status === 'confirmed') return plan;
     if (plan.status !== 'proposed') throw new ConflictError(`The plan is already ${plan.status}`);
-    const chosen = withProject(tasks ?? (plan.tasks as PlanTask[]), plan.project_id);
-    await confirmIn(tx, id, await withTaskInfo(tx, chosen));
+    if (plan.goal)
+      batchId = await confirmGoalIn(tx, plan as Parameters<typeof confirmGoalIn>[1], goal ?? {});
+    else {
+      const chosen = withProject(tasks ?? (plan.tasks as PlanTask[]), plan.project_id);
+      await confirmIn(tx, id, await withTaskInfo(tx, chosen));
+    }
     return (await tx`SELECT * FROM ceo_plans WHERE id=${id}`)[0];
   });
+  if (batchId) await advanceBatch(batchId);
+  return confirmed;
 }
 
 export async function dismissPlan(id: string) {
@@ -257,10 +265,11 @@ export async function dismissPlan(id: string) {
  * that already ran, which stay. Cancelled tasks keep existing with no run. Repeating is a no-op.
  */
 export async function undoPlan(id: string) {
-  const { stop, started } = await sql.begin(async (tx) => {
+  const { stop, started, cancelled } = await sql.begin(async (tx) => {
     const plan = await lockedPlan(tx, id);
-    if (plan.status === 'undone') return { stop: [], started: [] };
+    if (plan.status === 'undone') return { stop: [], started: [], cancelled: 0 };
     if (plan.status !== 'confirmed') throw new ConflictError(`The plan is ${plan.status}`);
+    if (plan.goal) return { stop: [], ...(await undoGoalIn(tx, id, plan.batch_id)) };
     const stop: string[] = [];
     const started: string[] = [];
     for (const c of plan.created as Created[]) {
@@ -274,10 +283,10 @@ export async function undoPlan(id: string) {
       stop.push(c.runId!);
     }
     await tx`UPDATE ceo_plans SET status='undone', resolved_at=now() WHERE id=${id}`;
-    return { stop, started };
+    return { stop, started, cancelled: stop.length };
   });
   for (const runId of stop) await cancelRun(runId);
-  return { cancelled: stop.length, started };
+  return { cancelled, started };
 }
 
 async function cancelInstanceIn(tx: TransactionSql, instanceId: string) {
@@ -286,6 +295,6 @@ async function cancelInstanceIn(tx: TransactionSql, instanceId: string) {
 }
 
 export const listPlans = () =>
-  sql`SELECT id, run_id AS "runId", source, project_id AS "projectId", message, summary, tasks, status,
+  sql`SELECT id, run_id AS "runId", source, project_id AS "projectId", message, summary, tasks, goal, batch_id AS "batchId", status,
     auto, reason, created, created_at AS "createdAt", resolved_at AS "resolvedAt"
     FROM ceo_plans ORDER BY created_at DESC LIMIT 100`;
