@@ -43,7 +43,7 @@ export async function setProjectArchived(id: string, archived: boolean) {
 /** Only a project nothing refers to can be deleted; one with history is archived instead. */
 export async function deleteProject(id: string) {
   await sql.begin(async (tx) => {
-    const [project] = await tx`SELECT id FROM projects WHERE id=${id} FOR UPDATE`;
+    const [project] = await tx`SELECT id, folder_status FROM projects WHERE id=${id} FOR UPDATE`;
     if (!project) throw new NotFoundError('Project not found');
     const [use] = await tx`SELECT
         (SELECT count(*)::int FROM runs WHERE project_id=${id}) +
@@ -54,13 +54,25 @@ export async function deleteProject(id: string) {
         (SELECT count(*)::int FROM schedules WHERE coalesce(data->'launch'->>'projectId', data->>'projectId') = ${id}) +
         (SELECT count(*)::int FROM budgets WHERE scope='project' AND scope_id=${id}) AS n`;
     if (use.n) throw new ConflictError('This project has history; archive it instead');
+    // #158: the goal a new project came with goes too when the project never got its folder.
+    if (project.folder_status !== 'ready')
+      await tx`DELETE FROM goals g WHERE project_id=${id}
+        AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.goal_id = g.id)`;
     await tx`DELETE FROM projects WHERE id=${id}`;
   });
 }
 
-/** Launch guard: no new run, chat or workflow step in an archived project. */
-export function assertProjectActive(project: { archivedAt: Date | null } | undefined) {
+/** Launch guard: no new run, chat or workflow in an archived project or one without its folder. */
+export function assertProjectActive(
+  project: { archivedAt: Date | null; folderStatus: string } | undefined,
+) {
   if (project?.archivedAt) throw new ConflictError('This project is archived; restore it first');
+  if (project?.folderStatus === 'creating')
+    throw new ConflictError("This project's folder is still being made; try again in a moment");
+  if (project?.folderStatus === 'failed')
+    throw new ConflictError(
+      "This project's folder could not be made; see Settings → Projects for the reason",
+    );
 }
 
 export const projectArchiveRoutes = Router();

@@ -15,6 +15,7 @@ import { codeHostToken, MERGE_PERMISSIONS, REVERT_PERMISSIONS } from './code-hos
 import { findRevert, mergePullRequest } from './code-host/merge-gate.js';
 import { prepareWorkspace, exec, githubRepo, validateProject } from './workspace.js';
 import { runSetupCommand } from './setup-command.js';
+import { createProjectFolder } from './new-project.js';
 import { acpAdapter } from './acp.js';
 import { codexAdapter, discoverCodex, CODEX_TESTED_VERSION } from './codex.js';
 import { claudeAdapter, CLAUDE_TESTED_VERSION } from './claude.js';
@@ -61,6 +62,7 @@ import {
   oauthExchangeCommandSchema,
   oauthRevokeCommandSchema,
   oauthStartCommandSchema,
+  projectCreateCommandSchema,
   modelsListCommandSchema,
   localCaptureSchema,
   type MaintenanceResult,
@@ -415,6 +417,13 @@ async function execute(command: any) {
       await api(`oauth/attempts/${exchange.attemptId}/result`, await exchangeOauth(exchange));
     } else if (command.type === 'oauth.revoke') {
       await revokeOauth(oauthRevokeCommandSchema.parse(command.payload).connection);
+    } else if (command.type === 'project.create') {
+      const project = projectCreateCommandSchema.parse(command.payload);
+      const error = await createProjectFolder(project).then(
+        () => null,
+        (e: Error) => e.message.slice(0, 5000),
+      );
+      await api(`projects/${project.projectId}/folder`, { commandId: command.id, error });
     } else if (command.type === 'models.list') {
       const list = modelsListCommandSchema.parse(command.payload);
       await api('model-catalog', { commandId: command.id, ...(await listModels(list)) });

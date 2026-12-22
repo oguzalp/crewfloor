@@ -5,6 +5,7 @@ import { Button } from '../ui/button';
 import { Empty, PanelHeading, SearchBox, matching } from '../shell/common';
 import { useWorkspace } from '../shell/workspace';
 import { HooksDialog } from './hooks-dialog';
+import { FolderRow } from './folder-row';
 import { ProjectDialog } from './project-dialog';
 import { ProjectSettingsDialog } from './project-settings-dialog';
 import { useRunners } from './use-runners';
@@ -105,6 +106,8 @@ export function ProjectsPanel() {
                         </Button>
                       </td>
                     </tr>
+                  ) : p.folderStatus !== 'ready' ? (
+                    <FolderRow key={p.id} project={p} runner={runnerName.get(p.runnerId)} />
                   ) : (
                     // The whole row opens the settings; the button keeps it reachable by keyboard.
                     <tr key={p.id} aria-label={p.name} onClick={() => setEditId(p.id)}>
@@ -165,7 +168,7 @@ export function ProjectsPanel() {
         <Empty
           icon={FolderGit2}
           title="Give your agents a workspace"
-          description="Add an absolute local project path within your host PROJECT_ROOTS."
+          description="Start a new project from a name, or connect a folder within your host PROJECT_ROOTS."
         />
       )}
       <ProjectDialog open={addOpen} onClose={() => setAddOpen(false)} />

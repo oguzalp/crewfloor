@@ -234,6 +234,8 @@ describe('workspace protection', () => {
       'active or unreconciled',
     );
     await run.release();
+    // Only a copy that is no longer the one Crewfloor wrote collides (#158).
+    await fs.appendFile(path.join(repo, '.claude/skills/review/SKILL.md'), ' edited by hand');
     await expect(
       prepareWorkspace({
         ...input,

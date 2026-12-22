@@ -18,6 +18,7 @@ function view(row: RunnerRow, report: Record<string, unknown> | undefined, proje
   const health = (row.health ?? {}) as {
     providers?: Record<string, unknown>;
     protocolVersion?: number;
+    projectRoots?: string[];
   };
   const runner: Runner = {
     id: row.id,
@@ -31,6 +32,7 @@ function view(row: RunnerRow, report: Record<string, unknown> | undefined, proje
     projectCount,
     protocolVersion: health.protocolVersion ?? null,
     providers: health.providers ?? {},
+    projectRoots: health.projectRoots ?? [],
   };
   return runner;
 }
@@ -120,6 +122,9 @@ runnerRoutes.post('/runners/:id/revoke', async (req, res) => {
 /** A project moves to a live runner only while none of its runs is active (#67). */
 export async function assertRebindable(projectId: string, target: string) {
   await assertLiveRunner(target);
+  const [project] = await db.select().from(s.projects).where(eq(s.projects.id, projectId));
+  if (project && project.folderStatus !== 'ready')
+    throw new ConflictError("This project's folder is not there yet; wait for it before moving it");
   const [busy] = await db
     .select({ id: s.runs.id })
     .from(s.runs)

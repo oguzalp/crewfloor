@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { projectFilesReportSchema, redact, type ProjectFilesReport } from '@crewfloor/shared';
 import { db } from './db.js';
@@ -30,7 +30,8 @@ doctorRoutes.get('/runner/projects', async (req, res) => {
     await db
       .select({ id: s.projects.id, path: s.projects.path })
       .from(s.projects)
-      .where(eq(s.projects.runnerId, req.runner!.id)),
+      // #158: a folder that is not there yet is nothing to measure.
+      .where(and(eq(s.projects.runnerId, req.runner!.id), eq(s.projects.folderStatus, 'ready'))),
   );
 });
 // Each runner reports only its own projects (#55): entries for other projects are dropped, and

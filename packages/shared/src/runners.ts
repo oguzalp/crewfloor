@@ -17,6 +17,8 @@ export const runnerSchema = z.object({
   projectCount: z.number().int(),
   protocolVersion: z.number().nullable(),
   providers: z.record(z.string(), z.unknown()),
+  // Its PROJECT_ROOTS as last reported (#158); empty until the first heartbeat.
+  projectRoots: z.array(z.string()),
 });
 export type Runner = z.infer<typeof runnerSchema>;
 /** The create response: the raw token, shown once. */

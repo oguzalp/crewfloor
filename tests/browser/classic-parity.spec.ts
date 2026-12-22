@@ -119,6 +119,7 @@ test('add a project, queue Codex discovery and Claude hooks, then lock the works
   await page.getByRole('button', { name: 'Add project' }).click();
   const dialog = page.getByRole('dialog');
   const name = `Parity project ${Date.now()}`;
+  await dialog.getByRole('tab', { name: 'Existing folder' }).click();
   await dialog.getByLabel('Project name').fill(name);
   await dialog.getByLabel('Absolute path').fill(`${process.cwd()}/test-results/${name}`);
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();

@@ -32,7 +32,7 @@ import { maintenanceRoutes } from './maintenance-routes.js';
 import { ceoRoutes, ensureCeo } from './ceo.js';
 import { runArchiveRoutes } from './run-archive.js';
 import { retryRun } from './run-retry.js';
-import { projectArchiveRoutes } from './project-archive.js';
+import { assertProjectActive, projectArchiveRoutes } from './project-archive.js';
 import { taskArchiveRoutes } from './task-archive.js';
 import { conversationRoutes } from './conversation-routes.js';
 import { parentSkillsSchema } from './conversations.js';
@@ -54,6 +54,7 @@ import { assertLiveRunner, commandForRunner } from './runners.js';
 import { mcpRoute } from './mcp/route.js';
 import { buildOpenApi } from './openapi.js';
 import { createTask } from './tasks.js';
+import { newProjectRoutes } from './new-project.js';
 import { errorHandler } from './errors.js';
 import { assertCodeHostConnection } from './code-host.js';
 import { hookRoute } from './webhooks.js';
@@ -226,6 +227,7 @@ app.use('/api/v1', doctorRoutes);
 app.use('/api/v1', externalSessionRoutes);
 app.use('/api/v1', runnerRoutes);
 app.use('/api/v1', projectArchiveRoutes);
+app.use('/api/v1', newProjectRoutes);
 app.post('/api/v1/projects', async (req, res) => {
   const input = projectSchema.parse(req.body);
   if (input.runnerId) await assertLiveRunner(input.runnerId);
@@ -478,6 +480,7 @@ app.post('/api/v1/projects/:id/observe', async (req, res) => {
     .from(s.projects)
     .where(eq(s.projects.id, z.guid().parse(req.params.id)));
   if (!project) throw new Error('Project not found');
+  assertProjectActive(project);
   await db.insert(s.commands).values({
     type: 'observe',
     payload: { path: project.path, installHooks: !!req.body.installHooks },

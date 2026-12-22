@@ -85,7 +85,7 @@ Open **http://127.0.0.1:4311**. Then:
 1. **Create your account.** The setup screen asks once for `APP_TOKEN` from `.env`, then a username and a password. That account is the owner.
 2. **Check the runner.** In **Settings → Runtimes**, confirm the runner is online and see which runtimes it found.
 3. **Add a connection.** In **Settings → Connections**, add an API key (pasted, or the name of a variable in `.env`) or choose your local Claude Code / Codex sign-in.
-4. **Connect a project.** Use a folder under `PROJECT_ROOTS` (default `~/Projects`). A Git project needs at least one commit.
+4. **Add a project.** Start a new one from a name, or connect a folder under `PROJECT_ROOTS` (default `~/Projects`).
 5. **Hire an agent.** Go to **Agents → Hire from a template**, or create one from scratch.
 6. **Create a task and launch it.** Then follow the run in the office or on the run page, and answer approval requests as they come.
 
