@@ -38,6 +38,7 @@ export * from './oauth';
 export * from './unattended';
 export * from './batches';
 export * from './platform';
+export * from './deliverables';
 export * from './ceo';
 export * from './ceo-tasks';
 export * from './conversations';

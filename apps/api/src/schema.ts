@@ -21,6 +21,7 @@ import {
 import { getTableColumns, sql } from 'drizzle-orm';
 import {
   LOCAL_TASK_SOURCE_ID,
+  type DeliverableState,
   type ExternalSessionEvent,
   type WorkflowBranch,
 } from '@crewfloor/shared';
@@ -304,6 +305,26 @@ const sealedBytes = customType<{ data: string; driverData: Buffer }>({
   fromDriver: (value) => Buffer.from(value).toString('base64'),
 });
 const bytes = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
+// #159: one row per version of a file an agent handed over. Lists never select `content`.
+export const deliverables = pgTable('deliverables', {
+  id: id(),
+  taskId: uuid('task_id').references(() => tasks.id, { onDelete: 'cascade' }),
+  runId: uuid('run_id')
+    .notNull()
+    .references(() => runs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  version: integer('version').notNull(),
+  title: text('title'),
+  mime: text('mime').notNull(),
+  size: integer('size').notNull(),
+  sha256: text('sha256').notNull(),
+  content: bytes('content').notNull(),
+  state: text('state').$type<DeliverableState>().notNull().default('waiting'),
+  note: text('note'),
+  decidedBy: uuid('decided_by'),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  createdAt: created(),
+});
 export const connections = pgTable('connections', {
   id: id(),
   name: text('name').notNull().unique(),

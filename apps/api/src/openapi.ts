@@ -64,6 +64,7 @@ import {
   usageQuerySchema,
   workflowSchema,
   modelCatalogQuerySchema,
+  deliverableDecisionSchema,
 } from '@crewfloor/shared';
 import { requiredRole, tokenScopeFor } from './roles.js';
 import { runsPageQuerySchema } from './run-archive.js';
@@ -87,6 +88,8 @@ type Op = {
   queued?: true;
   /** Non-JSON response (server-sent events). */
   stream?: true;
+  /** Non-JSON response (a file). */
+  file?: true;
 };
 type Section = { tag: string; description: string; ops: Record<string, Op> };
 
@@ -217,6 +220,17 @@ const sections: Section[] = [
         summary: 'Comment on a task (`id` is your idempotency key)',
         body: userCommentSchema,
       },
+      'GET /tasks/{id}/deliverables': {
+        summary: 'Files agents handed over on a task, every version, without their content',
+      },
+      'GET /deliverables/{id}/content': {
+        summary: "A deliverable's file: PNG, JPEG, GIF and WebP inline, the rest as an attachment",
+        file: true,
+      },
+      'POST /deliverables/{id}/decision': {
+        summary: 'Approve the newest version of a deliverable, or request changes with a note',
+        body: deliverableDecisionSchema,
+      },
       'GET /tasks/{id}/dependencies': { summary: "A task's blocking tasks" },
       'PUT /tasks/{id}/dependencies': {
         summary: "Replace a local task's blocking tasks",
@@ -242,7 +256,8 @@ const sections: Section[] = [
     ops: {
       'POST /runs': { summary: 'Start a run', body: launchSchema, idempotent: true },
       'GET /runs/{id}': {
-        summary: 'A run with its last 1000 events, usage, decided approvals and reported tests',
+        summary:
+          'A run with its last 1000 events, usage, decided approvals, reported tests and deliverables',
       },
       'GET /runs-page': { summary: 'Runs newest first, paged', query: runsPageQuerySchema },
       'GET /runs-archived': { summary: 'Archived runs' },
@@ -658,7 +673,9 @@ export function buildOpenApi() {
         responses: {
           [ok]: op.stream
             ? { description: 'Event stream', content: { 'text/event-stream': {} } }
-            : { description: 'OK', content: { 'application/json': {} } },
+            : op.file
+              ? { description: 'The file', content: { 'application/octet-stream': {} } }
+              : { description: 'OK', content: { 'application/json': {} } },
           ...(!op.public && {
             '401': errorResponse,
             '403': errorResponse,

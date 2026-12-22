@@ -15,6 +15,7 @@ import { db, sql } from './db.js';
 import { NotFoundError } from './agents.js';
 import { ConflictError } from './errors.js';
 import { recordedHandoff, stepReport } from './run-result.js';
+import { holdForDeliverables } from './deliverable-hold.js';
 import { waitForChecks } from './workflow-merge.js';
 import { runTests } from './platform.js';
 import {
@@ -152,6 +153,8 @@ async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) 
   // question nobody can answer) is asked to finish in the same session before anyone is bothered.
   if (f.unattended && f.status === 'completed' && !report && !handoff && current)
     if (owesReport(current) && (await nudgeStep(tx, f, current))) return;
+  // #159: before the instance moves, so the step can still be continued with changes.
+  if (await holdForDeliverables(tx, f.id, f.currentStepId, current, next, outcome)) return;
   switch (next.kind) {
     case 'step':
     case 'escalate':
@@ -304,7 +307,7 @@ export async function workflowToContinue(runId: string): Promise<Continued | nul
     JOIN workflow_steps s ON s.id = i.current_step_id
     JOIN runs r ON r.id = i.current_run_id AND r.input->>'stepId' = i.current_step_id::text
     WHERE i.current_run_id = ${runId} AND i.status IN ('waiting','escalated')
-      AND i.reason IN ('step_failed','interrupted','agent_declined','agent_blocked','tests_gate')`;
+      AND i.reason IN ('step_failed','interrupted','agent_declined','agent_blocked','tests_gate','deliverables')`;
   if (!row) return null;
   const transition = transitionSchema.parse(row.transition);
   const line = owesReport(transition) ? reportLine(transition) : null;

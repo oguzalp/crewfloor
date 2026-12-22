@@ -29,6 +29,9 @@ export const outcomeSchema = z.enum(['success', 'failed', 'blocked']);
 export type Outcome = z.infer<typeof outcomeSchema>;
 export const reportListNames = ['warnings', 'assumptions', 'questions'] as const;
 export type ReportListName = (typeof reportListNames)[number];
+/** What a successful step may wait for a person on: its report's lists, or its files (#159). */
+export const reviewNames = [...reportListNames, 'deliverables'] as const;
+export type ReviewName = (typeof reviewNames)[number];
 
 const word = z.string().trim().min(1, 'Write a word').max(40);
 const words = z.array(word).min(1).max(10);
@@ -109,7 +112,8 @@ export const transitionSchema = z
       .strict()
       .optional(),
     // #106: a successful report with any of these lists waits for a person before it goes on.
-    review_if: z.array(z.enum(reportListNames)).max(3).optional(),
+    // #159: `deliverables` waits until every file the step added is approved.
+    review_if: z.array(z.enum(reviewNames)).max(reviewNames.length).optional(),
     // #10: a step that would go on with success needs the run's `report_tests` results to pass.
     require_tests: requireTestsSchema.optional(),
     on_handoff: targetSchema.optional(),
@@ -675,13 +679,17 @@ export function nextStep(state: FlowState, steps: FlowStep[], outcome: StepOutco
 /** The inbox item of a workflow: confirm a step (`approval_before`) or decide after a stop. */
 export const workflowApprovalSchema = z.object({
   kind: z.literal('workflow'),
-  action: z.enum(['start_step', 'escalated', 'step_failed', 'interrupted']),
+  action: z.enum(['start_step', 'escalated', 'step_failed', 'interrupted', 'deliverables']),
   instanceId: z.guid(),
   stepName: z.string(),
   taskTitle: z.string(),
   reason: z.string().nullable(),
   title: z.string(),
   error: z.string().optional(),
+  // #159: the files the step waits on, for the card's links.
+  deliverables: z
+    .array(z.object({ name: z.string(), version: z.number(), runId: z.guid() }))
+    .optional(),
 });
 export type WorkflowApproval = z.infer<typeof workflowApprovalSchema>;
 

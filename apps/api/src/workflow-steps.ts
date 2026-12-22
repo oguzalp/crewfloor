@@ -41,6 +41,9 @@ export type Instance = {
   reason: string | null;
   depth: number;
 };
+// #159: a step run again after changes its session could not take; not every prompt has {{handoff}}.
+const CHANGES_NOTE =
+  "A person asked for changes to the deliverables of this step's earlier run. Their notes are in the task's comments: read them with the read_task tool, make the changes and add each file again under the same name.";
 type Picked = { id: string; pick: AgentPick };
 
 // 765432 = dispatch, 765433 = schedules. Serializes ticks with manual starts and inbox answers.
@@ -229,7 +232,13 @@ export async function startStep(
     transition,
   );
   // An unattended workflow: nobody answers while it runs, so the agent decides, notes it, finishes.
-  const prompt = step.unattended ? `${rendered}\n\n${UNATTENDED_NOTE}` : rendered;
+  const prompt = [
+    rendered,
+    inst.reason === 'deliverables' && CHANGES_NOTE,
+    step.unattended && UNATTENDED_NOTE,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
   // An archived or missing fixed agent throws here; the caller escalates the instance.
   const { launch, agentId, carry } = await resolveLaunch(
     tx,
@@ -295,6 +304,8 @@ async function stepInput(tx: TransactionSql, inst: Instance) {
   if (!last || last.stepId !== inst.current_step_id) return handoffFor(db, inst.current_run_id!);
   const source = chain.find((x) => x.stepId !== inst.current_step_id);
   const handed = source ? await handoffFor(db, source.id) : '';
+  // #159: that run did finish; startStep() says what the person asked to change.
+  if (inst.reason === 'deliverables') return handed;
   const why =
     last.reason === 'provider_limit' ? "it reached the provider's usage limit" : 'it stopped';
   const note = `An earlier attempt at this step did not finish (${why}). Its work may already be in the worktree or on the branch: check it and continue from there.`;
