@@ -11659,10 +11659,18 @@
                             "pattern": "^[a-z0-9][a-z0-9-]{0,62}\\.atlassian\\.net$"
                           },
                           "email": {
-                            "type": "string",
-                            "maxLength": 200,
-                            "format": "email",
-                            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                            "default": null,
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 200,
+                                "format": "email",
+                                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "projectKey": {
                             "type": "string",
@@ -11709,7 +11717,6 @@
                         },
                         "required": [
                           "site",
-                          "email",
                           "projectKey"
                         ]
                       }
@@ -12435,15 +12442,22 @@
                         "pattern": "^[a-z0-9][a-z0-9-]{0,62}\\.atlassian\\.net$"
                       },
                       "email": {
-                        "type": "string",
-                        "maxLength": 200,
-                        "format": "email",
-                        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 200,
+                            "format": "email",
+                            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
-                      "site",
-                      "email"
+                      "site"
                     ]
                   },
                   "connectionId": {
@@ -12743,10 +12757,18 @@
                             "pattern": "^[a-z0-9][a-z0-9-]{0,62}\\.atlassian\\.net$"
                           },
                           "email": {
-                            "type": "string",
-                            "maxLength": 200,
-                            "format": "email",
-                            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                            "default": null,
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 200,
+                                "format": "email",
+                                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "projectKey": {
                             "type": "string",
@@ -12793,7 +12815,6 @@
                         },
                         "required": [
                           "site",
-                          "email",
                           "projectKey"
                         ]
                       }

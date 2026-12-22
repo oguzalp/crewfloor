@@ -42,8 +42,8 @@ const tokenSchema = z.object({
 });
 
 /**
- * One post to a token or revoke endpoint: a form with the client in it, or `basic`: JSON with the
- * client in the Authorization header. Errors never hold a token or the client secret.
+ * One post to a token or revoke endpoint: a form, or with `json` a JSON body. The client goes in
+ * the body, or with `json.basic` in the Authorization header. Errors never hold a token or the client secret.
  */
 export async function post(
   provider: OauthProvider,
@@ -51,30 +51,27 @@ export async function post(
   params: Record<string, string>,
   what: string,
   request: typeof fetch,
-  basic?: { headers: Record<string, string> },
+  json?: { basic?: boolean; headers?: Record<string, string> },
 ) {
   const { label } = OAUTH_PROVIDERS[provider];
   const client = clientOf(provider);
   if (!client) throw new Error(`No ${label} OAuth app on this host`);
   const common = { Accept: 'application/json', 'User-Agent': 'crewfloor' };
   const auth = Buffer.from(`${client.id}:${client.secret}`).toString('base64');
-  const init = basic
+  const withClient = { ...params, client_id: client.id, client_secret: client.secret };
+  const init = json
     ? {
         headers: {
           ...common,
-          ...basic.headers,
-          Authorization: `Basic ${auth}`,
+          ...json.headers,
+          ...(json.basic && { Authorization: `Basic ${auth}` }),
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(params),
+        body: JSON.stringify(json.basic ? params : withClient),
       }
     : {
         headers: { ...common, 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          ...params,
-          client_id: client.id,
-          client_secret: client.secret,
-        }).toString(),
+        body: new URLSearchParams(withClient).toString(),
       };
   const response = await send(
     label,
@@ -83,13 +80,13 @@ export async function post(
     { method: 'POST', redirect: 'manual', ...init },
     what,
   );
-  const json = safeJson(await response.text().catch(() => ''));
-  if (response.ok) return json;
+  const reply = safeJson(await response.text().catch(() => ''));
+  if (response.ok) return reply;
   // Only the standard error code is shown (RFC 6749 §5.2; Notion names it `code`), never the text.
   const errorCode = z.string().regex(/^[a-z_]{1,60}$/);
   const code =
-    z.object({ error: errorCode }).safeParse(json).data?.error ??
-    z.object({ code: errorCode }).safeParse(json).data?.code;
+    z.object({ error: errorCode }).safeParse(reply).data?.error ??
+    z.object({ code: errorCode }).safeParse(reply).data?.code;
   if (code === 'invalid_grant')
     throw new Error(`${label} no longer accepts this sign-in: reconnect it in Settings`);
   throw new Error(`${label} ${what} failed: HTTP ${response.status}${code ? ` ${code}` : ''}`);

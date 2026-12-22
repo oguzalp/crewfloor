@@ -1,14 +1,14 @@
 import type { Draft } from './draft';
 
-/** Why the step cannot be left yet, or '' when it can. */
-export function stepProblem(step: number, d: Draft): string {
+/** Why the step cannot be left yet, or '' when it can. `oauth`: the picked connection is a sign-in. */
+export function stepProblem(step: number, d: Draft, oauth = false): string {
   if (step === 0) {
     if (!d.name.trim()) return 'Enter a name.';
     if (!d.connectionId) return 'Pick a connection.';
     if (!/^\d+$/.test(d.interval) || +d.interval < 1 || +d.interval > 1440)
       return 'Sync every 1 to 1440 minutes.';
-    if (d.kind === 'jira' && !(d.site.trim() && d.email.trim()))
-      return 'Enter the Jira site and account email.';
+    if (d.kind === 'jira' && !d.site.trim()) return 'Enter the Jira site.';
+    if (d.kind === 'jira' && !oauth && !d.email.trim()) return 'Enter the account email.';
   }
   if (step === 1 && (!d.container || (d.kind === 'linear' && !d.projectId)))
     return 'Pick what to import from.';

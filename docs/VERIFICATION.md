@@ -141,6 +141,11 @@ Oguz ran OpenCode 2.5.1 (Homebrew) through a local Crewfloor on his Mac, agent o
 - Automated: `tests/gitlab-host.test.ts` (merge gate and revert check against hand-written GitLab REST v4 replies: squash with `sha` guard, token host, `allow_failure`, running and missing checks, 409 / 405, already merged, closed, rebase refused, revert lookup), `tests/code-host.test.ts` (self-managed links and remotes, base URL rules), `tests/connection-test.test.ts` (GitLab `/api/v4/user`, `PRIVATE-TOKEN`), `tests/merge-gate-integration.test.ts` (credential order, self-managed connection, unknown server, connection for another server).
 - Not yet done: a live merge on gitlab.com and on a self-managed GitLab. To do it: add a GitLab connection, pick it on a project whose `origin` is on GitLab, run a task whose step prints the merge request link, and check the merge commit, the run's artifact link, and (after reverting) the run's **Reverted** mark within an hour.
 
+## OAuth for Jira (#9, part 9c) — 2026-12-22
+
+- Automated: `tests/jira-oauth.test.ts` (sign-in, rotated refresh, calls through Atlassian's gateway under the site's cloud id, a site the sign-in cannot use, project list, Test connection), `tests/tracker-wizard.test.ts` and `tests/task-sources-integration.test.ts` (account email needed only for an API token).
+- Not yet done: a live sign-in, sync and status change with a real Atlassian app, and the wizard without the email field in the browser.
+
 ## OAuth for Asana and Notion (#9, part 9b) — 2026-12-22
 
 - Automated: `tests/oauth.test.ts` (Asana scopes and PKCE, refresh token kept when the reply has none, revoke with the refresh token; Notion Basic auth without PKCE, tokens without expiry, error codes without the provider's text, revoke; client secrets kept from agents).

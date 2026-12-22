@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { OauthProvider } from '@crewfloor/shared';
+import { readJiraSites } from './jira-access.js';
 import { API as LINEAR_API } from './linear.js';
 import { BASE as NOTION_API } from './notion.js';
 import { post, tokenReply, type OauthAdapter } from './oauth-client.js';
@@ -92,7 +93,7 @@ const asana: OauthAdapter = {
 };
 
 // The OAuth endpoints exist only in newer API versions than the one the tracker adapter pins.
-const NOTION_BASIC = { headers: { 'Notion-Version': '2026-03-11' } };
+const NOTION_BASIC = { basic: true, headers: { 'Notion-Version': '2026-03-11' } };
 const notion: OauthAdapter = {
   pkce: false,
   authorizeParams: { owner: 'user' },
@@ -110,4 +111,29 @@ const notion: OauthAdapter = {
   },
 };
 
-export const providers: Record<OauthProvider, OauthAdapter> = { linear, asana, notion };
+const jira: OauthAdapter = {
+  pkce: false,
+  authorizeParams: {
+    audience: 'api.atlassian.com',
+    scope: 'read:jira-work write:jira-work read:jira-user offline_access',
+    prompt: 'consent',
+  },
+  async token(params, request) {
+    const url = 'https://auth.atlassian.com/oauth/token';
+    return tokenReply('jira', await post('jira', url, params, 'sign-in', request, {}));
+  },
+  // `Bearer` tells the adapter to use Atlassian's gateway instead of the site (jira-access.ts).
+  secret: (accessToken) => `Bearer ${accessToken}`,
+  async account({ accessToken }, request) {
+    const sites = await readJiraSites(`Bearer ${accessToken}`, request);
+    if (!sites.length) throw new Error('This Jira sign-in gives access to no Jira site');
+    return sites
+      .map((x) => x.host)
+      .join(', ')
+      .slice(0, 300);
+  },
+  // Atlassian documents no revoke endpoint: people end access under their account's connected apps.
+  revoke: async () => undefined,
+};
+
+export const providers: Record<OauthProvider, OauthAdapter> = { linear, asana, notion, jira };

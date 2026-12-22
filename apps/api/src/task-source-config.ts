@@ -66,15 +66,24 @@ export async function requireConnection(
   tx: Tx,
   sourceKind: keyof typeof connectionFor,
   connectionId: string,
+  sourceConfig?: object,
 ) {
   const [kinds, label] = connectionFor[sourceKind];
   const [connection] = await tx
-    .select({ name: s.connections.name, kind: s.connections.kind })
+    .select({
+      name: s.connections.name,
+      kind: s.connections.kind,
+      credentialSource: s.connections.credentialSource,
+    })
     .from(s.connections)
     .where(eq(s.connections.id, connectionId));
   if (!connection) throw new Error('Connection not found');
   if (!(kinds as readonly string[]).includes(connection.kind))
     throw new Error(`Connection "${connection.name}" is not ${label}`);
+  // #9: only an OAuth sign-in works without the account's email.
+  if (sourceKind === 'jira' && sourceConfig && connection.credentialSource !== 'oauth')
+    if (!('email' in sourceConfig && sourceConfig.email))
+      throw new Error('A Jira API token needs the account email');
 }
 
 export async function listTaskSources() {
@@ -86,7 +95,7 @@ export async function listTaskSources() {
 export async function createTaskSource(raw: unknown) {
   const input = taskSourceInputSchema.parse(raw);
   return db.transaction(async (tx) => {
-    await requireConnection(tx, input.kind, input.connectionId);
+    await requireConnection(tx, input.kind, input.connectionId, input.config);
     const [row] = await tx.insert(s.taskSources).values(input).returning(publicColumns);
     return present(row);
   });
@@ -114,7 +123,7 @@ export async function updateTaskSource(id: string, raw: unknown) {
       syncIntervalMinutes: patch.syncIntervalMinutes ?? current.syncIntervalMinutes,
       importMode: patch.importMode ?? current.importMode,
     });
-    await requireConnection(tx, next.kind, next.connectionId);
+    await requireConnection(tx, next.kind, next.connectionId, next.config);
     const [row] = await tx
       .update(s.taskSources)
       .set({

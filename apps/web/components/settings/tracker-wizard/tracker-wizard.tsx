@@ -37,6 +37,8 @@ export function TrackerWizard({
     ...draft,
     connectionId: draft.connectionId || String(connections[0]?.id ?? ''),
   };
+  const oauth =
+    connections.find((c) => c.id === current.connectionId)?.credentialSource === 'oauth';
   const go = (next: number) => {
     setProblem('');
     setError('');
@@ -48,7 +50,7 @@ export function TrackerWizard({
     setDraft(next);
   };
   const save = () => {
-    const found = stepProblem(0, current);
+    const found = stepProblem(0, current, oauth);
     if (found) return setProblem(found);
     return act(
       async () => {
@@ -95,7 +97,7 @@ export function TrackerWizard({
         onSubmit={(e) => {
           e.preventDefault();
           if (step === steps.length - 1) return void save();
-          const found = stepProblem(step, current);
+          const found = stepProblem(step, current, oauth);
           if (found) return setProblem(found);
           setDraft(current);
           go(step + 1);
@@ -105,7 +107,7 @@ export function TrackerWizard({
           <ConnectStep
             draft={current}
             onChange={change}
-            connections={connections as { id: string; name: string }[]}
+            connections={connections as { id: string; name: string; credentialSource?: string }[]}
             editing={!!source}
           />
         )}

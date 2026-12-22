@@ -814,6 +814,15 @@ The next sync imports the project's open issues (not completed, canceled or dupl
 
 Crewfloor can import the issues of one Jira Cloud project as tasks and keep them in step.
 
+**With OAuth (#9):** connect your own Atlassian app instead of pasting a token. Crewfloor then acts as the person who signs in, and the runner renews the sign-in by itself.
+
+- At developer.atlassian.com, create an **OAuth 2.0 integration**. Under **Permissions**, add the **Jira API** with the scopes `read:jira-work`, `write:jira-work` and `read:jira-user`. Under **Authorization**, set the callback URL `<WEB_ORIGIN>/api/v1/oauth/callback/jira`.
+- Put its client ID and secret in the host `.env` as `JIRA_OAUTH_CLIENT_ID` and `JIRA_OAUTH_CLIENT_SECRET`, and restart the runner.
+- In **Settings → Connections**, click **Connect with Jira**, pick your site and approve. The connection is named after the site. Then add the tracker (step 3 below); it asks for no account email.
+- To end the access, remove the connection here and also remove the app under **Connected apps** in your Atlassian account: Atlassian has no way for Crewfloor to do that. A sign-in unused for 90 days expires; **Reconnect** then.
+
+**With an API token:**
+
 1. At id.atlassian.com → **Security → API tokens**, create an API token for the account Crewfloor should act as. Add `JIRA_API_TOKEN=<token>` to the host `.env` and restart the runner (`pnpm runner`).
 2. In **Settings → Connections**, add a connection of kind **Jira API token (issues read/write)** with the environment variable name `JIRA_API_TOKEN`.
 3. In **Settings → Trackers**, select **Add tracker** ([the five steps](#import-github-issues)) and choose Jira:

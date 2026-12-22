@@ -52,7 +52,7 @@ export function useDiscover(draft: Draft, what: string, parent?: string) {
           connectionId,
           what,
           parent,
-          ...(kind === 'jira' ? { jira: { site: site.trim(), email: email.trim() } } : {}),
+          ...(kind === 'jira' ? { jira: { site: site.trim(), email: email.trim() || null } } : {}),
         },
   );
 }

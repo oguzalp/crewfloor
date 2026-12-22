@@ -208,7 +208,8 @@ const jiraStatusName = z.string().trim().min(1).max(100);
 /**
  * One Jira Cloud project, narrowed by labels (all must match) and/or status names. `statusMap`
  * maps Jira status names to Crewfloor statuses; unmapped ones follow their status category.
- * The API token stays on the host; `email` is the account it belongs to.
+ * The API token stays on the host; `email` is the account it belongs to, null with an OAuth
+ * connection (#9).
  */
 export const jiraSourceConfigSchema = z.object({
   // Only Atlassian's own hosts: the runner sends the token to this site.
@@ -218,7 +219,13 @@ export const jiraSourceConfigSchema = z.object({
       /^[a-z0-9][a-z0-9-]{0,62}\.atlassian\.net$/,
       'Use a Jira site such as acme.atlassian.net',
     ),
-  email: z.string().trim().email('Use the email of the Atlassian account').max(200),
+  email: z
+    .string()
+    .trim()
+    .email('Use the email of the Atlassian account')
+    .max(200)
+    .nullable()
+    .default(null),
   projectKey: z.string().regex(/^[A-Z][A-Z0-9_]{1,49}$/, 'Use a Jira project key such as ENG'),
   labels: z
     .array(z.string().regex(/^[^\s"\\]{1,100}$/, 'Jira labels have no spaces'))

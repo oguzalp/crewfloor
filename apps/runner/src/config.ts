@@ -77,6 +77,7 @@ export const controlPlaneSecrets = [
   'LINEAR_OAUTH_CLIENT_SECRET',
   'ASANA_OAUTH_CLIENT_SECRET',
   'NOTION_OAUTH_CLIENT_SECRET',
+  'JIRA_OAUTH_CLIENT_SECRET',
 ];
 
 /**

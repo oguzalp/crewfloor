@@ -12,7 +12,12 @@ export function ConnectStep({
   onChange,
   connections,
   editing,
-}: StepProps & { connections: { id: string; name: string }[]; editing: boolean }) {
+}: StepProps & {
+  connections: { id: string; name: string; credentialSource?: string }[];
+  editing: boolean;
+}) {
+  // An OAuth sign-in needs no account email.
+  const oauth = connections.find((c) => c.id === draft.connectionId)?.credentialSource === 'oauth';
   const set = (patch: Partial<Draft>) => onChange({ ...draft, ...patch });
   return (
     <>
@@ -84,13 +89,15 @@ export function ConnectStep({
               onChange={(e) => set({ site: e.target.value })}
             />
           </Field>
-          <Field label="Account email" hint="The Atlassian account that owns the API token.">
-            <input
-              type="email"
-              value={draft.email}
-              onChange={(e) => set({ email: e.target.value })}
-            />
-          </Field>
+          {!oauth && (
+            <Field label="Account email" hint="The Atlassian account that owns the API token.">
+              <input
+                type="email"
+                value={draft.email}
+                onChange={(e) => set({ email: e.target.value })}
+              />
+            </Field>
+          )}
         </>
       )}
     </>

@@ -8,6 +8,7 @@ import {
   type TaskStatus,
 } from '@crewfloor/shared';
 import { adfToText, markdownToAdf, type AdfNode } from './adf.js';
+import { isJiraOauth, jiraAccess } from './jira-access.js';
 import { newestComments, parseReply, safeJson, send, trackerComment } from './tracker-http.js';
 
 const PAGE = 100;
@@ -179,13 +180,17 @@ export function jiraTaskSource(
 ): TaskSource {
   const config = jiraSourceConfigSchema.parse(rawConfig);
   if (!apiToken) throw new Error('Jira API token is missing on this host');
-  const auth = `Basic ${Buffer.from(`${config.email}:${apiToken}`).toString('base64')}`;
   const map: Record<string, TaskStatus> = config.statusMap;
 
   /** One line naming the cause; never headers or the token. */
   async function httpError(response: Response, label: string) {
     const { status } = response;
-    if (status === 401) return new Error('Jira rejected the email or API token');
+    if (status === 401)
+      return new Error(
+        isJiraOauth(apiToken!)
+          ? 'Jira rejected the sign-in: reconnect it in Settings'
+          : 'Jira rejected the email or API token',
+      );
     if (status === 403)
       return new Error(`Jira refused ${label}: check the account's access to ${config.projectKey}`);
     if (status === 404)
@@ -200,15 +205,16 @@ export function jiraTaskSource(
 
   /** One REST call; a short 429 waits `Retry-After` and retries, up to three attempts. */
   async function call(label: string, method: string, path: string, body?: unknown, ok404 = false) {
+    const { base, authorization } = await jiraAccess(config, apiToken!, request);
     for (let attempt = 1; ; attempt++) {
       const response = await send(
         'Jira',
         request,
-        `https://${config.site}${path}`,
+        `${base}${path}`,
         {
           method,
           headers: {
-            Authorization: auth,
+            Authorization: authorization,
             Accept: 'application/json',
             'User-Agent': 'crewfloor',
             ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
