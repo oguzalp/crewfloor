@@ -177,6 +177,8 @@ const expected: Record<string, Role | 'public'> = {
   'POST /ceo/plans/:id/confirm': 'member',
   'POST /ceo/plans/:id/dismiss': 'member',
   'POST /ceo/plans/:id/undo': 'member',
+  'POST /ceo/plans/:id/answer': 'member',
+  'POST /ceo/plans/:id/retry': 'member',
   'POST /batches': 'member',
   'POST /batches/:id/:action': 'member',
   'DELETE /batches': 'member',

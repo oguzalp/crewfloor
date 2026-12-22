@@ -87,6 +87,16 @@ describe('platform MCP server tools (fake API)', () => {
     expect(calls[1].body).toEqual({ tasks: [] });
   });
 
+  it('maps hires and questions, and drops an empty task list next to questions (#158)', async () => {
+    const { call, calls } = await connect([{ body: {} }, { body: {} }]);
+    const hires = [{ template: 'content-writer', name: 'Mina' }];
+    await call('propose_plan', { hires, tasks: [{ title: 'Write', agent_or_role: 'Mina' }] });
+    expect(calls[0].body).toEqual({ hires, tasks: [{ title: 'Write', agentOrRole: 'Mina' }] });
+    const questions = [{ question: 'Who reads it?', options: ['Everyone', 'Developers'] }];
+    await call('propose_plan', { questions, tasks: [] });
+    expect(calls[1].body).toEqual({ questions });
+  });
+
   it('posts to the run route with the run token only', async () => {
     const { call, calls } = await connect([{ body: { task: { title: 'T' }, handoff: null } }]);
     expect(await call('read_task')).toEqual({

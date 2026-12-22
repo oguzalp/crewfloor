@@ -6,6 +6,11 @@ Approved architecture: Docker web/API/worker/PostgreSQL plus a native Node host 
 
 Events and commands use durable IDs. Runtime status, observation freshness and task status are separate. Each Git run uses an isolated branch/worktree. Completed execution requests human task review.
 
+## New project from scratch, part 2: the CEO starts it (#158) — 2026-12-22
+
+- Automated: `tests/ceo-start.test.ts` (hire names and task targets, one of tasks, goal or questions, thinking state), `tests/ceo-start-integration.test.ts` (one run per goal, one round of questions, double answer, hires and linked tasks together and in order, rollback when a hire or a task fails, blocked card and Try again), `tests/platform-mcp.test.ts` (tool arguments), `tests/browser/ceo-start.spec.ts` (question card, hire and plan card).
+- Not yet done: a run with a real CEO model, for a non-code goal.
+
 ## New project from scratch, part 1 (#158) — 2026-12-22
 
 - Automated: `tests/new-project.test.ts` (folder names, path rules, the two files, repeated command, refusals for existing folders, symlinks, missing parents and repositories; skill copies replaced or kept; a repository without a commit; in-place runs and their diff; the one-writer rule), `tests/new-project-integration.test.ts` (real API with a played runner: goal, refusal until ready, failure, retry, removal, foreign answers, duplicate path, `folder_busy`), `tests/browser/new-project.spec.ts`.

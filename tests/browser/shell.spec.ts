@@ -36,7 +36,7 @@ test('visits every rail section and shows a heading, with coming-soon sections n
   // Twelve routes, each compiled on first visit in Next dev: more than the default 30 s on a cold stack.
   test.slow();
   for (const [railLabel, heading, milestone, href] of sections) {
-    await page.getByRole('link', { name: railLabel }).click();
+    await page.getByRole('link', { name: railLabel, exact: true }).click();
     // Next dev compiles each route on first visit; allow for that cold-start latency.
     await expect(page).toHaveURL(new RegExp(`${href}$`), { timeout: 15000 });
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
