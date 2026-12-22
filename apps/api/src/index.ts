@@ -19,6 +19,7 @@ import {
 import { listAgents, NotFoundError } from './agents.js';
 import { agentRoutes } from './agent-routes.js';
 import { connectionTestRoutes } from './connection-test.js';
+import { githubAppCallbackRoutes, githubAppSetupRoutes } from './github-app-setup.js';
 import { modelCatalogRoutes } from './model-catalog.js';
 import { budgetRoutes } from './budget-routes.js';
 import { agentMetrics } from './metrics.js';
@@ -121,6 +122,8 @@ app.use('/api/v1', publicAuthRoutes);
 app.use('/api/v1', publicInviteRoutes);
 // Platform tools (#266): the run token is their only credential, so agents never hold a runner's.
 app.use('/api/v1', platformRoutes);
+// #8c: GitHub's redirect carries no session cookie (SameSite=strict); its single-use state is the credential.
+app.use('/api/v1', githubAppCallbackRoutes);
 app.use('/api/v1', requireAuth);
 app.use('/api/v1', auditWrites);
 app.use('/api/v1', authRoutes);
@@ -196,6 +199,7 @@ app.get('/api/v1/state', async (_req, res) => {
 });
 app.use('/api/v1', agentRoutes);
 app.use('/api/v1', connectionTestRoutes);
+app.use('/api/v1', githubAppSetupRoutes);
 app.use('/api/v1', modelCatalogRoutes);
 app.use('/api/v1', budgetRoutes);
 app.use('/api/v1', killSwitchRoutes);

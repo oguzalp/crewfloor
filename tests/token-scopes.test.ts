@@ -62,6 +62,8 @@ const expected: Record<string, ReturnType<typeof tokenScopeFor>> = {
   'PATCH /connections/:id': 'never',
   'DELETE /connections/:id': 'never',
   'POST /connections/:id/test': 'never',
+  'POST /github-app/setup': 'never',
+  'GET /github-app/setup': 'read',
   'GET /model-catalog': 'read',
   'POST /model-catalog/refresh': 'never',
   'POST /mcp-servers': 'never',
@@ -179,6 +181,7 @@ const unauthenticated = [
   'GET /auth/invite/:token',
   'POST /auth/invite/:token',
   'POST /hooks/:sourceId',
+  'GET /github-app/callback',
 ];
 
 describe('API token scopes', () => {

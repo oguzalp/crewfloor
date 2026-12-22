@@ -27,6 +27,7 @@ import { projectFilesReport } from './project-files.js';
 import { createRunRegistry } from './run-registry.js';
 import { checkMcp } from './mcp-health.js';
 import { testConnection } from './connection-test.js';
+import { convertManifest } from './github-app-setup.js';
 import { listModels } from './models-list.js';
 import {
   localProviders,
@@ -48,6 +49,7 @@ import {
   maintenanceSchema,
   mcpCheckCommandSchema,
   connectionTestCommandSchema,
+  githubAppConvertCommandSchema,
   modelsListCommandSchema,
   localCaptureSchema,
   type MaintenanceResult,
@@ -382,6 +384,9 @@ async function execute(command: any) {
       const test = connectionTestCommandSchema.parse(command.payload);
       const result = await testConnection(test);
       await api(`connections/${test.connectionId}/test`, { commandId: command.id, ...result });
+    } else if (command.type === 'github-app.convert') {
+      const { code } = githubAppConvertCommandSchema.parse(command.payload);
+      await api(`github-app/${command.id}`, await convertManifest(code));
     } else if (command.type === 'models.list') {
       const list = modelsListCommandSchema.parse(command.payload);
       await api('model-catalog', { commandId: command.id, ...(await listModels(list)) });
