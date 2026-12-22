@@ -8,7 +8,7 @@ import {
 } from '../packages/shared/src/index';
 
 describe('#8c manifest', () => {
-  it('asks for the permissions Crewfloor uses, webhooks off, back to the callback', () => {
+  it('asks for the permissions Crewfloor uses, back to the callback', () => {
     const manifest = githubAppManifest(
       githubAppSetupRequestSchema.parse({ name: 'my-crewfloor' }),
       'https://crewfloor.example.com/',
@@ -17,7 +17,6 @@ describe('#8c manifest', () => {
       name: 'my-crewfloor',
       url: 'https://crewfloor.example.com',
       redirect_url: 'https://crewfloor.example.com/api/v1/github-app/callback',
-      hook_attributes: { active: false },
       public: false,
       default_permissions: {
         contents: 'write',
@@ -28,6 +27,13 @@ describe('#8c manifest', () => {
         metadata: 'read',
       },
     });
+  });
+
+  it('names no webhook, which GitHub refuses on a local address even when inactive', () => {
+    const request = githubAppSetupRequestSchema.parse({ name: 'my-crewfloor' });
+    expect(githubAppManifest(request, 'http://127.0.0.1:4311')).not.toHaveProperty(
+      'hook_attributes',
+    );
   });
 
   it('posts to the user or organization page with the state', () => {

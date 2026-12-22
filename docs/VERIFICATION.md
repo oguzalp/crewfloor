@@ -143,8 +143,9 @@ Oguz ran OpenCode 2.5.1 (Homebrew) through a local Crewfloor on his Mac, agent o
 
 ## Create GitHub App button (#8, part 8c) — 2026-12-21
 
-- Automated: `tests/github-app-setup.test.ts` (manifest permissions, webhooks off, callback URL, form action for a user and an organization, input rules; the runner conversion seals the PEM openable only with the runner key, sends no auth, keeps no client or webhook secret, explains a used code), `tests/github-app-setup-integration.test.ts` (state single-use and one-hour expiry, wrong state queues nothing, the runner answer creates a sealed connection once, an unknown command is ignored, a failure is shown).
-- Not yet done: the real flow on github.com (create, come back, install) and a screenshot of the Connections page.
+- Automated: `tests/github-app-setup.test.ts` (manifest permissions, no webhook, callback URL, form action for a user and an organization, input rules; the runner conversion seals the PEM openable only with the runner key, sends no auth, keeps no client or webhook secret, explains a used code), `tests/github-app-setup-integration.test.ts` (state single-use and one-hour expiry, wrong state queues nothing, the runner answer creates a sealed connection once, an unknown command is ignored, a failure is shown).
+- 2026-12-22, live: GitHub refused the first manifest from a local setup because it named an (inactive) webhook on 127.0.0.1; the manifest no longer names one.
+- Not yet done: the rest of the real flow on github.com (create, come back, install) and a screenshot of the Connections page.
 
 ## GitHub App per-run token (#8, part 8b) — 2026-12-21
 
