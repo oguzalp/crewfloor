@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DISCOVER_LIMIT, type DiscoveredItem } from '@crewfloor/shared';
 import { API as GITHUB } from './github.js';
+import { jiraAccess } from './jira-access.js';
 import { API as LINEAR } from './linear.js';
 import { VERSION as NOTION_VERSION } from './notion.js';
 import { asana, notion } from './tracker-discover-pages.js';
@@ -19,12 +20,8 @@ const NAMES: Record<Query['kind'], string> = {
 
 function headers(query: Query, key: string): Record<string, string> {
   const base = { Accept: 'application/json', 'User-Agent': 'crewfloor' };
-  // Linear personal keys go without `Bearer`.
-  if (query.kind === 'linear') return { ...base, Authorization: key };
-  if (query.kind === 'jira') {
-    const auth = Buffer.from(`${query.jira!.email}:${key}`).toString('base64');
-    return { ...base, Authorization: `Basic ${auth}` };
-  }
+  // Linear personal keys go without `Bearer`; Jira's key is already a whole header value.
+  if (query.kind === 'linear' || query.kind === 'jira') return { ...base, Authorization: key };
   const bearer = { ...base, Authorization: `Bearer ${key}` };
   return query.kind === 'notion' ? { ...bearer, 'Notion-Version': NOTION_VERSION } : bearer;
 }
@@ -115,8 +112,8 @@ async function linear(query: Query, get: Get): Promise<Found> {
   return { items, more: found.pageInfo?.hasNextPage };
 }
 
-async function jira(query: Query, get: Get): Promise<Found> {
-  const api = `https://${query.jira!.site}/rest/api/3`;
+async function jira(query: Query, get: Get, base: string): Promise<Found> {
+  const api = `${base}/rest/api/3`;
   if (query.what === 'statuses') {
     const status = named.extend({ statusCategory: z.object({ key: z.string() }) });
     const types = await get(
@@ -142,10 +139,15 @@ async function jira(query: Query, get: Get): Promise<Found> {
   return { items, more: true };
 }
 
-const providers = { github, linear, jira, asana, notion };
+const providers = { github, linear, asana, notion };
 
 export async function discover(query: Query, key: string, request: typeof fetch) {
-  const { items, more } = await providers[query.kind](query, reader(query, key, request));
+  let found: Found;
+  if (query.kind === 'jira') {
+    const { base, authorization } = await jiraAccess(query.jira!, key, request);
+    found = await jira(query, reader(query, authorization, request), base);
+  } else found = await providers[query.kind](query, reader(query, key, request));
+  const { items, more } = found;
   return {
     items: items.filter((x) => x.id).slice(0, DISCOVER_LIMIT),
     truncated: !!more || items.length > DISCOVER_LIMIT,

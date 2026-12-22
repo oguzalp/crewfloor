@@ -10,6 +10,7 @@ import { connectionSecret } from './oauth.js';
 import { API as GITHUB_API } from './github.js';
 import { appJwt } from './github-app.js';
 import { BITBUCKET_API } from './code-host/bitbucket.js';
+import { isJiraOauth, jiraSites, RESOURCES, resourcesSchema } from './jira-access.js';
 import { API as LINEAR_API } from './linear.js';
 import { BASE as ASANA_BASE } from './asana.js';
 import { BASE as NOTION_BASE, VERSION as NOTION_VERSION } from './notion.js';
@@ -116,7 +117,18 @@ function probe(command: ConnectionTestCommand, key: string): Probe {
         },
       };
     case 'jira_token': {
-      if (!command.jira)
+      // #9: an OAuth sign-in names its sites itself, so it needs no task source.
+      if (isJiraOauth(key))
+        return {
+          provider: 'Jira',
+          url: RESOURCES,
+          init: { headers: { ...UA, Authorization: key } },
+          label: (json) =>
+            named(
+              ...jiraSites(parseReply('Jira', resourcesSchema, json, 'sites')).map((x) => x.host),
+            ) || null,
+        };
+      if (!command.jira?.email)
         throw new Error('Add a Jira task source first: Jira needs its site and email');
       const auth = Buffer.from(`${command.jira.email}:${key}`).toString('base64');
       return {

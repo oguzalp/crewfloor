@@ -149,7 +149,7 @@ export function toConfig(d: Draft): Row {
   if (d.kind === 'jira')
     return {
       site: d.site.trim(),
-      email: d.email.trim(),
+      email: d.email.trim() || null,
       projectKey: d.container,
       labels: d.labels,
       statuses: d.statuses,

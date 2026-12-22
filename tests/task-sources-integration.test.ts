@@ -597,6 +597,21 @@ describe.skipIf(!enabled)('Task sources on PostgreSQL', () => {
     )[0] as { id: string; name: string };
   const githubConfig = { owner: 'cli', repo: 'cli', labels: ['crewfloor'] };
 
+  it('needs the account email for a Jira API token, not for an OAuth sign-in (#9)', async () => {
+    const token = await trackerConnection('jira_token');
+    const config = { site: 'acme.atlassian.net', projectKey: 'ENG' };
+    const body = { kind: 'jira', name: 'Jira ' + randomUUID(), connectionId: token.id, config };
+    const refused = await send('POST', '/task-sources', body);
+    expect(refused.status).toBe(400);
+    expect(JSON.stringify(refused.json)).toContain('needs the account email');
+    const [signIn] =
+      await sql`INSERT INTO connections(name,kind,credential_source,sealed_secret,key_id,oauth_grant)
+      VALUES(${'Jira ' + randomUUID()},'jira_token','oauth','x',${'a'.repeat(16)},${randomUUID()}) RETURNING id`;
+    const created = await send('POST', '/task-sources', { ...body, connectionId: signIn.id });
+    expect(created.status, JSON.stringify(created.json)).toBe(201);
+    expect(created.json.config.email).toBeNull();
+  });
+
   it('creates, lists and edits GitHub sources and refuses bad ones', async () => {
     const connection = await trackerConnection();
     const name = 'GitHub ' + randomUUID();

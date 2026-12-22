@@ -18,7 +18,7 @@ const discoverShape = {
   what: z.string().max(20),
   // GitHub `owner/repo`, Linear team key, Jira project key, Asana project id, Notion database id.
   parent: z.string().min(1).max(200).optional(),
-  // Jira needs the site and account before any project is picked.
+  // Jira needs the site, and the account of an API token, before any project is picked.
   jira: jiraSourceConfigSchema.pick({ site: true, email: true }).optional(),
 };
 function checkDiscover(
@@ -29,7 +29,7 @@ function checkDiscover(
   const fail = (message: string) => c.addIssue({ code: 'custom', message });
   if (!lists.includes(x.what)) fail(`${x.kind} cannot list "${x.what}"`);
   else if (x.what !== lists[0] && !x.parent) fail(`Listing ${x.what} needs a parent`);
-  if (x.kind === 'jira' && !x.jira) fail('Jira needs its site and email');
+  if (x.kind === 'jira' && !x.jira) fail('Jira needs its site');
 }
 
 /** Body of `POST /task-sources/discover`. */

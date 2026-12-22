@@ -73,6 +73,10 @@ describe('tracker wizard draft', () => {
     expect(stepProblem(0, newDraft('github'))).toBe('Enter a name.');
     for (const interval of ['', '0', '1.5', '1441'])
       expect(stepProblem(0, { ...draft, interval })).toContain('1 to 1440');
+    const jira = { ...draft, kind: 'jira' as const, site: 'acme.atlassian.net' };
+    expect(stepProblem(0, { ...jira, site: '' }, true)).toBe('Enter the Jira site.');
+    expect(stepProblem(0, jira)).toBe('Enter the account email.');
+    expect(stepProblem(0, jira, true)).toBe('');
     expect(stepProblem(1, draft)).toContain('Pick');
     expect(stepProblem(2, { ...draft, container: 'a/b' })).toBe('Pick a label or a milestone.');
     expect(stepProblem(2, { ...newDraft('notion'), filterProperty: 'Owner' })).toContain('value');
