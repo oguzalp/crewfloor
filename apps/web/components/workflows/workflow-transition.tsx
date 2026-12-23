@@ -3,7 +3,7 @@ import type { Target, Transition, WorkflowStep } from '@crewfloor/shared';
 import { EditorField } from '../agents/editor-field';
 import { decodeTarget, encodeTarget } from './workflow-form';
 import { SelectField } from '../ui/select-field';
-import { ReportFields } from './workflow-report-fields';
+import { ReportFields, ReviewFields } from './workflow-report-fields';
 import { TestsGateFields } from './workflow-tests-gate';
 
 function TargetSelect(props: {
@@ -91,7 +91,8 @@ export function TransitionFields({
       return set({
         on_verdict: undefined,
         on_outcome: undefined,
-        review_if: undefined,
+        // Only a report has the other lists; the files a step adds do not need one (#159).
+        review_if: t.review_if?.includes('deliverables') ? ['deliverables'] : undefined,
         on_complete: { end: true },
       });
     // #106: a verdict step becomes a status step with the same targets.
@@ -161,6 +162,7 @@ export function TransitionFields({
           />
         )}
       </div>
+      {step.targetKind !== 'merge_gate' && <ReviewFields transition={t} set={set} />}
       {mode === 'status' && t.on_outcome && <ReportFields transition={t} set={set} />}
       {!['merge_gate', 'parallel'].includes(step.targetKind) && (
         <TestsGateFields transition={t} set={set} />

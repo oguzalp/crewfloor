@@ -6,6 +6,11 @@ Approved architecture: Docker web/API/worker/PostgreSQL plus a native Node host 
 
 Events and commands use durable IDs. Runtime status, observation freshness and task status are separate. Each Git run uses an isolated branch/worktree. Completed execution requests human task review.
 
+## Deliverable files on a task (#159) — 2026-12-22
+
+- Automated: `tests/deliverables.test.ts` (type from content, HTML and SVG never open, names, path, symlink, `.env`, credential and size refusals, upload request), `tests/deliverables-integration.test.ts` (versions, same content, parallel upload, limits, headers, changes to a session or a comment, workflow hold, release, run again, stop, parallel branch), `tests/browser/deliverables.spec.ts` (open, approve, request changes, Mark as done).
+- Not yet done: a live run where a real agent calls `add_deliverable` and continues after requested changes.
+
 ## New project from scratch, part 2: the CEO starts it (#158) — 2026-12-22
 
 - Automated: `tests/ceo-start.test.ts` (hire names and task targets, one of tasks, goal or questions, thinking state), `tests/ceo-start-integration.test.ts` (one run per goal, one round of questions, double answer, hires and linked tasks together and in order, rollback when a hire or a task fails, blocked card and Try again), `tests/platform-mcp.test.ts` (tool arguments), `tests/browser/ceo-start.spec.ts` (question card, hire and plan card).

@@ -198,6 +198,12 @@ export function platformMcpServer(input: RunInput): ResolvedMcpServer | undefine
       CREWFLOOR_API_URL: runnerConfig.api,
       CREWFLOOR_RUN_ID: input.id,
       CREWFLOOR_RUN_TOKEN: input.platformToken,
+      // #159: where `add_deliverable` may read, and this runner's own files it never may.
+      // An OpenRouter agent has no file access, so it only hands over text.
+      ...(input.path && input.provider !== 'openrouter'
+        ? { CREWFLOOR_RUN_FOLDER: input.path }
+        : {}),
+      CREWFLOOR_PRIVATE_FILES: JSON.stringify(credentialPaths().filter((f) => !f.startsWith('~'))),
     },
     headers: {},
   };

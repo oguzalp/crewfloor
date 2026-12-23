@@ -1,7 +1,12 @@
-import { Router } from 'express';
+import express, { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
-import { PLATFORM_TOKEN_HEADER } from '@crewfloor/shared';
+import {
+  DELIVERABLE_HEADER,
+  DELIVERABLE_MAX_BYTES,
+  PLATFORM_TOKEN_HEADER,
+} from '@crewfloor/shared';
 import { NotFoundError } from './agents.js';
+import { addDeliverable } from './deliverable-upload.js';
 import {
   comment,
   handoff,
@@ -28,6 +33,26 @@ const tools: Record<string, (run: PlatformRun, body: unknown) => Promise<unknown
   request_approval: requestApproval,
   propose_plan: proposePlan,
 };
+
+// #159: the file itself is the body, so it has its own size limit. The token and the announced
+// size are checked before the body is read.
+const beforeUpload: RequestHandler = async (req, res, next) => {
+  res.locals.run = await authorizeRun(
+    z.guid().parse(req.params.id),
+    req.get(PLATFORM_TOKEN_HEADER),
+  );
+  if (Number(req.get('content-length')) > DELIVERABLE_MAX_BYTES)
+    throw new Error('A deliverable can be at most 10 MB');
+  next();
+};
+platformRoutes.post(
+  '/runner/runs/:id/platform/add_deliverable',
+  beforeUpload,
+  express.raw({ type: 'application/octet-stream', limit: DELIVERABLE_MAX_BYTES }),
+  async (req, res) => {
+    res.json(await addDeliverable(res.locals.run, req.get(DELIVERABLE_HEADER), req.body));
+  },
+);
 
 platformRoutes.post('/runner/runs/:id/platform/:tool', async (req, res) => {
   const tool = Object.hasOwn(tools, req.params.tool) ? tools[req.params.tool] : undefined;

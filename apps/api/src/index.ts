@@ -36,13 +36,13 @@ import { retryRun } from './run-retry.js';
 import { assertProjectActive, projectArchiveRoutes } from './project-archive.js';
 import { taskArchiveRoutes } from './task-archive.js';
 import { conversationRoutes } from './conversation-routes.js';
-import { parentSkillsSchema } from './conversations.js';
+import { continueRun } from './continue-run.js';
+import { deliverableRoutes, runDeliverables } from './deliverables.js';
 import { taskRoutes } from './task-sources.js';
 import { trackerArchiveRoutes } from './task-source-archive.js';
 import { trackerQueryRoutes } from './tracker-queries.js';
 import { goalRoutes, listGoals } from './goals.js';
 import { workflowRoutes } from './workflow-routes.js';
-import { continueInWorkflow, workflowToContinue } from './workflows.js';
 import { applyRevertReport } from './workflow-merge.js';
 import { batchRoutes } from './batch-routes.js';
 import { platformRoutes } from './platform-routes.js';
@@ -71,7 +71,6 @@ import {
   scheduleSchema,
   nextCron,
   redact,
-  terminal,
   usageQuerySchema,
   agentMetricsQuerySchema,
   permissionDefaultsSchema,
@@ -215,6 +214,7 @@ app.use('/api/v1', pluginRoutes);
 app.use('/api/v1', maintenanceRoutes);
 app.use('/api/v1', taskArchiveRoutes);
 app.use('/api/v1', taskRoutes);
+app.use('/api/v1', deliverableRoutes);
 app.use('/api/v1', trackerArchiveRoutes);
 app.use('/api/v1', trackerQueryRoutes);
 app.use('/api/v1', goalRoutes);
@@ -271,6 +271,7 @@ app.get('/api/v1/runs/:id', async (req, res) => {
     usage: await runUsageSummary(id),
     approvals: await decidedApprovals(id),
     tests: await runTests(id),
+    deliverables: await runDeliverables(id),
   });
 });
 app.get('/api/v1/metrics/agents', async (req, res) => {
@@ -284,36 +285,9 @@ app.post('/api/v1/runs/:id/cancel', async (req, res) => {
   res.json({ ok: true });
 });
 app.post('/api/v1/runs/:id/continue', async (req, res) => {
-  const id = z.guid().parse(req.params.id);
-  const [run] = await db.select().from(s.runs).where(eq(s.runs.id, id));
-  if (!run) throw new NotFoundError('Run not found');
-  if (!terminal(run.status) || !run.sessionId || !run.worktree)
-    throw new Error('Only a finished managed session can continue');
   const typed = z.string().trim().min(1).max(60000).parse(req.body.prompt);
-  // The continuation shares the parent's worktree, so it must install the same skill files.
-  const { skills } = parentSkillsSchema.parse(run.input);
-  // A continue of the run a workflow stopped on is that step again: its answer moves the workflow.
-  const flow = await workflowToContinue(id);
-  const prompt = flow?.reportLine ? `${typed}\n\n${flow.reportLine}` : typed;
-  const next = await enqueueRun(
-    { ...(run.input as object), prompt },
-    z.guid().parse(req.headers['idempotency-key']),
-    // A continue of a chat run joins the same conversation (#122).
-    {
-      sessionId: run.sessionId,
-      worktree: run.worktree,
-      skills,
-      conversationId: run.conversationId,
-      ...(flow
-        ? {
-            workflowInstanceId: flow.instanceId,
-            stepId: flow.stepId,
-            ...(flow.unattended ? { unattended: true } : {}),
-          }
-        : {}),
-    },
-  );
-  if (flow) await continueInWorkflow(id, next.id, flow);
+  const key = z.guid().parse(req.headers['idempotency-key']);
+  const next = await continueRun(z.guid().parse(req.params.id), typed, key);
   res.status(201).json(next);
 });
 app.post('/api/v1/runs/:id/retry', async (req, res) => {

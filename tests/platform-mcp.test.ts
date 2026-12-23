@@ -52,10 +52,11 @@ async function connect(replies: Reply[]) {
 }
 
 describe('platform MCP server tools (fake API)', () => {
-  it('lists the eight tools', async () => {
+  it('lists the nine tools', async () => {
     const { client } = await connect([]);
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
+      'add_deliverable',
       'assign_task',
       'comment',
       'handoff',

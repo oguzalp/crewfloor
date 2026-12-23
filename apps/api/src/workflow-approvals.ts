@@ -1,7 +1,8 @@
-import { randomUUID } from 'node:crypto';
+import type { TransactionSql } from 'postgres';
 import { workflowApprovalSchema } from '@crewfloor/shared';
 import { sql } from './db.js';
 import { NotFoundError } from './agents.js';
+import { pendingDeliverables, recordResolved } from './deliverable-hold.js';
 import { ConflictError } from './errors.js';
 import { queueMerge } from './workflow-merge.js';
 import { groupRunIds } from './workflow-parallel.js';
@@ -11,6 +12,8 @@ import { loadKillSwitch, lockWorkflows, setTaskStatus, startStep } from './workf
  * Answers a `workflow` inbox item. `start_step`: allow releases the queued run to dispatch, deny
  * cancels it and the instance (the task stays). After a stop: allow starts the step again with a
  * new run in the same worktree (a human decision, not a replay); deny stops the workflow.
+ * `deliverables` (#159) is answered by approving the files; allow only runs the step again after
+ * a person asked for changes that its session could not take.
  */
 export async function resolveWorkflowApproval(
   id: string,
@@ -27,14 +30,16 @@ export async function resolveWorkflowApproval(
       return;
     }
     const request = workflowApprovalSchema.parse(row.request);
-    const [inst] = await tx`SELECT id, task_id, status, current_run_id FROM workflow_instances
-      WHERE id=${request.instanceId} FOR UPDATE`;
+    const [inst] = await tx`SELECT id, task_id, status, current_run_id, current_step_id
+      FROM workflow_instances WHERE id=${request.instanceId} FOR UPDATE`;
     const starting = request.action === 'start_step';
     const expected = starting ? ['running'] : ['waiting', 'escalated'];
     if (!inst || inst.current_run_id !== row.run_id || !expected.includes(inst.status))
       throw new ConflictError('The workflow has moved on; this request no longer applies');
     if (starting && (row.status !== 'queued' || row.reason !== 'confirm'))
       throw new ConflictError('Run is no longer waiting for confirmation');
+    if (request.action === 'deliverables' && decision === 'allow')
+      await assertStepCanRunAgain(tx, inst.id, inst.current_step_id);
     // Answer first: a started step locks the task, and its own approval_before item is new.
     await tx`UPDATE approvals SET decision=${decision}, decided_by=${decidedBy}, resolved_at=now() WHERE id=${id}`;
     if (decision === 'allow') {
@@ -52,18 +57,19 @@ export async function resolveWorkflowApproval(
       await tx`UPDATE workflow_instances SET status='cancelled', updated_at=now() WHERE id=${inst.id}`;
       if (!starting) await setTaskStatus(tx, inst.task_id, 'blocked');
     }
-    const data = {
-      approvalId: id,
-      kind: 'workflow',
-      decision,
-      title: request.title,
-      categories: [],
-      remembered: [],
-      agentId: row.agent_id,
-      agentName: null,
-    };
-    await tx`INSERT INTO events(id,run_id,source_id,sequence,type,data)
-      VALUES(${randomUUID()},${row.run_id},${'approval:' + id},0,'approval_resolved',${tx.json(data)})
-      ON CONFLICT DO NOTHING`;
+    await recordResolved(tx, row.run_id, id, decision, request.title, row.agent_id);
   });
+}
+
+async function assertStepCanRunAgain(tx: TransactionSql, instanceId: string, stepId: string) {
+  const [step] = await tx`SELECT target_kind FROM workflow_steps WHERE id=${stepId}`;
+  if (step?.target_kind === 'parallel')
+    throw new ConflictError(
+      'A parallel step cannot run again as a whole: approve its deliverables or stop the workflow',
+    );
+  const pending = await pendingDeliverables(tx, instanceId, stepId);
+  if (!pending.some((d) => d.state === 'changes_requested'))
+    throw new ConflictError(
+      'Approve each deliverable, or request changes first and then run the step again',
+    );
 }

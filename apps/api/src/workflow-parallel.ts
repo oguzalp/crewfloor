@@ -18,6 +18,7 @@ import {
 } from '@crewfloor/shared';
 import { db } from './db.js';
 import { resolveLaunch } from './launch-agent.js';
+import { holdForDeliverables } from './deliverable-hold.js';
 import { handoffFor, recordedHandoff, stepReport } from './run-result.js';
 import {
   askInbox,
@@ -268,6 +269,7 @@ export async function joinGroup(tx: TransactionSql, g: FinishedGroup, killSwitch
   await tx`UPDATE workflow_instances SET current_run_id=${ended[lead]!.runId} WHERE id=${g.id}`;
   const joined = joinReports(ended, reports, outcome);
   const next = nextStep(g, steps, { status: 'completed', reason: null, outcome });
+  if (await holdForDeliverables(tx, g.id, g.currentStepId, current, next, outcome)) return;
   switch (next.kind) {
     case 'step':
     case 'escalate':

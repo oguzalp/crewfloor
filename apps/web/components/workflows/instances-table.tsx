@@ -78,7 +78,9 @@ export function InstancesTable(props: {
                       ? 'waiting for checks'
                       : i.reason === 'provider_limit'
                         ? 'waiting for the usage limit to reset'
-                        : i.reason}
+                        : i.reason === 'deliverables'
+                          ? 'waiting for you to approve its deliverables'
+                          : i.reason}
                   </span>
                 )}
               </td>

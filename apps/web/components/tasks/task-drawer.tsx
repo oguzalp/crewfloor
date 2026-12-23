@@ -9,6 +9,7 @@ import { SelectField } from '../ui/select-field';
 import { ended, label, short } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
 import { taskStatuses } from './task-card';
+import { TaskDeliverables } from './task-deliverables';
 import { TaskComments } from './task-comments';
 import { TaskPushes } from './task-pushes';
 import { mergeRuns, useRunsPage } from '../runs/use-runs-page';
@@ -118,6 +119,7 @@ export function TaskDrawer({ task, onClose }: { task: Row | null; onClose: () =>
               <p className="subtle">No additional context</p>
             )}
           </section>
+          <TaskDeliverables key={`files-${task.id}`} task={{ id: task.id, status: task.status }} />
           {task.externalId && (
             <>
               <Button

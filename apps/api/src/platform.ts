@@ -25,7 +25,7 @@ import * as s from './schema.js';
  */
 
 /** Writes one platform `message` event; false when the source id was already used. */
-async function platformMessage(
+export async function platformMessage(
   tx: Pick<Tx, 'insert'>,
   runId: string,
   sourceId: string,

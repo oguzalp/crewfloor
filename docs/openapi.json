@@ -2306,6 +2306,163 @@
         }
       }
     },
+    "/tasks/{id}/deliverables": {
+      "get": {
+        "tags": [
+          "Tasks"
+        ],
+        "summary": "Files agents handed over on a task, every version, without their content",
+        "operationId": "getTasksIdDeliverables",
+        "x-required-role": "viewer",
+        "x-token-scope": "read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/deliverables/{id}/content": {
+      "get": {
+        "tags": [
+          "Tasks"
+        ],
+        "summary": "A deliverable's file: PNG, JPEG, GIF and WebP inline, the rest as an attachment",
+        "operationId": "getDeliverablesIdContent",
+        "x-required-role": "viewer",
+        "x-token-scope": "read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/deliverables/{id}/decision": {
+      "post": {
+        "tags": [
+          "Tasks"
+        ],
+        "summary": "Approve the newest version of a deliverable, or request changes with a note",
+        "operationId": "postDeliverablesIdDecision",
+        "x-required-role": "member",
+        "x-token-scope": "approvals:decide",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "decision": {
+                        "type": "string",
+                        "const": "approve"
+                      }
+                    },
+                    "required": [
+                      "decision"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "decision": {
+                        "type": "string",
+                        "const": "request_changes"
+                      },
+                      "note": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 10000
+                      }
+                    },
+                    "required": [
+                      "decision",
+                      "note"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/tasks/{id}/dependencies": {
       "get": {
         "tags": [
@@ -2838,7 +2995,7 @@
         "tags": [
           "Runs"
         ],
-        "summary": "A run with its last 1000 events, usage, decided approvals and reported tests",
+        "summary": "A run with its last 1000 events, usage, decided approvals, reported tests and deliverables",
         "operationId": "getRunsId",
         "x-required-role": "viewer",
         "x-token-scope": "read",
@@ -4234,14 +4391,15 @@
                               "additionalProperties": false
                             },
                             "review_if": {
-                              "maxItems": 3,
+                              "maxItems": 4,
                               "type": "array",
                               "items": {
                                 "type": "string",
                                 "enum": [
                                   "warnings",
                                   "assumptions",
-                                  "questions"
+                                  "questions",
+                                  "deliverables"
                                 ]
                               }
                             },
@@ -5163,14 +5321,15 @@
                               "additionalProperties": false
                             },
                             "review_if": {
-                              "maxItems": 3,
+                              "maxItems": 4,
                               "type": "array",
                               "items": {
                                 "type": "string",
                                 "enum": [
                                   "warnings",
                                   "assumptions",
-                                  "questions"
+                                  "questions",
+                                  "deliverables"
                                 ]
                               }
                             },

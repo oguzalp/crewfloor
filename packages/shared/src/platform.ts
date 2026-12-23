@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { outcomeSchema, type Transition } from './workflows';
+import { outcomeSchema, reportListNames, type Transition } from './workflows';
 
 /**
  * Bodies of the platform tools (#47) as the runner posts them to
@@ -171,7 +171,8 @@ export function reviewTitle(
   nextStepId: string,
 ): string | null {
   if (report?.status !== 'success' || !current?.review_if?.length) return null;
-  const found = current.review_if.filter((k) => report[k].length);
+  // `deliverables` (#159) holds the step itself, before it moves on.
+  const found = reportListNames.filter((k) => current.review_if!.includes(k) && report[k].length);
   if (!found.length) return null;
   const next = steps.find((x) => x.id === nextStepId)?.name ?? 'the next step';
   const what = found.map((k) => `${report[k].length} ${k === 'questions' ? 'open questions' : k}`);

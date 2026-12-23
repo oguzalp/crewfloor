@@ -50,7 +50,7 @@ const tokenNever =
 const tokenWriteRules: [RegExp, ApiTokenScope][] = [
   [/^\/(tasks|tasks-archived|goals)(\/|$)/, 'tasks:write'],
   [/^\/(runs|runs-page|batches)(\/|$)|^\/workflows\/[^/]+\/instances(\/|$)/, 'runs:write'],
-  [/^\/approvals\/[^/]+$/, 'approvals:decide'],
+  [/^\/approvals\/[^/]+$|^\/deliverables\/[^/]+\/decision$/, 'approvals:decide'],
 ];
 
 /**
