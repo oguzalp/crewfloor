@@ -33,7 +33,7 @@ In a Git project they write to their own copy, not to your files. In other folde
 
 ## Does Crewfloor collect data about me?
 
-No. Crewfloor has no tracking or analytics. [Safety and privacy](../safety/) explains what agents send to your AI provider and other apps.
+No. The app you install has no tracking or analytics. (The public demo is a website, and its host, Cloudflare, measures visits there.) [Safety and privacy](../safety/) explains what agents send to your AI provider and other apps.
 
 ## How do I remove it?
 

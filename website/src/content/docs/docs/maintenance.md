@@ -56,11 +56,10 @@ crewfloor restore name-of-the-backup --confirm
 ## Forgot your password
 
 ```sh
-cd ~/.crewfloor/app
-docker compose exec api pnpm --filter @crewfloor/api reset-password your-username
+crewfloor reset-password your-username
 ```
 
-It asks for a new password twice and signs you out everywhere. You don't see the password while you type.
+Crewfloor must be running. The command asks for a new password twice and signs you out everywhere. You don't see the password while you type.
 
 ## Remove Crewfloor
 
