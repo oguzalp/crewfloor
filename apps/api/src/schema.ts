@@ -23,6 +23,7 @@ import {
   LOCAL_TASK_SOURCE_ID,
   type DeliverableState,
   type ExternalSessionEvent,
+  type McpAppOptions,
   type WorkflowBranch,
 } from '@crewfloor/shared';
 const id = () => uuid('id').primaryKey().defaultRandom();
@@ -480,6 +481,7 @@ export const mcpServers = pgTable('mcp_servers', {
   tokenExpiresAt: timestamp('token_expires_at', { withTimezone: true }),
   accountLabel: text('account_label'),
   allowChanges: boolean('allow_changes').notNull().default(false),
+  appOptions: jsonb('app_options').$type<Partial<McpAppOptions>>().notNull().default({}),
   enabled: boolean('enabled').notNull().default(true),
   source: text('source').notNull().default('manual'),
   health: text('health').notNull().default('unknown'),

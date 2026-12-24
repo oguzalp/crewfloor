@@ -7,6 +7,7 @@ import {
   mcpAppIdSchema,
   mcpAppProvider,
   type McpAppId,
+  type McpAppOptions,
 } from '@crewfloor/shared';
 import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
@@ -14,6 +15,7 @@ import { useWorkspace } from '../shell/workspace';
 import { openSignIn } from '../settings/oauth-connect';
 import { AllowChanges, AppSteps, sealCredential, useSealKey } from './app-credential';
 import type { McpServerRow } from './mcp-format';
+import { SalesforceOrg } from './salesforce-setup';
 
 /** #174: pick an app from the list, set it up once and sign in. */
 export function AddAppDialog({ onClose }: { onClose: () => void }) {
@@ -71,6 +73,7 @@ function SetUpApp({
   const donor = (snapshot.mcpServers as McpServerRow[]).find(
     (s) =>
       provider &&
+      MCP_OAUTH_PROVIDERS[provider].accountWide &&
       s.app &&
       mcpAppProvider(s.app) === provider &&
       s.clientKeyId &&
@@ -79,6 +82,10 @@ function SetUpApp({
   const [ownClient, setOwnClient] = useState(false);
   const shared = !!donor && !ownClient;
   const [allowChanges, setAllowChanges] = useState(false);
+  const [options, setOptions] = useState<McpAppOptions>({
+    environment: 'production',
+    server: null,
+  });
   // Made by an earlier try whose sign-in did not open: the next try goes on with it.
   const [created, setCreated] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -91,7 +98,7 @@ function SetUpApp({
       const sealed = shared ? null : await sealCredential(app, form, sealKey);
       let id = created;
       if (!id) {
-        const body = { app, [provider ? 'client' : 'token']: sealed };
+        const body = { app, options, [provider ? 'client' : 'token']: sealed };
         id = ((await request('/mcp-servers/apps', body)) as { id: string }).id;
         setCreated(id);
       } else if (sealed) await request(`/mcp-servers/${id}/credential`, sealed, 'PUT');
@@ -118,7 +125,9 @@ function SetUpApp({
       title={`Add ${label}`}
       description={
         provider && !shared
-          ? `${MCP_OAUTH_PROVIDERS[provider].label} asks for a client of your own. You create it once and use it for every ${MCP_OAUTH_PROVIDERS[provider].label} app.`
+          ? app === 'salesforce'
+            ? 'You register Crewfloor as an agent in your org, once. It needs an admin.'
+            : `${MCP_OAUTH_PROVIDERS[provider].label} asks for a client of your own. You create it once and use it for every ${MCP_OAUTH_PROVIDERS[provider].label} app.`
           : 'Set it up once, then choose who may use it.'
       }
     >
@@ -129,6 +138,9 @@ function SetUpApp({
           void connect(new FormData(e.currentTarget));
         }}
       >
+        {app === 'salesforce' && (
+          <SalesforceOrg value={options} onChange={setOptions} disabled={!!created} />
+        )}
         <AppSteps app={app} shared={shared} />
         {provider && donor && (
           <p className="subtle">
@@ -142,7 +154,9 @@ function SetUpApp({
             </button>
           </p>
         )}
-        {provider && <AllowChanges app={app} checked={allowChanges} onChange={setAllowChanges} />}
+        {provider && !options.server && (
+          <AllowChanges app={app} checked={allowChanges} onChange={setAllowChanges} />
+        )}
         {!sealKey && (
           <p className="alert error" role="alert">
             The runner has not reported its key yet: start it first.

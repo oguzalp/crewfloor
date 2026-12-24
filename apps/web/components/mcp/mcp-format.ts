@@ -1,4 +1,10 @@
-import { MCP_APPS, mcpAppProvider, type McpAppId, type McpServerInput } from '@crewfloor/shared';
+import {
+  MCP_APPS,
+  mcpAppProvider,
+  type McpAppId,
+  type McpAppOptions,
+  type McpServerInput,
+} from '@crewfloor/shared';
 
 type Grant = { name: string; tools: string[] | null };
 /** A row of `GET /state` → `mcpServers`. */
@@ -14,6 +20,8 @@ export type McpServerRow = Omit<McpServerInput, 'command' | 'url'> & {
   keyId: string | null;
   accountLabel: string | null;
   allowChanges: boolean;
+  // Salesforce only; empty for the others.
+  appOptions: Partial<McpAppOptions>;
   health: 'unknown' | 'ok' | 'error';
   tools: string[] | null;
   checkedAt: string | null;
@@ -55,13 +63,15 @@ export function appState(s: Pick<McpServerRow, 'app' | 'keyId'>, runnerKeyId: st
 
 /** `Gmail · me@example.com · read only`. */
 export function appSummary(
-  s: Pick<McpServerRow, 'app' | 'keyId' | 'accountLabel' | 'allowChanges'>,
+  s: Pick<McpServerRow, 'app' | 'keyId' | 'accountLabel' | 'allowChanges' | 'appOptions'>,
 ) {
   const app = s.app!;
   const access = !mcpAppProvider(app)
     ? 'signed in with a token'
-    : s.keyId && (s.allowChanges ? 'can make changes' : 'read only');
-  return [MCP_APPS[app].label, s.accountLabel, access].filter(Boolean).join(' · ');
+    : // A server chosen by name decides itself what it allows.
+      (s.appOptions.server ?? (s.keyId && (s.allowChanges ? 'can make changes' : 'read only')));
+  const org = s.appOptions.environment === 'sandbox' && 'sandbox';
+  return [MCP_APPS[app].label, org, s.accountLabel, access].filter(Boolean).join(' · ');
 }
 
 /** `stdio · npx` or `HTTP · api.example.com`, plus which auth refs are set. */
