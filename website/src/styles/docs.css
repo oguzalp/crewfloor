@@ -1,0 +1,51 @@
+/* Starlight in Crewfloor's colours. Starlight's own rules sit in cascade layers, so these win. */
+:root {
+  --sl-font: var(--font);
+  --sl-font-mono: var(--mono);
+  --sl-content-width: 46rem;
+}
+:root,
+:root[data-theme='light'] {
+  --sl-color-accent: var(--accent);
+  --sl-color-accent-high: var(--accent);
+  --sl-color-accent-low: color-mix(in srgb, var(--accent) 16%, var(--bg));
+  --sl-color-text: var(--text);
+  --sl-color-white: var(--text);
+  --sl-color-black: var(--bg);
+  --sl-color-gray-1: var(--text);
+  --sl-color-gray-2: var(--text);
+  --sl-color-gray-3: var(--muted);
+  --sl-color-gray-4: var(--muted);
+  --sl-color-gray-5: var(--line);
+  --sl-color-gray-6: var(--bg2);
+  --sl-color-gray-7: var(--bg2);
+  --sl-color-text-accent: var(--accent);
+  --sl-color-text-invert: var(--accent-ink);
+  --sl-color-bg: var(--bg);
+  --sl-color-bg-nav: var(--bg);
+  --sl-color-bg-sidebar: var(--bg2);
+  --sl-color-bg-inline-code: color-mix(in srgb, var(--text) 9%, transparent);
+  --sl-color-hairline: var(--line);
+  --sl-color-hairline-light: var(--line);
+}
+.site-title {
+  color: var(--text);
+  font-size: var(--sl-text-lg);
+}
+h1,
+h2,
+h3 {
+  letter-spacing: -0.02em;
+}
+.sl-markdown-content img {
+  border-radius: 10px;
+}
+/* A dialog screenshot: shown near its real size, not stretched to the column. */
+.sl-markdown-content img[src*='add-project'],
+.sl-markdown-content img[src*='new-task'],
+.sl-markdown-content img[src*='hire-agent'],
+.sl-markdown-content img[src*='approval'],
+.sl-markdown-content img[src*='workflow-steps'] {
+  width: min(100%, 30rem);
+  height: auto;
+}

@@ -1,5 +1,7 @@
 # Crewfloor user guide
 
+This is the full reference. New here? The [help pages](https://oguzalp.github.io/crewfloor/docs/) explain the same app in plain language.
+
 Crewfloor helps you run Codex and Claude against local projects, follow their progress, handle permission requests, and review their work. It runs on your Mac and is designed for one user.
 
 **Already installed?** Open [Crewfloor](http://127.0.0.1:4311), sign in, and follow [Your first task](#your-first-task).

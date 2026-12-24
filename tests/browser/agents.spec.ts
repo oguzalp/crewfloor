@@ -260,6 +260,9 @@ test('the reporting-line tree draws a manager above its report and a node opens 
   expect((await reportNode.boundingBox())!.y).toBeGreaterThan((await leadNode.boundingBox())!.y);
   await expect(tree.locator('.react-flow__edge')).toHaveCount(2);
 
+  // Cards carry their own size: without it React Flow can leave them hidden after a live update.
+  await expect(tree.locator('.react-flow__node').first()).toHaveAttribute('style', /width: 224px/);
+
   await reportNode.click();
   await expect(page.getByRole('region', { name: `Agent ${report}` })).toBeVisible();
   await page.reload();

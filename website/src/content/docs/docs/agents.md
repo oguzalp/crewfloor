@@ -1,0 +1,54 @@
+---
+title: Agents
+description: Hire agents, choose how they think, and decide what they may do.
+---
+
+An agent is an AI worker with one job. Two or three agents with clear jobs are easier to follow than ten that overlap, so start small.
+
+![The Agents screen with an org chart: a tech lead and a product manager with their teams](../../../../../docs/images/agents.webp)
+
+## Hire one
+
+1. Open **Agents** and select **Hire from a template**.
+2. Pick a template: Developer, QA, Senior reviewer, Content writer, Editor, Support, Support lead or Sales. You can also hire a whole team at once.
+3. Check the name and select **Hire agent**.
+
+To build one from nothing, select **New agent**.
+
+## Change how an agent works
+
+Select an agent's card, then **Edit**.
+
+**Instructions** tell the agent how to do its job every time, for example "Answer in British English and keep it short." What it should do right now belongs in the task, not here.
+
+**Runtime and model** decide what the agent runs on:
+
+| Runtime        | Good for                                                          | Can work with files |
+| -------------- | ----------------------------------------------------------------- | ------------------- |
+| **Claude**     | Code, and most other work                                         | Yes                 |
+| **Codex**      | Code, with OpenAI's models                                        | Yes                 |
+| **OpenRouter** | Writing, support and sales, with almost any model                 | No                  |
+| **ACP agent**  | Code with [OpenCode](https://opencode.ai/), on the model you want | Yes                 |
+
+**Connection** decides who pays. **None** uses the sign-in of Claude Code or Codex on your computer.
+
+**Permissions** decide what the agent may do: **Allow** means it goes ahead, **Ask** means it waits for you, and **Block** means it can't. A new Claude agent starts like this:
+
+| Action                                          | At first |
+| ----------------------------------------------- | -------- |
+| Read files                                      | Allow    |
+| Write files                                     | Allow    |
+| Run commands                                    | Ask      |
+| Push branch                                     | Block    |
+| Merge PR                                        | Block    |
+| External action, such as email, posts, payments | Ask      |
+
+Changes apply to the runs you start afterwards.
+
+## Pause or retire one
+
+Open the agent and use **Pause** to hold it, **Stop** to also cancel what it is doing, and **Resume** to let it work again.
+
+## Is it doing a good job?
+
+Select an agent to see its last 30 days: how many runs succeeded, how often its work passed review and what a finished task cost. **Budget → Metrics** compares all agents.

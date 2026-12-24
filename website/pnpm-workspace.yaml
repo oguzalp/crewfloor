@@ -1,0 +1,6 @@
+# Standalone project: its own lockfile keeps the site's packages out of the app's install and images.
+packages:
+  - .
+allowBuilds:
+  esbuild: true
+  sharp: true

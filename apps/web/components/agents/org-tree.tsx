@@ -93,6 +93,9 @@ export function OrgTree({
         id: p.id,
         type: 'agent',
         position: { x: p.x, y: p.y },
+        // Fixed size: a live update replaces these nodes, and React Flow hides a node it has not measured.
+        width: NODE_WIDTH,
+        height: NODE_HEIGHT,
         draggable: false,
         selectable: false,
         data:

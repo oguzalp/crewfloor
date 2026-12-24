@@ -10,21 +10,22 @@ These documents are written for **people and coding agents alike**. An agent sta
 2. The GitHub issue you are working on (via the `start-work-item` skill). The issue brief is your contract.
 3. The documents below that your issue touches:
 
-| Document                                         | Read it when                                                                 |
-| ------------------------------------------------ | ---------------------------------------------------------------------------- |
-| [PRODUCT.md](PRODUCT.md)                         | You need to know what a feature is for, who uses it, or what is out of scope |
-| [ARCHITECTURE.md](ARCHITECTURE.md)               | You touch the API, worker, runner, adapters, database or events              |
-| [DESIGN.md](DESIGN.md)                           | You touch anything in `apps/web`                                             |
-| [ROADMAP.md](ROADMAP.md)                         | You pick work, scope an issue, or write new issues                           |
-| [DECISIONS.md](DECISIONS.md)                     | You are about to change something that looks like an established choice      |
-| [USER_GUIDE.md](USER_GUIDE.md)                   | You change user-visible behaviour (and must update the guide)                |
-| [API.md](API.md)                                 | You call or change the REST API (tokens, scopes, conventions, OpenAPI)       |
-| [OPERATIONS.md](OPERATIONS.md)                   | You touch backups, restore, recovery or the API contracts                    |
-| [DEPLOYMENT.md](DEPLOYMENT.md)                   | You deploy, upgrade or release the hosted control plane                      |
-| [GLOSSARY.md](GLOSSARY.md)                       | You meet a domain term (run, session, task, runner) and need its meaning     |
-| [VERIFICATION.md](VERIFICATION.md)               | You need past acceptance evidence; it is history, not status                 |
-| [CLASSIC_PARITY.md](CLASSIC_PARITY.md)           | You look for where a classic UI action lives in the shell                    |
-| [design/prototype/](design/prototype/index.html) | You build UI: open it in a browser, it is the approved look and behaviour    |
+| Document                                         | Read it when                                                                      |
+| ------------------------------------------------ | --------------------------------------------------------------------------------- |
+| [PRODUCT.md](PRODUCT.md)                         | You need to know what a feature is for, who uses it, or what is out of scope      |
+| [ARCHITECTURE.md](ARCHITECTURE.md)               | You touch the API, worker, runner, adapters, database or events                   |
+| [DESIGN.md](DESIGN.md)                           | You touch anything in `apps/web`                                                  |
+| [ROADMAP.md](ROADMAP.md)                         | You pick work, scope an issue, or write new issues                                |
+| [DECISIONS.md](DECISIONS.md)                     | You are about to change something that looks like an established choice           |
+| [USER_GUIDE.md](USER_GUIDE.md)                   | You change user-visible behaviour (and must update the guide)                     |
+| [website/](../website/README.md)                 | You change something a new user sees: the public site and its plain-language help |
+| [API.md](API.md)                                 | You call or change the REST API (tokens, scopes, conventions, OpenAPI)            |
+| [OPERATIONS.md](OPERATIONS.md)                   | You touch backups, restore, recovery or the API contracts                         |
+| [DEPLOYMENT.md](DEPLOYMENT.md)                   | You deploy, upgrade or release the hosted control plane                           |
+| [GLOSSARY.md](GLOSSARY.md)                       | You meet a domain term (run, session, task, runner) and need its meaning          |
+| [VERIFICATION.md](VERIFICATION.md)               | You need past acceptance evidence; it is history, not status                      |
+| [CLASSIC_PARITY.md](CLASSIC_PARITY.md)           | You look for where a classic UI action lives in the shell                         |
+| [design/prototype/](design/prototype/index.html) | You build UI: open it in a browser, it is the approved look and behaviour         |
 
 ## Sources of truth
 

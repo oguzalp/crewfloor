@@ -1,0 +1,41 @@
+---
+title: Tasks and goals
+description: Write tasks agents understand, start them, and group them under goals.
+---
+
+Everything you want done is a task on the **Tasks** board. A task moves from **New** to **In progress**, then to **Ready for review**, and you move it to **Done**.
+
+![The task board with goals at the top and tasks in columns](../../../../../docs/images/tasks.webp)
+
+## Write a good task
+
+An agent knows only what you tell it and what it can read in the project. A good task says:
+
+- **What you want at the end.** "The signup form shows an error when the email is missing."
+- **How you will check it.** "There is a test for it."
+- **What to leave alone.** "Don't change the design."
+
+Keep it to one result. Two small tasks work better than one big one.
+
+## Start a task
+
+Select **Start linked run** on the card, pick an agent and select **Launch agent**. Two runs can work at the same time at first, and the rest wait in line. You can change this in **Settings → Policies**.
+
+There is also a shortcut. In the bar at the bottom of the office, type `@` and an agent's name, then the task: `@Ada fix the login form`.
+
+## Bring in tasks you already have
+
+If your tasks live in GitHub, Linear, Jira, Asana or Notion, you don't have to copy them. See [Connect a tracker](../trackers/).
+
+## Group tasks under a goal
+
+A goal says why the work matters, and agents see it when they work on its tasks.
+
+1. Select **New goal** above the board. Give it a title and choose a project.
+2. Open each task that belongs to it and pick the goal.
+
+The goal's card shows how many of its tasks are done. **Run goal** sends all its open tasks through a [workflow](../workflows/).
+
+## Run many tasks in one go
+
+**Run backlog** takes the tasks you filter, such as everything with one label, and sends them through a workflow. Check the preview first: it lists what will run, in which order, and what is skipped. You can pause or cancel at any time from the strip above the board.
