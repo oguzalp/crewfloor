@@ -168,7 +168,7 @@ export function ProjectsPanel() {
         <Empty
           icon={FolderGit2}
           title="Give your agents a workspace"
-          description="Start a new project from a name, or connect a folder within your host PROJECT_ROOTS."
+          description="Start a new project from a name, clone a repository, or connect a folder within your host PROJECT_ROOTS."
         />
       )}
       <ProjectDialog open={addOpen} onClose={() => setAddOpen(false)} />
