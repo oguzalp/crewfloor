@@ -5,14 +5,20 @@ import { Field } from '../shell/common';
 import { FormDialog } from '../shell/form-dialog';
 import { useOpenPanelTab } from '../shell/side-panel';
 import { useWorkspace } from '../shell/workspace';
-import { SelectField } from '../ui/select-field';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
+import { CloneFields } from './clone-fields';
+import { RunnerSelect } from './runner-select';
 import { liveRunners } from './runners';
 import { useRunners } from './use-runners';
 
-type Mode = 'new' | 'existing';
+type Mode = 'new' | 'clone' | 'existing';
+const SUBMIT: Record<Mode, { label: string; message: string }> = {
+  new: { label: 'Create project', message: 'Project added; its folder is being made' },
+  clone: { label: 'Clone repository', message: 'Project added; its repository is being cloned' },
+  existing: { label: 'Save', message: 'Saved' },
+};
 
-/** Add a project (#158): start a new one from a name, or connect a folder that exists. */
+/** Add a project (#158): start a new one from a name, clone a repository (#7) or connect a folder. */
 export function ProjectDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { request } = useWorkspace();
   const openPanelTab = useOpenPanelTab();
@@ -22,9 +28,9 @@ export function ProjectDialog({ open, onClose }: { open: boolean; onClose: () =>
       open={open}
       onClose={onClose}
       title="Add a project"
-      description="Start something new, or connect a folder you already have."
-      submitLabel={mode === 'new' ? 'Create project' : 'Save'}
-      message={mode === 'new' ? 'Project added; its folder is being made' : 'Saved'}
+      description="Start something new, clone a repository, or connect a folder you already have."
+      submitLabel={SUBMIT[mode].label}
+      message={SUBMIT[mode].message}
       onSubmit={async (form) => {
         if (mode === 'new') {
           const achieve = String(form.get('achieve') ?? '').trim();
@@ -37,7 +43,17 @@ export function ProjectDialog({ open, onClose }: { open: boolean; onClose: () =>
           });
           // The CEO's questions or plan arrive there once the folder is made.
           if (achieve) openPanelTab('ceo');
-        } else
+        } else if (mode === 'clone')
+          await request('/projects/clone', {
+            url: form.get('url'),
+            name: form.get('name'),
+            // Absent: the default branch, the host's sign-in, the first PROJECT_ROOTS entry.
+            branch: form.get('branch') || undefined,
+            codeHostConnectionId: form.get('codeHostConnectionId') || undefined,
+            path: form.get('path') || undefined,
+            runnerId: form.get('runnerId') || undefined,
+          });
+        else
           await request('/projects', {
             name: form.get('name'),
             path: form.get('path'),
@@ -49,11 +65,15 @@ export function ProjectDialog({ open, onClose }: { open: boolean; onClose: () =>
       <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)}>
         <TabsList aria-label="Kind of project">
           <TabsTrigger value="new">New project</TabsTrigger>
+          <TabsTrigger value="clone">Clone from Git</TabsTrigger>
           <TabsTrigger value="existing">Existing folder</TabsTrigger>
         </TabsList>
         {/* Only the open tab is mounted, so only its fields are in the form. */}
         <TabsContent value="new" className="tabs-content flex flex-col gap-4 [&_.field]:mb-0">
           <NewProjectFields />
+        </TabsContent>
+        <TabsContent value="clone" className="tabs-content flex flex-col gap-4 [&_.field]:mb-0">
+          <CloneFields />
         </TabsContent>
         <TabsContent value="existing" className="tabs-content flex flex-col gap-4 [&_.field]:mb-0">
           <Field label="Project name">
@@ -119,21 +139,7 @@ function NewProjectFields() {
               placeholder="/Users/you/Projects/autumn-campaign"
             />
           </Field>
-          {runners.length > 1 && (
-            <Field label="Runner" hint="The machine whose runner works in this folder.">
-              <SelectField
-                name="runnerId"
-                value={runner?.id ?? ''}
-                onChange={(e) => setRunnerId(e.target.value)}
-              >
-                {runners.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </SelectField>
-            </Field>
-          )}
+          <RunnerSelect runners={runners} value={runner?.id ?? ''} onChange={setRunnerId} />
         </div>
       </details>
     </>
@@ -143,16 +149,7 @@ function NewProjectFields() {
 /** Mounted only while the dialog is open, so the shell does not fetch runners on every page. */
 function RunnerField() {
   const runners = liveRunners(useRunners().runners ?? []);
-  if (runners.length < 2) return null;
-  return (
-    <Field label="Runner" hint="The machine whose runner works in this folder.">
-      <SelectField name="runnerId" defaultValue={runners.find((r) => r.isDefault)?.id}>
-        {runners.map((r) => (
-          <option key={r.id} value={r.id}>
-            {r.name}
-          </option>
-        ))}
-      </SelectField>
-    </Field>
-  );
+  const [runnerId, setRunnerId] = useState<string | null>(null);
+  const value = runnerId ?? runners.find((r) => r.isDefault)?.id ?? '';
+  return <RunnerSelect runners={runners} value={value} onChange={setRunnerId} />;
 }

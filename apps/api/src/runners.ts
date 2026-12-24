@@ -3,6 +3,7 @@ import { and, eq, isNull, sql as dsql } from 'drizzle-orm';
 import { config } from './config.js';
 import { db, type Tx } from './db.js';
 import { equal, hashToken } from './auth.js';
+import { NotFoundError } from './agents.js';
 import * as s from './schema.js';
 
 /** The caller of a `/runner/*` route, set by `requireAuth` (#67). */
@@ -74,4 +75,15 @@ export async function assertLiveRunner(id: string) {
     .from(s.runners)
     .where(and(eq(s.runners.id, id), isNull(s.runners.revokedAt)));
   if (!row) throw new Error('Choose a runner that exists and is not revoked');
+}
+
+/** The runner of a project it makes the folder for (default: the default runner), and its roots. */
+export async function projectRunner(tx: Tx, id?: string) {
+  if (id) await assertLiveRunner(id);
+  const [runner] = await tx
+    .select({ id: s.runners.id })
+    .from(s.runners)
+    .where(id ? eq(s.runners.id, id) : eq(s.runners.isDefault, true));
+  if (!runner) throw new NotFoundError('Runner not found');
+  return { id: runner.id, roots: (await runnerReports(tx)).get(runner.id)?.projectRoots };
 }

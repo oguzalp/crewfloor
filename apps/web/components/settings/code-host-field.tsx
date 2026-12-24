@@ -4,7 +4,8 @@ import { SelectField } from '../ui/select-field';
 
 type Row = Record<string, any>;
 
-const KINDS: Record<string, string> = {
+/** The connection kinds a project can use for its code host, with their names. */
+export const CODE_HOST_KINDS: Record<string, string> = {
   github_token: 'GitHub',
   github_app: 'GitHub App',
   gitlab_token: 'GitLab',
@@ -23,7 +24,7 @@ export function CodeHostField({
   save: (body: Row, message?: string) => unknown;
 }) {
   const { snapshot } = useWorkspace();
-  const options = snapshot.connections.filter((c: Row) => c.kind in KINDS);
+  const options = snapshot.connections.filter((c: Row) => c.kind in CODE_HOST_KINDS);
   return (
     <label className="field">
       Code host connection
@@ -39,7 +40,7 @@ export function CodeHostField({
         </option>
         {options.map((c: Row) => (
           <option key={c.id} value={c.id}>
-            {KINDS[c.kind]}: {c.name}
+            {CODE_HOST_KINDS[c.kind]}: {c.name}
             {c.kind === 'gitlab_token' && c.baseUrl ? ` (${c.baseUrl})` : ''}
           </option>
         ))}

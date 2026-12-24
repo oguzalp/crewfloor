@@ -111,6 +111,7 @@ const expected: Record<string, ReturnType<typeof tokenScopeFor>> = {
   'POST /task-imports': 'never',
   'POST /projects': 'never',
   'POST /projects/new': 'never',
+  'POST /projects/clone': 'never',
   'POST /projects/:id/create-folder': 'never',
   'PATCH /projects/:id': 'never',
   'POST /projects/:id/archive': 'never',

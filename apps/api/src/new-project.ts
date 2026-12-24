@@ -8,11 +8,12 @@ import {
   redact,
 } from '@crewfloor/shared';
 import { and, desc, eq, sql as dsql } from 'drizzle-orm';
-import { db } from './db.js';
+import { db, type Tx } from './db.js';
 import { NotFoundError } from './agents.js';
 import { startProjectCeo } from './ceo-start.js';
 import { ConflictError } from './errors.js';
-import { assertLiveRunner, runnerReports } from './runners.js';
+import { queueClone } from './clone-project.js';
+import { projectRunner } from './runners.js';
 import * as s from './schema.js';
 
 /**
@@ -21,15 +22,9 @@ import * as s from './schema.js';
  */
 export async function createNewProject(raw: unknown) {
   const input = newProjectSchema.parse(raw);
-  if (input.runnerId) await assertLiveRunner(input.runnerId);
   return db.transaction(async (tx) => {
-    const [runner] = await tx
-      .select({ id: s.runners.id })
-      .from(s.runners)
-      .where(input.runnerId ? eq(s.runners.id, input.runnerId) : eq(s.runners.isDefault, true));
-    if (!runner) throw new NotFoundError('Runner not found');
-    const roots = (await runnerReports(tx)).get(runner.id)?.projectRoots;
-    const path = input.path ?? defaultProjectPath(roots, input.name);
+    const runner = await projectRunner(tx, input.runnerId);
+    const path = input.path ?? defaultProjectPath(runner.roots, input.name);
     if (!path)
       throw new Error(
         'The runner has not reported its PROJECT_ROOTS yet; start it, or name a folder',
@@ -64,6 +59,25 @@ export async function createNewProject(raw: unknown) {
   });
 }
 
+/** Sends the last `project.create` command again: the project row does not hold its goal text. */
+async function repeatCreate(tx: Tx, project: typeof s.projects.$inferSelect) {
+  const [last] = await tx
+    .select({ payload: s.commands.payload })
+    .from(s.commands)
+    .where(
+      and(
+        eq(s.commands.type, 'project.create'),
+        dsql`${s.commands.payload}->>'projectId' = ${project.id}`,
+      ),
+    )
+    .orderBy(desc(s.commands.createdAt))
+    .limit(1);
+  if (!last) throw new ConflictError('Remove this project and add it again');
+  await tx
+    .insert(s.commands)
+    .values({ type: 'project.create', runnerId: project.runnerId, payload: last.payload });
+}
+
 /**
  * Asks the runner again. Allowed while `creating` too: a runner that stopped halfway never answers,
  * and a second command that finds the finished folder reports success.
@@ -73,21 +87,8 @@ export async function retryProjectFolder(id: string) {
     const [project] = await tx.select().from(s.projects).where(eq(s.projects.id, id)).for('update');
     if (!project) throw new NotFoundError('Project not found');
     if (project.folderStatus === 'ready') throw new ConflictError('This project has its folder');
-    const [last] = await tx
-      .select({ payload: s.commands.payload })
-      .from(s.commands)
-      .where(
-        and(
-          eq(s.commands.type, 'project.create'),
-          dsql`${s.commands.payload}->>'projectId' = ${id}`,
-        ),
-      )
-      .orderBy(desc(s.commands.createdAt))
-      .limit(1);
-    if (!last) throw new ConflictError('Remove this project and add it again');
-    await tx
-      .insert(s.commands)
-      .values({ type: 'project.create', runnerId: project.runnerId, payload: last.payload });
+    if (project.cloneUrl) await queueClone(tx, project);
+    else await repeatCreate(tx, project);
     const [row] = await tx
       .update(s.projects)
       .set({ folderStatus: 'creating', folderError: null })
@@ -124,11 +125,12 @@ newProjectRoutes.post('/runner/projects/:id/folder', async (req, res) => {
         eq(s.projects.id, id),
         dsql`${s.projects.folderStatus} <> 'ready'`,
         dsql`EXISTS (SELECT 1 FROM commands m WHERE m.id = ${commandId}
-          AND m.type = 'project.create' AND m.payload->>'projectId' = ${id}
+          AND m.type IN ('project.create','project.clone') AND m.payload->>'projectId' = ${id}
           AND m.runner_id = ${req.runner!.id})`,
       ),
     )
-    .returning({ status: s.projects.folderStatus });
-  if (changed?.status === 'ready') await startProjectCeo(id);
+    .returning({ status: s.projects.folderStatus, cloneUrl: s.projects.cloneUrl });
+  // The CEO's start is for a folder with nothing in it yet, not for a clone (#7).
+  if (changed?.status === 'ready' && !changed.cloneUrl) await startProjectCeo(id);
   res.json({ ok: true });
 });

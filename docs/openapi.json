@@ -1512,12 +1512,89 @@
         }
       }
     },
+    "/projects/clone": {
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Add a project by cloning a Git repository on the runner host",
+        "operationId": "postProjectsClone",
+        "x-required-role": "admin",
+        "x-token-scope": "never",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "branch": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "pattern": "^(?!-)(?!.*\\.\\.)[^\\s~^:?*[\\\\\\x00-\\x1f\\x7f]+$"
+                  },
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "codeHostConnectionId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                  },
+                  "runnerId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                  }
+                },
+                "required": [
+                  "url"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/projects/{id}/create-folder": {
       "post": {
         "tags": [
           "Projects"
         ],
-        "summary": "Ask the runner again to make a new project's folder",
+        "summary": "Ask the runner again to make a new project's folder or clone",
         "operationId": "postProjectsIdCreateFolder",
         "x-required-role": "admin",
         "x-token-scope": "never",

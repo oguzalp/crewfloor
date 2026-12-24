@@ -4,7 +4,7 @@ import { useWorkspace } from '../shell/workspace';
 
 type Row = Record<string, any>;
 
-/** A new project whose folder is not there yet (#158): nothing to set, only wait, retry or remove. */
+/** A new (#158) or cloned (#7) project whose folder is not there yet: nothing to set, only wait, retry or remove. */
 export function FolderRow({ project: p, runner }: { project: Row; runner?: string }) {
   const { act, request, loading } = useWorkspace();
   const failed = p.folderStatus === 'failed';
@@ -14,10 +14,11 @@ export function FolderRow({ project: p, runner }: { project: Row; runner?: strin
         <strong className="block truncate text-sm">
           {p.name}{' '}
           <span className={`text-xs font-normal ${failed ? 'text-status-stopped' : 'text-muted'}`}>
-            {failed ? 'Failed' : 'Making its folder…'}
+            {failed ? 'Failed' : p.cloneUrl ? 'Cloning…' : 'Making its folder…'}
           </span>
         </strong>
         <code className="block truncate text-xs text-faint">{p.path}</code>
+        {p.cloneUrl && <code className="block truncate text-xs text-faint">{p.cloneUrl}</code>}
         {failed && <p className="text-xs whitespace-normal">{p.folderError}</p>}
       </td>
       <td className="nowrap">{runner}</td>
