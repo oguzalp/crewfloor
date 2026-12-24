@@ -100,6 +100,14 @@ describe.skipIf(!enabled)('OAuth connections on PostgreSQL (#9)', () => {
     await (await import('../apps/api/src/db')).closeDatabase();
   });
 
+  it('names the callback address a sign-in will send, before any app is set up', async () => {
+    const { json } = await send('GET', '/oauth/linear/setup');
+    await waiting();
+    const [start] = await commands('oauth.start');
+    expect(json).toEqual({ redirectUri: start.payload.redirectUri });
+    expect((await send('GET', '/oauth/unknown/setup')).status).toBe(400);
+  });
+
   it('makes a connection from one sign-in, and the state works once', async () => {
     const { id, state } = await waiting();
     expect((await commands('oauth.start'))[0].payload).toEqual({

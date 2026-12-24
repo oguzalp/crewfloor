@@ -151,3 +151,37 @@ test('a pasted key is sealed in the browser; the API receives only ciphertext (#
   await row.getByRole('button', { name: 'Remove' }).click();
   await expect(row).toBeHidden();
 });
+
+test('Connect with … shows the setup steps until the runner has the app', async ({ page }) => {
+  // The page polls /state; only the runner's list of OAuth apps is replaced.
+  let apps: string[] = [];
+  await page.route('**/api/v1/state*', async (route) => {
+    const response = await route.fetch();
+    const state = await response.json().catch(() => null);
+    if (!state?.settings) return route.fulfill({ response });
+    state.settings.runner = { ...state.settings.runner, oauthProviders: apps };
+    await route.fulfill({ response, json: state });
+  });
+  await page.goto('/settings/connections');
+  await signIn(page);
+  for (const label of ['Linear', 'Asana', 'Notion', 'Jira', 'GitLab', 'Bitbucket'])
+    await expect(page.getByRole('button', { name: `Connect with ${label}` })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Connect with GitLab' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Set up GitLab' });
+  await expect(dialog).toContainText('/api/v1/oauth/callback/gitlab');
+  await expect(dialog).toContainText('GITLAB_OAUTH_CLIENT_ID=');
+  await expect(dialog).toContainText('write_repository');
+  const connect = dialog.getByRole('button', { name: 'Connect with GitLab' });
+  await expect(connect).toBeDisabled();
+
+  apps = ['gitlab'];
+  await expect(connect).toBeEnabled({ timeout: 20000 });
+  const start = page.waitForRequest((r) => r.url().endsWith('/api/v1/oauth/gitlab/start'));
+  await page.route('**/api/v1/oauth/gitlab/start', (route) =>
+    route.fulfill({ status: 400, json: { error: 'stopped by the test' } }),
+  );
+  await connect.click();
+  await start;
+  await expect(dialog).toBeHidden();
+});

@@ -9,11 +9,15 @@ import {
   type OauthProvider,
 } from '@crewfloor/shared';
 import { useWorkspace } from '../shell/workspace';
+import { OauthSetupDialog } from './oauth-setup-dialog';
 
 const POLL_MS = 1000;
 const wait = () => new Promise((r) => setTimeout(r, POLL_MS));
 
-/** #9: "Connect with …": the runner makes the sign-in address, then this tab goes there. */
+/**
+ * #9: "Connect with …": the runner makes the sign-in address, then this tab goes there. Without the
+ * provider's OAuth app on the runner it opens the setup steps instead.
+ */
 export function OauthConnect({
   provider,
   connectionId = null,
@@ -21,8 +25,10 @@ export function OauthConnect({
   provider: OauthProvider;
   connectionId?: string | null;
 }) {
-  const { act, request } = useWorkspace();
+  const { snapshot, act, request } = useWorkspace();
   const [busy, setBusy] = useState(false);
+  const [setup, setSetup] = useState(false);
+  const ready = !!snapshot.settings.runner?.oauthProviders?.includes(provider);
   const { label } = OAUTH_PROVIDERS[provider];
   const connect = async () => {
     const { id } = (await request(`/oauth/${provider}/start`, { connectionId })) as { id: string };
@@ -34,18 +40,32 @@ export function OauthConnect({
     }
     throw new Error('The runner did not answer. Is it running?');
   };
+  const signIn = () => {
+    setBusy(true);
+    void act(connect, `Opening ${label}`).finally(() => setBusy(false));
+  };
   return (
-    <button
-      className="text-button"
-      disabled={busy}
-      onClick={() => {
-        setBusy(true);
-        void act(connect, `Opening ${label}`).finally(() => setBusy(false));
-      }}
-    >
-      {busy ? <Loader2 size={14} className="spin" /> : <Link2 size={14} />}{' '}
-      {connectionId ? 'Reconnect' : `Connect with ${label}`}
-    </button>
+    <>
+      <button
+        className="text-button"
+        disabled={busy}
+        onClick={() => (ready ? signIn() : setSetup(true))}
+      >
+        {busy ? <Loader2 size={14} className="spin" /> : <Link2 size={14} />}{' '}
+        {connectionId ? 'Reconnect' : `Connect with ${label}`}
+      </button>
+      {setup && (
+        <OauthSetupDialog
+          provider={provider}
+          ready={ready}
+          onClose={() => setSetup(false)}
+          onConnect={() => {
+            setSetup(false);
+            signIn();
+          }}
+        />
+      )}
+    </>
   );
 }
 

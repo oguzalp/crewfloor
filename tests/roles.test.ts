@@ -78,6 +78,7 @@ const expected: Record<string, Role | 'public'> = {
   'DELETE /connections/:id': 'admin',
   'POST /connections/:id/test': 'admin',
   'POST /github-app/setup': 'admin',
+  'GET /oauth/:provider/setup': 'admin',
   'POST /oauth/:provider/start': 'admin',
   'GET /oauth/attempts/:id': 'admin',
   'GET /github-app/setup': 'viewer',

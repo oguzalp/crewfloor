@@ -86,6 +86,8 @@ In **Settings → Connections**, add the connections your agents use. For an API
 - **Paste key** (default): paste the key into **Secret**. Your browser encrypts it to the host runner's own key before sending it, so Crewfloor's API and database only ever hold ciphertext. The key is never shown again; the row shows its last four characters. To change it, select **Edit** and paste a new one. The runner must be running when you paste.
 - **Environment variable**: the connection holds only the **name** of a variable. Put `NAME=<key>` in the host `.env`, then restart the runner with `pnpm runner`.
 
+**Or sign in with your own app.** The **Connect with …** buttons (Linear, Asana, Notion, Jira, GitLab, Bitbucket) use an app you create once at that service. Until it is set up, the button opens the steps: the page where you create the app, the callback address and permissions to enter there, and the two `.env` lines to fill in. After `crewfloor restart` (in a clone: `pnpm stop:local && pnpm start:local`) **Connect with …** in that window becomes active, and from then on the button goes straight to the sign-in. **Check it works:** after you approve, the new connection is in the list as **signed in with OAuth**.
+
 Each row shows the runner's last report: **configured**, **missing** (launches with it are refused until you fix `.env` and restart the runner), **re-enter key** (the runner's key changed, see below) or **not checked yet**. Local sign-in connections are your own CLI on this machine only. A connection cannot be removed while an active agent uses it; move those agents to another connection first.
 
 **Keep a local sign-in from expiring.** A Claude Code sign-in made with `claude auth login` reaches a time limit, and runs then fail with "this login reached its time limit and cannot be renewed". For agents that run unattended, create a long-lived token once with `claude setup-token` (it uses your Claude subscription), put `CLAUDE_CODE_OAUTH_TOKEN=<token>` in the host `.env`, leave `ANTHROPIC_API_KEY` empty there (a host API key takes precedence over the token), and restart Crewfloor (`pnpm stop:local && pnpm start:local`). Runs on a **Claude local sign-in** connection then use the token. Keep it out of the repository and out of chat.
@@ -574,7 +576,7 @@ The merge step works with GitLab too (#75): gitlab.com and self-managed servers.
 
 **With OAuth (#77):** sign in to GitLab instead of pasting a token; the runner renews the sign-in by itself.
 
-- In GitLab, create an application (your user settings, a group's settings or the admin area → **Applications**): confidential, redirect URI `<WEB_ORIGIN>/api/v1/oauth/callback/gitlab`, scopes **api** and **write_repository**.
+- In GitLab, create an application (**Edit profile → Access → Applications**, a group's **Settings → Applications**, or the admin area): confidential, redirect URI `<WEB_ORIGIN>/api/v1/oauth/callback/gitlab`, scopes **api** and **write_repository**.
 - Put its ID and secret in the host `.env` as `GITLAB_OAUTH_CLIENT_ID` and `GITLAB_OAUTH_CLIENT_SECRET`; for a self-managed server also `GITLAB_OAUTH_BASE_URL` (for example `https://gitlab.example.com`). Restart the runner.
 - In **Settings → Connections**, click **Connect with GitLab** and approve, then do step 3 (pick it under **Code host connection**). **Remove** also ends the access at GitLab.
 - Runs of that project push and open merge requests as the signed-in account; skip step 4. The project's `origin` must be on that server. `git` always gets the current token. `glab` works too, but it keeps the token it got at the start: GitLab ends that one after two hours or at the next renewal, so in a long run use `git push -o merge_request.create` or read the current token from `$GITLAB_TOKEN_FILE` (send it as `Authorization: Bearer`). Commits keep the host's Git name and email.
@@ -595,7 +597,7 @@ The merge step works with Bitbucket Cloud too (#76); Bitbucket Data Center is no
 
 **With OAuth (#77):** sign in to Bitbucket instead of pasting a token; the runner renews the sign-in by itself.
 
-- In Bitbucket, **Workspace settings → OAuth consumers → Add consumer**: callback URL `<WEB_ORIGIN>/api/v1/oauth/callback/bitbucket`, permissions **Account: Read**, **Repositories: Write** and **Pull requests: Write**.
+- In Bitbucket, **Workspace settings → OAuth consumers → Add consumer**: tick **This is a private consumer**, callback URL `<WEB_ORIGIN>/api/v1/oauth/callback/bitbucket`, permissions **Account: Read**, **Repositories: Write** and **Pull requests: Write**.
 - Put its key and secret in the host `.env` as `BITBUCKET_OAUTH_CLIENT_ID` and `BITBUCKET_OAUTH_CLIENT_SECRET`, and restart the runner.
 - In **Settings → Connections**, click **Connect with Bitbucket** and approve, then do step 3 (pick it under **Code host connection**).
 - Runs of that project push as the signed-in account; skip the remote setup in step 4. `git` always gets the current token. The step that opens the pull request uses the REST call from step 4 with `$BITBUCKET_TOKEN`, the token from the run's start; it is valid for two hours at most, and `$BITBUCKET_TOKEN_FILE` always holds the current one.
@@ -880,7 +882,7 @@ Crewfloor can import the issues of one Jira Cloud project as tasks and keep them
 
 **With OAuth (#9):** connect your own Atlassian app instead of pasting a token. Crewfloor then acts as the person who signs in, and the runner renews the sign-in by itself.
 
-- At developer.atlassian.com, create an **OAuth 2.0 integration**. Under **Permissions**, add the **Jira API** with the scopes `read:jira-work`, `write:jira-work` and `read:jira-user`. Under **Authorization**, set the callback URL `<WEB_ORIGIN>/api/v1/oauth/callback/jira`.
+- At developer.atlassian.com, create an **OAuth 2.0 integration**. Under **Permissions**, add the **Jira API** with the scopes `read:jira-work`, `write:jira-work` and `read:jira-user`. Under **Authorization**, set the callback URL `<WEB_ORIGIN>/api/v1/oauth/callback/jira`. Atlassian may refuse an address without `https`; use an API token then.
 - Put its client ID and secret in the host `.env` as `JIRA_OAUTH_CLIENT_ID` and `JIRA_OAUTH_CLIENT_SECRET`, and restart the runner.
 - In **Settings → Connections**, click **Connect with Jira**, pick your site and approve. The connection is named after the site. Then add the tracker (step 3 below); it asks for no account email.
 - To end the access, remove the connection here and also remove the app under **Connected apps** in your Atlassian account: Atlassian has no way for Crewfloor to do that. A sign-in unused for 90 days expires; **Reconnect** then.
@@ -908,7 +910,7 @@ Crewfloor can import the tasks of one Asana project and keep them in step.
 
 **With OAuth (#9):** connect your own Asana app instead of pasting a token. Crewfloor then acts as the person who signs in, and the runner renews the sign-in by itself.
 
-- In Asana's developer console, create an app. Under **OAuth**, add the redirect URL `<WEB_ORIGIN>/api/v1/oauth/callback/asana` and allow these scopes: `tasks:read`, `tasks:write`, `stories:read`, `stories:write`, `projects:read`, `tags:read`, `tags:write`, `workspaces:read`, `workspaces.typeahead:read`, `users:read`.
+- In Asana's developer console, create an app. Under **OAuth**, add the redirect URL `<WEB_ORIGIN>/api/v1/oauth/callback/asana` and allow these scopes: `tasks:read`, `tasks:write`, `stories:read`, `stories:write`, `projects:read`, `tags:read`, `tags:write`, `workspaces:read`, `workspaces.typeahead:read`, `users:read`. Under **Manage distribution**, make the app available to your workspace. Asana may refuse a callback address without `https`, such as a local one; use a personal access token then.
 - Put its client ID and secret in the host `.env` as `ASANA_OAUTH_CLIENT_ID` and `ASANA_OAUTH_CLIENT_SECRET`, and restart the runner.
 - In **Settings → Connections**, click **Connect with Asana** and approve. Then add the tracker (step 3 below). **Reconnect** and **Remove** work as for [Linear](#import-linear-issues).
 
@@ -933,7 +935,7 @@ Crewfloor can import the pages of one Notion database and keep them in step.
 
 **With OAuth (#9):** connect your own public Notion integration instead of pasting a token.
 
-- In Notion's integration settings, create a **public** integration with the read, update and comment capabilities and the redirect URI `<WEB_ORIGIN>/api/v1/oauth/callback/notion`.
+- In [Notion's developer portal](https://app.notion.com/developers/connections), select **New connection**: authentication method **OAuth**, installable in **Any workspace**, redirect URI `<WEB_ORIGIN>/api/v1/oauth/callback/notion`. On its **Configuration** tab, allow reading and updating content and reading and inserting comments.
 - Put its client ID and secret in the host `.env` as `NOTION_OAUTH_CLIENT_ID` and `NOTION_OAUTH_CLIENT_SECRET`, and restart the runner.
 - In **Settings → Connections**, click **Connect with Notion** and pick the pages to share; include the database you want to import. Then add the tracker (step 4 below). To share another database later, use **Reconnect** or the database's **••• → Connections**.
 

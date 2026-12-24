@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { gitlabBase, OAUTH_PROVIDERS, type OauthProvider } from '@crewfloor/shared';
+import {
+  gitlabBase,
+  OAUTH_PROVIDERS,
+  oauthClientVars,
+  type OauthProvider,
+} from '@crewfloor/shared';
 import { parseReply, safeJson, send } from './tracker-http.js';
 
 export type TokenReply = {
@@ -28,9 +33,9 @@ export type OauthAdapter = {
 
 /** Your own OAuth app, from the runner's `.env`; null = not set up on this host. */
 export function clientOf(provider: OauthProvider) {
-  const prefix = `${provider.toUpperCase()}_OAUTH_CLIENT`;
-  const id = process.env[`${prefix}_ID`];
-  const secret = process.env[`${prefix}_SECRET`];
+  const vars = oauthClientVars(provider);
+  const id = process.env[vars.id];
+  const secret = process.env[vars.secret];
   return id && secret ? { id, secret } : null;
 }
 
