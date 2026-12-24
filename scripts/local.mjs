@@ -35,7 +35,9 @@ function run(bin, args, options = {}) {
 }
 if (command === 'start') {
   run(process.execPath, ['scripts/setup.mjs']);
-  run('docker', ['compose', 'up', '-d', '--build']);
+  // An installed release has its images already (#165): scripts/cli/images.mjs pulled them.
+  const build = process.env.CREWFLOOR_IMAGES === 'ready' ? '--no-build' : '--build';
+  run('docker', ['compose', 'up', '-d', build]);
   await fs.mkdir('.local', { recursive: true });
   const log = await fs.open('.local/runner.log', 'a');
   const revFile = '.local/runner/runner.rev';

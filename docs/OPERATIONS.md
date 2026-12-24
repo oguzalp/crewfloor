@@ -15,6 +15,7 @@ Recovery, backups and the details behind the [README](../README.md) for running 
 | `~/.local/bin/crewfloor`                | The command                                                            |
 | Docker volume `crewfloor_postgres-data` | The database                                                           |
 
+- **Images:** an install pulls the ready-made images of its release from GHCR ([releasing](DEPLOYMENT.md#releasing-images)). When it cannot, it says so and builds them on your machine, which takes a few minutes. A clone always builds.
 - **`stop` and `restart`** refuse while runs are in progress, because stopping the runner aborts them. `--force` stops them anyway.
 - **`update`** refuses while runs are in progress, backs up the database, then moves to the newest release (or `--version 1.2.0`). It never goes back to an older one. If it fails halfway, run it again. Pre-releases are ignored.
 - **`restore`** without a name lists the backups. `crewfloor restore <name> --confirm` stops the app, replaces its data and starts it again.

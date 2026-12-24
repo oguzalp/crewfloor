@@ -3,7 +3,9 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { imagesReady } from '../scripts/cli/images.mjs';
 import {
+  installed,
   keepData,
   keptDir,
   removeLauncher,
@@ -128,6 +130,51 @@ describe('install data', () => {
     await expect(requireInstalled(root)).rejects.toThrow('is a clone');
     await writeMarker(root, { version: 'v1.2.0' });
     expect(await requireInstalled(root)).toEqual({ version: 'v1.2.0' });
+  });
+});
+
+describe('ready-made images', () => {
+  const setup = (pullFails = false) => {
+    const calls: string[] = [];
+    const have = new Set<string>();
+    return {
+      calls,
+      have,
+      log: () => {},
+      ask: (_: string, args: string[]) => (args[0] === 'rmi' || have.has(args[2]) ? 'ok' : null),
+      pull: (_: string, args: string[]) => {
+        calls.push(args.join(' '));
+        if (pullFails && args[2].includes('-web')) throw new Error('denied');
+        if (args[0] === 'tag') have.add(args[2]);
+      },
+    };
+  };
+  it('pulls a release once and again after an update', async () => {
+    await writeMarker(root, { version: 'v1.2.0', images: null });
+    const docker = setup();
+    expect(await imagesReady(root, docker)).toBe(true);
+    expect(docker.calls).toContain('pull --quiet ghcr.io/oguzalp/crewfloor-api:1.2.0');
+    expect(docker.calls).toHaveLength(6);
+    expect(await imagesReady(root, docker)).toBe(true);
+    expect(docker.calls).toHaveLength(6);
+    await writeMarker(root, { version: 'v1.3.0', images: 'v1.2.0' });
+    expect(await imagesReady(root, docker)).toBe(true);
+    expect(docker.calls).toHaveLength(12);
+    docker.have.clear(); // Removed by hand, for example with `docker image prune -a`.
+    expect(await imagesReady(root, docker)).toBe(true);
+    expect(docker.calls).toHaveLength(18);
+  });
+  it('builds instead when one image cannot be pulled, without mixing releases', async () => {
+    await writeMarker(root, { version: 'v1.3.0', images: 'v1.2.0' });
+    const docker = setup(true);
+    expect(await imagesReady(root, docker)).toBe(false);
+    expect(docker.calls.some((c) => c.startsWith('tag'))).toBe(false);
+    expect((await installed(root)).images).toBeNull();
+  });
+  it('always builds in a clone', async () => {
+    const docker = setup();
+    expect(await imagesReady(root, docker)).toBe(false);
+    expect(docker.calls).toEqual([]);
   });
 });
 
