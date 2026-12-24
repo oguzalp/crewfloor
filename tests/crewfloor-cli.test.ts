@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { imagesReady } from '../scripts/cli/images.mjs';
+import { imagesReady, removeImages } from '../scripts/cli/images.mjs';
 import {
   installed,
   keepData,
@@ -170,6 +170,14 @@ describe('ready-made images', () => {
     expect(await imagesReady(root, docker)).toBe(false);
     expect(docker.calls.some((c) => c.startsWith('tag'))).toBe(false);
     expect((await installed(root)).images).toBeNull();
+  });
+  it('removes only its own image names on uninstall', () => {
+    const calls: string[] = [];
+    removeImages((_: string, args: string[]) => {
+      calls.push(args.join(' '));
+      return null; // Already gone, or still used by another container: not a reason to stop.
+    });
+    expect(calls).toEqual(['api', 'worker', 'web'].map((n) => `rmi crewfloor-${n}:latest`));
   });
   it('always builds in a clone', async () => {
     const docker = setup();

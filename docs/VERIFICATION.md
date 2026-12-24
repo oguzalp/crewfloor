@@ -10,7 +10,9 @@ Events and commands use durable IDs. Runtime status, observation freshness and t
 
 - Found by Oguz on a Mac: `VERSION?: unbound variable`, because Bash 3.2 there counted the first byte of an ellipsis as part of the variable name. Reproduced on Linux with a Latin-1 locale; the script is plain ASCII now and `tests/crewfloor-cli.test.ts` keeps it so.
 - By hand on Linux x64: a whole install and a second run under Bash 3.2.57, and an install under the Latin-1 locale that showed the error.
-- Not yet done: a whole install on macOS.
+- On macOS 26.6.2 (Apple M4, Docker 29.9.1), from a scratch release: install in 12 s, start in 22 s with a warm build cache, account, status, doctor, config, backup, update with the account kept, a second install run, stop and uninstall all passed.
+- That run showed `uninstall` also removing images of another copy, because Compose's `--rmi local` goes by project label. It now removes its three image names only.
+- Not yet done: a Mac without a build cache or without Node, and WSL2.
 
 ## Ready-made images for an install (#165, part 2) — 2026-12-24
 

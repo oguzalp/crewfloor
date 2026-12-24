@@ -1,5 +1,5 @@
 import { installed, writeMarker } from './install.mjs';
-import { read, run } from './system.mjs';
+import { CliError, read } from './system.mjs';
 
 const NAMES = ['api', 'worker', 'web'];
 // The names Compose gives the images it builds, so every other `docker compose` call finds these too.
@@ -7,11 +7,24 @@ const localName = (name) => `crewfloor-${name}:latest`;
 const remoteName = (name, version) =>
   `ghcr.io/oguzalp/crewfloor-${name}:${version.replace(/^v/, '')}`;
 
+/** Quiet: a registry's "denied" would only alarm; imagesReady says what happens instead. */
+function docker(bin, args) {
+  if (read(bin, args) === null) throw new CliError(`docker ${args[0]} failed`);
+}
+
+/**
+ * Removes the app's images by name. Compose's own `--rmi local` goes by project label and would take
+ * the images of another copy along, whatever their names.
+ */
+export function removeImages(ask = read) {
+  for (const n of NAMES) ask('docker', ['rmi', localName(n)]);
+}
+
 /**
  * True when Docker has the installed release's ready-made images, pulling them once per release.
  * False means "build from the checkout": a clone, a release without images, or no connection.
  */
-export async function imagesReady(root, { ask = read, pull = run, log = console.log } = {}) {
+export async function imagesReady(root, { ask = read, pull = docker, log = console.log } = {}) {
   const marker = await installed(root);
   if (!marker) return false;
   const present = () =>
