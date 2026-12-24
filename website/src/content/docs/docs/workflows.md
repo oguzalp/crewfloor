@@ -38,6 +38,6 @@ Try the workflow a few times while you watch before you turn this on.
 
 ## Merge for you
 
-The last step can be **Merge the pull request**. In the project's settings, choose whether it merges after a passing review or asks you each time. It never merges while a check is red.
+The last step can be **Merge the pull request**. [Pull requests](../pull-requests/) shows how to set that up.
 
-There is more you can do, such as steps side by side, test results as a condition, and choices by label. The [full reference](https://github.com/oguzalp/crewfloor/blob/main/docs/USER_GUIDE.md#run-tasks-through-a-workflow) covers it all.
+There is more you can do, such as steps side by side, test results as a condition, and choices by label. See [Workflow steps in detail](../workflow-steps/).

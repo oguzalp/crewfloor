@@ -27,13 +27,25 @@ The description matters: it is how the agent knows when to use the skill. The na
 
 To give a skill to every Claude and Codex agent, turn on **Available to all agents** on its card. If you already have skills for Claude Code or Codex, **Discover local skills** finds them and lets you import a copy.
 
+### Change a skill later
+
+Open its card, edit the text and save. **Version history** keeps every older version, and **Restore** brings one back.
+
+Agents use the newest version. If one agent should stay on an older one, open the agent and choose that version next to the skill.
+
+Skills that a project keeps in its own `.claude/skills` or `.agents/skills` folder work there without importing them.
+
 ## Tools from other apps
 
 Agents can use other apps through MCP servers. MCP is a common way to connect AI to tools, and many apps offer a server.
 
-1. Open **MCP**. If you already use servers in Claude Code or Codex, select **Discover from this machine**. If not, select **MCP server** and fill in what the app's instructions say.
+1. Open **MCP**. If you already use servers in Claude Code or Codex, select **Discover from this machine** and import them. If not, select **MCP server** and fill in what the app's instructions say:
+   - If they give you a **command**, choose **stdio**. Enter the first word as the command, and each word after it on its own line under **Arguments**.
+   - If they give you a **web address**, choose **HTTP** and enter it as the URL.
 2. If the server needs a key, put the key in the settings file (`crewfloor config` shows where it is), run `crewfloor restart`, and enter only its name here.
 3. Select **Check** to see if it works.
-4. Select **Access** and choose which agents may use it.
+4. Select **Access** and choose which departments and agents may use it. After a check you can also allow only some of its tools.
+
+The dot on the row is green when the server works. If it is red, the reason is below the name.
 
 An agent gets only the servers you give it. Give each one what its job needs and no more. Every extra tool costs a little on each run, and it is one more thing the agent could misuse.

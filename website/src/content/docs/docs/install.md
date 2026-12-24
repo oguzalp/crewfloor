@@ -61,7 +61,7 @@ If the token is missing, run `crewfloor start`. It prints the token until an acc
 3. Give it a name, pick the kind, paste your key into **Secret** and save.
 4. Select **Test** on the new row to check that the key works.
 
-If you use Claude Code or Codex with your own sign-in, you don't have to paste a key.
+If you use Claude Code or Codex with your own sign-in, you don't have to paste a key. [Connect an AI account](../ai-accounts/) has the steps for each one.
 
 :::note
 Your browser encrypts the key before it leaves the page. Only the runner on your computer can read it, and Crewfloor never shows it again.

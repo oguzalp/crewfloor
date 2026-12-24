@@ -26,6 +26,8 @@ The CEO also understands requests like these:
 The CEO uses OpenRouter at first. If it can't plan, open **Agents**, select the CEO and check its connection, or pick another runtime.
 :::
 
+To let plans start without asking you, open the project's settings and turn on **Create CEO plans without asking**. Set how many tasks a plan may have at most. **Undo** on the plan cancels the tasks that haven't started.
+
 ## Skip the CEO
 
 Start with `@` and a name to give the task to one agent: `@Ada fix the login form`. It starts at once.

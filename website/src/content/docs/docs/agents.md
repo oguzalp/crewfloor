@@ -30,7 +30,7 @@ Select an agent's card, then **Edit**.
 | **OpenRouter** | Writing, support and sales, with almost any model                 | No                  |
 | **ACP agent**  | Code with [OpenCode](https://opencode.ai/), on the model you want | Yes                 |
 
-**Connection** decides who pays. **None** uses the sign-in of Claude Code or Codex on your computer.
+**Connection** decides who pays. **None** uses the sign-in of Claude Code or Codex on your computer. [Connect an AI account](../ai-accounts/) explains the choices and the models.
 
 **Permissions** decide what the agent may do: **Allow** means it goes ahead, **Ask** means it waits for you, and **Block** means it can't. A new Claude agent starts like this:
 
@@ -44,6 +44,14 @@ Select an agent's card, then **Edit**.
 | External action, such as email, posts, payments | Ask      |
 
 Changes apply to the runs you start afterwards.
+
+For exact rules, such as "always allow `npm test`", see [Rules for commands](../approvals/#rules-for-commands).
+
+**Skills and MCP** gives the agent [skills and tools](../skills-and-tools/). **Budget** sets a limit for the month and for each run.
+
+## Use a good agent again
+
+Select the agent's card and then **Save as template**. It appears next to the others when you hire.
 
 ## Pause or retire one
 

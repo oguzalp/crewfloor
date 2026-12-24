@@ -26,6 +26,21 @@ If you keep approving the same kind of step, you have two choices on the card:
 
 The first one is safer. You can change both later in the agent's **Permissions**.
 
+## Rules for commands
+
+Open an agent, select **Edit** and go to **Permissions**. Under **Run commands**, write one rule per line:
+
+- **Always allow commands:** these run without asking.
+- **Never allow commands:** these are refused, even if everything else is allowed.
+
+| Rule         | What it covers                            |
+| ------------ | ----------------------------------------- |
+| `npm test`   | Only this exact command                   |
+| `npm test:*` | Every command that starts with `npm test` |
+| `git:*`      | Every `git` command                       |
+
+If both lists fit, the command is refused. When an agent joins several commands into one, each part needs a rule that allows it. Rules count for runs you start afterwards. To give every new agent the same rules, use **Settings → Policies**.
+
 ## What agents can never do
 
 Some commands are refused whatever you allow: pushing straight to the `main` or `master` branch, overwriting history with a force push, and skipping a project's own checks.

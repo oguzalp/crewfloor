@@ -32,6 +32,15 @@ Two things are different on a server: every agent needs an API key instead of so
 
 A runner is the part that starts agents on a computer. To add another computer, open **Settings → Runners**, select **Add runner** and run the command it shows on that computer. Then choose the runner when you add a project.
 
+1. Install Git and the AI tools, such as Claude Code, on the other computer.
+2. Copy the token when Crewfloor shows it. You can't see it again.
+3. Run the command there from a [clone of Crewfloor](https://github.com/oguzalp/crewfloor#from-a-clone). The address in it has to start with `https`.
+4. The runner's row says **online** after a few seconds.
+
+Keys you pasted under **Connections** work only on the computer they were saved for. On the others, keep the key [in the settings file](../connections/#keep-a-key-in-the-settings-file-instead).
+
+One runner is the default. It also checks trackers and makes backups. **Revoke** cuts a runner off and interrupts what it is doing.
+
 :::caution
 Agents on a runner work with the same rights as the person who started it. Use only agents you trust, and see [Safety and privacy](../safety/).
 :::
