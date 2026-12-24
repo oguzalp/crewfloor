@@ -231,5 +231,8 @@ describe('sign-in for a clone (#7)', () => {
     ).toContain('does not know this SSH server');
     expect(explainGitError('fatal: Could not resolve host: x.test')).toContain('could not reach');
     expect(explainGitError('a\nb\nc\nfatal: token=abc123')).toBe('b\nc\nfatal: token=[REDACTED]');
+    expect(explainGitError('fatal: bad reply from https://me:pw@a.test/x')).toBe(
+      'fatal: bad reply from https://a.test/x',
+    );
   });
 });

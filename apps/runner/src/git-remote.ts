@@ -119,5 +119,7 @@ export function explainGitError(message: string, connection?: string | null) {
     return connection
       ? `The repository was not found, or connection "${connection}" may not read it. Check the address and the connection`
       : 'The repository was not found, or this host may not read it. Check the address, pick a connection, or sign in to Git on the runner host (an SSH key, or `gh auth login`)';
-  return redact(message.split('\n').slice(-3).join('\n'));
+  // An address set up outside Crewfloor can carry a password.
+  const lines = message.replace(/(:\/\/)[^/@\s]+@/g, '$1').split('\n');
+  return redact(lines.slice(-3).join('\n'));
 }
