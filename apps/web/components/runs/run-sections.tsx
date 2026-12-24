@@ -5,7 +5,7 @@ import { RunUsageTable } from './run-usage-table';
 
 type Row = Record<string, any>;
 
-// Ported from the classic run modal: conversation, timeline, usage, artifacts.
+// Ported from the classic run modal: conversation, timeline, usage. The diff is in run-changes.tsx.
 export function RunSections({ events, usage }: { events: Row[]; usage?: RunUsageSummary }) {
   const messages = events.filter((e) => e.type === 'message');
   return (
@@ -44,16 +44,6 @@ export function RunSections({ events, usage }: { events: Row[]; usage?: RunUsage
       </div>
       <div className="run-section-title">USAGE</div>
       <RunUsageTable usage={usage} />
-      <div className="run-section-title">CHANGES & ARTIFACTS</div>
-      {events
-        .filter((e) => e.type === 'artifact')
-        .slice(-1)
-        .map((e) => (
-          <pre className="diff-block" key={e.id}>
-            {e.data.text || 'No diff reported.'}
-            {e.data.truncated ? '\n[Output truncated]' : ''}
-          </pre>
-        ))}
     </>
   );
 }

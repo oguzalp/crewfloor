@@ -38,6 +38,7 @@ import { assertProjectActive, projectArchiveRoutes } from './project-archive.js'
 import { taskArchiveRoutes } from './task-archive.js';
 import { conversationRoutes } from './conversation-routes.js';
 import { continueRun } from './continue-run.js';
+import { newestOfSession, sendReview } from './run-review.js';
 import { deliverableRoutes, runDeliverables } from './deliverables.js';
 import { taskRoutes } from './task-sources.js';
 import { trackerArchiveRoutes } from './task-source-archive.js';
@@ -276,6 +277,8 @@ app.get('/api/v1/runs/:id', async (req, res) => {
     approvals: await decidedApprovals(id),
     tests: await runTests(id),
     deliverables: await runDeliverables(id),
+    // #177: null = this one; a later run of the session changed the files since.
+    newerRunId: await newestOfSession(run.sessionId).then((n) => (n === id ? null : n)),
   });
 });
 app.get('/api/v1/metrics/agents', async (req, res) => {
@@ -293,6 +296,11 @@ app.post('/api/v1/runs/:id/continue', async (req, res) => {
   const key = z.guid().parse(req.headers['idempotency-key']);
   const next = await continueRun(z.guid().parse(req.params.id), typed, key);
   res.status(201).json(next);
+});
+// #177: notes on the run's diff, sent to its agent in one go.
+app.post('/api/v1/runs/:id/review', async (req, res) => {
+  const key = z.guid().parse(req.headers['idempotency-key']);
+  res.json(await sendReview(z.guid().parse(req.params.id), req.body, key));
 });
 app.post('/api/v1/runs/:id/retry', async (req, res) => {
   const key = z.guid().parse(req.headers['idempotency-key']);

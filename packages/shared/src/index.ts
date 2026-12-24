@@ -41,6 +41,7 @@ export * from './unattended';
 export * from './batches';
 export * from './platform';
 export * from './deliverables';
+export * from './diff';
 export * from './ceo';
 export * from './ceo-tasks';
 export * from './conversations';
@@ -376,6 +377,23 @@ export function canTransition(from: string, to: string) {
 }
 export function observationFresh(lastSeen: string, now = Date.now()) {
   return now - new Date(lastSeen).getTime() < 60000;
+}
+
+/**
+ * A run's final diff may be larger than other events (#177), so a person can review all of it: one
+ * per run, cut to stay well below the API body limit. The rest of the event is bounded as usual.
+ */
+export function boundDiffData(
+  data: { text: string; truncated?: boolean } & Record<string, unknown>,
+) {
+  const clean = redact(data);
+  const size = (text: string) => new TextEncoder().encode(JSON.stringify(text)).length;
+  let text = clean.text;
+  while (size(text) > 800000) text = text.slice(0, Math.floor(text.length * 0.7));
+  const cut = text.length < clean.text.length || clean.truncated === true;
+  // A long list of untracked names is in the diff already.
+  const files = Array.isArray(clean.files) ? { files: clean.files.slice(0, 100) } : {};
+  return { ...clean, ...files, text, ...(cut ? { truncated: true } : {}) };
 }
 
 /** Keep a single event safely below the API body limit without hiding approval details. */

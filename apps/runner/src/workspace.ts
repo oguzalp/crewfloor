@@ -243,31 +243,69 @@ export async function prepareWorkspace(input: RunInput) {
         return { text: 'No commit to compare with yet: no Git diff available', files: [] };
       // Against the start commit: committed and uncommitted work both show (#21).
       const from = base && /^[0-9a-f]{7,64}$/.test(base) ? base : 'HEAD';
-      const { stdout } = await exec('git', ['-C', cwd, 'diff', from, '--no-ext-diff', '--'], {
-        maxBuffer: 2 * 1024 * 1024,
-      });
-      const untracked = await exec('git', [
-        '-C',
-        cwd,
-        'ls-files',
-        '--others',
-        '--exclude-standard',
-      ]);
-      const files = untracked.stdout.trim().split('\n').filter(Boolean);
-      let text = stdout;
-      for (const file of files.slice(0, 30)) {
-        const full = path.join(cwd, file);
-        const stat = await fs.lstat(full);
-        if (stat.isFile() && stat.size < 100000) {
-          const content = await fs.readFile(full, 'utf8');
-          if (!content.includes('\0'))
-            text += `\n--- /dev/null\n+++ b/${file}\n${content
-              .split('\n')
-              .map((x) => '+' + x)
-              .join('\n')}\n`;
-        }
-      }
-      return { text: text.slice(0, 500000), files, truncated: text.length > 500000 };
+      return changes(cwd, from);
     },
   };
+}
+
+/** Git output cut at `max` bytes: a huge diff is shown in part and never fails a finished run. */
+async function gitOutput(cwd: string, args: string[], max: number) {
+  try {
+    const { stdout } = await exec('git', ['-C', cwd, ...args], { maxBuffer: max });
+    return { text: stdout, cut: false };
+  } catch (e: any) {
+    if (e.code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') throw e;
+    return { text: String(e.stdout ?? ''), cut: true };
+  }
+}
+
+const DIFF_MAX = 500000;
+const UNTRACKED_MAX = 30;
+
+/** An untracked file as Git would show it once added; big and binary ones only by name. */
+async function untrackedDiff(cwd: string, file: string) {
+  const head = `diff --git a/${file} b/${file}\nnew file mode 100644\n`;
+  const full = path.join(cwd, file);
+  const stat = await fs.lstat(full);
+  if (!stat.isFile() || stat.size >= 100000) return { text: head, cut: stat.isFile() };
+  const content = await fs.readFile(full, 'utf8');
+  if (content.includes('\0'))
+    return { text: `${head}Binary files /dev/null and b/${file} differ\n`, cut: false };
+  if (!content) return { text: head, cut: false };
+  const open = !content.endsWith('\n');
+  const lines = (open ? content : content.slice(0, -1)).split('\n');
+  return {
+    text:
+      `${head}--- /dev/null\n+++ b/${file}\n@@ -0,0 +1,${lines.length} @@\n` +
+      `${lines.map((x) => '+' + x).join('\n')}\n${open ? '\\ No newline at end of file\n' : ''}`,
+    cut: false,
+  };
+}
+
+/** Everything that changed in `cwd` since the commit `from`, untracked files included. */
+async function changes(cwd: string, from: string) {
+  // The user's own Git config must not change the format the app reads (#177).
+  const diff = await gitOutput(
+    cwd,
+    [
+      ...['-c', 'core.quotePath=false', 'diff', from, '--no-ext-diff', '--no-color'],
+      ...['--src-prefix=a/', '--dst-prefix=b/', '--'],
+    ],
+    2 * 1024 * 1024,
+  );
+  const untracked = await gitOutput(
+    cwd,
+    ['ls-files', '--others', '--exclude-standard', '-z'],
+    1024 * 1024,
+  );
+  const files = untracked.text.split('\0').filter(Boolean);
+  let text = diff.text;
+  let truncated = diff.cut || untracked.cut || files.length > UNTRACKED_MAX;
+  if (diff.cut) text += '\n';
+  for (const file of files.slice(0, UNTRACKED_MAX)) {
+    const one = await untrackedDiff(cwd, file);
+    text += one.text;
+    truncated ||= one.cut;
+  }
+  return { text: text.slice(0, DIFF_MAX), files, truncated: truncated || text.length > DIFF_MAX };
 }

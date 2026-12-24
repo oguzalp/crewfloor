@@ -4,6 +4,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { exec, githubRepo, validateProject, prepareWorkspace } from '../apps/runner/src/workspace';
+import { parseDiff } from '../packages/shared/src/index';
 import { runnerConfig } from '../apps/runner/src/config';
 let temp: string;
 const originalRoots = runnerConfig.roots;
@@ -59,6 +60,46 @@ describe('workspace protection', () => {
     await fs.writeFile(path.join(run.cwd, 'file.txt'), 'agent edit');
     expect((await run.diff()).text).toContain('+agent edit');
     expect(await fs.readFile(path.join(repo, 'file.txt'), 'utf8')).toBe('dirty original');
+    await run.release();
+  });
+  it('shows new files as Git does and cuts a huge diff instead of failing (#177)', async () => {
+    const repo = path.join(temp, 'big');
+    await fs.mkdir(repo);
+    await exec('git', ['init', repo]);
+    await fs.writeFile(path.join(repo, 'big.txt'), 'x\n');
+    await exec('git', ['-C', repo, 'add', '.']);
+    const who = ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid'];
+    await exec('git', ['-C', repo, ...who, 'commit', '-m', 'fixture']);
+    // A user's own setting that would change the format.
+    await exec('git', ['-C', repo, 'config', 'diff.noprefix', 'true']);
+    const run = await prepareWorkspace({
+      id: randomUUID(),
+      projectId: randomUUID(),
+      path: repo,
+      provider: 'claude',
+      prompt: 'x',
+      model: '',
+      baseRef: 'HEAD',
+      skillIds: [],
+      skills: [],
+    } as any);
+    await fs.writeFile(path.join(run.cwd, 'big.txt'), 'y\n');
+    await fs.writeFile(path.join(run.cwd, 'ü note.md'), 'one\ntwo\n');
+    await fs.writeFile(path.join(run.cwd, 'logo.bin'), Buffer.from([1, 0, 2]));
+    const small = await run.diff();
+    expect(small.truncated).toBe(false);
+    expect(
+      parseDiff(small.text)!.map((f) => [f.path, f.status, f.added, f.removed, f.binary]),
+    ).toEqual([
+      ['big.txt', 'modified', 1, 1, false],
+      ['logo.bin', 'added', 0, 0, true],
+      ['ü note.md', 'added', 2, 0, false],
+    ]);
+    await fs.writeFile(path.join(run.cwd, 'big.txt'), 'a long line of text\n'.repeat(150000));
+    const huge = await run.diff();
+    expect(huge.truncated).toBe(true);
+    expect(huge.text.length).toBe(500000);
+    expect(parseDiff(huge.text)![0]!.path).toBe('big.txt');
     await run.release();
   });
   it('keeps committed work in the diff, also after a continuation (#21)', async () => {

@@ -13,6 +13,7 @@ import { useWorkspace } from '../shell/workspace';
 import { ContinueForm } from './continue-form';
 import { RunPrompt } from './run-prompt';
 import { StepReportSection } from './step-report';
+import { RunChanges } from './run-changes';
 import { RunSections } from './run-sections';
 import { RunWaiting } from './run-waiting';
 import { DecidedApprovals, type DecidedApproval } from './decided-approvals';
@@ -35,6 +36,7 @@ export function RunDetail({ id }: { id: string }) {
     approvals?: DecidedApproval[];
     tests?: RunTestSuite[];
     deliverables?: Deliverable[];
+    newerRunId?: string | null;
   } | null>(null);
 
   // A decision on a file shows at once, not at the next poll.
@@ -82,7 +84,7 @@ export function RunDetail({ id }: { id: string }) {
       </div>
     );
 
-  const { run, events, usage, approvals, tests, deliverables } = details;
+  const { run, events, usage, approvals, tests, deliverables, newerRunId } = details;
   const projectName = findProject(snapshot, run.projectId)?.name || 'Project';
 
   return (
@@ -191,6 +193,7 @@ export function RunDetail({ id }: { id: string }) {
         </section>
       )}
       <RunSections events={events} usage={usage} />
+      <RunChanges key={run.id} run={run} events={events} newerRunId={newerRunId ?? null} />
       {ended(run.status) && run.sessionId && <ContinueForm runId={run.id} />}
     </div>
   );

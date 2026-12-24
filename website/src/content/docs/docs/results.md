@@ -23,7 +23,9 @@ Open the task and select its run.
 
 ## Ask for changes
 
-Write what should be different under **Continue this session** and select **Continue in this worktree**. The agent goes on where it stopped.
+To point at exact places, select a line number under **Changes & artifacts**, write a note and select **Save note**. **Send to agent** sends all your notes at once.
+
+For anything else, write what should be different under **Continue this session** and select **Continue in this worktree**. The agent goes on where it stopped.
 
 To start over, select **Retry in a new worktree**.
 

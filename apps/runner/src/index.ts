@@ -56,6 +56,7 @@ import {
   changeRequestUrl,
   mergeCommandSchema,
   revertCheckCommandSchema,
+  boundDiffData,
   boundEventData,
   type AgentEvent,
   maintenanceSchema,
@@ -147,7 +148,12 @@ async function atomic(file: string, value: unknown) {
   await fs.writeFile(tmp, JSON.stringify(value), { mode: 0o600 });
   await fs.rename(tmp, file);
 }
-async function emit(runId: string | null, type: AgentEvent['type'], data: Record<string, unknown>) {
+async function emit(
+  runId: string | null,
+  type: AgentEvent['type'],
+  data: Record<string, unknown>,
+  bounded = boundEventData(type, data),
+) {
   const id = randomUUID();
   await atomic(path.join(cfg.state, 'outbox', id + '.json'), {
     id,
@@ -155,9 +161,18 @@ async function emit(runId: string | null, type: AgentEvent['type'], data: Record
     sourceId,
     sequence: sequence++,
     type,
-    data: boundEventData(type, data),
+    data: bounded,
     at: new Date().toISOString(),
   });
+}
+/** The run's final diff. It never fails the run: the agent's work is done either way (#177). */
+async function emitDiff(
+  runId: string,
+  workspace: { cwd: string; diff: () => Promise<{ text: string }> },
+) {
+  const diff = await workspace.diff().catch(() => ({ text: 'Diff unavailable' }));
+  const data = { kind: 'diff', ...diff, path: workspace.cwd };
+  await emit(runId, 'artifact', data, boundDiffData(data));
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let flushing = false;
@@ -362,22 +377,12 @@ async function execute(command: any) {
           const report = deniedReport(denials.denied);
           await emit(input.id, 'message', { kind: 'report', text: report.summary, report });
         }
-        if (workspace)
-          await emit(input.id, 'artifact', {
-            kind: 'diff',
-            ...(await workspace.diff()),
-            path: workspace.cwd,
-          });
+        if (workspace) await emitDiff(input.id, workspace);
         await emit(input.id, 'status', {
           status: controller.signal.aborted ? 'cancelled' : 'completed',
         });
       } catch (e: any) {
-        if (workspace)
-          await emit(input.id, 'artifact', {
-            kind: 'diff',
-            ...(await workspace.diff().catch(() => ({ text: 'Diff unavailable' }))),
-            path: workspace.cwd,
-          });
+        if (workspace) await emitDiff(input.id, workspace);
         // #100: a used-up plan limit holds the work until the reset; it is not a failure of the work.
         const limit = controller.signal.aborted ? null : providerLimitFrom(e);
         await emit(input.id, 'status', {

@@ -13,6 +13,12 @@ Events and commands use durable IDs. Runtime status, observation freshness and t
 - Slack's addresses and scopes come from its documentation; that it takes an `http://localhost` callback and `is_mcp_enabled` in a manifest, from published tests by others.
 - Not yet done: a live sign-in with Slack or Salesforce, creating the Slack app from this manifest, and an agent run that uses either.
 
+## Notes on a run's diff (#177) — 2026-12-24
+
+- Automated: `tests/diff.test.ts` (hunks, header look-alikes, renames, binary, quoted paths, stored untracked files, cut diffs, note text and limits), `tests/workspace.test.ts` (new files, a user's `diff.noprefix`, a diff over 2 MB is cut), `tests/run-review-integration.test.ts` (one continuation for a repeated send, comment fallback, a stopped workflow, a newer run), `tests/browser/run-review.spec.ts` (range and file notes, reload, edit, send).
+- A 518 KB diff in a development build: the page was ready 0.8 s after a reload, and opening its 10,000-line file took 2.2 s.
+- Not yet done: a live run where a real agent receives the notes.
+
 ## Apps over MCP: Salesforce (#174, part B) — 2026-12-24
 
 - Automated: `tests/mcp-apps.test.ts` (login host per org kind, consumer secret optional, server per org, choice and **Allow changes**, server names that would leave the address refused, a refused token renewed once and the call sent again, revoke), `tests/mcp-apps-integration.test.ts` (org and server kept, no shared client, an unexpected login host refused), `tests/browser/mcp-apps.spec.ts`.

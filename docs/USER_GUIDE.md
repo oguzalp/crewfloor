@@ -230,7 +230,7 @@ Opening a run shows its workspace at `/runs/<id>`, next to the run list:
 | **Conversation**        | Streamed agent responses.                                                                                                                                                                                     |
 | **Execution timeline**  | Status changes, tool events, session details, and errors. Expand an entry for details.                                                                                                                        |
 | **Usage**               | Tokens per model (input, output, cache read, cache write 5m and 1h) and the recorded cost; the provider's estimate shows beside it when it differs. "No usage reported" and a dash mean unreported, not zero. |
-| **Changes & artifacts** | The reported changes, including a Git diff against the commit the run started from (committed and uncommitted work). Large output may be truncated.                                                           |
+| **Changes & artifacts** | The files the run changed, compared with the commit it started from (committed and uncommitted work), with line numbers. A very large diff is cut, and the page says so.                                      |
 | Worktree path           | The folder containing this run's work. Open it in your editor for a full review.                                                                                                                              |
 
 ### Understand run status
@@ -279,8 +279,20 @@ To stop an active run, select **Cancel run** and wait for its status to update. 
 
 1. Read the final response and inspect **Changes & artifacts**.
 2. Open the displayed worktree folder in your editor. Review the actual files and perform the checks appropriate for your project, especially if the displayed diff is incomplete.
-3. If you need changes, enter a follow-up under **Continue this session** and select **Continue in this worktree**.
+3. If you need changes, leave notes on the lines (see **Leave notes on the changes** below), or enter a follow-up under **Continue this session** and select **Continue in this worktree**.
 4. Once the result meets the task's acceptance criteria, use the task card's status dropdown to mark it **done**.
+
+#### Leave notes on the changes
+
+Under **Changes & artifacts**, each changed file has its own section (#177). Select its name to open or close it; a large file starts closed.
+
+- **Add a note:** select a line number, write what should change and select **Save note**. Shift-click another line number to cover several lines. The button at the right of a file's name adds a note on the whole file.
+- **Send to agent** sends all notes, and an optional message, as one continuation of the session in the same worktree. The agent gets each note with the file, the line numbers and the code. A review holds up to 50 notes.
+- Until you send them, notes are kept in this browser only, also after a reload.
+- When the session cannot continue now, for example because another run works on the task or its workflow is at another step, the notes become a comment on the task and the page says why. A run without a task keeps them on the page.
+- Once the agent has worked on the files again, an older run shows its changes without notes and links to the newest run. Viewers can read the changes but not send notes.
+
+To try it, let an agent change a file, open its run and leave a note on one line.
 
 The continuation form is available for a finished run with a recorded provider session; continuation also requires its workspace to remain available.
 
