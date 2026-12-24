@@ -29,19 +29,21 @@ A connection lets Crewfloor use an account you have somewhere else. All of them 
 
 **Sign in with your own app.** You register a small app at the service once. After that you select a **Connect with …** button and approve, and Crewfloor renews the sign-in by itself. GitHub has a shortcut that does the registering for you.
 
-## Why do I only see "Create GitHub App"?
+## Set up your own app
 
-The other buttons, such as **Connect with GitLab**, appear only after you have registered an app at that service and given its ID and secret to Crewfloor. Until then Crewfloor has nothing to sign in with, so it hides the button. In this picture, an app for Linear and one for GitLab are set up:
-
-![The Connections page with the buttons Create GitHub App, Connect with Linear, Connect with GitLab and Add connection](../../../../../docs/images/connections.webp)
+Select the button of the service, such as **Connect with GitLab**. The first time, it opens a window with the steps to set up your own app. After that, the same button goes straight to the sign-in.
 
 The steps are the same everywhere:
 
-1. **Register the app** at the service. It asks for a callback address, also called a redirect URL. This is where the service sends you back after you approve. It is below, and on the page of each service.
-2. **Find the settings file.** Run `crewfloor config` in a terminal. It shows where the file is.
+1. **Create the app** at the service. It asks for a callback address, also called a redirect URL. This is where the service sends you back after you approve. It is below, and on the page of each service.
+2. **Find the settings file.** Run `crewfloor config` in a terminal. It shows where the file is. Its name is `.env`.
 3. **Add the ID and secret** to that file, each on its own line, using the names from the table below.
 4. **Restart.** Wait until no agent is working, then run `crewfloor restart`.
-5. **Connect.** Open **Settings → Connections**. The new button is at the top. Select it and approve.
+5. **Connect.** Select **Connect with …** again and approve.
+
+:::tip[You only see "Create GitHub App"?]
+In versions up to 1.2.0, the other buttons stay hidden until step 4 is done. Follow the steps here and they appear, or run `crewfloor update` when a newer version is out.
+:::
 
 The callback address is always this, with the last word from the table:
 

@@ -18,7 +18,7 @@ Changes that Crewfloor makes in Linear show under your name.
 
 Choose this if changes should show as the app and not as you.
 
-1. In Linear, open **Settings → API → OAuth applications** and create an application.
+1. Open [Linear's page for a new application](https://linear.app/settings/api/applications/new) and give it a name. Changes show under that name.
 2. Enter this as the callback URL:
 
    ```text

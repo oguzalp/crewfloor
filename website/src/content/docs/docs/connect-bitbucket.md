@@ -20,8 +20,9 @@ Bitbucket calls the app an OAuth consumer.
    http://127.0.0.1:4311/api/v1/oauth/callback/bitbucket
    ```
 
-5. Select the permissions **Account: Read**, **Repositories: Write** and **Pull requests: Write**.
-6. Save, then select the consumer's name to see its **Key** and **Secret**.
+5. Turn on **This is a private consumer**.
+6. Select the permissions **Account: Read**, **Repositories: Write** and **Pull requests: Write**.
+7. Save, then select the consumer's name to see its **Key** and **Secret**.
 
 ### 2. Give the key and secret to Crewfloor
 

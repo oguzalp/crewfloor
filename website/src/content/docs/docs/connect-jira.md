@@ -17,6 +17,10 @@ With Jira connected, the issues of a project become tasks, and both sides stay t
 
 With this way Crewfloor renews the sign-in by itself and doesn't need your email address.
 
+:::note
+Atlassian may refuse an address that starts with `http://`, such as the one of Crewfloor on your computer. If so, use a token.
+:::
+
 1. Open the [Atlassian developer console](https://developer.atlassian.com/console/myapps/), select **Create** and then **OAuth 2.0 integration**.
 2. Under **Permissions**, add the **Jira API** with the scopes `read:jira-work`, `write:jira-work` and `read:jira-user`.
 3. Under **Authorization**, configure **OAuth 2.0 (3LO)** and enter this as the callback URL:
