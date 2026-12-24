@@ -9114,6 +9114,49 @@
         }
       }
     },
+    "/oauth/{provider}/setup": {
+      "get": {
+        "tags": [
+          "Agents"
+        ],
+        "summary": "The callback address to register in the provider's OAuth app",
+        "operationId": "getOauthProviderSetup",
+        "x-required-role": "admin",
+        "x-token-scope": "never",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/oauth/{provider}/start": {
       "post": {
         "tags": [

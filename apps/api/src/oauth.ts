@@ -14,6 +14,7 @@ import {
   redact,
   type OauthAttempt,
   type OauthProvider,
+  type OauthSetup,
 } from '@crewfloor/shared';
 import { NotFoundError } from './agents.js';
 import { config } from './config.js';
@@ -43,6 +44,12 @@ const settle = (id: string, from: string, error: string) =>
 export const oauthRoutes = Router();
 
 // Admin only, reads too (roles.ts).
+/** The callback address a person registers with the provider: the one a sign-in will send. */
+oauthRoutes.get('/oauth/:provider/setup', (req, res) => {
+  const provider = oauthProviderSchema.parse(req.params.provider);
+  res.json({ redirectUri: redirectUri(provider) } satisfies OauthSetup);
+});
+
 oauthRoutes.post('/oauth/:provider/start', async (req, res) => {
   const provider = oauthProviderSchema.parse(req.params.provider);
   const { connectionId } = oauthStartRequestSchema.parse(req.body ?? {});

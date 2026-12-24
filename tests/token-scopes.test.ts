@@ -66,6 +66,7 @@ const expected: Record<string, ReturnType<typeof tokenScopeFor>> = {
   'DELETE /connections/:id': 'never',
   'POST /connections/:id/test': 'never',
   'POST /github-app/setup': 'never',
+  'GET /oauth/:provider/setup': 'never',
   'POST /oauth/:provider/start': 'never',
   'GET /oauth/attempts/:id': 'never',
   'GET /github-app/setup': 'read',

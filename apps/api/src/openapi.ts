@@ -395,6 +395,9 @@ const sections: Section[] = [
         summary: 'Test a connection on the runner',
         queued: true,
       },
+      'GET /oauth/{provider}/setup': {
+        summary: "The callback address to register in the provider's OAuth app",
+      },
       'POST /oauth/{provider}/start': {
         summary: 'Start an OAuth sign-in; poll the returned id for the authorize URL (#9)',
         body: oauthStartRequestSchema,

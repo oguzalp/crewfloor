@@ -117,6 +117,15 @@ export type OauthExchangeResult = z.infer<typeof oauthExchangeResultSchema>;
 /** The `oauth.revoke` runner command, queued when an OAuth connection is removed. */
 export const oauthRevokeCommandSchema = z.object({ connection: credentialCarrierSchema });
 
+/** `GET /oauth/:provider/setup`: what the setup steps in Settings show. */
+export type OauthSetup = { redirectUri: string };
+
+/** The runner's `.env` variables for your own OAuth app. */
+export const oauthClientVars = (provider: OauthProvider) => {
+  const prefix = `${provider.toUpperCase()}_OAUTH_CLIENT`;
+  return { id: `${prefix}_ID`, secret: `${prefix}_SECRET` };
+};
+
 /** A sign-in's progress as the Connections page polls it. */
 export type OauthAttempt = {
   id: string;

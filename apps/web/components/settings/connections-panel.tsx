@@ -24,8 +24,6 @@ const badges = {
 export function ConnectionsPanel() {
   const { snapshot, now, act, request } = useWorkspace();
   const runner = snapshot.settings.runner;
-  // #9: the OAuth apps the runner has in its .env.
-  const providers = oauthProviderSchema.options.filter((p) => runner?.oauthProviders?.includes(p));
   const [editing, setEditing] = useState<Row | null>(null);
   const [open, setOpen] = useState(false);
   const edit = (connection: Row | null) => {
@@ -50,17 +48,17 @@ export function ConnectionsPanel() {
         title="Connections"
         count={snapshot.connections.length}
         right={
-          <>
-            <GithubAppSetup />
-            {providers.map((provider) => (
-              <OauthConnect key={provider} provider={provider} />
-            ))}
-            <button className="text-button teal" onClick={() => edit(null)}>
-              <Plus size={14} /> Add connection
-            </button>
-          </>
+          <button className="text-button teal" onClick={() => edit(null)}>
+            <Plus size={14} /> Add connection
+          </button>
         }
       />
+      <div className="flex flex-wrap gap-x-4 gap-y-2 px-3 pb-3">
+        <GithubAppSetup />
+        {oauthProviderSchema.options.map((provider) => (
+          <OauthConnect key={provider} provider={provider} />
+        ))}
+      </div>
       <GithubAppSetupStatus />
       <OauthStatus />
       {!runnerOnline(runner, now) && (
@@ -116,7 +114,7 @@ export function ConnectionsPanel() {
                       </button>
                     )}
                     {c.credentialSource === 'oauth' &&
-                      providers
+                      oauthProviderSchema.options
                         .filter((p) => OAUTH_PROVIDERS[p].kind === c.kind)
                         .map((p) => <OauthConnect key={p} provider={p} connectionId={c.id} />)}
                     <button className="text-button" onClick={() => edit(c)}>
