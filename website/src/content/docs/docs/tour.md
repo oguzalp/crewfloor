@@ -15,7 +15,7 @@ The icons on the left open the screens. Hover over one to see its name.
 | **Workflows**         | Pass tasks from one agent to the next                           | [Workflows](../workflows/)                     |
 | **Calendar**          | Run work at a set time                                          | [Schedules](../schedules/)                     |
 | **Skills & Plugins**  | Write instructions that agents reuse                            | [Skills and tools](../skills-and-tools/)       |
-| **MCP**               | Give agents tools from other apps                               | [Skills and tools](../skills-and-tools/)       |
+| **Apps (MCP)**        | Give agents Gmail, Google Drive and other tools                 | [Give agents apps](../apps/)                   |
 | **Budget**            | See costs and set limits                                        | [Costs and budgets](../costs/)                 |
 | **External sessions** | See Claude Code, Codex and Cursor sessions you started yourself | [Agents outside Crewfloor](../other-sessions/) |
 | **Settings**          | Projects, connections, people and rules                         | [All settings](../settings/)                   |

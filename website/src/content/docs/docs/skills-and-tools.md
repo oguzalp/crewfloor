@@ -37,9 +37,11 @@ Skills that a project keeps in its own `.claude/skills` or `.agents/skills` fold
 
 ## Tools from other apps
 
-Agents can use other apps through MCP servers. MCP is a common way to connect AI to tools, and many apps offer a server.
+For Gmail, Google Drive, Google Calendar and monday.com, see [Give agents apps](../apps/).
 
-1. Open **MCP**. If you already use servers in Claude Code or Codex, select **Discover from this machine** and import them. If not, select **MCP server** and fill in what the app's instructions say:
+Agents can use any other app through MCP servers. MCP is a common way to connect AI to tools, and many apps offer a server.
+
+1. Open **Apps (MCP)**. If you already use servers in Claude Code or Codex, select **Discover from this machine** and import them. If not, select **MCP server** and fill in what the app's instructions say:
    - If they give you a **command**, choose **stdio**. Enter the first word as the command, and each word after it on its own line under **Arguments**.
    - If they give you a **web address**, choose **HTTP** and enter it as the URL.
 2. If the server needs a key, put the key in the settings file (`crewfloor config` shows where it is), run `crewfloor restart`, and enter only its name here.

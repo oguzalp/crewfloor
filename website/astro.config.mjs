@@ -87,6 +87,7 @@ export default defineConfig({
             'docs/pull-requests',
             'docs/schedules',
             'docs/skills-and-tools',
+            'docs/apps',
             'docs/costs',
             'docs/voice',
             'docs/other-sessions',
