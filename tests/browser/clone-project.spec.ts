@@ -59,4 +59,8 @@ test('clone a repository, see a failure and retry (#7)', async ({ page }) => {
   await expect(
     page.getByRole('checkbox', { name: `Separate worktree per run for ${repo}` }),
   ).toBeChecked();
+  const fetches = page.getByRole('checkbox', { name: `Fetch before each run for ${repo}` });
+  await expect(fetches).toBeChecked();
+  await fetches.click();
+  await expect(fetches).not.toBeChecked();
 });

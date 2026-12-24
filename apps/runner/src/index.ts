@@ -16,6 +16,7 @@ import { findRevert, mergePullRequest } from './code-host/merge-gate.js';
 import { prepareWorkspace, exec, githubRepo, validateProject } from './workspace.js';
 import { runSetupCommand } from './setup-command.js';
 import { cloneProject } from './clone-project.js';
+import { freshBase } from './fresh-base.js';
 import { createProjectFolder } from './new-project.js';
 import { acpAdapter } from './acp.js';
 import { codexAdapter, discoverCodex, CODEX_TESTED_VERSION } from './codex.js';
@@ -235,7 +236,10 @@ async function execute(command: any) {
         if (controller.signal.aborted) throw new Error('Cancelled before execution');
         // The OpenRouter loop has no file system or shell: no worktree, folder lock or diff.
         const loop = input.provider === 'openrouter';
-        workspace = loop ? undefined : await prepareWorkspace(input);
+        const fresh = loop ? null : await freshBase(input);
+        workspace = fresh
+          ? await prepareWorkspace({ ...input, baseRef: fresh.baseRef ?? input.baseRef })
+          : undefined;
         const repo = workspace && (await githubRepo(workspace.cwd));
         await emit(input.id, 'status', {
           status: 'running',
@@ -258,6 +262,7 @@ async function execute(command: any) {
               message: `Connection ${input.codeHost.name}: origin is not a repository on its server, so this run has no token from it`,
             });
         }
+        for (const message of fresh?.notes ?? []) await emit(input.id, 'error', { message });
         for (const slug of workspace?.projectSkills ?? [])
           await emit(input.id, 'error', {
             message: `Skill ${slug}: the project has its own copy, which this run uses instead of the library's`,

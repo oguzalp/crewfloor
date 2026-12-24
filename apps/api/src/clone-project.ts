@@ -74,6 +74,8 @@ export async function cloneProject(raw: unknown) {
         folderStatus: 'creating',
         cloneUrl: input.url.url,
         cloneBranch: input.branch ?? null,
+        // Nobody pulls in this folder, so its runs get the remote's code themselves.
+        fetchBase: true,
         codeHostConnectionId: input.codeHostConnectionId ?? null,
       })
       .returning();

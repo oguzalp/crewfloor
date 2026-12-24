@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, inArray, isNull, ne, not, or, sql as dsql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, not, sql as dsql, type SQL } from 'drizzle-orm';
 import { db, sql, type Tx } from './db.js';
 import { assertProjectActive } from './project-archive.js';
 import { resolveLaunch } from './launch-agent.js';
@@ -603,7 +603,10 @@ export const runnerOnline = (runner: { lastSeen?: string } | undefined, now = Da
 // Transient wait reasons only: 'budget' is owned by blockRun()/allowBudget(). Writes only on change.
 type WaitReason =
   'runner_offline' | 'slots_full' | 'agent_busy' | 'folder_busy' | 'provider_limit' | null;
-/** The launch payload's code host part: an App (#8b) or a GitLab or Bitbucket sign-in (#77). */
+/**
+ * The launch payload's code host part: an App (#8b) or a GitLab or Bitbucket sign-in (#77). With a
+ * plain access token a run keeps the host's own sign-in.
+ */
 function runCodeHost(
   c: (Omit<CredentialCarrier, 'name'> & { name: string | null }) | null,
 ): Pick<RunInput, 'githubApp' | 'codeHost'> {
@@ -611,6 +614,8 @@ function runCodeHost(
   const { name, kind, credentialRef, sealed, keyId, appId, baseUrl } = c;
   if (kind === 'github_app')
     return { githubApp: { name, kind, credentialRef, sealed, keyId, appId } };
+  if (c.credentialSource !== 'oauth' || !['gitlab_token', 'bitbucket_token'].includes(kind ?? ''))
+    return {};
   return {
     codeHost: { name, kind, credentialRef, sealed, keyId, baseUrl, credentialSource: 'oauth' },
   };
@@ -686,6 +691,7 @@ export async function dispatch(now = new Date()) {
         path: s.projects.path,
         runnerId: s.projects.runnerId,
         setupCommand: s.projects.setupCommand,
+        fetchBase: s.projects.fetchBase,
         runInPlace: s.projects.runInPlace,
         // #8b: a GitHub App picked as the project's code host gives the run its own token; #77: a
         // GitLab or Bitbucket sign-in lends it the connected account's.
@@ -697,6 +703,7 @@ export async function dispatch(now = new Date()) {
           appId: s.connections.appId,
           kind: s.connections.kind,
           baseUrl: s.connections.baseUrl,
+          credentialSource: s.connections.credentialSource,
         },
         departmentId: s.agents.departmentId,
         agentCap: s.agents.maxConcurrentRuns,
@@ -707,19 +714,7 @@ export async function dispatch(now = new Date()) {
       .leftJoin(s.agents, eq(s.agents.id, s.runs.agentId))
       .leftJoin(s.tasks, eq(s.tasks.id, s.runs.taskId))
       .leftJoin(s.goals, eq(s.goals.id, s.tasks.goalId))
-      .leftJoin(
-        s.connections,
-        and(
-          eq(s.connections.id, s.projects.codeHostConnectionId),
-          or(
-            eq(s.connections.kind, 'github_app'),
-            and(
-              eq(s.connections.credentialSource, 'oauth'),
-              inArray(s.connections.kind, ['gitlab_token', 'bitbucket_token']),
-            ),
-          ),
-        ),
-      )
+      .leftJoin(s.connections, eq(s.connections.id, s.projects.codeHostConnectionId))
       // #158: nothing starts before the runner made the project's folder.
       .where(and(eq(s.runs.status, 'queued'), eq(s.projects.folderStatus, 'ready')))
       .orderBy(s.runs.createdAt)
@@ -751,6 +746,7 @@ export async function dispatch(now = new Date()) {
       path,
       runnerId,
       setupCommand,
+      fetchBase,
       runInPlace,
       codeHost,
       departmentId,
@@ -797,6 +793,10 @@ export async function dispatch(now = new Date()) {
         ...(setupCommand ? { setupCommand } : {}),
         ...(runInPlace ? { runInPlace } : {}),
         ...runCodeHost(codeHost),
+        // #7: any code host connection may read for the fetch, a plain access token too.
+        ...(fetchBase && !runInPlace
+          ? { fetchBase: { connection: codeHost?.name ? codeHost : null } }
+          : {}),
       };
       // shortcut: the launch command row holds the token until the run ends; it is refused after.
       const platform = mintPlatformToken();

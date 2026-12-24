@@ -118,6 +118,8 @@ export const projectMergeSchema = z
     codeHostConnectionId: z.guid().nullable(),
     // #158: false = a worktree per run, true = runs work in the project's own folder.
     runInPlace: z.boolean(),
+    // #7: fetch origin before a run's worktree is cut.
+    fetchBase: z.boolean(),
     // #28: an empty command clears it.
     setupCommand: z
       .string()
@@ -277,6 +279,8 @@ export interface RunInput extends Launch {
   platformToken?: string;
   // #158: the project's runs work in its own folder, without a worktree.
   runInPlace?: boolean;
+  // #7: fetch origin before the worktree is cut, as this connection or with the host's sign-in.
+  fetchBase?: { connection: CredentialCarrier | null } | null;
   // #28: the project's setup command, run in a new worktree before the provider starts.
   setupCommand?: string | null;
   // Earlier chat turns an OpenRouter conversation replays after the system message (#122).

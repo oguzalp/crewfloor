@@ -83,6 +83,7 @@ describe.skipIf(!mcpTestsEnabled)('project cloned from a Git address', () => {
       cloneUrl: `https://github.com/acme/app-${suffix}.git`,
       folderStatus: 'creating',
       runInPlace: false,
+      fetchBase: true,
     });
     const [command] = await commands(project.id);
     expect(command.payload).toMatchObject({

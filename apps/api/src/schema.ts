@@ -58,6 +58,8 @@ export const projects = pgTable('projects', {
   // #7: the repository address the runner cloned the folder from, without any secret.
   cloneUrl: text('clone_url'),
   cloneBranch: text('clone_branch'),
+  // #7: fetch origin before a run's worktree is cut.
+  fetchBase: boolean('fetch_base').notNull().default(false),
   // #158: runs work in the project's folder instead of a worktree each.
   runInPlace: boolean('run_in_place').notNull().default(false),
   createdAt: created(),

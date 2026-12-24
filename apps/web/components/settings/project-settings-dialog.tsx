@@ -5,6 +5,7 @@ import { SelectField } from '../ui/select-field';
 import { useWorkspace } from '../shell/workspace';
 import { ChecksWaitField } from './checks-wait-field';
 import { CodeHostField } from './code-host-field';
+import { WorktreeFields } from './worktree-fields';
 
 type Row = Record<string, any>;
 
@@ -77,21 +78,7 @@ export function ProjectSettingsDialog({
           <ChecksWaitField project={p} save={save} />
           <CodeHostField project={p} save={save} />
           <h3 className="text-sm font-semibold">Runs</h3>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="size-3.5 accent-accent"
-              aria-label={`Separate worktree per run for ${p.name}`}
-              checked={!p.runInPlace}
-              onChange={(e) => void save({ runInPlace: !e.target.checked }, 'Run setting saved')}
-            />
-            Separate worktree per run
-          </label>
-          <span className="text-xs text-muted-foreground">
-            On: each run of a Git project works on its own branch, which a pull request or you
-            merge. Off: runs work in the project folder, one at a time. A folder without Git always
-            works in place.
-          </span>
+          <WorktreeFields project={p} save={save} />
           <label className="field">
             Setup command
             <input
