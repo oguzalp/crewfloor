@@ -128,7 +128,7 @@ export function AuthCard({
           </p>
         )}
         <small className="flex items-center gap-1 text-faint">
-          <ShieldCheck size={14} /> Local application · Credentials stay on your Mac
+          <ShieldCheck size={14} /> Local application · Credentials stay on this computer
         </small>
       </form>
     </main>

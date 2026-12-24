@@ -14,7 +14,8 @@ async function runnerHeartbeat() {
   const [row] = await db.select().from(s.settings).where(eq(s.settings.key, 'runner'));
   return row?.value as { lastSeen?: string; backups?: BackupEntry[] } | undefined;
 }
-const offline = 'The host runner is offline; start it with pnpm start:local';
+const offline =
+  'The host runner is offline; start it with crewfloor start (in a clone: pnpm start:local)';
 
 // Hosted, the default runner's host is not where the database lives: backup would dump the wrong
 // one and restore would overwrite that machine's own install (#69).

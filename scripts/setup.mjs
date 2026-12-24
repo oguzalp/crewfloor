@@ -35,6 +35,7 @@ try {
   );
 }
 await fs.mkdir(path.join(root, '.local'), { recursive: true });
-console.log(
-  'Sign in to the provider CLIs (or set their host API keys), set PROJECT_ROOTS, then run pnpm start:local.',
-);
+if (process.env.CREWFLOOR_CLI !== '1')
+  console.log(
+    'Sign in to the provider CLIs (or set their host API keys), set PROJECT_ROOTS, then run pnpm start:local.',
+  );

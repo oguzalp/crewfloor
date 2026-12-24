@@ -1,10 +1,19 @@
 'use client';
+import { useEffect, useState } from 'react';
 import { AuthCard, Field } from './login';
 import { useWorkspace } from './workspace';
+
+/** `crewfloor start` (#165) opens `/#setup=<token>`; what follows `#` never reaches a server. */
+const tokenFromAddress = () =>
+  new URLSearchParams(window.location.hash.slice(1)).get('setup') ?? undefined;
 
 /** First run (#135): APP_TOKEN from .env proves this is the owner, then the account is created. */
 export function SetupForm() {
   const { act, request, setError } = useWorkspace();
+  const [token] = useState(tokenFromAddress);
+  useEffect(() => {
+    if (token) window.history.replaceState(null, '', window.location.pathname);
+  }, [token]);
   return (
     <AuthCard
       title="Create your account"
@@ -27,7 +36,8 @@ export function SetupForm() {
         name="appToken"
         type="password"
         autoComplete="off"
-        hint="APP_TOKEN from your local .env file; needed once."
+        defaultValue={token}
+        hint="crewfloor start shows it. In a clone it is APP_TOKEN in .env. Needed once."
       />
       <Field label="Username" name="username" autoComplete="username" minLength={3} />
       <Field
