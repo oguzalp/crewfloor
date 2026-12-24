@@ -11,6 +11,7 @@ import { db, type Tx } from './db.js';
 import * as s from './schema.js';
 import { NotFoundError } from './agents.js';
 import { config } from './config.js';
+import { revokeRemoved } from './mcp-apps.js';
 
 export const mcpRoutes = Router();
 export const id = (raw: string) => z.guid().parse(raw);
@@ -34,6 +35,17 @@ export function assertNotOwnMcp(url: string | null, port = config.port) {
     pathname.replace(/\/+$/, '').toLowerCase() === '/mcp'
   )
     throw new Error("Crewfloor's own /mcp endpoint cannot be an MCP server for its agents");
+}
+
+/** A server as people see it: an app's ciphertext stays out, only its key ids tell its state. */
+export function serverView({
+  clientSecret: _client,
+  sealedSecret: _sealed,
+  oauthGrant: _grant,
+  oauthScopes: _scopes,
+  ...row
+}: typeof s.mcpServers.$inferSelect) {
+  return row;
 }
 
 /** Registry servers, each with the active agents and departments granted to it. */
@@ -65,7 +77,7 @@ export async function listMcpServers() {
   const of = <T extends { serverId: string }>(rows: T[], serverId: string) =>
     rows.filter((x) => x.serverId === serverId).map(({ serverId: _, ...rest }) => rest);
   return servers.map((server) => ({
-    ...server,
+    ...serverView(server),
     access: { agents: of(agentGrants, server.id), departments: of(departmentGrants, server.id) },
   }));
 }
@@ -83,23 +95,24 @@ mcpRoutes.post('/mcp-servers', async (req, res) => {
   const input = mcpServerSchema.parse(req.body);
   assertNotOwnMcp(input.url);
   const [row] = await db.insert(s.mcpServers).values(input).returning();
-  res.status(201).json(row);
+  res.status(201).json(serverView(row));
 });
 // Merge then full parse: a migrated placeholder must be completed (and renamed if needed) on edit.
 mcpRoutes.patch('/mcp-servers/:id', async (req, res) => {
   const serverId = id(req.params.id);
   const current = await getServer(db, serverId);
-  const next = mcpServerSchema.parse({
-    ...current,
-    ...patchSchema(mcpServerFieldsSchema).parse(req.body),
-  });
+  const patch = patchSchema(mcpServerFieldsSchema).parse(req.body);
+  // #174: an app's address and sign-in belong together.
+  if (current.app && Object.keys(patch).some((key) => key !== 'name' && key !== 'enabled'))
+    throw new Error('Only the name of an app can be changed');
+  const next = mcpServerSchema.parse({ ...current, ...patch });
   assertNotOwnMcp(next.url);
   const [row] = await db
     .update(s.mcpServers)
     .set({ ...next, updatedAt: sql`now()` }) // same clock as the column default (#267)
     .where(eq(s.mcpServers.id, serverId))
     .returning();
-  res.json(row);
+  res.json(serverView(row));
 });
 // Refused while an active agent or a department holds a grant, as for connections; retired
 // agents are read-only, so their grants go with the server.
@@ -127,11 +140,9 @@ mcpRoutes.delete('/mcp-servers/:id', async (req, res) => {
       .where(
         and(eq(s.agentMcpGrants.serverId, serverId), inArray(s.agentMcpGrants.agentId, archived)),
       );
-    const [row] = await tx
-      .delete(s.mcpServers)
-      .where(eq(s.mcpServers.id, serverId))
-      .returning({ id: s.mcpServers.id });
+    const [row] = await tx.delete(s.mcpServers).where(eq(s.mcpServers.id, serverId)).returning();
     if (!row) throw new NotFoundError('MCP server not found');
+    await revokeRemoved(tx, row);
   });
   res.json({ ok: true });
 });

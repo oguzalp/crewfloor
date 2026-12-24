@@ -5,6 +5,7 @@ import { Link2, Loader2 } from 'lucide-react';
 import {
   codeHostSchema,
   OAUTH_PROVIDERS,
+  signInLabel,
   type OauthAttempt,
   type OauthProvider,
 } from '@crewfloor/shared';
@@ -13,6 +14,17 @@ import { OauthSetupDialog } from './oauth-setup-dialog';
 
 const POLL_MS = 1000;
 const wait = () => new Promise((r) => setTimeout(r, POLL_MS));
+
+/** Waits for the runner's sign-in address, then takes this tab to the provider. */
+export async function openSignIn(request: (path: string) => Promise<unknown>, attemptId: string) {
+  for (let i = 0; i < 30; i++) {
+    const attempt = (await request(`/oauth/attempts/${attemptId}`)) as OauthAttempt;
+    if (attempt.error) throw new Error(attempt.error);
+    if (attempt.authorizeUrl) return window.location.assign(attempt.authorizeUrl);
+    await wait();
+  }
+  throw new Error('The runner did not answer. Is it running?');
+}
 
 /**
  * #9: "Connect with …": the runner makes the sign-in address, then this tab goes there. Without the
@@ -32,13 +44,7 @@ export function OauthConnect({
   const { label } = OAUTH_PROVIDERS[provider];
   const connect = async () => {
     const { id } = (await request(`/oauth/${provider}/start`, { connectionId })) as { id: string };
-    for (let i = 0; i < 30; i++) {
-      const attempt = (await request(`/oauth/attempts/${id}`)) as OauthAttempt;
-      if (attempt.error) throw new Error(attempt.error);
-      if (attempt.authorizeUrl) return window.location.assign(attempt.authorizeUrl);
-      await wait();
-    }
-    throw new Error('The runner did not answer. Is it running?');
+    await openSignIn(request, id);
   };
   const signIn = () => {
     setBusy(true);
@@ -71,7 +77,7 @@ export function OauthConnect({
 
 /** After the provider sends the browser back: the sign-in's progress and its outcome. */
 export function OauthStatus() {
-  const { request } = useWorkspace();
+  const { snapshot, request, refresh } = useWorkspace();
   const id = useSearchParams().get('oauth');
   const [attempt, setAttempt] = useState<OauthAttempt | null>(null);
   useEffect(() => {
@@ -84,14 +90,14 @@ export function OauthStatus() {
         )) as OauthAttempt | null;
         if (stop) return;
         setAttempt(next);
-        if (next?.status !== 'exchanging') return;
+        if (next?.status !== 'exchanging') return void refresh();
         await wait();
       }
     })();
     return () => {
       stop = true;
     };
-  }, [id, request]);
+  }, [id, request, refresh]);
   if (id === 'expired')
     return (
       <p className="alert error mx-3" role="alert">
@@ -99,10 +105,13 @@ export function OauthStatus() {
       </p>
     );
   if (!id || !attempt) return null;
-  const { label } = OAUTH_PROVIDERS[attempt.provider];
-  const next = codeHostSchema.safeParse(attempt.provider).success
-    ? 'Pick it as a code host connection in Settings → Projects.'
-    : `Pick the connection in a ${label} task source.`;
+  const app = snapshot.mcpServers.find((x) => x.id === attempt.mcpServerId);
+  const label = app ? String(app.name) : signInLabel(attempt.provider);
+  const next = app
+    ? 'Choose who may use it under Access.'
+    : codeHostSchema.safeParse(attempt.provider).success
+      ? 'Pick it as a code host connection in Settings → Projects.'
+      : `Pick the connection in a ${label} task source.`;
   return (
     <p className={`alert mx-3${attempt.status === 'failed' ? ' error' : ''}`} role="status">
       {attempt.status === 'done'

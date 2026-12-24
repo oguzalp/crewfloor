@@ -6,6 +6,12 @@ Approved architecture: Docker web/API/worker/PostgreSQL plus a native Node host 
 
 Events and commands use durable IDs. Runtime status, observation freshness and task status are separate. Each Git run uses an isolated branch/worktree. Completed execution requests human task review.
 
+## Apps over MCP: list, Google and monday.com (#174, part A) — 2026-12-24
+
+- Automated: `tests/mcp-apps.test.ts` (read-only scopes unless changes are allowed, sealed tokens bound to their app, unticked permissions refused, revoke; relay: fixed address, wrong or ended run refused, tools outside the grant refused, streaming, one refresh during a run, no redirects, Check through the relay; Codex and Claude configuration without the token), `tests/mcp-apps-integration.test.ts` (sign-in to stored tokens, no ciphertext in answers, shared Google client, fixed address, refreshed tokens, revoke with the last app, launch payload), `tests/browser/mcp-apps.spec.ts`.
+- Google's three MCP addresses answered a `tools/list` without a sign-in, so the addresses and tool names are real.
+- Not yet done: a live sign-in with Google or monday.com, and an agent run that uses an app.
+
 ## Setup steps behind Connect with … — 2026-12-24
 
 - Automated: `tests/oauth-integration.test.ts` (the shown callback address is the one a sign-in sends), `tests/browser/settings-connections.spec.ts` (six buttons without any app, steps, Connect opens once the runner reports the app).

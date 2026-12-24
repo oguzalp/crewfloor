@@ -103,7 +103,9 @@ export function openCarrier(connection: CredentialCarrier, key?: RunnerKey) {
       return openSecret(connection.sealed, connection.keyId, opener);
     } catch (e: any) {
       throw new Error(
-        `Connection "${connection.name}" cannot be read: ${e.message}. Re-enter the key in Settings › Connections`,
+        connection.kind === 'mcp_app'
+          ? `The sign-in of "${connection.name}" cannot be read: ${e.message}. Connect it again on Apps (MCP)`
+          : `Connection "${connection.name}" cannot be read: ${e.message}. Re-enter the key in Settings › Connections`,
         { cause: e },
       );
     }
@@ -170,6 +172,8 @@ export function mcpServerEnvironment(servers: RunMcpServer[] = []): ResolvedMcpS
       Object.fromEntries(Object.entries(refs).map(([name, ref]) => [name, value(ref)]));
     const headers = resolve(server.headerRefs);
     if (server.bearerTokenRef) headers.Authorization = `Bearer ${value(server.bearerTokenRef)}`;
+    // #174: an app behind this runner's relay.
+    if (server.relayToken) headers.Authorization = `Bearer ${server.relayToken}`;
     return { ...server, env: resolve(server.envRefs), headers };
   });
 }

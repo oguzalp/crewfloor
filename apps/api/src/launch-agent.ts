@@ -11,6 +11,7 @@ import {
   type Launch,
   type Permissions,
   type Provider,
+  type McpAppId,
   type RunMcpServer,
   type RunPlugin,
 } from '@crewfloor/shared';
@@ -153,7 +154,9 @@ export async function resolveLaunch(
   const subagents =
     await tx`SELECT slug,description,instructions,model,tools FROM agent_subagents WHERE agent_id=${agent.id} ORDER BY sort,slug`;
   // Effective grants: agent ∪ department, enabled servers only; NULL tools (all) on either side wins.
-  const mcpGrants = await tx<RunMcpServer[]>`
+  const mcpRows = await tx<
+    (RunMcpServer & { app: McpAppId | null; sealed: string | null; keyId: string | null })[]
+  >`
     WITH g AS (
       SELECT server_id,tools FROM agent_mcp_grants WHERE agent_id=${agent.id}
       UNION ALL
@@ -161,14 +164,22 @@ export async function resolveLaunch(
     )
     SELECT m.name,m.transport,m.command,m.args,m.url,m.env_refs AS "envRefs",
       m.header_refs AS "headerRefs",m.bearer_token_ref AS "bearerTokenRef",
+      m.app,encode(m.sealed_secret,'base64') AS sealed,m.key_id AS "keyId",
       CASE WHEN bool_or(g.tools IS NULL) THEN NULL
         ELSE ARRAY(SELECT DISTINCT t FROM g g2, unnest(g2.tools) t WHERE g2.server_id=m.id ORDER BY t)
       END AS tools
     FROM g JOIN mcp_servers m ON m.id=g.server_id
     WHERE m.enabled
     GROUP BY m.id ORDER BY m.name`;
-  // Migrated placeholders have no command or URL yet: the run goes ahead without them.
-  const configured = (m: RunMcpServer) => (m.transport === 'http' ? !!m.url : !!m.command);
+  // Migrated placeholders have no command or URL yet, and an app (#174) may not be signed in: the
+  // run goes ahead without them.
+  const configured = (m: (typeof mcpRows)[number]) =>
+    m.app ? !!m.sealed : m.transport === 'http' ? !!m.url : !!m.command;
+  const mcpServers: RunMcpServer[] = mcpRows
+    .filter(configured)
+    .map(({ app, sealed, keyId, ...m }) =>
+      app ? { ...m, signIn: { app, sealed: sealed!, keyId } } : m,
+    );
   const [connection] = agent.connection_id
     ? await tx`SELECT name,kind,credential_ref,base_url,encode(sealed_secret,'base64') AS sealed,key_id
       FROM connections WHERE id=${agent.connection_id}`
@@ -207,7 +218,6 @@ export async function resolveLaunch(
   const permissions = (
     opts.readOnly ? { ...agent.permissions, write: 'deny' } : agent.permissions
   ) as Permissions;
-  const mcpServers = mcpGrants.filter(configured);
   // #26: Claude Code Bash rules; denied ones join the deny list, allowed ones skip the inbox.
   const rules = claude
     ? commandRuleTools(permissions, agent.command_rules as CommandRules)
@@ -237,7 +247,7 @@ export async function resolveLaunch(
         : null,
       subagents: [...subagents],
       mcpServers,
-      mcpUnconfigured: mcpGrants.filter((m) => !configured(m)).map((m) => m.name),
+      mcpUnconfigured: mcpRows.filter((m) => !configured(m)).map((m) => m.name),
       configHash: configHash({
         ...lean,
         provider,

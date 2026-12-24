@@ -1,16 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { eq } from 'drizzle-orm';
-import {
-  mcpCatalogSchema,
-  mcpHealthResultSchema,
-  mcpServerSchema,
-  redact,
-} from '@crewfloor/shared';
+import { mcpCatalogSchema, mcpHealthResultSchema, redact } from '@crewfloor/shared';
 import { db } from './db.js';
 import * as s from './schema.js';
 import { NotFoundError } from './agents.js';
-import { assertNotOwnMcp, getServer, id } from './mcp-routes.js';
+import { queueCheck } from './mcp-apps.js';
+import { assertNotOwnMcp, getServer, id, serverView } from './mcp-routes.js';
 
 /** Host-side MCP work: discovery and import, health checks, and the runner's reports. */
 export const mcpHostRoutes = Router();
@@ -47,17 +43,14 @@ mcpHostRoutes.post('/mcp-servers/import', async (req, res) => {
       .insert(s.mcpServers)
       .values({ ...entry.server, source: entry.source })
       .returning();
-    res.status(201).json(row);
+    res.status(201).json(serverView(row));
   } catch (e: any) {
     if ((e.cause?.code ?? e.code) !== '23505') throw e;
     res.status(409).json({ error: 'A server with this name exists' });
   }
 });
 mcpHostRoutes.post('/mcp-servers/:id/check', async (req, res) => {
-  const serverId = id(req.params.id);
-  // A migrated placeholder has nothing to run: the parse names what is missing.
-  const server = mcpServerSchema.parse(await getServer(db, serverId));
-  await db.insert(s.commands).values({ type: 'check-mcp', payload: { id: serverId, server } });
+  await queueCheck(db, await getServer(db, id(req.params.id)));
   res.status(202).json({ ok: true });
 });
 mcpHostRoutes.post('/runner/mcp-catalog', async (req, res) => {

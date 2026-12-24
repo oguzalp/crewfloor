@@ -34,7 +34,7 @@ export const sections: Section[] = [
   { href: '/workflows', label: 'Workflows', icon: Workflow, group: 'Team' },
   { href: '/calendar', label: 'Calendar', icon: Calendar, group: 'Team' },
   { href: '/skills', label: 'Skills & Plugins', icon: Library, group: 'Capabilities' },
-  { href: '/mcp', label: 'MCP', icon: Plug, group: 'Capabilities' },
+  { href: '/mcp', label: 'Apps (MCP)', icon: Plug, group: 'Capabilities' },
   { href: '/budget', label: 'Budget', icon: Wallet, group: 'Admin' },
   { href: '/sessions', label: 'External sessions', icon: Terminal, group: 'Admin' },
   { href: '/settings', label: 'Settings', icon: Settings2, group: 'Admin' },

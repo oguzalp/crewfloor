@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { hostVariable, toolList } from './agents';
+import { mcpSignInSchema } from './mcp-apps';
 
 // No `__`: the SDK gate splits tool names on the `mcp__<server>__` prefix.
 const serverName = z
@@ -77,7 +78,11 @@ export const mcpCatalogSchema = z.object({
 export type McpCatalog = z.infer<typeof mcpCatalogSchema>;
 
 /** The `check-mcp` runner command: the registry entry, refs only. */
-export const mcpCheckCommandSchema = z.object({ id: z.guid(), server: mcpServerSchema });
+export const mcpCheckCommandSchema = z.object({
+  id: z.guid(),
+  server: mcpServerSchema,
+  signIn: mcpSignInSchema.optional(),
+});
 export const mcpHealthResultSchema = z.object({
   health: z.enum(['ok', 'error']),
   tools: z.array(z.string().max(200)).max(1000).nullable(),

@@ -11,6 +11,7 @@ import type {
   ToolSearchMode,
 } from './agents';
 import type { McpServerInput } from './mcp';
+import type { McpSignIn } from './mcp-apps';
 import type { RunPlugin } from './plugins';
 import type { HistoryMessage } from './conversations';
 import type { CredentialCarrier } from './sealed';
@@ -22,6 +23,7 @@ export * from './budgets';
 export * from './concurrency';
 export * from './kill-switch';
 export * from './mcp';
+export * from './mcp-apps';
 export * from './plugins';
 export * from './permissions';
 export * from './usage';
@@ -310,7 +312,12 @@ export interface RunInput extends Launch {
 export type RunMcpServer = Pick<
   McpServerInput,
   'name' | 'transport' | 'command' | 'args' | 'url' | 'envRefs' | 'headerRefs' | 'bearerTokenRef'
-> & { tools: string[] | null };
+> & {
+  tools: string[] | null;
+  // #174: an app's sealed sign-in. The runner swaps it for its relay's address and `relayToken`.
+  signIn?: McpSignIn;
+  relayToken?: string;
+};
 export interface AdapterContext {
   emit: (type: AgentEvent['type'], data: Record<string, unknown>) => Promise<void>;
   approve: (request: Record<string, unknown>) => Promise<boolean>;

@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import {
   gitlabBase,
-  OAUTH_PROVIDERS,
   oauthClientVars,
-  type OauthProvider,
+  oauthProviderSchema,
+  signInLabel,
+  type SignInProvider,
 } from '@crewfloor/shared';
 import { parseReply, safeJson, send } from './tracker-http.js';
 
@@ -16,12 +17,18 @@ export type TokenReply = {
   /** Whose sign-in it is, when the token reply says so. */
   account: string | null;
 };
+export type OauthClient = { id: string; secret: string };
 export type OauthAdapter = {
   /** False = the provider documents no PKCE; the client secret and `state` protect the code. */
   pkce: boolean;
   /** Scopes and provider extras of the authorize URL. */
   authorizeParams: Record<string, string>;
-  token: (params: Record<string, string>, request: typeof fetch) => Promise<TokenReply>;
+  /** `client`: an MCP app's own OAuth client (#174); the others have theirs in `.env`. */
+  token: (
+    params: Record<string, string>,
+    request: typeof fetch,
+    client?: OauthClient,
+  ) => Promise<TokenReply>;
   /** What the tracker adapter puts where a pasted key goes. */
   secret: (accessToken: string) => string;
   account: (reply: TokenReply, request: typeof fetch) => Promise<string | null>;
@@ -32,15 +39,17 @@ export type OauthAdapter = {
 };
 
 /** Your own OAuth app, from the runner's `.env`; null = not set up on this host. */
-export function clientOf(provider: OauthProvider) {
-  const vars = oauthClientVars(provider);
+export function clientOf(provider: SignInProvider): OauthClient | null {
+  const own = oauthProviderSchema.safeParse(provider);
+  if (!own.success) return null;
+  const vars = oauthClientVars(own.data);
   const id = process.env[vars.id];
   const secret = process.env[vars.secret];
   return id && secret ? { id, secret } : null;
 }
 
 /** #77: the GitLab instance your OAuth app is on (`GITLAB_OAUTH_BASE_URL`); null for the others. */
-export function oauthBase(provider: OauthProvider) {
+export function oauthBase(provider: SignInProvider) {
   if (provider !== 'gitlab') return null;
   const base = gitlabBase(process.env.GITLAB_OAUTH_BASE_URL);
   if (!base)
@@ -62,15 +71,20 @@ const tokenSchema = z.object({
  * or with `basic` in the Authorization header. Errors never hold a token or the client secret.
  */
 export async function post(
-  provider: OauthProvider,
+  provider: SignInProvider,
   url: string,
   params: Record<string, string>,
   what: string,
   request: typeof fetch,
-  how: { json?: boolean; basic?: boolean; headers?: Record<string, string> } = {},
+  how: {
+    json?: boolean;
+    basic?: boolean;
+    headers?: Record<string, string>;
+    client?: OauthClient;
+  } = {},
 ) {
-  const { label } = OAUTH_PROVIDERS[provider];
-  const client = clientOf(provider);
+  const label = signInLabel(provider);
+  const client = how.client ?? clientOf(provider);
   if (!client) throw new Error(`No ${label} OAuth app on this host`);
   const auth = Buffer.from(`${client.id}:${client.secret}`).toString('base64');
   const body = how.basic
@@ -107,11 +121,11 @@ export async function post(
 
 /** The fields every provider's token reply shares. */
 export function tokenReply(
-  provider: OauthProvider,
+  provider: SignInProvider,
   json: unknown,
   account: string | null = null,
 ): TokenReply {
-  const reply = parseReply(OAUTH_PROVIDERS[provider].label, tokenSchema, json, 'token');
+  const reply = parseReply(signInLabel(provider), tokenSchema, json, 'token');
   return {
     accessToken: reply.access_token,
     refreshToken: reply.refresh_token ?? null,

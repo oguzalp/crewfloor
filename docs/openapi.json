@@ -11379,6 +11379,242 @@
         }
       }
     },
+    "/mcp-servers/apps": {
+      "post": {
+        "tags": [
+          "MCP servers and plugins"
+        ],
+        "summary": "Add an app from the list, with values sealed to the runner key (#174)",
+        "operationId": "postMcpServersApps",
+        "x-required-role": "admin",
+        "x-token-scope": "never",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "app": {
+                    "type": "string",
+                    "enum": [
+                      "gmail",
+                      "google-drive",
+                      "google-calendar",
+                      "monday"
+                    ]
+                  },
+                  "client": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "sealed": {
+                            "type": "string",
+                            "maxLength": 20000,
+                            "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+                          },
+                          "keyId": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{16}$"
+                          }
+                        },
+                        "required": [
+                          "sealed",
+                          "keyId"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "token": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "sealed": {
+                            "type": "string",
+                            "maxLength": 20000,
+                            "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+                          },
+                          "keyId": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{16}$"
+                          }
+                        },
+                        "required": [
+                          "sealed",
+                          "keyId"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "app"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/mcp-servers/{id}/credential": {
+      "put": {
+        "tags": [
+          "MCP servers and plugins"
+        ],
+        "summary": "Replace an app's OAuth client or token, sealed to the runner key",
+        "operationId": "putMcpServersIdCredential",
+        "x-required-role": "admin",
+        "x-token-scope": "never",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sealed": {
+                    "type": "string",
+                    "maxLength": 20000,
+                    "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+                  },
+                  "keyId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{16}$"
+                  }
+                },
+                "required": [
+                  "sealed",
+                  "keyId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/mcp-servers/{id}/sign-in": {
+      "post": {
+        "tags": [
+          "MCP servers and plugins"
+        ],
+        "summary": "Start an app's OAuth sign-in; poll GET /oauth/attempts/{id} for its address",
+        "operationId": "postMcpServersIdSignIn",
+        "x-required-role": "admin",
+        "x-token-scope": "never",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "allowChanges": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/mcp-servers/{id}": {
       "patch": {
         "tags": [

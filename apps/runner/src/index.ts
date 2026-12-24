@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { assertSecureApiUrl, connectionStatus, root, runnerConfig } from './config.js';
 import { runnerKey } from './runner-key.js';
 import { startRunCodeHost } from './run-code-host.js';
+import { checkMcpApp, openMcpApps } from './mcp-relay.js';
 import { startRunGithub, type RunGithub } from './run-github.js';
 import { ApiError, flushOutbox } from './outbox.js';
 import { backup, listBackups, recordMaintenance, restore } from './maintenance.js';
@@ -232,6 +233,7 @@ async function execute(command: any) {
       const controller = runs.start(input.id);
       let workspace: Awaited<ReturnType<typeof prepareWorkspace>> | undefined;
       let codeHost: RunGithub | undefined;
+      let apps: Awaited<ReturnType<typeof openMcpApps>> | undefined;
       try {
         if (controller.signal.aborted) throw new Error('Cancelled before execution');
         // The OpenRouter loop has no file system or shell: no worktree, folder lock or diff.
@@ -338,6 +340,8 @@ async function execute(command: any) {
               : usesClaudeSdk(input)
                 ? claudeSdkAdapter
                 : claudeAdapter;
+        // #174: the agent reaches its apps through this runner, which alone holds their tokens.
+        apps = input.mcpServers && (await openMcpApps(input.mcpServers));
         const stoppedByDenials = () => denials.stopped && !controller.signal.aborted;
         try {
           await adapter.run(
@@ -345,6 +349,7 @@ async function execute(command: any) {
               ...input,
               path: workspace?.cwd ?? input.path,
               plugins: plugins.usable,
+              ...(apps ? { mcpServers: apps.servers } : {}),
               ...(codeHost ? { runEnv: codeHost.env } : {}),
             },
             context,
@@ -383,6 +388,7 @@ async function execute(command: any) {
           ...(limit ? { reason: 'provider_limit', resetsAt: limit.resetsAt } : {}),
         });
       } finally {
+        apps?.close();
         await codeHost?.close().catch(() => undefined);
         await workspace?.release();
         runs.finish(input.id);
@@ -405,8 +411,9 @@ async function execute(command: any) {
       await api('mcp-catalog', await discoverMcp(cfg.roots));
     else if (command.type === 'discover-plugins') await api('plugins', await pluginReport());
     else if (command.type === 'check-mcp') {
-      const { id, server } = mcpCheckCommandSchema.parse(command.payload);
-      await api(`mcp-servers/${id}/health`, await checkMcp(server));
+      const { id, server, signIn } = mcpCheckCommandSchema.parse(command.payload);
+      const result = signIn ? await checkMcpApp(server, signIn) : await checkMcp(server);
+      await api(`mcp-servers/${id}/health`, result);
     } else if (command.type === 'tracker.discover') {
       await api(`tracker-queries/${command.id}`, await runTrackerQuery(command.payload));
     } else if (command.type === 'connection.test') {

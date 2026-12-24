@@ -1,57 +1,11 @@
 'use client';
-import { type ReactNode, useEffect, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
-import {
-  OAUTH_PROVIDERS,
-  oauthClientVars,
-  type OauthProvider,
-  type OauthSetup,
-} from '@crewfloor/shared';
+import { OAUTH_PROVIDERS, oauthClientVars, type OauthProvider } from '@crewfloor/shared';
 import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
-import { useWorkspace } from '../shell/workspace';
-import { CopyButton } from './api-token-dialog';
 import { connectionKinds } from './connection-kinds';
 import { OAUTH_STEPS } from './oauth-steps';
-
-function Step({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <li>
-      <div className="flex flex-col gap-2">
-        <strong className="text-sm">{title}</strong>
-        {children}
-      </div>
-    </li>
-  );
-}
-
-function Copyable({ text, label }: { text: string; label: string }) {
-  return (
-    <div className="flex items-start gap-2">
-      <pre className="min-w-0 flex-1 whitespace-pre-wrap break-all rounded border border-line bg-panel-2 p-2">
-        {text}
-      </pre>
-      <CopyButton text={text} label={label} />
-    </div>
-  );
-}
-
-/** The callback address comes from the API, which sends the same one with every sign-in. */
-function useCallbackAddress(provider: OauthProvider) {
-  const { request } = useWorkspace();
-  const [setup, setSetup] = useState<{ redirectUri?: string; error?: string }>({});
-  useEffect(() => {
-    let stop = false;
-    request(`/oauth/${provider}/setup`).then(
-      (value) => !stop && setSetup(value as OauthSetup),
-      (e: Error) => !stop && setSetup({ error: e.message }),
-    );
-    return () => {
-      stop = true;
-    };
-  }, [provider, request]);
-  return setup;
-}
+import { CallbackAddress, Copyable, Step, useCallbackAddress } from './setup-steps';
 
 /** How to set up a provider's OAuth app, for a runner that has none in its `.env` yet. */
 export function OauthSetupDialog({
@@ -92,14 +46,7 @@ export function OauthSetupDialog({
               <ExternalLink size={14} /> {steps.page.name}
             </a>
             <p className="text-sm">{steps.create}</p>
-            <span className="text-sm">Callback address (redirect URL):</span>
-            {error ? (
-              <p className="alert error" role="alert">
-                {error}
-              </p>
-            ) : (
-              <Copyable text={redirectUri ?? '…'} label="Copy callback address" />
-            )}
+            <CallbackAddress redirectUri={redirectUri} error={error} />
             {steps.wantsHttps && redirectUri?.startsWith('http:') && (
               <p className="subtle">
                 {label} may refuse an address that starts with <code>http://</code>. If it does, use{' '}

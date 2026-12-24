@@ -1,4 +1,4 @@
-import type { McpServerInput } from '@crewfloor/shared';
+import { MCP_APPS, mcpAppProvider, type McpAppId, type McpServerInput } from '@crewfloor/shared';
 
 type Grant = { name: string; tools: string[] | null };
 /** A row of `GET /state` → `mcpServers`. */
@@ -7,6 +7,13 @@ export type McpServerRow = Omit<McpServerInput, 'command' | 'url'> & {
   command: string | null;
   url: string | null;
   source: string;
+  // #174: an app from the list. `clientKeyId` and `keyId` name the runner key its values are sealed
+  // to; null = none stored.
+  app: McpAppId | null;
+  clientKeyId: string | null;
+  keyId: string | null;
+  accountLabel: string | null;
+  allowChanges: boolean;
   health: 'unknown' | 'ok' | 'error';
   tools: string[] | null;
   checkedAt: string | null;
@@ -36,6 +43,27 @@ const host = (url: string) => {
   }
 };
 
+/**
+ * Whether an app can be used: `connect` = not signed in yet, `rekey` = the runner has another key
+ * now, so what was sealed to the old one is lost.
+ */
+export function appState(s: Pick<McpServerRow, 'app' | 'keyId'>, runnerKeyId: string | undefined) {
+  if (!s.app) return 'ready';
+  if (!s.keyId) return 'connect';
+  return runnerKeyId && s.keyId !== runnerKeyId ? 'rekey' : 'ready';
+}
+
+/** `Gmail · me@example.com · read only`. */
+export function appSummary(
+  s: Pick<McpServerRow, 'app' | 'keyId' | 'accountLabel' | 'allowChanges'>,
+) {
+  const app = s.app!;
+  const access = !mcpAppProvider(app)
+    ? 'signed in with a token'
+    : s.keyId && (s.allowChanges ? 'can make changes' : 'read only');
+  return [MCP_APPS[app].label, s.accountLabel, access].filter(Boolean).join(' · ');
+}
+
 /** `stdio · npx` or `HTTP · api.example.com`, plus which auth refs are set. */
 export function transportSummary(
   s: Pick<McpServerRow, 'transport' | 'url' | 'command' | 'bearerTokenRef' | 'headerRefs'>,
@@ -47,7 +75,7 @@ export function transportSummary(
   return parts.filter(Boolean).join(' · ');
 }
 
-/** Departments first, then agents, as DESIGN "MCP connections" lists them. */
+/** Departments first, then agents, as DESIGN "Apps (MCP)" lists them. */
 export function accessSummary(access: McpServerRow['access']) {
   const names = [...access.departments, ...access.agents].map((x) => x.name);
   return names.length ? names.join(', ') : 'No access yet';

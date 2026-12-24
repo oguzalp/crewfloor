@@ -37,8 +37,11 @@ import {
   localCaptureSchema,
   loginSchema,
   mcpAccessSchema,
+  mcpAppCreateSchema,
+  mcpAppCredentialSchema,
   mcpServerFieldsSchema,
   mcpServerSchema,
+  mcpSignInRequestSchema,
   memberRoleSchema,
   patchSchema,
   permissionDefaultsSchema,
@@ -500,6 +503,19 @@ const sections: Section[] = [
     ops: {
       'GET /mcp-servers': { summary: 'List MCP servers' },
       'POST /mcp-servers': { summary: 'Add an MCP server', body: mcpServerSchema },
+      'POST /mcp-servers/apps': {
+        summary: 'Add an app from the list, with values sealed to the runner key (#174)',
+        body: mcpAppCreateSchema,
+      },
+      'PUT /mcp-servers/{id}/credential': {
+        summary: "Replace an app's OAuth client or token, sealed to the runner key",
+        body: mcpAppCredentialSchema,
+      },
+      'POST /mcp-servers/{id}/sign-in': {
+        summary: "Start an app's OAuth sign-in; poll GET /oauth/attempts/{id} for its address",
+        body: mcpSignInRequestSchema,
+        queued: true,
+      },
       'PATCH /mcp-servers/{id}': {
         summary: 'Update an MCP server',
         body: patchSchema(mcpServerFieldsSchema),
