@@ -6,6 +6,9 @@
 # Options (after `bash -s --`): --version 1.2.0, --no-start.
 # It needs Docker and Git, never uses sudo, and writes only to ~/.crewfloor, ~/.local/bin/crewfloor
 # and (for new projects) ~/Projects.
+#
+# ASCII only: the Bash 3.2 of macOS reads the first byte of a character such as an ellipsis as part of
+# the variable name before it.
 set -euo pipefail
 
 NODE_VERSION=22.24.0 # Used only when this computer has no suitable Node.
@@ -66,7 +69,7 @@ download_node() {
     Linux-x86_64) platform=linux-x64 sha=041b90ba23e6cdf953295aa9eb437e4eba1e161eb492d52b63c1860ae428a463 ;;
     *) fail "there is no Node download for this processor. Install Node 22.12 or newer and run this again." ;;
   esac
-  say "Downloading Node $NODE_VERSION for Crewfloor…"
+  say "Downloading Node $NODE_VERSION for Crewfloor..."
   name="node-v$NODE_VERSION-$platform"
   tmp="$(mktemp -d "$HOME_DIR/node.XXXXXX")"
   CLEANUP="$tmp"
@@ -88,7 +91,7 @@ newest_release() {
 # Cloned aside and renamed, so a stopped download never looks like an install.
 download_app() {
   local tmp
-  say "Downloading Crewfloor $VERSION…"
+  say "Downloading Crewfloor $VERSION..."
   tmp="$(mktemp -d "$HOME_DIR/app.XXXXXX")"
   CLEANUP="$tmp"
   git -c advice.detachedHead=false clone --quiet --depth 1 --branch "v$VERSION" "$REPO" "$tmp/app" || fail "release $VERSION could not be downloaded."

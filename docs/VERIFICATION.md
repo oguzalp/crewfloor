@@ -6,6 +6,12 @@ Approved architecture: Docker web/API/worker/PostgreSQL plus a native Node host 
 
 Events and commands use durable IDs. Runtime status, observation freshness and task status are separate. Each Git run uses an isolated branch/worktree. Completed execution requests human task review.
 
+## Installer on the Bash of macOS (#165) — 2026-12-24
+
+- Found by Oguz on a Mac: `VERSION?: unbound variable`, because Bash 3.2 there counted the first byte of an ellipsis as part of the variable name. Reproduced on Linux with a Latin-1 locale; the script is plain ASCII now and `tests/crewfloor-cli.test.ts` keeps it so.
+- By hand on Linux x64: a whole install and a second run under Bash 3.2.57, and an install under the Latin-1 locale that showed the error.
+- Not yet done: a whole install on macOS.
+
 ## Ready-made images for an install (#165, part 2) — 2026-12-24
 
 - Automated: `tests/crewfloor-cli.test.ts` (pulled once per release and again after an update or a prune, build when one image is missing, a clone always builds).

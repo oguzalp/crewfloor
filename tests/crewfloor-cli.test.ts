@@ -256,6 +256,10 @@ describe('install.sh', () => {
     expect(sh('--version', 'v1.2.0-beta.1').stderr).toContain('is not a release version');
     await expect(fs.stat(path.join(home, 'none'))).rejects.toThrow('ENOENT');
   });
+  it('is plain ASCII, or the Bash of macOS stops at "$VERSION…"', async () => {
+    const text = await fs.readFile(path.join(repo, 'scripts/install.sh'), 'utf8');
+    expect(text.match(/[^\t\n\x20-\x7e]+/g)).toBeNull();
+  });
   it('runs nothing when the download stops halfway', async () => {
     const text = await fs.readFile(path.join(repo, 'scripts/install.sh'), 'utf8');
     expect(text.trimEnd().split('\n').at(-1)).toBe('main "$@"');
