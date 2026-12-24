@@ -51,38 +51,24 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Quick start (your own machine)
 
-Crewfloor runs the control plane in Docker and the runner natively on your machine. It is developed and tested on macOS. Linux should work the same way.
-
-**Requirements:**
-
-- [Docker](https://docs.docker.com/get-docker/) (Docker Desktop on macOS), running.
-- Node.js 22.12 or newer.
-- pnpm 11.10 (`corepack enable` installs it).
-- Git.
-- At least one way to run agents:
-  - an Anthropic API key, or
-  - the [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI signed in with your own account, or
-  - the [Codex](https://github.com/openai/codex) CLI, or
-  - an OpenRouter key.
+You need [Docker](https://docs.docker.com/get-docker/), running, and Git. Then:
 
 ```sh
-git clone https://github.com/oguzalp/crewfloor && cd crewfloor
-pnpm install
-pnpm setup          # creates .env with fresh APP_TOKEN, RUNNER_TOKEN and CREWFLOOR_SECRET_KEY
-pnpm start:local    # starts PostgreSQL, API, worker and web in Docker, plus the host runner
+curl -fsSL https://oguzalp.github.io/crewfloor/install.sh | bash
 ```
 
-`.env` is a hidden file (its name starts with a dot): list it with `ls -la`, or press **Cmd+Shift+.** in the macOS Finder. It exists only after `pnpm setup`.
+It installs the newest release in `~/.crewfloor`, starts it and opens your browser with the one-time setup token filled in. It never uses `sudo`. When your computer has no Node.js 22.12 or newer, it downloads a private copy for itself. Running it again updates or repairs the install, and your data stays. It works on macOS and Linux, and on Windows inside [WSL2](https://learn.microsoft.com/windows/wsl/install); it is used most on macOS.
 
-**A second clone on the same machine** (for example to try a new version) uses the same Docker project, ports and database volume as the first. Stop the first one with `pnpm stop:local`, and to keep its data apart, add a volume name to the second clone's `.env` before its first start:
+To run agents, you also need at least one of these:
 
-```sh
-echo 'DB_VOLUME=crewfloor-test_postgres-data' >> .env
-```
+- an Anthropic API key, or
+- the [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI signed in with your own account, or
+- the [Codex](https://github.com/openai/codex) CLI, or
+- an OpenRouter key.
 
 Open **http://127.0.0.1:4311**. Then:
 
-1. **Create your account.** The setup screen asks once for `APP_TOKEN` from `.env`, then a username and a password. That account is the owner.
+1. **Create your account.** The setup screen asks once for the setup token, which `crewfloor start` prints until an account exists, then a username and a password. That account is the owner.
 2. **Check the runner.** In **Settings → Runtimes**, confirm the runner is online and see which runtimes it found.
 3. **Add a connection.** In **Settings → Connections**, add an API key (pasted, or the name of a variable in `.env`) or choose your local Claude Code / Codex sign-in.
 4. **Add a project.** Start a new one from a name, or connect a folder under `PROJECT_ROOTS` (default `~/Projects`).
@@ -94,12 +80,41 @@ The [user guide](docs/USER_GUIDE.md) covers every screen step by step.
 ### Everyday commands
 
 ```sh
-pnpm start:local    # start (or restart after an update); data is kept
+crewfloor start       # start Crewfloor, for example after your computer restarted
+crewfloor stop        # stop it; your data is kept
+crewfloor status      # what is running
+crewfloor open        # open the app in your browser
+crewfloor logs        # follow the logs (or one: runner, api, worker, web)
+crewfloor update      # back up, then move to the newest release
+crewfloor backup      # back up the database
+crewfloor doctor      # check Docker, the services, the runner and your agents
+crewfloor reset-password <username>   # set a new password
+crewfloor config      # where the settings file is
+crewfloor uninstall   # remove Crewfloor and keep your data (--delete-data removes both)
+```
+
+`crewfloor help` lists the rest. [Operations](docs/OPERATIONS.md#the-crewfloor-command) has the details.
+
+### From a clone
+
+To change Crewfloor's code, or to run it without the installer, you also need Node.js 22.12 or newer and pnpm 11.10 (`corepack enable` installs it):
+
+```sh
+git clone https://github.com/oguzalp/crewfloor && cd crewfloor
+pnpm install
+pnpm setup          # creates .env with fresh APP_TOKEN, RUNNER_TOKEN and CREWFLOOR_SECRET_KEY
+pnpm start:local    # builds and starts everything; run it again after an update
 pnpm stop:local     # stop the runner and services; data is kept
-pnpm doctor         # check Docker, API, runner and CLIs
 pnpm runner         # run the host runner in the foreground (after changing .env)
-pnpm backup         # back up the database to backups/
 pnpm seed:demo      # add a small demo team to an empty install
+```
+
+`pnpm doctor`, `pnpm backup` and `pnpm restore` do what the `crewfloor` commands of that name do. The setup token is `APP_TOKEN` in `.env`. `.env` is a hidden file (its name starts with a dot): list it with `ls -la`, or press **Cmd+Shift+.** in the macOS Finder.
+
+**Two copies on one machine** (an install and a clone, or two clones) share the same Docker project, ports and database volume. Stop the first one before you start the other, and to keep their data apart, add a volume name to the second one's `.env` before its first start:
+
+```sh
+echo 'DB_VOLUME=crewfloor-test_postgres-data' >> .env
 ```
 
 Logs: `.local/runner.log` for the runner, and `docker compose logs api worker web` for the services.
@@ -122,7 +137,7 @@ The full guide, covering TLS, backups, upgrades, rollback and releasing images, 
 
 ## Configuration
 
-`pnpm setup` writes `.env` from [`.env.example`](.env.example). The settings you are most likely to change:
+The installer (or `pnpm setup` in a clone) writes `.env` from [`.env.example`](.env.example); `crewfloor config` shows where it is. The settings you are most likely to change:
 
 | Setting                                                                                      | What it does                                                                                                      |
 | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -135,7 +150,7 @@ The full guide, covering TLS, backups, upgrades, rollback and releasing images, 
 | `CLAUDE_BIN`, `CODEX_BIN`                                                                    | CLI executables. Defaults are `claude` and `codex`. An absolute path also works.                                  |
 | `DATABASE_URL`, `API_URL`, `WEB_ORIGIN`                                                      | Where the services live. The defaults fit the local setup.                                                        |
 
-After changing `.env`, restart with `pnpm stop:local && pnpm start:local`. Wait for active runs to finish first.
+After changing `.env`, run `crewfloor restart` (in a clone: `pnpm stop:local && pnpm start:local`). Wait for active runs to finish first.
 
 Back up `.env` and the runner key (`~/.crewfloor/runner-key`) safely. Keys pasted in Settings are sealed to that key and cannot be opened without it. Backups, restore and recovery after a crash are covered in [docs/OPERATIONS.md](docs/OPERATIONS.md).
 

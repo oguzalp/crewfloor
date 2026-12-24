@@ -43,7 +43,9 @@ This guide describes the interface implemented as of September 14, 2026. The app
 
 ### First-time setup
 
-You need Docker Desktop running, Node.js 22.12 or newer, pnpm 11.10, Git, and the provider CLI configured on your Mac. Codex and Claude managed runs use the installed CLIs and can use their existing CLI login or host API-key configuration.
+The quickest way is the installer in the [README](../README.md#quick-start-your-own-machine). It needs only Docker and Git, opens the setup screen with the token filled in, and gives you the `crewfloor` command: skip to [the first sign-in](#first-sign-in). Where this guide names a `pnpm` command, an install has its own: `crewfloor start` for `pnpm start:local`, `crewfloor stop` for `pnpm stop:local`, `crewfloor restart` after changing `.env`, and `crewfloor config` shows where `.env` is.
+
+To run from a clone instead, you need Docker Desktop running, Node.js 22.12 or newer, pnpm 11.10, Git, and the provider CLI configured on your Mac. Codex and Claude managed runs use the installed CLIs and can use their existing CLI login or host API-key configuration.
 
 Run these commands in the Crewfloor application folder:
 
@@ -71,7 +73,9 @@ Start the application:
 pnpm start:local
 ```
 
-Open [http://127.0.0.1:4311](http://127.0.0.1:4311). The first time, the setup screen asks for `APP_TOKEN` from `.env`, a username and a password of at least 12 characters; after that you sign in with your username and password. An installation upgraded from a version that signed in with `APP_TOKEN` shows the setup screen once; your data stays as it was. Sessions end after 7 days without use and at the latest after 30 days. In **Settings → Account** you change your password and sign out other browsers; **Sign out** is in the top bar. The **host runner** is the background process that accesses your project folders and runs the providers. Look for **Host runner connected** on the radio icon at the bottom of the left rail (hover it).
+### First sign-in
+
+Open [http://127.0.0.1:4311](http://127.0.0.1:4311). The first time, the setup screen asks for the setup token (`crewfloor start` prints it and opens the page with it filled in; in a clone it is `APP_TOKEN` in `.env`), a username and a password of at least 12 characters; after that you sign in with your username and password. An installation upgraded from a version that signed in with `APP_TOKEN` shows the setup screen once; your data stays as it was. Sessions end after 7 days without use and at the latest after 30 days. In **Settings → Account** you change your password and sign out other browsers; **Sign out** is in the top bar. The **host runner** is the background process that accesses your project folders and runs the providers. Look for **Host runner connected** on the radio icon at the bottom of the left rail (hover it).
 
 In **Settings → Runtimes**, check that the runner is online and which runtimes it found: Claude Code CLI and Codex CLI (installed and tested versions), the pinned Claude Agent SDK version, OpenCode for ACP agents (optional: when it is missing, the row shows the install command), and the project roots the runner accepts. Codex and Claude Code sign-in is checked when a run starts; a ready indicator alone does not verify login.
 
@@ -1084,13 +1088,13 @@ Runs older than the event retention period do not count for `unused-mcp-server`,
 
 ## Reset a forgotten password
 
-There is no reset by email or from the login screen. On the computer that runs Crewfloor, from the application folder:
+There is no reset by email or from the login screen. On the computer that runs Crewfloor, with the app running:
 
 ```sh
-pnpm auth:reset-password <username>
+crewfloor reset-password <username>
 ```
 
-It reads `DATABASE_URL` from `.env`, asks for the new password twice without showing it, and signs out every browser of that account. Then sign in with the new password.
+In a clone, run `pnpm auth:reset-password <username>` from its folder; it reads `DATABASE_URL` from `.env`. Both ask for the new password twice without showing it, and sign out every browser of that account. Then sign in with the new password.
 
 ## Troubleshooting
 

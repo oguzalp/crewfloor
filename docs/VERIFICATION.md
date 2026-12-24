@@ -6,6 +6,12 @@ Approved architecture: Docker web/API/worker/PostgreSQL plus a native Node host 
 
 Events and commands use durable IDs. Runtime status, observation freshness and task status are separate. Each Git run uses an isolated branch/worktree. Completed execution requests human task review.
 
+## One-command install and the crewfloor command (#165, part 1) — 2026-12-24
+
+- Automated: `tests/crewfloor-cli.test.ts` (newest release by number without pre-releases, preflight messages, another checkout and busy ports, a reused runner pid, settings kept and returned, launcher, argument errors, a truncated `install.sh` runs nothing); `tests/browser/auth.spec.ts` (setup token from the address, removed from the address bar).
+- By hand on Linux x64 in a cloud container, with a scratch release repository and image builds patched for its proxy: install from a pipe, account from the prefilled page, update with a backup and the account and `.env` kept, backup and restore, stop, busy port, runs in progress, uninstall, reinstall without any Node on the PATH (private Node downloaded, account back), installer over an older install, `--delete-data`, missing Git, Docker not reachable, wrong Node checksum.
+- Not yet done: macOS, WSL2, arm64, a clean machine, and the public address with a real release.
+
 ## Deliverable files on a task (#159) — 2026-12-22
 
 - Automated: `tests/deliverables.test.ts` (type from content, HTML and SVG never open, names, path, symlink, `.env`, credential and size refusals, upload request), `tests/deliverables-integration.test.ts` (versions, same content, parallel upload, limits, headers, changes to a session or a comment, workflow hold, release, run again, stop, parallel branch), `tests/browser/deliverables.spec.ts` (open, approve, request changes, Mark as done).

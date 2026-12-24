@@ -1,12 +1,22 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { parseEnv } from 'node:util';
 import { doctor } from './doctor.mjs';
 import { refuseRunningRunner, runnerStartAction } from './runner-guard.mjs';
+import { commandsInFlight, runnerPid, stopRunner } from './runner-state.mjs';
 const root = path.resolve(import.meta.dirname, '..');
 process.chdir(root);
 const command = process.argv[2];
+const cli = process.env.CREWFLOOR_CLI === '1';
+// Its users get the reason; a stack trace says nothing to them.
+if (cli)
+  process.on('uncaughtException', (e) => {
+    console.error(e.message);
+    process.exit(1);
+  });
 // Runs a client inside the db container against its configured database (POSTGRES_DB).
 const inDb = (args) => [
   'compose',
@@ -19,16 +29,6 @@ const inDb = (args) => [
   'sh',
   ...args,
 ];
-/** Journal records still 'started' are commands the runner has not finished. */
-async function commandsInFlight(dir) {
-  const names = await fs.readdir(dir).catch(() => []);
-  let count = 0;
-  for (const name of names.filter((n) => n.endsWith('.json'))) {
-    const record = await fs.readFile(path.join(dir, name), 'utf8').then(JSON.parse, () => null);
-    if (record?.state === 'started') count++;
-  }
-  return count;
-}
 function run(bin, args, options = {}) {
   const r = spawnSync(bin, args, { stdio: 'inherit', ...options });
   if (r.status !== 0) throw new Error(`${bin} exited ${r.status}`);
@@ -38,15 +38,8 @@ if (command === 'start') {
   run('docker', ['compose', 'up', '-d', '--build']);
   await fs.mkdir('.local', { recursive: true });
   const log = await fs.open('.local/runner.log', 'a');
-  const pidFile = '.local/runner/runner.pid';
   const revFile = '.local/runner/runner.rev';
-  let pid;
-  try {
-    pid = Number(await fs.readFile(pidFile, 'utf8'));
-    process.kill(pid, 0);
-  } catch {
-    pid = null;
-  }
+  const pid = await runnerPid(root);
   const git = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' });
   const checkoutRev = git.status === 0 ? git.stdout.trim() : null;
   const runningRev = await fs.readFile(revFile, 'utf8').then(
@@ -54,24 +47,14 @@ if (command === 'start') {
     () => null,
   );
   const short = (rev) => rev?.slice(0, 7) ?? 'unknown';
-  const inFlight = pid === null ? 0 : await commandsInFlight('.local/runner/journal');
+  const inFlight = pid === null ? 0 : await commandsInFlight(root);
   const action = runnerStartAction({ alive: pid !== null, runningRev, checkoutRev, inFlight });
-  if (action === 'restart') {
-    process.kill(pid, 'SIGTERM');
-    // The runner waits up to 5 s for its runs to abort, then removes its own pid file.
-    const deadline = Date.now() + 10000;
-    while (
-      await fs.access(pidFile).then(
-        () => true,
-        () => false,
-      )
-    ) {
-      if (Date.now() > deadline) throw new Error('Host runner did not stop');
-      await new Promise((r) => setTimeout(r, 200));
-    }
-  }
+  if (action === 'restart') await stopRunner(root);
   if (action === 'start' || action === 'restart') {
-    const child = spawn(process.execPath, ['--import', 'tsx', 'apps/runner/src/index.ts'], {
+    // Resolved from the runner's own package: an installed copy (#165) has no root dependencies.
+    const tsx = createRequire(path.join(root, 'apps/runner/package.json')).resolve('tsx');
+    const args = ['--import', pathToFileURL(tsx).href, 'apps/runner/src/index.ts'];
+    const child = spawn(process.execPath, args, {
       cwd: root,
       detached: true,
       stdio: ['ignore', log.fd, log.fd],
@@ -87,18 +70,15 @@ if (command === 'start') {
     console.log(`Restarted the host runner: ${short(runningRev)} → ${short(checkoutRev)}.`);
   if (action === 'keep-busy')
     console.log(
-      `Kept the old host runner (${short(runningRev)}; checkout is ${short(checkoutRev)}): ${inFlight} runs in progress. Run pnpm stop:local && pnpm start:local after they finish.`,
+      `Kept the old host runner (${short(runningRev)}; checkout is ${short(checkoutRev)}): ${inFlight} runs in progress. Run ${cli ? 'crewfloor restart' : 'pnpm stop:local && pnpm start:local'} after they finish.`,
     );
-  console.log(
-    'Open http://127.0.0.1:4311 and create your account (first time: APP_TOKEN from .env), or sign in.',
-  );
+  // The crewfloor command (#165) waits for the services and prints its own next step.
+  if (!cli)
+    console.log(
+      'Open http://127.0.0.1:4311 and create your account (first time: APP_TOKEN from .env), or sign in.',
+    );
 } else if (command === 'stop') {
-  try {
-    const pid = Number(await fs.readFile('.local/runner/runner.pid', 'utf8'));
-    process.kill(pid, 'SIGTERM');
-  } catch {
-    /* Best-effort discovery or cleanup: unavailable sources are skipped. */
-  }
+  await stopRunner(root);
   run('docker', ['compose', 'stop']);
 } else if (command === 'doctor') {
   // Only RUNNER_TOKEN comes from .env, so the environment checks see the same env as before.

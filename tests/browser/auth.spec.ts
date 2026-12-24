@@ -33,9 +33,16 @@ test('setup, sign in, change password, sign out (#135)', async ({ page }) => {
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByText('Incorrect setup token')).toBeVisible();
 
+  // The address `crewfloor start` opens (#165) fills the token in and takes it off the address bar.
   const appToken =
     process.env.APP_TOKEN || /^APP_TOKEN=(.*)$/m.exec(fs.readFileSync('.env', 'utf8'))?.[1];
-  await page.getByLabel('Setup token').fill(appToken || '');
+  await page.goto('about:blank');
+  await page.goto(`/#setup=${encodeURIComponent(appToken || '')}`);
+  await expect(page.getByLabel('Setup token')).toHaveValue(appToken || '');
+  await expect(page).toHaveURL(/\/office$/);
+  await page.getByLabel('Username').fill(username);
+  await page.getByLabel('Password', { exact: true }).fill(first);
+  await page.getByLabel('Repeat password').fill(first);
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('heading', { name: 'Office', exact: true })).toBeVisible();
 
