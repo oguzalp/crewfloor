@@ -22,11 +22,16 @@ export async function codexMcpLaunch(servers: RunMcpServer[]) {
   const args: string[] = [];
   const set = (server: string, key: string, value: string) =>
     args.push('-c', `mcp_servers.${server}.${key}=${value}`);
-  for (const s of mcpServerEnvironment(servers)) {
+  for (const [i, s] of mcpServerEnvironment(servers).entries()) {
     set(s.name, 'enabled', 'true');
     if (s.transport === 'http') {
       set(s.name, 'url', toml(s.url!));
-      if (s.bearerTokenRef) set(s.name, 'bearer_token_env_var', toml(s.bearerTokenRef));
+      if (s.relayToken) {
+        // #174: valid for this run and its granted tools only; the app's own token never gets here.
+        const name = `CREWFLOOR_MCP_APP_${i}`;
+        env[name] = s.relayToken;
+        set(s.name, 'bearer_token_env_var', toml(name));
+      } else if (s.bearerTokenRef) set(s.name, 'bearer_token_env_var', toml(s.bearerTokenRef));
       if (Object.keys(s.headerRefs).length)
         set(s.name, 'env_http_headers', inlineTable(s.headerRefs));
     } else {

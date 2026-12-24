@@ -3,15 +3,24 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import {
-  OAUTH_PROVIDERS,
+  mcpAppIdSchema,
+  mcpAppProvider,
+  mcpAppScopes,
+  mcpAppTokenSchema,
+  mcpClientSchema,
   oauthAuthorizeUrl,
   oauthProviderSchema,
   sealSecret,
+  signInLabel,
+  signInProviderSchema,
   type CredentialCarrier,
+  type McpSignIn,
+  type OauthExchangeCommand,
   type OauthExchangeResult,
-  type OauthProvider,
+  type OauthStartCommand,
   type OauthStartResult,
   type OauthTokens,
+  type SignInProvider,
 } from '@crewfloor/shared';
 import { openCarrier, resolveSecret, runnerConfig } from './config.js';
 import { runnerKey } from './runner-key.js';
@@ -23,7 +32,7 @@ const ATTEMPT_TTL_MS = 15 * 60_000;
 const MARGIN_MS = 5 * 60_000;
 
 const storedSchema = z.object({
-  provider: oauthProviderSchema,
+  provider: signInProviderSchema,
   grantId: z.guid(),
   accessToken: z.string(),
   refreshToken: z.string().nullable(),
@@ -32,6 +41,11 @@ const storedSchema = z.object({
   scopes: z.string(),
   // #77: the GitLab instance that gave the tokens; they never go to another one.
   baseUrl: z.string().nullable().default(null),
+  // #174: the MCP app the tokens are for, and the OAuth client that refreshes them.
+  mcp: z
+    .object({ app: mcpAppIdSchema, client: z.object({ id: z.string(), secret: z.string() }) })
+    .nullable()
+    .default(null),
 });
 type Stored = z.infer<typeof storedSchema>;
 
@@ -50,16 +64,29 @@ const failure = (e: unknown) => ({
 export const configuredOauth = () =>
   oauthProviderSchema.options.filter((provider) => clientOf(provider) !== null);
 
-/** #9: the sign-in's authorize URL. Its PKCE verifier stays in a private file on this host. */
-export async function startOauth(command: {
-  attemptId: string;
-  provider: OauthProvider;
-  redirectUri: string;
-}): Promise<OauthStartResult> {
-  try {
-    const { provider, attemptId } = command;
+/** An MCP app's sealed value as a carrier; `kind` picks the words of its errors. */
+const mcpCarrier = (name: string, value: { sealed: string; keyId: string | null }) =>
+  ({ name, kind: 'mcp_app', credentialRef: null, ...value }) satisfies CredentialCarrier;
+
+/** The OAuth client a sign-in uses: pasted for an MCP app (#174), else the one in `.env`. */
+function signInClient({ provider, mcp }: Pick<OauthStartCommand, 'provider' | 'mcp'>) {
+  const label = signInLabel(provider);
+  if (!mcp) {
     const client = clientOf(provider);
-    if (!client) throw new Error(`No ${OAUTH_PROVIDERS[provider].label} OAuth app on this host`);
+    if (!client) throw new Error(`No ${label} OAuth app on this host`);
+    return client;
+  }
+  const opened = openCarrier(mcpCarrier(`${label} client`, mcp.client));
+  const { provider: owner, id, secret } = mcpClientSchema.parse(JSON.parse(opened));
+  if (owner !== provider) throw new Error(`This OAuth client is not for ${label}`);
+  return { id, secret };
+}
+
+/** #9: the sign-in's authorize URL. Its PKCE verifier stays in a private file on this host. */
+export async function startOauth(command: OauthStartCommand): Promise<OauthStartResult> {
+  try {
+    const { provider, attemptId, mcp } = command;
+    const client = signInClient(command);
     const state = randomBytes(32).toString('base64url');
     const verifier = randomBytes(48).toString('base64url');
     await writePrivate(`attempt-${attemptId}`, JSON.stringify({ verifier, at: Date.now() }));
@@ -75,6 +102,9 @@ export async function startOauth(command: {
         code_challenge_method: 'S256',
       }),
       ...authorizeParams,
+      ...(mcp && {
+        scope: ['openid', 'email', ...mcpAppScopes(mcp.app, mcp.allowChanges)].join(' '),
+      }),
     });
     // Asana documents %20 between scopes, not the `+` of a form.
     url.search = query.toString().replaceAll('+', '%20');
@@ -85,9 +115,10 @@ export async function startOauth(command: {
 }
 
 const stored = (
-  provider: OauthProvider,
+  provider: SignInProvider,
   grantId: string,
   reply: TokenReply,
+  mcp: Stored['mcp'],
   before?: Stored,
 ): Stored => ({
   provider,
@@ -98,6 +129,7 @@ const stored = (
   expiresAt: reply.expiresIn === null ? null : Date.now() + reply.expiresIn * 1000,
   scopes: reply.scopes ?? before?.scopes ?? '',
   baseUrl: oauthBase(provider),
+  mcp,
 });
 async function seal(tokens: Stored): Promise<OauthTokens> {
   const { keyId, publicKey } = runnerKey();
@@ -110,9 +142,18 @@ async function seal(tokens: Stored): Promise<OauthTokens> {
   };
 }
 
+/** Google lets people untick single permissions; without them the app's tools fail one by one. */
+function assertGranted(provider: SignInProvider, wanted: string[], { scopes }: TokenReply) {
+  const granted = scopes?.split(' ') ?? wanted;
+  if (wanted.some((scope) => !granted.includes(scope)))
+    throw new Error(
+      `${signInLabel(provider)} did not give every permission: connect again and tick all of them`,
+    );
+}
+
 /** #9: turns the callback's one-time code into sealed tokens and the account they belong to. */
 export async function exchangeOauth(
-  command: { attemptId: string; provider: OauthProvider; redirectUri: string; code: string },
+  command: OauthExchangeCommand,
   request: typeof fetch = fetch,
 ): Promise<OauthExchangeResult> {
   const file = `attempt-${command.attemptId}`;
@@ -125,6 +166,7 @@ export async function exchangeOauth(
     if (!attempt || Date.now() - attempt.at > ATTEMPT_TTL_MS)
       throw new Error('This sign-in expired or was already used; connect again');
     const adapter = providers[command.provider];
+    const client = signInClient(command);
     const reply = await adapter.token(
       {
         grant_type: 'authorization_code',
@@ -133,8 +175,16 @@ export async function exchangeOauth(
         ...(adapter.pkce && { code_verifier: attempt.verifier }),
       },
       request,
+      client,
     );
-    const tokens = stored(command.provider, randomUUID(), reply);
+    const { mcp } = command;
+    if (mcp) assertGranted(command.provider, mcpAppScopes(mcp.app, mcp.allowChanges), reply);
+    const tokens = stored(
+      command.provider,
+      randomUUID(),
+      reply,
+      mcp ? { app: mcp.app, client } : null,
+    );
     const accountLabel = await adapter.account(reply, request);
     return { ...(await seal(tokens)), accountLabel, baseUrl: tokens.baseUrl };
   } catch (e) {
@@ -184,6 +234,9 @@ async function latest(carrier: CredentialCarrier): Promise<Stored> {
   return tokens;
 }
 
+const reconnectAt = (tokens: Stored) =>
+  tokens.mcp ? 'reconnect it on Apps (MCP)' : 'reconnect it in Settings › Connections';
+
 /** Tokens and the client secret go only to the instance they belong to. */
 function assertSameBase({ provider, baseUrl }: Stored, name: string) {
   if (baseUrl !== oauthBase(provider))
@@ -193,14 +246,14 @@ function assertSameBase({ provider, baseUrl }: Stored, name: string) {
 }
 
 async function refresh(tokens: Stored, name: string, request: typeof fetch): Promise<Stored> {
-  if (!tokens.refreshToken)
-    throw new Error(`Connection "${name}" expired: reconnect it in Settings › Connections`);
+  if (!tokens.refreshToken) throw new Error(`Connection "${name}" expired: ${reconnectAt(tokens)}`);
   assertSameBase(tokens, name);
   const reply = await providers[tokens.provider].token(
     { grant_type: 'refresh_token', refresh_token: tokens.refreshToken },
     request,
+    tokens.mcp?.client,
   );
-  const next = stored(tokens.provider, tokens.grantId, reply, tokens);
+  const next = stored(tokens.provider, tokens.grantId, reply, tokens.mcp, tokens);
   newest.set(next.grantId, next);
   await Promise.allSettled(
     [...(followers.get(next.grantId) ?? [])].map((f) => f(next.accessToken)),
@@ -229,6 +282,27 @@ export async function connectionSecret(
   if (carrier.credentialSource !== 'oauth') return resolveSecret(carrier);
   const tokens = await freshTokens(carrier, () => MARGIN_MS, request);
   return providers[tokens.provider].secret(tokens.accessToken);
+}
+
+/**
+ * #174: the token an MCP app's requests carry: a signed-in app's access token, refreshed when it is
+ * about to expire, or the pasted one. A value sealed for another app is refused.
+ */
+export async function mcpAppSecret(
+  name: string,
+  signIn: McpSignIn,
+  request: typeof fetch = fetch,
+): Promise<string> {
+  const carrier = mcpCarrier(name, { sealed: signIn.sealed, keyId: signIn.keyId });
+  const wrongApp = new Error(`The sign-in of "${name}" belongs to another app`);
+  if (mcpAppProvider(signIn.app) === null) {
+    const { app, token } = mcpAppTokenSchema.parse(JSON.parse(openCarrier(carrier)));
+    if (app !== signIn.app) throw wrongApp;
+    return token;
+  }
+  const tokens = await freshTokens(carrier, () => MARGIN_MS, request);
+  if (tokens.mcp?.app !== signIn.app) throw wrongApp;
+  return tokens.accessToken;
 }
 
 async function freshTokens(

@@ -24,7 +24,7 @@ const sections: [string, string, RegExp | undefined, string][] = [
   ['Workflows', 'Workflows', undefined, '/workflows'],
   ['Calendar', 'Calendar', undefined, '/calendar'],
   ['Skills & Plugins', 'Skills & Plugins', undefined, '/skills'],
-  ['MCP', 'MCP connections', undefined, '/mcp'],
+  ['Apps (MCP)', 'Apps (MCP)', undefined, '/mcp'],
   ['Budget', 'Budget', undefined, '/budget'],
   ['External sessions', 'External sessions', undefined, '/sessions'],
   ['Settings', 'Settings', undefined, '/settings/projects'],

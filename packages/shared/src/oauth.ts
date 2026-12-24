@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { GITLAB_COM } from './code-host';
 import { credentialCarrierSchema, keyIdSchema, sealedSecretSchema } from './sealed';
+import {
+  MCP_OAUTH_PROVIDERS,
+  mcpAppIdSchema,
+  mcpOauthProviderSchema,
+  sealedValueSchema,
+} from './mcp-apps';
 
 /**
  * #9: OAuth connections. The runner holds the client secret and the PKCE verifier, exchanges the
@@ -60,13 +66,25 @@ export const OAUTH_PROVIDERS: Record<
   },
 };
 
+/** Every provider a sign-in can go to: those of connections and those of MCP apps (#174). */
+export const signInProviderSchema = z.enum([
+  ...oauthProviderSchema.options,
+  ...mcpOauthProviderSchema.options,
+]);
+export type SignInProvider = z.infer<typeof signInProviderSchema>;
+const signInPages: Record<SignInProvider, { label: string; authorizeUrl: string }> = {
+  ...OAUTH_PROVIDERS,
+  ...MCP_OAUTH_PROVIDERS,
+};
+export const signInLabel = (provider: SignInProvider) => signInPages[provider].label;
+
 /** The provider's sign-in page; `baseUrl` is the GitLab instance (`gitlabBase()` form). */
-export const oauthAuthorizeUrl = (provider: OauthProvider, baseUrl: string | null) =>
+export const oauthAuthorizeUrl = (provider: SignInProvider, baseUrl: string | null) =>
   provider === 'gitlab' && baseUrl
     ? `${baseUrl}/oauth/authorize`
-    : OAUTH_PROVIDERS[provider].authorizeUrl;
+    : signInPages[provider].authorizeUrl;
 
-export const oauthCallbackPath = (provider: OauthProvider) => `/api/v1/oauth/callback/${provider}`;
+export const oauthCallbackPath = (provider: SignInProvider) => `/api/v1/oauth/callback/${provider}`;
 
 /** `POST /oauth/:provider/start`: a new connection, or new tokens for an existing one. */
 export const oauthStartRequestSchema = z.object({
@@ -79,9 +97,14 @@ const errorSchema = z.object({ error: z.string().min(1) });
 /** The `oauth.start` runner command and its answer. */
 export const oauthStartCommandSchema = z.object({
   attemptId: z.guid(),
-  provider: oauthProviderSchema,
+  provider: signInProviderSchema,
   redirectUri: z.url(),
+  // #174: a sign-in for an MCP app, with your own OAuth client sealed to the runner.
+  mcp: z
+    .object({ app: mcpAppIdSchema, allowChanges: z.boolean(), client: sealedValueSchema })
+    .optional(),
 });
+export type OauthStartCommand = z.infer<typeof oauthStartCommandSchema>;
 export const oauthStartResultSchema = z.union([
   z.object({
     authorizeUrl: z.url().max(4000),
@@ -96,6 +119,7 @@ export type OauthStartResult = z.infer<typeof oauthStartResultSchema>;
 export const oauthExchangeCommandSchema = oauthStartCommandSchema.extend({
   code: z.string().min(1).max(2000),
 });
+export type OauthExchangeCommand = z.infer<typeof oauthExchangeCommandSchema>;
 /** Sealed tokens of one authorization (`grantId`); a refresh keeps the grant. */
 export const oauthTokensSchema = z.object({
   grantId: z.guid(),
@@ -129,9 +153,10 @@ export const oauthClientVars = (provider: OauthProvider) => {
 /** A sign-in's progress as the Connections page polls it. */
 export type OauthAttempt = {
   id: string;
-  provider: OauthProvider;
+  provider: SignInProvider;
   status: 'starting' | 'waiting' | 'exchanging' | 'done' | 'failed';
   authorizeUrl: string | null;
   connectionId: string | null;
+  mcpServerId: string | null;
   error: string | null;
 };

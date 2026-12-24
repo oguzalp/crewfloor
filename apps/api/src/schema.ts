@@ -361,6 +361,9 @@ export const oauthAttempts = pgTable('oauth_attempts', {
   state: text('state').unique(),
   authorizeUrl: text('authorize_url'),
   connectionId: uuid('connection_id'),
+  // #174: a sign-in for an MCP app instead of a connection.
+  mcpServerId: uuid('mcp_server_id'),
+  allowChanges: boolean('allow_changes').notNull().default(false),
   error: text('error'),
   createdAt: created(),
 });
@@ -466,6 +469,17 @@ export const mcpServers = pgTable('mcp_servers', {
   envRefs: jsonb('env_refs').$type<Record<string, string>>().notNull().default({}),
   headerRefs: jsonb('header_refs').$type<Record<string, string>>().notNull().default({}),
   bearerTokenRef: text('bearer_token_ref'),
+  // #174: an app from the list (`MCP_APPS`): its OAuth client, and its tokens or pasted token.
+  app: text('app'),
+  clientSecret: sealedBytes('client_secret'),
+  clientKeyId: text('client_key_id'),
+  sealedSecret: sealedBytes('sealed_secret'),
+  keyId: text('key_id'),
+  oauthGrant: uuid('oauth_grant'),
+  oauthScopes: text('oauth_scopes'),
+  tokenExpiresAt: timestamp('token_expires_at', { withTimezone: true }),
+  accountLabel: text('account_label'),
+  allowChanges: boolean('allow_changes').notNull().default(false),
   enabled: boolean('enabled').notNull().default(true),
   source: text('source').notNull().default('manual'),
   health: text('health').notNull().default('unknown'),

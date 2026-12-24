@@ -1,12 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import {
-  redact,
-  type McpHealthResult,
-  type McpServerInput,
-  type RunMcpServer,
-} from '@crewfloor/shared';
+import { redact, type McpHealthResult, type RunMcpServer } from '@crewfloor/shared';
 
 /** One MCP client transport per registry server, built the same way for health checks and runs. */
 export function mcpTransport(
@@ -31,7 +26,7 @@ export function mcpTransport(
  * so one server never affects another. Refs are resolved here, on the host.
  */
 export async function checkMcp(
-  server: McpServerInput,
+  server: Omit<RunMcpServer, 'tools' | 'signIn'>,
   timeoutMs = 15000,
 ): Promise<McpHealthResult> {
   const secrets: string[] = [];
@@ -50,6 +45,10 @@ export async function checkMcp(
     const env = resolveAll(server.envRefs);
     const headers = resolveAll(server.headerRefs);
     if (server.bearerTokenRef) headers.Authorization = `Bearer ${resolve(server.bearerTokenRef)}`;
+    if (server.relayToken) {
+      secrets.push(server.relayToken);
+      headers.Authorization = `Bearer ${server.relayToken}`;
+    }
     const transport = mcpTransport(server, env, headers);
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(

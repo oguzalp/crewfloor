@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { and, eq, gt, lt, sql as dsql } from 'drizzle-orm';
 import {
   gitlabBase,
+  mcpAppIdSchema,
+  mcpOauthProviderSchema,
   OAUTH_PROVIDERS,
   oauthAuthorizeUrl,
   oauthCallbackPath,
@@ -12,25 +14,30 @@ import {
   oauthStartResultSchema,
   oauthTokensSchema,
   redact,
+  sealedValueSchema,
+  signInLabel,
+  signInProviderSchema,
   type OauthAttempt,
-  type OauthProvider,
   type OauthSetup,
+  type OauthStartCommand,
+  type SignInProvider,
 } from '@crewfloor/shared';
 import { NotFoundError } from './agents.js';
 import { config } from './config.js';
-import { db } from './db.js';
+import { db, type Tx } from './db.js';
 import { freeName } from './github-app-setup.js';
+import { queueCheck } from './mcp-apps.js';
 import * as s from './schema.js';
 
 /** #9: "Connect with …". The runner talks to the provider; the API moves sealed tokens around. */
 const TTL_MS = 15 * 60_000;
 const fresh = () => gt(s.oauthAttempts.createdAt, new Date(Date.now() - TTL_MS));
 const guid = (raw: string) => z.guid().parse(raw);
-const redirectUri = (provider: OauthProvider) =>
+const redirectUri = (provider: SignInProvider) =>
   `${config.origin.replace(/\/$/, '')}${oauthCallbackPath(provider)}`;
 const oneLine = (error: string) => redact(error).replace(/\s+/g, ' ').slice(0, 500);
 /** GitLab's instance as the runner names it; no other provider has one. */
-function instance(provider: OauthProvider, baseUrl: string | null) {
+function instance(provider: SignInProvider, baseUrl: string | null) {
   if (provider !== 'gitlab') return null;
   if (!baseUrl || gitlabBase(baseUrl) !== baseUrl) throw new Error('Unexpected GitLab address');
   return baseUrl;
@@ -41,12 +48,34 @@ const settle = (id: string, from: string, error: string) =>
     .set({ status: 'failed', error: oneLine(error), authorizeUrl: null })
     .where(and(eq(s.oauthAttempts.id, id), eq(s.oauthAttempts.status, from)));
 
+/** Queues a sign-in for a connection or an MCP app (#174); its id is polled for the next step. */
+export async function startSignIn(
+  provider: SignInProvider,
+  target: { connectionId: string | null } | { mcpServerId: string; allowChanges: boolean },
+  extra: Pick<OauthStartCommand, 'mcp'> = {},
+) {
+  await db
+    .delete(s.oauthAttempts)
+    .where(lt(s.oauthAttempts.createdAt, new Date(Date.now() - 24 * 60 * 60_000)));
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(s.oauthAttempts)
+      .values({ provider, ...target })
+      .returning({ id: s.oauthAttempts.id });
+    await tx.insert(s.commands).values({
+      type: 'oauth.start',
+      payload: { attemptId: row.id, provider, redirectUri: redirectUri(provider), ...extra },
+    });
+    return row.id;
+  });
+}
+
 export const oauthRoutes = Router();
 
 // Admin only, reads too (roles.ts).
 /** The callback address a person registers with the provider: the one a sign-in will send. */
 oauthRoutes.get('/oauth/:provider/setup', (req, res) => {
-  const provider = oauthProviderSchema.parse(req.params.provider);
+  const provider = signInProviderSchema.parse(req.params.provider);
   res.json({ redirectUri: redirectUri(provider) } satisfies OauthSetup);
 });
 
@@ -59,21 +88,7 @@ oauthRoutes.post('/oauth/:provider/start', async (req, res) => {
     if (c.credentialSource !== 'oauth' || c.kind !== OAUTH_PROVIDERS[provider].kind)
       throw new Error(`This is not a ${OAUTH_PROVIDERS[provider].label} OAuth connection`);
   }
-  await db
-    .delete(s.oauthAttempts)
-    .where(lt(s.oauthAttempts.createdAt, new Date(Date.now() - 24 * 60 * 60_000)));
-  const id = await db.transaction(async (tx) => {
-    const [row] = await tx
-      .insert(s.oauthAttempts)
-      .values({ provider, connectionId })
-      .returning({ id: s.oauthAttempts.id });
-    await tx.insert(s.commands).values({
-      type: 'oauth.start',
-      payload: { attemptId: row.id, provider, redirectUri: redirectUri(provider) },
-    });
-    return row.id;
-  });
-  res.status(202).json({ id });
+  res.status(202).json({ id: await startSignIn(provider, { connectionId }) });
 });
 
 oauthRoutes.get('/oauth/attempts/:id', async (req, res) => {
@@ -82,9 +97,28 @@ oauthRoutes.get('/oauth/attempts/:id', async (req, res) => {
     .from(s.oauthAttempts)
     .where(eq(s.oauthAttempts.id, guid(req.params.id)));
   if (!row) throw new NotFoundError('Sign-in not found');
-  const { id, provider, status, authorizeUrl, connectionId, error } = row;
-  res.json({ id, provider, status, authorizeUrl, connectionId, error } as OauthAttempt);
+  const { id, provider, status, authorizeUrl, connectionId, mcpServerId, error } = row;
+  res.json({
+    id,
+    provider,
+    status,
+    authorizeUrl,
+    connectionId,
+    mcpServerId,
+    error,
+  } as OauthAttempt);
 });
+
+/** The app's own OAuth client goes with the code: the runner keeps none of it (#174). */
+async function mcpExchange(
+  tx: Tx,
+  { mcpServerId, allowChanges }: typeof s.oauthAttempts.$inferSelect,
+): Promise<Pick<OauthStartCommand, 'mcp'>> {
+  if (!mcpServerId) return {};
+  const [row] = await tx.select().from(s.mcpServers).where(eq(s.mcpServers.id, mcpServerId));
+  const client = sealedValueSchema.parse({ sealed: row?.clientSecret, keyId: row?.clientKeyId });
+  return { mcp: { app: mcpAppIdSchema.parse(row.app), allowChanges, client } };
+}
 
 /**
  * The provider sends the browser here. As with the GitHub App callback, the SameSite=strict session
@@ -92,12 +126,14 @@ oauthRoutes.get('/oauth/attempts/:id', async (req, res) => {
  */
 export const oauthCallbackRoutes = Router();
 oauthCallbackRoutes.get('/oauth/callback/:provider', async (req, res) => {
-  const back = (value: string) =>
-    res.redirect(303, `${config.origin}/settings/connections?oauth=${value}`);
   const query = z
     .object({ state: z.string(), code: z.string().max(2000).optional() })
     .safeParse(req.query);
-  const provider = oauthProviderSchema.safeParse(req.params.provider);
+  const provider = signInProviderSchema.safeParse(req.params.provider);
+  const page = mcpOauthProviderSchema.safeParse(provider.data).success
+    ? '/mcp'
+    : '/settings/connections';
+  const back = (value: string) => res.redirect(303, `${config.origin}${page}?oauth=${value}`);
   if (!query.success || !provider.success) return back('expired');
   const { state, code } = query.data;
   const id = await db.transaction(async (tx) => {
@@ -106,7 +142,7 @@ oauthCallbackRoutes.get('/oauth/callback/:provider', async (req, res) => {
       .update(s.oauthAttempts)
       .set({
         status: code ? 'exchanging' : 'failed',
-        error: code ? null : `${OAUTH_PROVIDERS[provider.data].label} access was not granted`,
+        error: code ? null : `${signInLabel(provider.data)} access was not granted`,
         state: null,
         authorizeUrl: null,
       })
@@ -118,7 +154,7 @@ oauthCallbackRoutes.get('/oauth/callback/:provider', async (req, res) => {
           fresh(),
         ),
       )
-      .returning({ id: s.oauthAttempts.id });
+      .returning();
     if (row && code)
       await tx.insert(s.commands).values({
         type: 'oauth.exchange',
@@ -127,6 +163,7 @@ oauthCallbackRoutes.get('/oauth/callback/:provider', async (req, res) => {
           provider: provider.data,
           code,
           redirectUri: redirectUri(provider.data),
+          ...(await mcpExchange(tx, row)),
         },
       });
     return row?.id;
@@ -142,7 +179,7 @@ oauthRoutes.post('/runner/oauth/attempts/:id/start', async (req, res) => {
     return void res.json({ ok: true });
   }
   const [row] = await db.select().from(s.oauthAttempts).where(eq(s.oauthAttempts.id, id));
-  const provider = oauthProviderSchema.safeParse(row?.provider);
+  const provider = signInProviderSchema.safeParse(row?.provider);
   // The browser is sent to this address: only the provider's own page is accepted.
   if (
     !provider.success ||
@@ -173,6 +210,27 @@ oauthRoutes.post('/runner/oauth/attempts/:id/result', async (req, res) => {
       .where(and(eq(s.oauthAttempts.id, id), eq(s.oauthAttempts.status, 'exchanging')))
       .for('update');
     if (!attempt) return;
+    if (attempt.mcpServerId) {
+      const [server] = await tx
+        .update(s.mcpServers)
+        .set({
+          sealedSecret: result.sealed,
+          keyId: result.keyId,
+          oauthGrant: result.grantId,
+          oauthScopes: result.scopes,
+          tokenExpiresAt: result.expiresAt ? new Date(result.expiresAt) : null,
+          accountLabel: account,
+          allowChanges: attempt.allowChanges,
+          health: 'unknown',
+          lastError: null,
+          updatedAt: dsql`now()`,
+        })
+        .where(eq(s.mcpServers.id, attempt.mcpServerId))
+        .returning();
+      await tx.update(s.oauthAttempts).set({ status: 'done' }).where(eq(s.oauthAttempts.id, id));
+      // Fills the tool list, which Access offers.
+      return queueCheck(tx, server);
+    }
     const provider = oauthProviderSchema.parse(attempt.provider);
     const { label, kind } = OAUTH_PROVIDERS[provider];
     const tokens = {
@@ -216,19 +274,21 @@ oauthRoutes.post('/runner/oauth/attempts/:id/result', async (req, res) => {
  */
 oauthRoutes.post('/runner/oauth/tokens', async (req, res) => {
   const { grantId, sealed, keyId, expiresAt, scopes } = oauthTokensSchema.parse(req.body);
-  await db
-    .update(s.connections)
-    .set({
-      sealedSecret: sealed,
-      keyId,
-      oauthScopes: scopes,
-      tokenExpiresAt: expiresAt ? new Date(expiresAt) : null,
-    })
-    .where(
-      and(
-        eq(s.connections.oauthGrant, grantId),
-        dsql`(${s.connections.tokenExpiresAt} IS NULL OR ${s.connections.tokenExpiresAt} < ${expiresAt}::timestamptz)`,
-      ),
-    );
+  // A grant belongs to one connection or one MCP app (#174).
+  for (const table of [s.connections, s.mcpServers])
+    await db
+      .update(table)
+      .set({
+        sealedSecret: sealed,
+        keyId,
+        oauthScopes: scopes,
+        tokenExpiresAt: expiresAt ? new Date(expiresAt) : null,
+      })
+      .where(
+        and(
+          eq(table.oauthGrant, grantId),
+          dsql`(${table.tokenExpiresAt} IS NULL OR ${table.tokenExpiresAt} < ${expiresAt}::timestamptz)`,
+        ),
+      );
   res.json({ ok: true });
 });

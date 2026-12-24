@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import Link from 'next/link';
 import { OAUTH_PROVIDERS, oauthProviderSchema } from '@crewfloor/shared';
 import { KeyRound, Plus, ShieldCheck } from 'lucide-react';
 import { Empty, PanelHeading } from '../shell/common';
@@ -59,6 +60,13 @@ export function ConnectionsPanel() {
           <OauthConnect key={provider} provider={provider} />
         ))}
       </div>
+      <p className="subtle px-3 pb-3">
+        Apps your agents use while they work, such as Gmail or monday.com, are on{' '}
+        <Link href="/mcp" className="underline">
+          Apps (MCP)
+        </Link>
+        .
+      </p>
       <GithubAppSetupStatus />
       <OauthStatus />
       {!runnerOnline(runner, now) && (

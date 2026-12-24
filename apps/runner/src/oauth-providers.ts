@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { OauthProvider } from '@crewfloor/shared';
+import type { SignInProvider } from '@crewfloor/shared';
 import { readJiraSites } from './jira-access.js';
 import { API as LINEAR_API } from './linear.js';
 import { BASE as NOTION_API } from './notion.js';
@@ -197,11 +197,47 @@ const bitbucket: OauthAdapter = {
   revoke: async () => undefined,
 };
 
-export const providers: Record<OauthProvider, OauthAdapter> = {
+/** The email in Google's ID token. It came straight from Google over TLS, so it needs no check. */
+function googleEmail(json: unknown) {
+  const { id_token: token } = z.object({ id_token: z.string().optional() }).parse(json);
+  const claims = safeJson(Buffer.from(token?.split('.')[1] ?? '', 'base64url').toString());
+  return z.object({ email: z.string() }).safeParse(claims).data?.email ?? null;
+}
+// #174: Gmail, Drive and Calendar over MCP. The scopes come from the app (packages/shared/mcp-apps).
+const google: OauthAdapter = {
+  pkce: true,
+  // Google gives a refresh token only for offline access, and again only after a new consent.
+  authorizeParams: { access_type: 'offline', prompt: 'consent' },
+  async token(params, request, client) {
+    const url = 'https://oauth2.googleapis.com/token';
+    const json = await post('google', url, params, 'sign-in', request, { client });
+    return tokenReply('google', json, googleEmail(json));
+  },
+  secret: (accessToken) => accessToken,
+  account: async ({ account }) => account,
+  async revoke({ accessToken, refreshToken }, request) {
+    const response = await send(
+      'Google',
+      request,
+      'https://oauth2.googleapis.com/revoke',
+      {
+        method: 'POST',
+        redirect: 'manual',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ token: refreshToken ?? accessToken }).toString(),
+      },
+      'revoke',
+    );
+    if (!response.ok) throw new Error(`Google revoke failed: HTTP ${response.status}`);
+  },
+};
+
+export const providers: Record<SignInProvider, OauthAdapter> = {
   linear,
   asana,
   notion,
   jira,
   gitlab,
   bitbucket,
+  google,
 };

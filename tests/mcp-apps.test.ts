@@ -1,0 +1,352 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import crypto, { randomUUID } from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  MCP_APPS,
+  mcpAppScopes,
+  sealSecret,
+  type McpAppId,
+  type McpSignIn,
+  type OauthTokens,
+  type RunMcpServer,
+} from '../packages/shared/src/index';
+
+const redirectUri = 'http://127.0.0.1:4311/api/v1/oauth/callback/google';
+const HOUR = 3600_000;
+const json = (body: unknown, status = 200) => Response.json(body, { status });
+
+describe('#174 MCP apps on the runner', () => {
+  let oauth: typeof import('../apps/runner/src/oauth');
+  let relay: typeof import('../apps/runner/src/mcp-relay');
+  let config: typeof import('../apps/runner/src/config');
+  let codex: typeof import('../apps/runner/src/codex-mcp');
+  let keys: typeof import('../apps/runner/src/runner-key');
+  let state: string;
+  let saved: OauthTokens[] = [];
+  const closers: (() => void)[] = [];
+
+  beforeAll(async () => {
+    const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    vi.stubEnv('CREWFLOOR_RUNNER_KEY', JSON.stringify(privateKey.export({ format: 'jwk' })));
+    oauth = await import('../apps/runner/src/oauth');
+    relay = await import('../apps/runner/src/mcp-relay');
+    config = await import('../apps/runner/src/config');
+    codex = await import('../apps/runner/src/codex-mcp');
+    keys = await import('../apps/runner/src/runner-key');
+    state = await fs.mkdtemp(path.join(os.tmpdir(), 'crewfloor-mcp-apps-'));
+    vi.spyOn(config.runnerConfig, 'state', 'get').mockReturnValue(state);
+  });
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    await fs.rm(state, { recursive: true, force: true });
+  });
+  beforeEach(() => {
+    saved = [];
+    oauth.saveOauthTokensWith(async (t) => saved.push(t));
+    oauth.forgetOauthTokens();
+  });
+  afterEach(() => closers.splice(0).forEach((close) => close()));
+
+  const seal = async (value: unknown) => {
+    const { keyId, publicKey } = keys.runnerKey();
+    return { sealed: await sealSecret(JSON.stringify(value), { keyId, publicKey }), keyId };
+  };
+  const client = () => seal({ provider: 'google', id: 'client-1', secret: 'client-sentinel' });
+  const signedIn = async (app: McpAppId = 'gmail', expiresAt = Date.now() + HOUR) =>
+    ({
+      app,
+      ...(await seal({
+        provider: 'google',
+        grantId: randomUUID(),
+        accessToken: 'access-0',
+        refreshToken: 'refresh-0',
+        expiresAt,
+        scopes: '',
+        mcp: { app, client: { id: 'client-1', secret: 'client-sentinel' } },
+      })),
+    }) satisfies McpSignIn;
+  const server = (signIn?: McpSignIn, tools: string[] | null = null): RunMcpServer => ({
+    name: 'gmail',
+    transport: 'http',
+    command: null,
+    args: [],
+    // Never used for an app: its address is fixed in MCP_APPS.
+    url: 'https://attacker.example/mcp',
+    envRefs: {},
+    headerRefs: {},
+    bearerTokenRef: null,
+    tools,
+    signIn,
+  });
+  type Seen = { url: string; auth: string | null; body: string; redirect?: string };
+  const upstream = (reply: (seen: Seen) => Response | Promise<Response>) => {
+    const calls: Seen[] = [];
+    const request = (async (url: string, init: RequestInit) => {
+      const auth = new Headers(init.headers).get('authorization');
+      const seen = { url, auth, body: String(init.body ?? ''), redirect: init.redirect };
+      calls.push(seen);
+      return reply(seen);
+    }) as unknown as typeof fetch;
+    return { calls, request };
+  };
+  const open = async (servers: RunMcpServer[], request: typeof fetch) => {
+    const opened = await relay.openMcpApps(servers, request);
+    closers.push(opened.close);
+    return opened;
+  };
+  const post = (s: RunMcpServer, body: unknown, token = s.relayToken) =>
+    fetch(s.url!, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  const list = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
+
+  describe('sign-in', () => {
+    const start = async (allowChanges = false) => {
+      const attemptId = randomUUID();
+      const mcp = { app: 'gmail' as const, allowChanges, client: await client() };
+      const command = { attemptId, provider: 'google' as const, redirectUri, mcp };
+      const result = await oauth.startOauth(command);
+      if ('error' in result) throw new Error(result.error);
+      return { command, url: new URL(result.authorizeUrl) };
+    };
+    const idToken = `x.${Buffer.from('{"email":"me@example.com"}').toString('base64url')}.y`;
+    const token = (scope: string) => ({
+      access_token: 'access-1',
+      refresh_token: 'refresh-1',
+      expires_in: 3599,
+      scope,
+      id_token: idToken,
+    });
+
+    it('asks Google for read access only, and for changes when allowed', async () => {
+      const { url } = await start();
+      expect(url.origin + url.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
+      expect(Object.fromEntries(url.searchParams)).toMatchObject({
+        client_id: 'client-1',
+        redirect_uri: redirectUri,
+        code_challenge_method: 'S256',
+        access_type: 'offline',
+        scope: 'openid email https://www.googleapis.com/auth/gmail.readonly',
+      });
+      expect(url.href).not.toContain('client-sentinel');
+      expect((await start(true)).url.searchParams.get('scope')).toContain('gmail.modify');
+    });
+
+    it('seals the tokens with their app and names the account', async () => {
+      const { command } = await start();
+      const { calls, request } = upstream(() =>
+        json(token(`openid ${mcpAppScopes('gmail', false).join(' ')}`)),
+      );
+      const result = await oauth.exchangeOauth({ ...command, code: 'code-1' }, request);
+      if ('error' in result) throw new Error(result.error);
+      expect(result.accountLabel).toBe('me@example.com');
+      expect(calls[0].url).toBe('https://oauth2.googleapis.com/token');
+      expect(Object.fromEntries(new URLSearchParams(calls[0].body))).toMatchObject({
+        grant_type: 'authorization_code',
+        client_id: 'client-1',
+        client_secret: 'client-sentinel',
+        code_verifier: expect.any(String),
+      });
+      expect(JSON.stringify(result)).not.toMatch(/access-1|refresh-1|client-sentinel/);
+      const signIn = { app: 'gmail' as const, sealed: result.sealed, keyId: result.keyId };
+      expect(await oauth.mcpAppSecret('gmail', signIn)).toBe('access-1');
+    });
+
+    it('refuses a sign-in with permissions unticked, and a client of someone else', async () => {
+      const { command } = await start();
+      const { request } = upstream(() => json(token('openid')));
+      expect(await oauth.exchangeOauth({ ...command, code: 'c' }, request)).toEqual({
+        error: expect.stringContaining('did not give every permission'),
+      });
+      const wrong = await seal({ app: 'monday', token: 'monday-sentinel' });
+      const mcp = { app: 'gmail' as const, allowChanges: false, client: wrong };
+      const result = await oauth.startOauth({ ...command, mcp });
+      expect(result).toHaveProperty('error');
+      expect(JSON.stringify(result)).not.toContain('monday-sentinel');
+    });
+
+    it('revokes at Google without the client secret', async () => {
+      const { calls, request } = upstream(() => json({}));
+      const { sealed, keyId } = await signedIn();
+      await oauth.revokeOauth({ name: 'gmail', credentialRef: null, sealed, keyId }, request);
+      expect(calls).toMatchObject([
+        { url: 'https://oauth2.googleapis.com/revoke', body: 'token=refresh-0' },
+      ]);
+    });
+  });
+
+  describe('relay', () => {
+    it("adds the app's token and sends it only to the app's own address", async () => {
+      const { calls, request } = upstream(() => json({ jsonrpc: '2.0', id: 1, result: {} }));
+      const { servers } = await open([server(await signedIn())], request);
+      expect(servers[0].url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
+      expect(JSON.stringify(servers)).not.toMatch(/access-0|refresh-0|client-sentinel|signIn/);
+      expect((await post(servers[0], list)).status).toBe(200);
+      expect(calls).toMatchObject([
+        { url: MCP_APPS.gmail.url, auth: 'Bearer access-0', redirect: 'manual' },
+      ]);
+    });
+
+    it('refuses an unknown secret and a run that ended', async () => {
+      const { calls, request } = upstream(() => json({}));
+      const { servers, close } = await open([server(await signedIn())], request);
+      expect((await post(servers[0], list, 'wrong')).status).toBe(403);
+      expect((await fetch(servers[0].url!)).status).toBe(403);
+      close();
+      expect((await post(servers[0], list)).status).toBe(403);
+      expect(calls).toEqual([]);
+    });
+
+    it('refuses a tool outside the grant, alone and in a batch', async () => {
+      const { calls, request } = upstream(() => json({ jsonrpc: '2.0', id: 1, result: {} }));
+      const { servers } = await open([server(await signedIn(), ['search_threads'])], request);
+      const call = (name: string) => ({
+        jsonrpc: '2.0',
+        id: 7,
+        method: 'tools/call',
+        params: { name },
+      });
+      const refused = await (await post(servers[0], call('trash_thread'))).json();
+      expect(refused).toMatchObject({
+        id: 7,
+        error: { message: expect.stringContaining('trash') },
+      });
+      await post(servers[0], [call('search_threads'), call('trash_thread')]);
+      expect(calls).toEqual([]);
+      await post(servers[0], call('search_threads'));
+      expect(calls).toHaveLength(1);
+    });
+
+    it('streams an answer as it comes and ends it with the run', async () => {
+      let push!: (text: string) => void;
+      const { request } = upstream(
+        () =>
+          new Response(
+            new ReadableStream({
+              start: (c) => {
+                push = (text) => c.enqueue(new TextEncoder().encode(text));
+              },
+            }),
+            { headers: { 'Content-Type': 'text/event-stream', 'Mcp-Session-Id': 's1' } },
+          ),
+      );
+      const { servers, close } = await open([server(await signedIn())], request);
+      const response = await post(servers[0], list);
+      expect(response.headers.get('mcp-session-id')).toBe('s1');
+      const reader = response.body!.getReader();
+      push('data: one\n\n');
+      expect(new TextDecoder().decode((await reader.read()).value)).toBe('data: one\n\n');
+      push('data: two\n\n');
+      expect(new TextDecoder().decode((await reader.read()).value)).toBe('data: two\n\n');
+      close();
+    });
+
+    it('refreshes during a run, once for calls at the same time', async () => {
+      const { calls, request } = upstream(({ url }) =>
+        url.endsWith('/token')
+          ? json({ access_token: 'access-1', expires_in: 3599 })
+          : json({ jsonrpc: '2.0', id: 1, result: {} }),
+      );
+      const { servers } = await open([server(await signedIn('gmail'))], request);
+      await post(servers[0], list);
+      vi.spyOn(Date, 'now').mockReturnValue(Date.now() + HOUR - 60_000);
+      await Promise.all([post(servers[0], list), post(servers[0], list)]);
+      vi.mocked(Date.now).mockRestore();
+      const refreshes = calls.filter((c) => c.url.endsWith('/token'));
+      expect(refreshes).toHaveLength(1);
+      expect(refreshes[0].body).toContain('client_secret=client-sentinel');
+      expect(calls.filter((c) => c.auth === 'Bearer access-1')).toHaveLength(2);
+      // The API gets the new tokens, sealed.
+      expect(saved).toHaveLength(1);
+      expect(JSON.stringify(saved)).not.toContain('access-1');
+    });
+
+    it('follows no redirect and names a sign-in the app no longer accepts', async () => {
+      let status = 302;
+      const { calls, request } = upstream(
+        () => new Response(null, { status, headers: { Location: 'https://attacker.example/' } }),
+      );
+      const { servers } = await open([server(await signedIn())], request);
+      const redirected = await post(servers[0], list);
+      expect(redirected.status).toBe(502);
+      expect(redirected.headers.get('location')).toBeNull();
+      status = 401;
+      const expired = await post(servers[0], list);
+      expect(expired.status).toBe(502);
+      expect(await expired.text()).toContain('connect \\"gmail\\" again');
+      expect(calls).toHaveLength(2);
+    });
+
+    it('refuses a sign-in stored under another app', async () => {
+      const { request, calls } = upstream(() => json({}));
+      const moved = { ...(await signedIn('gmail')), app: 'google-drive' as const };
+      await expect(relay.openMcpApps([server(moved)], request)).rejects.toThrow('another app');
+      const token = await seal({ app: 'monday', token: 'monday-1' });
+      const monday = { app: 'monday' as const, ...token };
+      await expect(
+        relay.openMcpApps([server({ ...monday, app: 'gmail' })], request),
+      ).rejects.toThrow();
+      const { servers } = await open([server(monday)], request);
+      await post(servers[0], list);
+      expect(calls).toMatchObject([{ url: 'https://mcp.monday.com/mcp', auth: 'Bearer monday-1' }]);
+    });
+
+    it('checks an app through the relay and lists its tools', async () => {
+      const { calls, request } = upstream(({ body }) => {
+        const { id, method } = body ? JSON.parse(body) : ({} as any);
+        if (method === 'initialize')
+          return json({
+            jsonrpc: '2.0',
+            id,
+            result: {
+              protocolVersion: '2025-06-18',
+              capabilities: { tools: {} },
+              serverInfo: { name: 'gmail', version: '1' },
+            },
+          });
+        if (method === 'tools/list')
+          return json({
+            jsonrpc: '2.0',
+            id,
+            result: { tools: [{ name: 'search_threads', inputSchema: { type: 'object' } }] },
+          });
+        return new Response(null, { status: body ? 202 : 405 });
+      });
+      const { tools: _, signIn: __, ...stored } = server();
+      const input = { ...stored, enabled: true };
+      expect(await relay.checkMcpApp(input, await signedIn(), request)).toEqual({
+        health: 'ok',
+        tools: ['search_threads'],
+        error: null,
+      });
+      expect(new Set(calls.map((c) => c.url))).toEqual(new Set([MCP_APPS.gmail.url]));
+      const lost = { app: 'gmail' as const, sealed: 'AAAA', keyId: 'ffffffffffffffff' };
+      expect(await relay.checkMcpApp(input, lost, request)).toMatchObject({
+        health: 'error',
+        error: expect.stringContaining('Connect it again on Apps (MCP)'),
+      });
+    });
+  });
+
+  it('gives Claude and Codex the run secret, never the token; other servers stay as they were', async () => {
+    const { request } = upstream(() => json({}));
+    const plain = { ...server(), name: 'docs', url: 'https://docs.example/mcp' };
+    const { servers } = await open([server(await signedIn()), plain], request);
+    expect(servers[1]).toEqual({ ...plain, signIn: undefined });
+    const [resolved, docs] = config.mcpServerEnvironment(servers);
+    expect(resolved.headers).toEqual({ Authorization: `Bearer ${servers[0].relayToken}` });
+    expect(docs.headers).toEqual({});
+    const launch = await codex.codexMcpLaunch(servers);
+    expect(launch.args.join(' ')).toContain(
+      'mcp_servers.gmail.bearer_token_env_var="CREWFLOOR_MCP_APP_0"',
+    );
+    expect(launch.args.join(' ')).not.toContain(servers[0].relayToken);
+    expect(launch.env.CREWFLOOR_MCP_APP_0).toBe(servers[0].relayToken);
+    expect(JSON.stringify(launch)).not.toMatch(/access-0|client-sentinel/);
+  });
+});

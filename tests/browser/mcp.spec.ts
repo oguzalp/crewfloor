@@ -8,7 +8,7 @@ test('add an MCP server, grant it to a department, and pick it in the agent edit
   const drawer = page.getByRole('dialog');
   await page.goto('/mcp');
   await signIn(page);
-  await expect(page.getByRole('heading', { name: 'MCP connections', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Apps (MCP)', exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'MCP server' }).click();
   await expect(drawer).toContainText('never the secret');
