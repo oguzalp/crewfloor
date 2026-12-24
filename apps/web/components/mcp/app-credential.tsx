@@ -10,8 +10,10 @@ import {
 } from '@crewfloor/shared';
 import { Field } from '../shell/common';
 import { useWorkspace } from '../shell/workspace';
-import { CallbackAddress, Step, useCallbackAddress } from '../settings/setup-steps';
+import { Step } from '../settings/setup-steps';
+import { EnableApi, GoogleSteps } from './google-setup';
 import { SalesforceSteps } from './salesforce-setup';
+import { SlackSteps } from './slack-setup';
 
 /** Seals the form's pasted values for one app, in the browser, to the runner's key (#219). */
 export async function sealCredential(
@@ -77,68 +79,16 @@ export function CredentialFields({ app }: { app: McpAppId }) {
   );
 }
 
-const GOOGLE_API: Partial<Record<McpAppId, string>> = {
-  gmail: 'gmail',
-  'google-drive': 'drive',
-  'google-calendar': 'calendar-json',
-};
-const GOOGLE_MCP: Partial<Record<McpAppId, string>> = {
-  gmail: 'gmailmcp',
-  'google-drive': 'drivemcp',
-  'google-calendar': 'calendarmcp',
-};
-
-function EnableApi({ app }: { app: McpAppId }) {
-  const { label } = MCP_APPS[app];
-  const apis = [GOOGLE_API[app], GOOGLE_MCP[app]].map((x) => `${x}.googleapis.com`).join(',');
-  return (
-    <Step title={`Turn on ${label} in your Google Cloud project`}>
-      <PageLink href={`https://console.cloud.google.com/flows/enableapi?apiid=${apis}`}>
-        {`Enable the ${label} APIs`}
-      </PageLink>
-      <p className="text-sm">
-        Pick a project, or create one, and use the same project in every step. This turns on both
-        the {label} API and its MCP server.
-      </p>
-    </Step>
-  );
-}
-
-/** The steps before the first app of Google; the next ones only need their API turned on. */
-function GoogleSteps({ app }: { app: McpAppId }) {
-  const callback = useCallbackAddress('google');
-  return (
-    <ol className="flex list-decimal flex-col gap-5 pl-5">
-      <EnableApi app={app} />
-      <Step title="Say who may sign in">
-        <PageLink href="https://console.cloud.google.com/auth/audience">Google audience</PageLink>
-        <p className="text-sm">
-          With Google Workspace, choose <b>Internal</b>. With a personal account, choose{' '}
-          <b>External</b> and add your address under <b>Test users</b>.
-        </p>
-        <p className="subtle">
-          While an External app is in <b>Testing</b>, Google ends each sign-in after 7 days, and you
-          connect again.
-        </p>
-      </Step>
-      <Step title="Create the client">
-        <PageLink href="https://console.cloud.google.com/auth/clients">Google clients</PageLink>
-        <p className="text-sm">
-          Select <b>Create client</b>, type <b>Web application</b>. If Google shows{' '}
-          <b>Use this client for an AI-powered agent</b>, tick it. Add this under{' '}
-          <b>Authorized redirect URIs</b>:
-        </p>
-        <CallbackAddress {...callback} />
-      </Step>
-      <Step title="Paste its ID and secret">
-        <CredentialFields app={app} />
-      </Step>
-    </ol>
-  );
-}
-
 /** Everything to do before an app can be connected. `shared`: another app's client is reused. */
-export function AppSteps({ app, shared }: { app: McpAppId; shared: boolean }) {
+export function AppSteps({
+  app,
+  shared,
+  allowChanges,
+}: {
+  app: McpAppId;
+  shared: boolean;
+  allowChanges: boolean;
+}) {
   if (mcpAppProvider(app) === 'google')
     return shared ? (
       <ol className="flex list-decimal flex-col gap-5 pl-5">
@@ -148,6 +98,7 @@ export function AppSteps({ app, shared }: { app: McpAppId; shared: boolean }) {
       <GoogleSteps app={app} />
     );
   if (app === 'salesforce') return <SalesforceSteps />;
+  if (app === 'slack') return <SlackSteps allowChanges={allowChanges} />;
   return (
     <ol className="flex list-decimal flex-col gap-5 pl-5">
       <Step title="Copy your personal API token">

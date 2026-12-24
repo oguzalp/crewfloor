@@ -409,7 +409,7 @@ Skills a project ships in its own `.claude/skills` or `.agents/skills` (committe
 
 ## Give agents apps
 
-Agents can use Gmail, Google Drive, Google Calendar, Salesforce and monday.com while they work, for example to answer a question from your mailbox. Open **Apps (MCP)** in the rail and select **Add app**; the window shows the setup steps for the app you pick.
+Agents can use Gmail, Google Drive, Google Calendar, Salesforce, Slack and monday.com while they work, for example to answer a question from your mailbox. Open **Apps (MCP)** in the rail and select **Add app**; the window shows the setup steps for the app you pick.
 
 These apps give agents tools. They do not copy tasks to your board: for that, import them from a tracker, such as [Linear](#import-linear-issues) or [Jira](#import-jira-issues).
 
@@ -426,10 +426,18 @@ The next Google app needs only step 1. Each app has its own sign-in, so you can 
 
 1. Choose the org: **Production or Developer Edition**, or **Sandbox or scratch org**. Salesforce charges a production org for these calls by usage and does not charge a sandbox, so try a sandbox first.
 2. In Setup, open **API Catalog → MCP Servers** and activate **sobject-reads**. For **Allow changes**, activate **sobject-all** too: with it, agents can also create, update and delete records.
-3. Register Crewfloor as an agent in the **Headless Toolkit App**, with the authentication **With Salesforce (OAuth)** and the callback address the window shows. An External Client App you made earlier with the `mcp_api` scope also works.
+3. Register Crewfloor as an agent in the **Headless Toolkit App**, with the authentication **With Salesforce (OAuth)** and the callback address the window shows. An External Client App you made earlier with the `mcp_api` scope also works if it issues JWT-based access tokens. On your own computer the callback address starts with `http://localhost`, also when you open Crewfloor at `127.0.0.1`: Salesforce and Slack do not take the other form.
 4. Under **Agent Identity**, open the agent, then **Authentication → Consumer Key & Secret**. Paste the key, and the secret if your org requires one, and select **Connect with Salesforce**. A new agent can take 30 minutes to work.
 
 To use another server, such as one you built in the org, enter its name (`custom/my_server`) under **Server**; that server decides what agents can do. Each org is an app of its own: add Salesforce again for a second one. Salesforce allows 20 tool calls in 10 seconds. An org that only allows sign-ins through its My Domain address cannot be connected yet.
+
+**Slack.** Agents work as you: they see the channels and messages you see, and a message they send appears under your name with the app's name below it. You create a Slack app of your own; a workspace may ask an admin to approve it.
+
+1. Tick **Allow changes** first if agents should also send messages, add reactions and edit canvases.
+2. Select **Create a Slack app**, choose **From a manifest**, pick your workspace, and replace the JSON with the one the window shows. It holds the callback address, the permissions and the switch for Slack's MCP server.
+3. In the app's settings, open **Basic Information → App Credentials**. Paste the client ID and secret, and select **Connect with Slack**.
+
+To allow changes later, first add `chat:write`, `reactions:write` and `canvases:write` in the Slack app under **OAuth & Permissions → User Token Scopes**, then tick **Allow changes** and **Reconnect**. To take them away again, remove the app from Slack before you reconnect: Slack keeps permissions it gave before, and Crewfloor refuses a read-only sign-in that can still write.
 
 **monday.com.** Paste your personal API token. Agents can do everything the token can, so limit them to single tools under **Access**.
 

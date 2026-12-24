@@ -118,6 +118,10 @@ function SetUpApp({
     }
   };
 
+  const changes = provider && !options.server && (
+    <AllowChanges app={app} checked={allowChanges} onChange={setAllowChanges} />
+  );
+
   return (
     <Dialog
       open
@@ -127,7 +131,9 @@ function SetUpApp({
         provider && !shared
           ? app === 'salesforce'
             ? 'You register Crewfloor as an agent in your org, once. It needs an admin.'
-            : `${MCP_OAUTH_PROVIDERS[provider].label} asks for a client of your own. You create it once and use it for every ${MCP_OAUTH_PROVIDERS[provider].label} app.`
+            : app === 'slack'
+              ? 'You create a Slack app of your own, once. Your workspace may ask an admin to approve it.'
+              : `${MCP_OAUTH_PROVIDERS[provider].label} asks for a client of your own. You create it once and use it for every ${MCP_OAUTH_PROVIDERS[provider].label} app.`
           : 'Set it up once, then choose who may use it.'
       }
     >
@@ -141,7 +147,9 @@ function SetUpApp({
         {app === 'salesforce' && (
           <SalesforceOrg value={options} onChange={setOptions} disabled={!!created} />
         )}
-        <AppSteps app={app} shared={shared} />
+        {/* What the new Slack app may do is part of its setup. */}
+        {app === 'slack' && changes}
+        <AppSteps app={app} shared={shared} allowChanges={allowChanges} />
         {provider && donor && (
           <p className="subtle">
             {shared ? `Uses the client of ${donor.name}. ` : ''}
@@ -154,9 +162,7 @@ function SetUpApp({
             </button>
           </p>
         )}
-        {provider && !options.server && (
-          <AllowChanges app={app} checked={allowChanges} onChange={setAllowChanges} />
-        )}
+        {app !== 'slack' && changes}
         {!sealKey && (
           <p className="alert error" role="alert">
             The runner has not reported its key yet: start it first.

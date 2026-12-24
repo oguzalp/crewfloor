@@ -471,6 +471,79 @@ describe('#174 MCP apps on the runner', () => {
     });
   });
 
+  describe('Slack', () => {
+    const callback = redirectUri.replace('google', 'slack');
+    const start = async (allowChanges = false) => {
+      const mcp = {
+        app: 'slack' as const,
+        allowChanges,
+        client: await seal({ provider: 'slack', id: 'slack-1', secret: 'slack-sentinel' }),
+        options: mcpAppOptionsSchema.parse({}),
+      };
+      const provider = 'slack' as const;
+      const command = { attemptId: randomUUID(), provider, redirectUri: callback, mcp };
+      const result = await oauth.startOauth(command);
+      if ('error' in result) throw new Error(result.error);
+      return { command, url: new URL(result.authorizeUrl) };
+    };
+    const reply = (scopes: string[]) => ({
+      ok: true,
+      access_token: 'xoxp-1',
+      token_type: 'Bearer',
+      scope: scopes.join(','),
+      team: { id: 'T1', name: 'Acme' },
+    });
+    const exchange = async (allowChanges: boolean, body: unknown) => {
+      const { command } = await start(allowChanges);
+      const { calls, request } = upstream(() => json(body));
+      return { calls, result: await oauth.exchangeOauth({ ...command, code: 'c1' }, request) };
+    };
+
+    it('asks for a user token, for reading only unless changes are allowed', async () => {
+      const { url } = await start();
+      expect(url.origin + url.pathname).toBe('https://slack.com/oauth/v2_user/authorize');
+      const scope = url.searchParams.get('scope')!;
+      expect(scope.split(' ')).toContain('search:read.public');
+      expect(scope).not.toContain('write');
+      expect(url.searchParams.has('code_challenge')).toBe(false);
+      expect((await start(true)).url.searchParams.get('scope')).toContain('chat:write');
+    });
+
+    it('keeps a token without an end, names the workspace and ends the access', async () => {
+      const { calls, result } = await exchange(false, reply(mcpAppScopes('slack', false)));
+      if ('error' in result) throw new Error(result.error);
+      expect(result).toMatchObject({ accountLabel: 'Acme', expiresAt: null });
+      expect(calls[0].url).toBe('https://slack.com/api/oauth.v2.user.access');
+      expect(calls[0].body).toContain('client_secret=slack-sentinel');
+      expect(JSON.stringify(result)).not.toMatch(/xoxp-1|slack-sentinel/);
+      const sealed = { sealed: result.sealed, keyId: result.keyId };
+      const mcp = upstream(() => new Response(null, { status: 401 }));
+      const { servers } = await open([server({ app: 'slack', ...sealed })], mcp.request);
+      expect(await (await post(servers[0], list)).text()).toContain('again on Apps (MCP)');
+      expect(mcp.calls).toMatchObject([
+        { url: 'https://mcp.slack.com/mcp', auth: 'Bearer xoxp-1' },
+      ]);
+      const revoke = upstream(() => json({ ok: true, revoked: true }));
+      await oauth.revokeOauth({ name: 'slack', credentialRef: null, ...sealed }, revoke.request);
+      expect(revoke.calls).toMatchObject([
+        { url: 'https://slack.com/api/auth.revoke', auth: 'Bearer xoxp-1' },
+      ]);
+    });
+
+    it("names Slack's reason, which comes with status 200", async () => {
+      const { result } = await exchange(false, { ok: false, error: 'bad_client_secret' });
+      expect(result).toEqual({ error: 'Slack sign-in failed: bad_client_secret' });
+    });
+
+    it('refuses a read-only sign-in that can still make changes', async () => {
+      const body = reply(mcpAppScopes('slack', true));
+      expect((await exchange(false, body)).result).toEqual({
+        error: expect.stringContaining('still lets this app make changes'),
+      });
+      expect((await exchange(true, body)).result).not.toHaveProperty('error');
+    });
+  });
+
   it('gives Claude and Codex the run secret, never the token; other servers stay as they were', async () => {
     const { request } = upstream(() => json({}));
     const plain = { ...server(), name: 'docs', url: 'https://docs.example/mcp' };

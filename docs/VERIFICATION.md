@@ -6,11 +6,18 @@ Approved architecture: Docker web/API/worker/PostgreSQL plus a native Node host 
 
 Events and commands use durable IDs. Runtime status, observation freshness and task status are separate. Each Git run uses an isolated branch/worktree. Completed execution requests human task review.
 
+## Apps over MCP: Slack, and the callback on localhost (#174, part C) — 2026-12-24
+
+- Fixed: Salesforce refuses `http://127.0.0.1` callbacks (public reports, among them claude-code#86233), so the address shown since part B could not be registered. Salesforce and Slack now get `http://localhost`.
+- Automated: `tests/mcp-apps.test.ts` (user-token scopes, tokens without an end, Slack's errors with status 200, a read-only sign-in with leftover write scopes refused, revoke), `tests/mcp-apps-integration.test.ts` (callback host per provider), `tests/browser/mcp-apps.spec.ts` (the manifest follows **Allow changes**).
+- Slack's addresses and scopes come from its documentation; that it takes an `http://localhost` callback and `is_mcp_enabled` in a manifest, from published tests by others.
+- Not yet done: a live sign-in with Slack or Salesforce, creating the Slack app from this manifest, and an agent run that uses either.
+
 ## Apps over MCP: Salesforce (#174, part B) — 2026-12-24
 
 - Automated: `tests/mcp-apps.test.ts` (login host per org kind, consumer secret optional, server per org, choice and **Allow changes**, server names that would leave the address refused, a refused token renewed once and the call sent again, revoke), `tests/mcp-apps-integration.test.ts` (org and server kept, no shared client, an unexpected login host refused), `tests/browser/mcp-apps.spec.ts`.
 - Addresses, scopes and setup steps come from Salesforce's documentation.
-- Not yet done: a live sign-in with an org, including whether Salesforce accepts an `http://127.0.0.1` callback, and the revoke address.
+- Not yet done: a live sign-in with an org, and the revoke address.
 
 ## Apps over MCP: list, Google and monday.com (#174, part A) — 2026-12-24
 

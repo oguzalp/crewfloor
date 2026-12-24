@@ -107,6 +107,20 @@ test('Salesforce: org, server and setup steps, without a consumer secret (#174)'
   await remove(page, 'salesforce');
 });
 
+test('Slack: the manifest follows Allow changes (#174)', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Add app' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Add Slack' }).click();
+  const manifest = dialog.locator('pre');
+  await expect(manifest).toContainText('"is_mcp_enabled":true');
+  await expect(manifest).toContainText(/http:\/\/localhost:\d+\/api\/v1\/oauth\/callback\/slack/);
+  await expect(manifest).not.toContainText('chat:write');
+  await dialog.getByRole('checkbox', { name: 'Allow changes' }).check();
+  await expect(manifest).toContainText('chat:write');
+  await expect(dialog.getByLabel('Client secret')).toBeVisible();
+});
+
 test('monday.com: added with a pasted token, then renamed and removed', async ({ page }) => {
   await open(page);
   await page.getByRole('button', { name: 'Add app' }).click();

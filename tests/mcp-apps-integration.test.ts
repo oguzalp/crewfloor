@@ -206,6 +206,17 @@ describe.skipIf(!enabled)('MCP apps on PostgreSQL (#174)', () => {
     expect(await commands('oauth.revoke')).toHaveLength(1);
   });
 
+  it('registers a callback on localhost where 127.0.0.1 is refused', async () => {
+    const setup = async (provider: string) =>
+      new URL((await send('GET', `/oauth/${provider}/setup`)).json.redirectUri).hostname;
+    expect(await setup('google')).toBe('127.0.0.1');
+    expect(await setup('salesforce')).toBe('localhost');
+    const { id } = await add({ app: 'slack', client: await value() });
+    await send('POST', `/mcp-servers/${id}/sign-in`, {});
+    const { redirectUri } = (await commands('oauth.start'))[0];
+    expect(redirectUri).toMatch(/^http:\/\/localhost:\d+\/api\/v1\/oauth\/callback\/slack$/);
+  });
+
   it('gives a run the sealed sign-in, and names an app that is not connected', async () => {
     const { id } = await add({ app: 'gmail', client: await value() });
     const agent = await agents.createAgent({
