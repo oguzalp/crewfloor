@@ -1,0 +1,24 @@
+---
+const { text } = Astro.props;
+---
+
+<div class="command">
+  <code>{text}</code>
+  <button type="button" data-copy={text}>Copy</button>
+</div>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((button) =>
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(button.dataset.copy!);
+        button.textContent = 'Copied';
+      } catch {
+        // No clipboard access: select the command, so the keyboard shortcut copies it.
+        getSelection()!.selectAllChildren(button.previousElementSibling!);
+        button.textContent = 'Selected';
+      }
+      setTimeout(() => (button.textContent = 'Copy'), 2000);
+    }),
+  );
+</script>

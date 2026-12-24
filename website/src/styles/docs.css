@@ -23,22 +23,109 @@
   --sl-color-text-invert: var(--accent-ink);
   --sl-color-bg: var(--bg);
   --sl-color-bg-nav: var(--bg);
-  --sl-color-bg-sidebar: var(--bg2);
+  --sl-color-bg-sidebar: var(--bg);
   --sl-color-bg-inline-code: color-mix(in srgb, var(--text) 9%, transparent);
   --sl-color-hairline: var(--line);
   --sl-color-hairline-light: var(--line);
 }
+/* Notes and tips take a department's colour instead of Starlight's blue and purple. */
+.starlight-aside {
+  border: 0;
+  border-radius: 16px;
+  padding: 1.1rem 1.35rem;
+  background: color-mix(in srgb, var(--note) 14%, var(--bg));
+}
+.starlight-aside--note {
+  --note: var(--engineering);
+}
+.starlight-aside--tip {
+  --note: var(--accent);
+}
+.starlight-aside--caution {
+  --note: var(--ceo);
+}
+.starlight-aside--danger {
+  --note: var(--sales);
+}
+.starlight-aside__title {
+  color: var(--text);
+  font-size: 1rem;
+}
+.starlight-aside__icon {
+  color: color-mix(in srgb, var(--note) 70%, var(--text));
+}
+.starlight-aside a {
+  color: inherit;
+}
+
 .site-title {
   color: var(--text);
-  font-size: var(--sl-text-lg);
+  font-size: 1.125rem;
+  letter-spacing: -0.02em;
+}
+.site-title img {
+  height: 28px;
+}
+.page > header {
+  border-bottom: 0;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(14px);
+}
+.sidebar-pane {
+  border-inline-end: 0;
+}
+.sidebar-content a {
+  border-radius: 99px;
+  padding-inline: 0.9rem;
+}
+.sidebar-content ul ul li {
+  border-inline-start: 0;
+}
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:hover {
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg));
+  color: var(--text);
+}
+.right-sidebar {
+  border-inline-start: 0;
+}
+.content-panel + .content-panel {
+  border-top: 0;
+  padding-top: 0;
 }
 h1,
 h2,
 h3 {
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
+}
+.content-panel h1 {
+  font-size: clamp(2.25rem, 5vw, 3.25rem);
+  line-height: 1.05;
+}
+.sl-markdown-content h2 {
+  font-size: 1.75rem;
+}
+.sl-markdown-content h3 {
+  font-size: 1.3125rem;
+}
+.sl-markdown-content a:not(:hover) {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+.pagination-links a {
+  border: 0;
+  border-radius: 16px;
+  background: var(--bg2);
+  box-shadow: none;
+}
+.pagination-links a:hover {
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg));
+}
+.expressive-code .frame {
+  box-shadow: none;
 }
 .sl-markdown-content img {
-  border-radius: 10px;
+  border-radius: 16px;
 }
 /* A dialog screenshot: shown near its real size, not stretched to the column. */
 .sl-markdown-content img[src*='add-project'],

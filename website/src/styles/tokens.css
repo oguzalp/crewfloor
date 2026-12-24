@@ -1,13 +1,13 @@
 /* The app's design tokens (apps/web/app/tokens.css), the part the site uses. */
 :root {
   color-scheme: dark;
-  --bg: light-dark(#f3f4f1, #0c0f11);
-  --bg2: light-dark(#eceee9, #11161a);
-  --panel: light-dark(#ffffff, #141a1e);
-  --line: light-dark(#d4d8d0, #2f3c44);
-  --wall: light-dark(#aab2ab, #46555e);
-  --text: light-dark(#14191c, #e7eef1);
-  --muted: light-dark(#445258, #9fadb4);
+  --bg: light-dark(#f7f9f9, #0b1518);
+  --bg2: light-dark(#edf2f2, #101d21);
+  --panel: light-dark(#ffffff, #14242a);
+  --line: light-dark(#d5dedf, #263940);
+  --wall: light-dark(#a5b4b7, #46605f);
+  --text: light-dark(#10202a, #eaf2f3);
+  --muted: light-dark(#455a62, #a5b7bd);
   --accent: light-dark(#0b7566, #2dd4bf);
   --accent-ink: light-dark(#ffffff, #04201c);
   --engineering: #60a5fa;
