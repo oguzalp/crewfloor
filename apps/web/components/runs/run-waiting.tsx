@@ -4,7 +4,8 @@ export function RunWaiting({ run }: { run: { status?: string; reason?: string | 
   if (run.reason === 'runner_offline')
     return (
       <div className="alert">
-        Waiting for the host runner. Start it with <code>pnpm start:local</code>.
+        Waiting for the host runner. Start it with <code>crewfloor start</code> (in a clone:{' '}
+        <code>pnpm start:local</code>).
       </div>
     );
   if (run.reason === 'slots_full')

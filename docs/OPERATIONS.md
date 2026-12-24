@@ -2,6 +2,30 @@
 
 Recovery, backups and the details behind the [README](../README.md) for running Crewfloor on your own machine. For a domain, see [DEPLOYMENT.md](DEPLOYMENT.md).
 
+## The `crewfloor` command
+
+`scripts/install.sh` (#165) checks for Docker and Git, finds or downloads Node, checks out the newest release tag and hands over to the command. The command wraps `scripts/local.mjs`, so an install and a clone behave the same.
+
+| Path                                    | Holds                                                                  |
+| --------------------------------------- | ---------------------------------------------------------------------- |
+| `~/.crewfloor/app`                      | The release, with `.env`, `backups/` and `.local/` (logs, run journal) |
+| `~/.crewfloor/node`                     | A private Node, only when the computer had none that fits              |
+| `~/.crewfloor/kept`                     | `.env`, `backups/` and `.local/` after an uninstall                    |
+| `~/.crewfloor/runner-key`, `worktrees`  | The key that opens saved connections, and the agents' run worktrees    |
+| `~/.local/bin/crewfloor`                | The command                                                            |
+| Docker volume `crewfloor_postgres-data` | The database                                                           |
+
+- **`stop` and `restart`** refuse while runs are in progress, because stopping the runner aborts them. `--force` stops them anyway.
+- **`update`** refuses while runs are in progress, backs up the database, then moves to the newest release (or `--version 1.2.0`). It never goes back to an older one. If it fails halfway, run it again. Pre-releases are ignored.
+- **`restore`** without a name lists the backups. `crewfloor restore <name> --confirm` stops the app, replaces its data and starts it again.
+- **`reset-password <username>`** asks twice for a new password and ends every session of that account. The app must be running.
+- **`uninstall`** keeps the settings, backups, runner key and database; installing again brings everything back. `--delete-data` removes them after you type `crewfloor`. Run worktrees are never deleted.
+- **After a computer restart** run `crewfloor start`: Docker brings its services back, the host runner does not start by itself.
+
+Installer options go after `bash -s --`: `curl -fsSL <address> | bash -s -- --version 1.2.0 --no-start`. `CREWFLOOR_HOME` and `CREWFLOOR_BIN_DIR` change the folders, and `CREWFLOOR_NO_OPEN=1` keeps the browser closed.
+
+To check a change to the installer, commit it with a tag in a scratch repository and run `CREWFLOOR_REPO=file:///path/to/repo HOME=/tmp/some-folder bash scripts/install.sh`.
+
 ## Recovery and backups
 
 - **API disconnect:** events accumulate in the host outbox and are delivered with the same IDs when connectivity returns.
@@ -18,7 +42,7 @@ The verification command restores into a new scratch database, checks its schema
 
 **Settings → Backup & restore** runs the same backup and restore through the host runner, using files in `backups/`. A restore there needs the Docker stack and no unfinished runs; the runner delivers its pending events, stops api, worker and web, restores, and always starts them again.
 
-For a real restore from the command line, first stop the runner and application services, then leave only PostgreSQL running:
+An install restores with `crewfloor restore`. In a clone, first stop the runner and application services, then leave only PostgreSQL running:
 
 ```sh
 pnpm stop:local
