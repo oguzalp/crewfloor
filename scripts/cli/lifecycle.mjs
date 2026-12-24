@@ -15,7 +15,8 @@ export async function finishInstall(root, { version, binDir, noStart }) {
   console.log('Installing the host runner…');
   await install.installDependencies(root);
   const launcher = await install.writeLauncher(root, binDir);
-  await install.writeMarker(root, { version, launcher });
+  const { images = null } = (await install.installed(root)) ?? {};
+  await install.writeMarker(root, { version, launcher, images });
   console.log(`Installed Crewfloor ${version}. Command: ${launcher}`);
   if (!process.env.PATH.split(path.delimiter).includes(binDir))
     console.log(

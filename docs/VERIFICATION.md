@@ -6,6 +6,12 @@ Approved architecture: Docker web/API/worker/PostgreSQL plus a native Node host 
 
 Events and commands use durable IDs. Runtime status, observation freshness and task status are separate. Each Git run uses an isolated branch/worktree. Completed execution requests human task review.
 
+## Ready-made images for an install (#165, part 2) — 2026-12-24
+
+- Automated: `tests/crewfloor-cli.test.ts` (pulled once per release and again after an update or a prune, build when one image is missing, a clone always builds).
+- By hand on Linux x64: with no public images the installer said so and built them; with the pull simulated by local tags, an update started on those images without a build, and uninstall removed them.
+- Not yet done: a real run of the two-architecture `Images` workflow, and a real pull from GHCR.
+
 ## One-command install and the crewfloor command (#165, part 1) — 2026-12-24
 
 - Automated: `tests/crewfloor-cli.test.ts` (newest release by number without pre-releases, preflight messages, another checkout and busy ports, a reused runner pid, settings kept and returned, launcher, argument errors, a truncated `install.sh` runs nothing); `tests/browser/auth.spec.ts` (setup token from the address, removed from the address bar).

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { commandsInFlight, runnerPid } from '../runner-state.mjs';
+import { imagesReady } from './images.mjs';
 import { ensureProjectsFolder, readEnv } from './install.mjs';
 import { CliError, openBrowser, preflight, run } from './system.mjs';
 
@@ -74,6 +75,7 @@ async function waitRunner(root, timeoutMs = 15000) {
 export async function start(root) {
   await preflight(root, { ports: true });
   await ensureProjectsFolder(root);
+  if (await imagesReady(root)) process.env.CREWFLOOR_IMAGES = 'ready';
   local(root, 'start');
   await waitHealthy();
   // It writes its pid only after its own checks, so a missing one means a bad setting.

@@ -144,12 +144,13 @@ Down migrations are refused in production. To roll back, restore the backup take
 
 ## Releasing images
 
-**Actions → Images → Run workflow** with a version such as `0.4.0`. The workflow ([`images.yml`](../.github/workflows/images.yml)):
+**Actions → Images → Run workflow** with a version such as `0.4.0`, after its release tag `v0.4.0` exists. On a new package's first push, set each of the three packages to **Public** (package page → **Package settings**), or nobody else can pull them. The workflow ([`images.yml`](../.github/workflows/images.yml)):
 
-1. builds the `api`, `worker` and `web` images;
+1. checks out the tag and builds the `api`, `worker` and `web` images, for amd64 and arm64, each on its own machine (steps 1 to 4 run on both);
 2. scans them with Trivy and stops on any **CRITICAL** finding. The images ship dev dependencies (they run through `tsx`), so a CRITICAL there can block a release until the dependency is bumped;
 3. starts `compose.prod.yaml` with `compose.smoke.yaml` (a throwaway PostgreSQL), runs [`scripts/smoke-prod.mjs`](../scripts/smoke-prod.mjs), recreates every container on the same database and runs it again with `--upgraded`;
-4. pushes the three images to GHCR.
+4. pushes the three images to GHCR as `0.4.0-amd64` and `0.4.0-arm64`;
+5. joins them under `0.4.0` once both have passed.
 
 The smoke script checks, through Caddy: health, the security headers, first-owner setup, a `Secure` session cookie, a runner registering and coming online with its `cf_run_` token, that this token cannot read `/state`, a project being created, and that a launch without a connection is refused. With `--upgraded` it also checks that the owner, earlier runners and projects survived. It creates a runner and a project each time, so run it against a staging stack, not production:
 
