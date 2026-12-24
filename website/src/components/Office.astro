@@ -1,0 +1,145 @@
+---
+import { iso, office, roomAt } from './office.mjs';
+
+const C = {
+  engineering: '#60a5fa',
+  qa: '#2dd4bf',
+  review: '#a78bfa',
+  marketing: '#f472b6',
+  sales: '#fb923c',
+  support: '#4ade80',
+  ceo: '#fbbf24',
+  none: '#6b7f88',
+};
+const named = {
+  '-1,0': ['Engineering', C.engineering],
+  '0,0': ['QA', C.qa],
+  '1,0': ['Code review', C.review],
+  '0,-1': ['CEO office', C.ceo],
+  '1,-1': ['Marketing', C.marketing],
+  '-1,1': ['Support', C.support],
+  '0,1': ['Sales', C.sales],
+};
+const rooms = [];
+for (let column = -6; column <= 6; column++)
+  for (let row = -6; row <= 6; row++) {
+    if (Math.abs(column + row) > 4) continue;
+    const [name, color] = named[`${column},${row}`] ?? ['', C.none];
+    rooms.push({ column, row, name, color, lit: Boolean(name) });
+  }
+const seat = (column, row, dx, dy) => {
+  const [x, y] = roomAt(column, row);
+  return [x + dx, y + dy];
+};
+const people = [
+  { id: 'ada', at: seat(-1, 0, 0.5, 0.5), color: C.engineering, skin: '#e8b48f', hair: '#3a2419' },
+  { id: 'linus', at: seat(-1, 0, 2.2, 1.9), color: C.engineering, skin: '#c98e67', hair: '#16100d' },
+  { id: 'margaret', at: seat(0, 0, 1.2, 1), color: C.qa, skin: '#f0c7a5', hair: '#7a3f1d' },
+  { id: 'alan', at: seat(1, 0, 1.2, 1), color: C.review, skin: '#9c6644', hair: '#120c0a' },
+  { id: 'ceo', at: seat(0, -1, 1.2, 1), color: C.ceo, skin: '#e8b48f', hair: '#5b5f66' },
+  { id: 'kay', at: seat(1, -1, 0.5, 0.6), color: C.marketing, skin: '#c98e67', hair: '#24150f' },
+  { id: 'joan', at: seat(1, -1, 2.2, 1.8), color: C.marketing, skin: '#f0c7a5', hair: '#b5702c' },
+  { id: 'rosa', at: seat(-1, 1, 1.2, 1), color: C.support, skin: '#9c6644', hair: '#120c0a' },
+  { id: 'nadia', at: seat(0, 1, 1.2, 1), color: C.sales, skin: '#e8b48f', hair: '#1d1512' },
+];
+const plants = [seat(-1, 0, 3.3, 0.1), seat(0, -1, 3.3, 0.1), seat(0, 1, 3.3, 0.1), seat(1, 0, 3.3, 0.1), seat(1, -1, 3.3, 0.2)];
+const svg = office({ rooms, desks: people, plants });
+
+/** The page places labels and cards by these spots, in the drawing's own pixels. */
+const W = 3000;
+const H = 860;
+const CENTER = [W / 2, 300];
+const spot = (id, z = 1.75) => {
+  const [x, y] = people.find((p) => p.id === id).at;
+  const [px, py] = iso(x + 0.7, y + 0.05, z);
+  return `left:${(px + CENTER[0]).toFixed(0)}px;top:${(py + CENTER[1]).toFixed(0)}px`;
+};
+const tags = [
+  ['ada', 'Ada'],
+  ['margaret', 'Margaret'],
+  ['alan', 'Alan'],
+];
+---
+
+<div class="scene" data-step="ask">
+  <div class="view"><div class="stage" style={`width:${W}px;height:${H}px`}>
+    <svg viewBox={`${-CENTER[0]} ${-CENTER[1]} ${W} ${H}`} width={W} height={H} aria-hidden="true" set:html={svg} />
+    {
+      tags.map(([id, name]) => (
+        <span class="tag" data-tag={id} style={spot(id)} aria-hidden="true">
+          <b>{name}</b> <i data-status />
+        </span>
+      ))
+    }
+    <span
+      class="parcel"
+      aria-hidden="true"
+      style={['ada', 'margaret', 'alan']
+        .map((id, i) => {
+          const [x, y] = people.find((p) => p.id === id).at;
+          const [px, py] = iso(x + 1.5, y + 0.9, 0);
+          return `--x${i}:${(px + CENTER[0]).toFixed(0)}px;--y${i}:${(py + CENTER[1]).toFixed(0)}px`;
+        })
+        .join(';')}
+    >
+      Fix the login redirect
+    </span>
+  </div></div>
+  <div class="request" role="group" aria-label="Example approval">
+    <p data-line>Alan wants to push the fix to GitHub</p>
+    <code>git push -u origin fix-login</code>
+    <p class="choices">
+      <button type="button" data-answer="reject">Reject</button>
+      <button type="button" data-answer="approve">Approve</button>
+    </p>
+    <p class="outcome" role="status" data-outcome></p>
+  </div>
+</div>
+
+<script>
+  /** One task walks from desk to desk, and stops until the visitor decides. */
+  const scene = document.querySelector<HTMLElement>('.scene')!;
+  const outcome = scene.querySelector<HTMLElement>('[data-outcome]')!;
+  const status = (id: string, text: string) => {
+    const tag = scene.querySelector<HTMLElement>(`[data-tag="${id}"]`)!;
+    tag.querySelector('[data-status]')!.textContent = text;
+    tag.toggleAttribute('data-on', Boolean(text));
+  };
+  const show = (step: string, ada: string, margaret: string, alan: string) => {
+    scene.dataset.step = step;
+    status('ada', ada);
+    status('margaret', margaret);
+    status('alan', alan);
+  };
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const pause = (ms: number) => new Promise((done) => setTimeout(done, still ? 0 : ms));
+  let round = 0;
+
+  async function walk() {
+    const mine = ++round;
+    const next = async (ms: number, ...state: Parameters<typeof show>) => {
+      await pause(ms);
+      if (mine === round) show(...state);
+    };
+    show('build', 'writing the fix', '', '');
+    await next(2600, 'test', 'done', 'running the tests', '');
+    await next(2600, 'review', 'done', 'tests pass', 'reading the change');
+    await next(2200, 'ask', 'done', 'tests pass', 'needs your approval');
+  }
+
+  scene.querySelectorAll<HTMLButtonElement>('[data-answer]').forEach((button) =>
+    button.addEventListener('click', async () => {
+      if (scene.dataset.step !== 'ask') return;
+      const yes = button.dataset.answer === 'approve';
+      outcome.textContent = yes
+        ? 'Approved. Alan pushes the fix.'
+        : 'Rejected. Nothing is pushed.';
+      show(yes ? 'done' : 'rejected', 'done', 'tests pass', yes ? 'pushed the fix' : 'stopped');
+      const mine = round;
+      await new Promise((done) => setTimeout(done, 5000));
+      if (mine === round && !still) walk();
+      else if (still) show('ask', 'done', 'tests pass', 'needs your approval');
+    }),
+  );
+  walk();
+</script>

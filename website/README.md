@@ -14,6 +14,8 @@ pnpm build    # builds dist/ and checks every internal link
 | Path                     | What it is                                                                          |
 | ------------------------ | ----------------------------------------------------------------------------------- |
 | `src/pages/index.astro`  | Landing page                                                                        |
+| `src/components/`        | The office drawing in the hero (an SVG made at build time) and the copyable command |
+| `src/images/`            | Dark screenshots for the landing page, taken from the live demo                     |
 | `src/content/docs/docs/` | Help pages. A new page also needs a line in the sidebar in `astro.config.mjs`       |
 | `site.mjs`               | The site, repository and demo addresses. A custom domain means changing `site` here |
 | `../docs/images/`        | Screenshots, shared with the main README. They show the public demo's made-up team  |
