@@ -39,3 +39,9 @@ The goal's card shows how many of its tasks are done. **Run goal** sends all its
 ## Run many tasks in one go
 
 **Run backlog** takes the tasks you filter, such as everything with one label, and sends them through a workflow. Check the preview first: it lists what will run, in which order, and what is skipped. You can pause or cancel at any time from the strip above the board.
+
+## Change or put away a task
+
+Open a task to edit its title, text and labels. **Depends on** makes it wait for another task when it runs through a workflow.
+
+**Archive** takes a task off the board and keeps its history. The archive button on the **Done** column does this for all finished tasks. **Archived** at the top lists them, and **Restore** brings one back.

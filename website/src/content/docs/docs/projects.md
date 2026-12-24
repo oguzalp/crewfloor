@@ -32,6 +32,12 @@ Choose **Existing folder** and enter its full path. Adding a folder does not cha
 
 You can switch a Git project between the two with **Separate worktree per run** in its settings.
 
+## Work with GitHub, GitLab or Bitbucket
+
+Open the project's settings and pick your account under **Code host connection**. Agents can then [open pull requests](../pull-requests/). [How connections work](../connections/) shows how to add an account.
+
+**Fetch before each run** makes every run start from the newest code on the server. It is on for projects you cloned here, and off for folders you added. Turn it on if others change the code too.
+
 ## Folders Crewfloor may use
 
 Crewfloor only works in folders you allow. At first that is `Projects` in your home folder. To allow others:

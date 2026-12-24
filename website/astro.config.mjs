@@ -51,7 +51,7 @@ export default defineConfig({
       sidebar: [
         {
           label: 'Start here',
-          items: ['docs', 'docs/install', 'docs/first-task', 'docs/words'],
+          items: ['docs', 'docs/install', 'docs/first-task', 'docs/tour', 'docs/words'],
         },
         {
           label: 'Everyday use',
@@ -65,20 +65,43 @@ export default defineConfig({
           ],
         },
         {
+          label: 'Connect your accounts',
+          items: [
+            'docs/connections',
+            'docs/ai-accounts',
+            'docs/connect-github',
+            'docs/connect-gitlab',
+            'docs/connect-bitbucket',
+            'docs/connect-linear',
+            'docs/connect-jira',
+            'docs/connect-asana',
+            'docs/connect-notion',
+          ],
+        },
+        {
           label: 'Do more',
           items: [
-            'docs/workflows',
-            'docs/schedules',
             'docs/trackers',
+            'docs/workflows',
+            'docs/workflow-steps',
+            'docs/pull-requests',
+            'docs/schedules',
             'docs/skills-and-tools',
             'docs/costs',
+            'docs/voice',
             'docs/other-sessions',
             'docs/team',
           ],
         },
         {
           label: 'Help',
-          items: ['docs/maintenance', 'docs/safety', 'docs/troubleshooting', 'docs/faq'],
+          items: [
+            'docs/settings',
+            'docs/maintenance',
+            'docs/safety',
+            'docs/troubleshooting',
+            'docs/faq',
+          ],
         },
       ],
     }),

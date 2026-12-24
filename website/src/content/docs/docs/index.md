@@ -25,6 +25,7 @@ Crewfloor does not include an AI model. It uses the AI account you already have,
 
 1. [Install Crewfloor](install/). Plan about 20 minutes the first time.
 2. [Do your first task](first-task/).
-3. Keep [Words you will see](words/) open if a term is new to you.
+3. [Connect GitHub, Jira and other accounts](connections/) if you use them.
+4. Keep [Words you will see](words/) open if a term is new to you.
 
 Want to look before you install? The [live demo](https://crewfloor-demo.alpineagent.digital) shows a made-up team at work. You can click around, but you can't change anything.
