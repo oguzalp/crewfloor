@@ -4,6 +4,8 @@ import { and, eq, gt, lt, sql as dsql } from 'drizzle-orm';
 import {
   gitlabBase,
   mcpAppIdSchema,
+  mcpAppOptionsSchema,
+  mcpAppUrl,
   mcpOauthProviderSchema,
   OAUTH_PROVIDERS,
   oauthAuthorizeUrl,
@@ -14,6 +16,7 @@ import {
   oauthStartResultSchema,
   oauthTokensSchema,
   redact,
+  SALESFORCE_LOGIN,
   sealedValueSchema,
   signInLabel,
   signInProviderSchema,
@@ -36,8 +39,13 @@ const guid = (raw: string) => z.guid().parse(raw);
 const redirectUri = (provider: SignInProvider) =>
   `${config.origin.replace(/\/$/, '')}${oauthCallbackPath(provider)}`;
 const oneLine = (error: string) => redact(error).replace(/\s+/g, ' ').slice(0, 500);
-/** GitLab's instance as the runner names it; no other provider has one. */
+/** GitLab's instance or Salesforce's login host as the runner names it; the others have none. */
 function instance(provider: SignInProvider, baseUrl: string | null) {
+  if (provider === 'salesforce') {
+    if (!baseUrl || !Object.values(SALESFORCE_LOGIN).includes(baseUrl))
+      throw new Error('Unexpected Salesforce address');
+    return baseUrl;
+  }
   if (provider !== 'gitlab') return null;
   if (!baseUrl || gitlabBase(baseUrl) !== baseUrl) throw new Error('Unexpected GitLab address');
   return baseUrl;
@@ -117,7 +125,8 @@ async function mcpExchange(
   if (!mcpServerId) return {};
   const [row] = await tx.select().from(s.mcpServers).where(eq(s.mcpServers.id, mcpServerId));
   const client = sealedValueSchema.parse({ sealed: row?.clientSecret, keyId: row?.clientKeyId });
-  return { mcp: { app: mcpAppIdSchema.parse(row.app), allowChanges, client } };
+  const options = mcpAppOptionsSchema.parse(row.appOptions);
+  return { mcp: { app: mcpAppIdSchema.parse(row.app), allowChanges, client, options } };
 }
 
 /**
@@ -211,9 +220,19 @@ oauthRoutes.post('/runner/oauth/attempts/:id/result', async (req, res) => {
       .for('update');
     if (!attempt) return;
     if (attempt.mcpServerId) {
+      const [current] = await tx
+        .select({ app: s.mcpServers.app, options: s.mcpServers.appOptions })
+        .from(s.mcpServers)
+        .where(eq(s.mcpServers.id, attempt.mcpServerId));
       const [server] = await tx
         .update(s.mcpServers)
         .set({
+          // Shown only: the runner takes the address from the sealed sign-in.
+          url: mcpAppUrl(
+            mcpAppIdSchema.parse(current.app),
+            mcpAppOptionsSchema.parse(current.options),
+            attempt.allowChanges,
+          ),
           sealedSecret: result.sealed,
           keyId: result.keyId,
           oauthGrant: result.grantId,

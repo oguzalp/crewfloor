@@ -3,17 +3,23 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import {
+  MCP_APPS,
+  MCP_OAUTH_PROVIDERS,
   mcpAppIdSchema,
+  mcpAppOptionsSchema,
   mcpAppProvider,
   mcpAppScopes,
   mcpAppTokenSchema,
+  mcpAppUrl,
   mcpClientSchema,
   oauthAuthorizeUrl,
   oauthProviderSchema,
+  SALESFORCE_LOGIN,
   sealSecret,
   signInLabel,
   signInProviderSchema,
   type CredentialCarrier,
+  type McpAppOptions,
   type McpSignIn,
   type OauthExchangeCommand,
   type OauthExchangeResult,
@@ -43,7 +49,12 @@ const storedSchema = z.object({
   baseUrl: z.string().nullable().default(null),
   // #174: the MCP app the tokens are for, and the OAuth client that refreshes them.
   mcp: z
-    .object({ app: mcpAppIdSchema, client: z.object({ id: z.string(), secret: z.string() }) })
+    .object({
+      app: mcpAppIdSchema,
+      client: z.object({ id: z.string(), secret: z.string().nullable() }),
+      options: mcpAppOptionsSchema.prefault({}),
+      allowChanges: z.boolean().default(false),
+    })
     .nullable()
     .default(null),
 });
@@ -82,6 +93,15 @@ function signInClient({ provider, mcp }: Pick<OauthStartCommand, 'provider' | 'm
   return { id, secret };
 }
 
+/** The server that signs people in, where a provider has more than one. */
+const signInBase = (
+  provider: SignInProvider,
+  mcp: { options: McpAppOptions } | null | undefined,
+) =>
+  provider === 'salesforce' && mcp
+    ? SALESFORCE_LOGIN[mcp.options.environment]
+    : oauthBase(provider);
+
 /** #9: the sign-in's authorize URL. Its PKCE verifier stays in a private file on this host. */
 export async function startOauth(command: OauthStartCommand): Promise<OauthStartResult> {
   try {
@@ -90,7 +110,7 @@ export async function startOauth(command: OauthStartCommand): Promise<OauthStart
     const state = randomBytes(32).toString('base64url');
     const verifier = randomBytes(48).toString('base64url');
     await writePrivate(`attempt-${attemptId}`, JSON.stringify({ verifier, at: Date.now() }));
-    const url = new URL(oauthAuthorizeUrl(provider, oauthBase(provider)));
+    const url = new URL(oauthAuthorizeUrl(provider, signInBase(provider, mcp)));
     const { pkce, authorizeParams } = providers[provider];
     const query = new URLSearchParams({
       client_id: client.id,
@@ -103,12 +123,15 @@ export async function startOauth(command: OauthStartCommand): Promise<OauthStart
       }),
       ...authorizeParams,
       ...(mcp && {
-        scope: ['openid', 'email', ...mcpAppScopes(mcp.app, mcp.allowChanges)].join(' '),
+        scope: [
+          ...MCP_OAUTH_PROVIDERS[mcpAppProvider(mcp.app)!].scopes,
+          ...mcpAppScopes(mcp.app, mcp.allowChanges),
+        ].join(' '),
       }),
     });
     // Asana documents %20 between scopes, not the `+` of a form.
     url.search = query.toString().replaceAll('+', '%20');
-    return { authorizeUrl: url.toString(), state, baseUrl: oauthBase(provider) };
+    return { authorizeUrl: url.toString(), state, baseUrl: signInBase(provider, mcp) };
   } catch (e) {
     return failure(e);
   }
@@ -128,7 +151,7 @@ const stored = (
   refreshToken: reply.refreshToken ?? before?.refreshToken ?? null,
   expiresAt: reply.expiresIn === null ? null : Date.now() + reply.expiresIn * 1000,
   scopes: reply.scopes ?? before?.scopes ?? '',
-  baseUrl: oauthBase(provider),
+  baseUrl: signInBase(provider, mcp),
   mcp,
 });
 async function seal(tokens: Stored): Promise<OauthTokens> {
@@ -176,6 +199,7 @@ export async function exchangeOauth(
       },
       request,
       client,
+      signInBase(command.provider, command.mcp),
     );
     const { mcp } = command;
     if (mcp) assertGranted(command.provider, mcpAppScopes(mcp.app, mcp.allowChanges), reply);
@@ -183,7 +207,7 @@ export async function exchangeOauth(
       command.provider,
       randomUUID(),
       reply,
-      mcp ? { app: mcp.app, client } : null,
+      mcp ? { app: mcp.app, client, options: mcp.options, allowChanges: mcp.allowChanges } : null,
     );
     const accountLabel = await adapter.account(reply, request);
     return { ...(await seal(tokens)), accountLabel, baseUrl: tokens.baseUrl };
@@ -238,8 +262,8 @@ const reconnectAt = (tokens: Stored) =>
   tokens.mcp ? 'reconnect it on Apps (MCP)' : 'reconnect it in Settings › Connections';
 
 /** Tokens and the client secret go only to the instance they belong to. */
-function assertSameBase({ provider, baseUrl }: Stored, name: string) {
-  if (baseUrl !== oauthBase(provider))
+function assertSameBase({ provider, baseUrl, mcp }: Stored, name: string) {
+  if (baseUrl !== signInBase(provider, mcp))
     throw new Error(
       `Connection "${name}" is for ${baseUrl}, not GITLAB_OAUTH_BASE_URL: reconnect it in Settings › Connections`,
     );
@@ -252,6 +276,7 @@ async function refresh(tokens: Stored, name: string, request: typeof fetch): Pro
     { grant_type: 'refresh_token', refresh_token: tokens.refreshToken },
     request,
     tokens.mcp?.client,
+    tokens.baseUrl,
   );
   const next = stored(tokens.provider, tokens.grantId, reply, tokens.mcp, tokens);
   newest.set(next.grantId, next);
@@ -285,24 +310,29 @@ export async function connectionSecret(
 }
 
 /**
- * #174: the token an MCP app's requests carry: a signed-in app's access token, refreshed when it is
- * about to expire, or the pasted one. A value sealed for another app is refused.
+ * #174: what an MCP app's requests need: its address and a token. A signed-in app's access token is
+ * refreshed when it is about to expire, or when the app just refused it (`refused`). A value sealed
+ * for another app is not used.
  */
-export async function mcpAppSecret(
+export async function mcpAppAccess(
   name: string,
   signIn: McpSignIn,
   request: typeof fetch = fetch,
-): Promise<string> {
+  refused?: string,
+): Promise<{ url: string; token: string }> {
   const carrier = mcpCarrier(name, { sealed: signIn.sealed, keyId: signIn.keyId });
   const wrongApp = new Error(`The sign-in of "${name}" belongs to another app`);
   if (mcpAppProvider(signIn.app) === null) {
     const { app, token } = mcpAppTokenSchema.parse(JSON.parse(openCarrier(carrier)));
     if (app !== signIn.app) throw wrongApp;
-    return token;
+    return { url: MCP_APPS[app].url, token };
   }
-  const tokens = await freshTokens(carrier, () => MARGIN_MS, request);
+  let tokens = await freshTokens(carrier, () => MARGIN_MS, request);
+  // Another request may have refreshed it meanwhile.
+  if (tokens.accessToken === refused) tokens = await refreshOnce(tokens, name, request);
   if (tokens.mcp?.app !== signIn.app) throw wrongApp;
-  return tokens.accessToken;
+  const { app, options, allowChanges } = tokens.mcp;
+  return { url: mcpAppUrl(app, options, allowChanges), token: tokens.accessToken };
 }
 
 async function freshTokens(

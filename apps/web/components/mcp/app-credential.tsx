@@ -11,6 +11,7 @@ import {
 import { Field } from '../shell/common';
 import { useWorkspace } from '../shell/workspace';
 import { CallbackAddress, Step, useCallbackAddress } from '../settings/setup-steps';
+import { SalesforceSteps } from './salesforce-setup';
 
 /** Seals the form's pasted values for one app, in the browser, to the runner's key (#219). */
 export async function sealCredential(
@@ -22,16 +23,20 @@ export async function sealCredential(
   const text = (name: string) => String(form.get(name) ?? '').trim();
   const provider = mcpAppProvider(app);
   const value = provider
-    ? { provider, id: text('clientId'), secret: text('clientSecret') }
+    ? { provider, id: text('clientId'), secret: text('clientSecret') || null }
     : { app, token: text('token') };
-  if (Object.values(value).some((x) => !x)) throw new Error('Fill in every field');
+  // Only Salesforce has clients without a secret.
+  const missing = Object.entries(value).some(
+    ([name, x]) => !x && !(name === 'secret' && provider === 'salesforce'),
+  );
+  if (missing) throw new Error('Fill in every field');
   return { sealed: await sealSecret(JSON.stringify(value), key), keyId: key.keyId };
 }
 
 export const useSealKey = () =>
   useWorkspace().snapshot.settings.runner?.sealKey as SealKey | undefined;
 
-function PageLink({ href, children }: { href: string; children: string }) {
+export function PageLink({ href, children }: { href: string; children: string }) {
   return (
     <a className="text-button teal self-start" href={href} target="_blank" rel="noreferrer">
       <ExternalLink size={14} /> {children}
@@ -49,9 +54,10 @@ export function CredentialFields({ app }: { app: McpAppId }) {
         <input name="token" required {...secretInput} />
       </Field>
     );
+  const salesforce = app === 'salesforce';
   return (
     <>
-      <Field label="Client ID">
+      <Field label={salesforce ? 'Consumer key' : 'Client ID'}>
         <input
           name="clientId"
           required
@@ -62,10 +68,10 @@ export function CredentialFields({ app }: { app: McpAppId }) {
         />
       </Field>
       <Field
-        label="Client secret"
-        hint="Encrypted in this browser to the runner; never shown again."
+        label={salesforce ? 'Consumer secret' : 'Client secret'}
+        hint={`${salesforce ? 'Leave empty if your org does not require one. ' : ''}Encrypted in this browser to the runner; never shown again.`}
       >
-        <input name="clientSecret" required {...secretInput} />
+        <input name="clientSecret" required={!salesforce} {...secretInput} />
       </Field>
     </>
   );
@@ -141,6 +147,7 @@ export function AppSteps({ app, shared }: { app: McpAppId; shared: boolean }) {
     ) : (
       <GoogleSteps app={app} />
     );
+  if (app === 'salesforce') return <SalesforceSteps />;
   return (
     <ol className="flex list-decimal flex-col gap-5 pl-5">
       <Step title="Copy your personal API token">
@@ -175,7 +182,10 @@ export function AllowChanges({
         Allow changes
       </label>
       <p className="subtle">
-        {MCP_APPS[app].about}. Without it, the sign-in asks for read access only.
+        {MCP_APPS[app].about}.{' '}
+        {app === 'salesforce'
+          ? 'Without it, agents use the server that can only read.'
+          : 'Without it, the sign-in asks for read access only.'}
       </p>
     </div>
   );

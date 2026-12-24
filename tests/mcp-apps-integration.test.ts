@@ -165,6 +165,47 @@ describe.skipIf(!enabled)('MCP apps on PostgreSQL (#174)', () => {
     expect(await commands('oauth.revoke')).toMatchObject([{ connection: { sealed: last.sealed } }]);
   });
 
+  it('keeps the org and server of a Salesforce app, and shares nothing between two', async () => {
+    const options = { environment: 'sandbox', server: null };
+    const client = await value();
+    const { id } = await add({ app: 'salesforce', client, options });
+    const url = 'https://api.salesforce.com/platform/mcp/v1/sandbox/platform/';
+    expect(await listed(id)).toMatchObject({ url: `${url}sobject-reads`, appOptions: options });
+    // Another org has its own client.
+    expect((await send('POST', '/mcp-servers/apps', { app: 'salesforce' })).status).toBe(400);
+    const bad = { app: 'salesforce', client, options: { server: 'https://attacker.example' } };
+    expect((await send('POST', '/mcp-servers/apps', bad)).status).toBe(400);
+
+    const signIn = async () => {
+      const { json } = await send('POST', `/mcp-servers/${id}/sign-in`, { allowChanges: true });
+      const state = crypto.randomBytes(32).toString('base64url');
+      const from = (baseUrl: string) =>
+        send('POST', `/runner/oauth/attempts/${json.id}/start`, {
+          authorizeUrl: `${baseUrl}/services/oauth2/authorize?state=${state}`,
+          state,
+          baseUrl,
+        });
+      return { attemptId: json.id, state, from };
+    };
+    const { attemptId, state, from } = await signIn();
+    expect((await commands('oauth.start'))[0].mcp).toMatchObject({ options, allowChanges: true });
+    expect((await from('https://attacker.example')).status).toBe(400);
+    expect((await from('https://test.salesforce.com')).status).toBe(200);
+    await send('GET', `/oauth/callback/salesforce?code=c1&state=${state}`);
+    expect((await commands('oauth.exchange'))[0].mcp).toMatchObject({ options });
+    await send('POST', `/runner/oauth/attempts/${attemptId}/result`, {
+      grantId: randomUUID(),
+      ...(await value()),
+      expiresAt: null,
+      scopes: 'mcp_api',
+      accountLabel: 'acme.my.salesforce.com',
+      baseUrl: 'https://test.salesforce.com',
+    });
+    expect(await listed(id)).toMatchObject({ url: `${url}sobject-all`, allowChanges: true });
+    await send('DELETE', `/mcp-servers/${id}`);
+    expect(await commands('oauth.revoke')).toHaveLength(1);
+  });
+
   it('gives a run the sealed sign-in, and names an app that is not connected', async () => {
     const { id } = await add({ app: 'gmail', client: await value() });
     const agent = await agents.createAgent({

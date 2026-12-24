@@ -72,6 +72,41 @@ test('Gmail: setup steps, sealed client, and the way to the Google sign-in (#174
   await remove(page, 'gmail');
 });
 
+test('Salesforce: org, server and setup steps, without a consumer secret (#174)', async ({
+  page,
+}) => {
+  await open(page);
+  await page.route('**/api/v1/oauth/attempts/*', (route) =>
+    route.fulfill({
+      json: { status: 'waiting', authorizeUrl: 'https://test.salesforce.com/stand-in' },
+    }),
+  );
+  await page.route('https://test.salesforce.com/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<h1>Salesforce stand-in</h1>' }),
+  );
+  await page.getByRole('button', { name: 'Add app' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Add Salesforce' }).click();
+  await expect(dialog.getByText('/api/v1/oauth/callback/salesforce')).toBeVisible();
+  await expect(dialog).toContainText('charges a production org');
+  await dialog.getByRole('combobox', { name: 'Org' }).click();
+  await page.getByRole('option', { name: 'Sandbox or scratch org' }).click();
+  await expect(dialog).toContainText('does not charge for calls to a sandbox');
+  // A server chosen by name decides itself what it allows.
+  await dialog.getByLabel('Server (optional)').fill('custom/orders');
+  await expect(dialog.getByRole('checkbox', { name: 'Allow changes' })).toHaveCount(0);
+  await dialog.getByLabel('Server (optional)').fill('');
+  await expect(dialog.getByRole('checkbox', { name: 'Allow changes' })).not.toBeChecked();
+  await dialog.getByLabel('Consumer key').fill('e2e-key');
+  await dialog.getByRole('button', { name: 'Connect with Salesforce' }).click();
+  await expect(page.getByRole('heading', { name: 'Salesforce stand-in' })).toBeVisible();
+  await page.goto('/mcp');
+  const row = page.getByTestId('mcp-row').filter({ hasText: 'salesforce' });
+  await expect(row).toContainText('Salesforce · sandbox');
+  await expect(row).toContainText('not connected');
+  await remove(page, 'salesforce');
+});
+
 test('monday.com: added with a pasted token, then renamed and removed', async ({ page }) => {
   await open(page);
   await page.getByRole('button', { name: 'Add app' }).click();

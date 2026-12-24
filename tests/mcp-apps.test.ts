@@ -5,9 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   MCP_APPS,
+  mcpAppOptionsSchema,
   mcpAppScopes,
   sealSecret,
   type McpAppId,
+  type McpAppOptions,
   type McpSignIn,
   type OauthTokens,
   type RunMcpServer,
@@ -154,7 +156,7 @@ describe('#174 MCP apps on the runner', () => {
       });
       expect(JSON.stringify(result)).not.toMatch(/access-1|refresh-1|client-sentinel/);
       const signIn = { app: 'gmail' as const, sealed: result.sealed, keyId: result.keyId };
-      expect(await oauth.mcpAppSecret('gmail', signIn)).toBe('access-1');
+      expect(await oauth.mcpAppAccess('gmail', signIn)).toMatchObject({ token: 'access-1' });
     });
 
     it('refuses a sign-in with permissions unticked, and a client of someone else', async () => {
@@ -279,7 +281,12 @@ describe('#174 MCP apps on the runner', () => {
       const expired = await post(servers[0], list);
       expect(expired.status).toBe(502);
       expect(await expired.text()).toContain('connect \\"gmail\\" again');
-      expect(calls).toHaveLength(2);
+      // The second one tried a new token first.
+      expect(calls.map((c) => c.url)).toEqual([
+        MCP_APPS.gmail.url,
+        MCP_APPS.gmail.url,
+        'https://oauth2.googleapis.com/token',
+      ]);
     });
 
     it('refuses a sign-in stored under another app', async () => {
@@ -330,6 +337,137 @@ describe('#174 MCP apps on the runner', () => {
         health: 'error',
         error: expect.stringContaining('Connect it again on Apps (MCP)'),
       });
+    });
+  });
+
+  describe('Salesforce', () => {
+    const api = 'https://api.salesforce.com/platform/mcp/v1';
+    const callback = redirectUri.replace('google', 'salesforce');
+    const jwt = (exp: number) =>
+      `x.${Buffer.from(JSON.stringify({ exp })).toString('base64url')}.y`;
+    const start = async (
+      options: Partial<McpAppOptions> = {},
+      allowChanges = false,
+      secret: string | null = null,
+    ) => {
+      const mcp = {
+        app: 'salesforce' as const,
+        allowChanges,
+        client: await seal({ provider: 'salesforce', id: 'key-1', secret }),
+        options: mcpAppOptionsSchema.parse(options),
+      };
+      const attemptId = randomUUID();
+      const command = {
+        attemptId,
+        provider: 'salesforce' as const,
+        redirectUri: callback,
+        mcp,
+      };
+      const result = await oauth.startOauth(command);
+      if ('error' in result) throw new Error(result.error);
+      return { command, result, url: new URL(result.authorizeUrl) };
+    };
+    const connect = async (accessToken: string, ...args: Parameters<typeof start>) => {
+      const { command } = await start(...args);
+      const { calls, request } = upstream(() =>
+        json({
+          access_token: accessToken,
+          refresh_token: 'refresh-1',
+          scope: 'refresh_token mcp_api',
+          instance_url: 'https://acme.my.salesforce.com',
+        }),
+      );
+      const result = await oauth.exchangeOauth({ ...command, code: 'c1' }, request);
+      if ('error' in result) throw new Error(result.error);
+      const { sealed, keyId } = result;
+      return { calls, result, signIn: { app: 'salesforce' as const, sealed, keyId } };
+    };
+
+    it('signs in at the login page of the kind of org', async () => {
+      const { url, result } = await start();
+      expect(url.origin + url.pathname).toBe(
+        'https://login.salesforce.com/services/oauth2/authorize',
+      );
+      expect(Object.fromEntries(url.searchParams)).toMatchObject({
+        client_id: 'key-1',
+        redirect_uri: callback,
+        code_challenge_method: 'S256',
+        scope: 'refresh_token mcp_api',
+      });
+      expect(result.baseUrl).toBe('https://login.salesforce.com');
+      const sandbox = await start({ environment: 'sandbox' });
+      expect(sandbox.url.origin).toBe('https://test.salesforce.com');
+      expect(sandbox.result.baseUrl).toBe('https://test.salesforce.com');
+    });
+
+    it('sends the consumer secret only when there is one, and names the org', async () => {
+      const exp = Math.floor(Date.now() / 1000) + 900;
+      const { calls, result } = await connect(jwt(exp), { environment: 'sandbox' });
+      expect(calls[0].url).toBe('https://test.salesforce.com/services/oauth2/token');
+      expect(calls[0].body).toContain('client_id=key-1');
+      expect(calls[0].body).toContain('code_verifier=');
+      expect(calls[0].body).not.toContain('client_secret');
+      expect(result.accountLabel).toBe('acme.my.salesforce.com');
+      // The reply gives no lifetime; the token does.
+      expect(Math.abs(Date.parse(result.expiresAt!) / 1000 - exp)).toBeLessThan(5);
+      const withSecret = await connect('opaque', {}, false, 'consumer-sentinel');
+      expect(withSecret.calls[0].body).toContain('client_secret=consumer-sentinel');
+      expect(JSON.stringify(withSecret.result)).not.toContain('consumer-sentinel');
+    });
+
+    it.each([
+      [{}, false, `${api}/platform/sobject-reads`],
+      [{}, true, `${api}/platform/sobject-all`],
+      [{ environment: 'sandbox' as const }, false, `${api}/sandbox/platform/sobject-reads`],
+      [
+        { environment: 'sandbox' as const, server: 'custom/orders' },
+        true,
+        `${api}/sandbox/custom/orders`,
+      ],
+    ])('reaches the server of its sign-in: %j, changes %s', async (options, changes, url) => {
+      const { signIn } = await connect('access-0', options, changes);
+      const { calls, request } = upstream(() => json({ jsonrpc: '2.0', id: 1, result: {} }));
+      const { servers } = await open([server(signIn)], request);
+      await post(servers[0], list);
+      expect(calls).toMatchObject([{ url, auth: 'Bearer access-0' }]);
+    });
+
+    it('takes no server name that leaves the address', () => {
+      for (const name of ['../x', 'custom/../../x', 'custom/a/b', 'custom/a?b', '//evil.example/x'])
+        expect(mcpAppOptionsSchema.safeParse({ server: name }).success).toBe(false);
+    });
+
+    it('renews a refused token once and sends the call again', async () => {
+      const { signIn } = await connect('access-0');
+      const { calls, request } = upstream(({ url, auth }) => {
+        if (url.endsWith('/token')) return json({ access_token: 'access-1' });
+        return auth === 'Bearer access-1'
+          ? json({ jsonrpc: '2.0', id: 1, result: {} })
+          : new Response(null, { status: 401 });
+      });
+      const { servers } = await open([server(signIn)], request);
+      const answers = await Promise.all([post(servers[0], list), post(servers[0], list)]);
+      expect(answers.map((x) => x.status)).toEqual([200, 200]);
+      const refreshes = calls.filter((c) => c.url.endsWith('/token'));
+      expect(refreshes).toHaveLength(1);
+      expect(refreshes[0].url).toBe('https://login.salesforce.com/services/oauth2/token');
+      expect(refreshes[0].body).toContain('refresh_token=refresh-1');
+      expect(calls.filter((c) => c.auth === 'Bearer access-1').map((c) => c.body)).toEqual([
+        JSON.stringify(list),
+        JSON.stringify(list),
+      ]);
+    });
+
+    it('ends the access at the login page it came from', async () => {
+      const { signIn } = await connect('access-0', { environment: 'sandbox' });
+      const { calls, request } = upstream(() => json({}));
+      await oauth.revokeOauth({ name: 'salesforce', credentialRef: null, ...signIn }, request);
+      expect(calls).toMatchObject([
+        {
+          url: 'https://test.salesforce.com/services/oauth2/revoke',
+          body: 'token=refresh-1',
+        },
+      ]);
     });
   });
 

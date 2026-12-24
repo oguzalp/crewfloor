@@ -5,17 +5,41 @@ import { keyIdSchema, sealedSecretSchema } from './sealed';
  * #174: apps an agent reaches through their own hosted MCP server. The address and the scopes are
  * fixed here, on the API and the runner alike, so a stored credential only ever goes to its app.
  */
-export const mcpOauthProviderSchema = z.enum(['google']);
+export const mcpOauthProviderSchema = z.enum(['google', 'salesforce']);
 export type McpOauthProvider = z.infer<typeof mcpOauthProviderSchema>;
 export const MCP_OAUTH_PROVIDERS: Record<
   McpOauthProvider,
-  { label: string; authorizeUrl: string }
+  {
+    label: string;
+    authorizeUrl: string;
+    /** Asked for with every sign-in, next to the app's own scopes. */
+    scopes: string[];
+    /** One client and account serve all its apps, and ending one sign-in ends them all. */
+    accountWide: boolean;
+  }
 > = {
-  google: { label: 'Google', authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth' },
+  google: {
+    label: 'Google',
+    authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
+    scopes: ['openid', 'email'],
+    accountWide: true,
+  },
+  salesforce: {
+    label: 'Salesforce',
+    authorizeUrl: 'https://login.salesforce.com/services/oauth2/authorize',
+    scopes: ['refresh_token'],
+    accountWide: false,
+  },
 };
 
 /** The id is also the default server name, which agent templates refer to. */
-export const mcpAppIdSchema = z.enum(['gmail', 'google-drive', 'google-calendar', 'monday']);
+export const mcpAppIdSchema = z.enum([
+  'gmail',
+  'google-drive',
+  'google-calendar',
+  'salesforce',
+  'monday',
+]);
 export type McpAppId = z.infer<typeof mcpAppIdSchema>;
 type McpAppAuth =
   // `read` is what a sign-in asks for; `change` replaces it when changes are allowed.
@@ -68,6 +92,13 @@ export const MCP_APPS: Record<McpAppId, McpApp> = {
       ]),
     },
   },
+  salesforce: {
+    label: 'Salesforce',
+    about: 'Query and search records; with changes, also create, update and delete them',
+    // Production, read only; see mcpAppUrl().
+    url: 'https://api.salesforce.com/platform/mcp/v1/platform/sobject-reads',
+    auth: { type: 'oauth', provider: 'salesforce', read: ['mcp_api'], change: ['mcp_api'] },
+  },
   monday: {
     label: 'monday.com',
     about: 'Boards, items and updates, with everything your API token may do',
@@ -86,6 +117,35 @@ export function mcpAppScopes(app: McpAppId, allowChanges: boolean) {
   return allowChanges ? auth.change : auth.read;
 }
 
+/** Salesforce only: which kind of org, and a server other than the standard record ones. */
+export const mcpAppOptionsSchema = z.object({
+  environment: z.enum(['production', 'sandbox']).default('production'),
+  server: z
+    .string()
+    .regex(
+      /^(platform|custom)\/[A-Za-z0-9_-]{1,100}$/,
+      'Use a server name such as platform/sobject-reads or custom/my_server',
+    )
+    .nullable()
+    .default(null),
+});
+export type McpAppOptions = z.infer<typeof mcpAppOptionsSchema>;
+export const SALESFORCE_LOGIN: Record<McpAppOptions['environment'], string> = {
+  production: 'https://login.salesforce.com',
+  sandbox: 'https://test.salesforce.com',
+};
+
+/**
+ * Where an app's requests go. Salesforce has no read-only scope: a sign-in without changes gets the
+ * server that only reads, and the choice is sealed with the tokens.
+ */
+export function mcpAppUrl(app: McpAppId, options: McpAppOptions, allowChanges: boolean) {
+  if (app !== 'salesforce') return MCP_APPS[app].url;
+  const org = options.environment === 'sandbox' ? 'sandbox/' : '';
+  const server = options.server ?? `platform/${allowChanges ? 'sobject-all' : 'sobject-reads'}`;
+  return `https://api.salesforce.com/platform/mcp/v1/${org}${server}`;
+}
+
 /** A value the browser sealed to the runner's key. */
 export const sealedValueSchema = z.object({ sealed: sealedSecretSchema, keyId: keyIdSchema });
 export type SealedValue = z.infer<typeof sealedValueSchema>;
@@ -93,7 +153,8 @@ export type SealedValue = z.infer<typeof sealedValueSchema>;
 export const mcpClientSchema = z.object({
   provider: mcpOauthProviderSchema,
   id: z.string().min(1),
-  secret: z.string().min(1),
+  // A Salesforce agent may have none: PKCE protects its sign-in.
+  secret: z.string().nullable(),
 });
 export const mcpAppTokenSchema = z.object({ app: mcpAppIdSchema, token: z.string().min(1) });
 
@@ -102,6 +163,7 @@ export const mcpAppCreateSchema = z.object({
   app: mcpAppIdSchema,
   client: sealedValueSchema.nullable().default(null),
   token: sealedValueSchema.nullable().default(null),
+  options: mcpAppOptionsSchema.prefault({}),
 });
 /** `PUT /mcp-servers/:id/credential`: a new OAuth client or a new token. */
 export const mcpAppCredentialSchema = sealedValueSchema;

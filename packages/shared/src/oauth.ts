@@ -4,6 +4,7 @@ import { credentialCarrierSchema, keyIdSchema, sealedSecretSchema } from './seal
 import {
   MCP_OAUTH_PROVIDERS,
   mcpAppIdSchema,
+  mcpAppOptionsSchema,
   mcpOauthProviderSchema,
   sealedValueSchema,
 } from './mcp-apps';
@@ -78,11 +79,13 @@ const signInPages: Record<SignInProvider, { label: string; authorizeUrl: string 
 };
 export const signInLabel = (provider: SignInProvider) => signInPages[provider].label;
 
-/** The provider's sign-in page; `baseUrl` is the GitLab instance (`gitlabBase()` form). */
+/** The provider's sign-in page; `baseUrl` is the GitLab instance or the Salesforce login host. */
 export const oauthAuthorizeUrl = (provider: SignInProvider, baseUrl: string | null) =>
   provider === 'gitlab' && baseUrl
     ? `${baseUrl}/oauth/authorize`
-    : signInPages[provider].authorizeUrl;
+    : provider === 'salesforce' && baseUrl
+      ? `${baseUrl}/services/oauth2/authorize`
+      : signInPages[provider].authorizeUrl;
 
 export const oauthCallbackPath = (provider: SignInProvider) => `/api/v1/oauth/callback/${provider}`;
 
@@ -101,7 +104,12 @@ export const oauthStartCommandSchema = z.object({
   redirectUri: z.url(),
   // #174: a sign-in for an MCP app, with your own OAuth client sealed to the runner.
   mcp: z
-    .object({ app: mcpAppIdSchema, allowChanges: z.boolean(), client: sealedValueSchema })
+    .object({
+      app: mcpAppIdSchema,
+      allowChanges: z.boolean(),
+      client: sealedValueSchema,
+      options: mcpAppOptionsSchema.prefault({}),
+    })
     .optional(),
 });
 export type OauthStartCommand = z.infer<typeof oauthStartCommandSchema>;

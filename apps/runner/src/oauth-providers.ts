@@ -197,6 +197,18 @@ const bitbucket: OauthAdapter = {
   revoke: async () => undefined,
 };
 
+/** RFC 7009 for providers that need no client to end a token. */
+async function revokeToken(label: string, url: string, token: string, request: typeof fetch) {
+  const init = {
+    method: 'POST',
+    redirect: 'manual' as const,
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ token }).toString(),
+  };
+  const response = await send(label, request, url, init, 'revoke');
+  if (!response.ok) throw new Error(`${label} revoke failed: HTTP ${response.status}`);
+}
+
 /** The email in Google's ID token. It came straight from Google over TLS, so it needs no check. */
 function googleEmail(json: unknown) {
   const { id_token: token } = z.object({ id_token: z.string().optional() }).parse(json);
@@ -216,19 +228,40 @@ const google: OauthAdapter = {
   secret: (accessToken) => accessToken,
   account: async ({ account }) => account,
   async revoke({ accessToken, refreshToken }, request) {
-    const response = await send(
+    await revokeToken(
       'Google',
-      request,
       'https://oauth2.googleapis.com/revoke',
-      {
-        method: 'POST',
-        redirect: 'manual',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ token: refreshToken ?? accessToken }).toString(),
-      },
-      'revoke',
+      refreshToken ?? accessToken,
+      request,
     );
-    if (!response.ok) throw new Error(`Google revoke failed: HTTP ${response.status}`);
+  },
+};
+
+const salesforceReply = z.object({ instance_url: z.url().optional() });
+/** Seconds until the token ends. The reply does not say, but the token is a JWT that does. */
+function salesforceExpiry(accessToken: string) {
+  const claims = safeJson(Buffer.from(accessToken.split('.')[1] ?? '', 'base64url').toString());
+  const exp = z.object({ exp: z.number() }).safeParse(claims).data?.exp;
+  // An org's session timeout can be shorter: the relay also refreshes when a token is refused.
+  return exp ? Math.max(0, exp - Math.floor(Date.now() / 1000)) : 30 * 60;
+}
+// #174: Salesforce Hosted MCP Servers, signed in to with an agent of the Headless Toolkit App.
+const salesforce: OauthAdapter = {
+  pkce: true,
+  authorizeParams: { prompt: 'select_account' },
+  async token(params, request, client, baseUrl) {
+    const url = `${baseUrl}/services/oauth2/token`;
+    const json = await post('salesforce', url, params, 'sign-in', request, { client });
+    const instance = salesforceReply.safeParse(json).data?.instance_url;
+    const reply = tokenReply('salesforce', json, instance ? new URL(instance).hostname : null);
+    return { ...reply, expiresIn: reply.expiresIn ?? salesforceExpiry(reply.accessToken) };
+  },
+  secret: (accessToken) => accessToken,
+  // The org's address: the MCP scope does not cover asking who the user is.
+  account: async ({ account }) => account,
+  async revoke({ accessToken, refreshToken, baseUrl }, request) {
+    const url = `${baseUrl}/services/oauth2/revoke`;
+    await revokeToken('Salesforce', url, refreshToken ?? accessToken, request);
   },
 };
 
@@ -240,4 +273,5 @@ export const providers: Record<SignInProvider, OauthAdapter> = {
   gitlab,
   bitbucket,
   google,
+  salesforce,
 };

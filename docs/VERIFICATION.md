@@ -6,6 +6,12 @@ Approved architecture: Docker web/API/worker/PostgreSQL plus a native Node host 
 
 Events and commands use durable IDs. Runtime status, observation freshness and task status are separate. Each Git run uses an isolated branch/worktree. Completed execution requests human task review.
 
+## Apps over MCP: Salesforce (#174, part B) — 2026-12-24
+
+- Automated: `tests/mcp-apps.test.ts` (login host per org kind, consumer secret optional, server per org, choice and **Allow changes**, server names that would leave the address refused, a refused token renewed once and the call sent again, revoke), `tests/mcp-apps-integration.test.ts` (org and server kept, no shared client, an unexpected login host refused), `tests/browser/mcp-apps.spec.ts`.
+- Addresses, scopes and setup steps come from Salesforce's documentation.
+- Not yet done: a live sign-in with an org, including whether Salesforce accepts an `http://127.0.0.1` callback, and the revoke address.
+
 ## Apps over MCP: list, Google and monday.com (#174, part A) — 2026-12-24
 
 - Automated: `tests/mcp-apps.test.ts` (read-only scopes unless changes are allowed, sealed tokens bound to their app, unticked permissions refused, revoke; relay: fixed address, wrong or ended run refused, tools outside the grant refused, streaming, one refresh during a run, no redirects, Check through the relay; Codex and Claude configuration without the token), `tests/mcp-apps-integration.test.ts` (sign-in to stored tokens, no ciphertext in answers, shared Google client, fixed address, refreshed tokens, revoke with the last app, launch payload), `tests/browser/mcp-apps.spec.ts`.
