@@ -187,6 +187,8 @@ describe.skipIf(!enabled)('Concurrency limits on PostgreSQL (#46)', () => {
       await service.dispatch();
       const [command] =
         await sql`SELECT payload FROM commands WHERE run_id=${id} AND type='launch'`;
+      // Frees its slot, and the folder, for the next one.
+      await sql`UPDATE runs SET status='completed' WHERE id=${id}`;
       return command.payload;
     };
     try {
@@ -200,8 +202,23 @@ describe.skipIf(!enabled)('Concurrency limits on PostgreSQL (#46)', () => {
         appId: '77',
       });
       await sql`UPDATE projects SET code_host_connection_id=${pat.id} WHERE id=${projectId}`;
-      expect((await payloadOf()).githubApp).toBeUndefined();
+      const plain = await payloadOf();
+      expect(plain.githubApp).toBeUndefined();
+      expect(plain.fetchBase).toBeUndefined();
+      // #7: the fetch may use any code host connection; a run in the folder has nothing to fetch for.
+      await sql`UPDATE projects SET fetch_base=true WHERE id=${projectId}`;
+      const fetched = await payloadOf();
+      expect(fetched.fetchBase.connection).toMatchObject({
+        kind: 'github_token',
+        credentialRef: 'ACME_PAT',
+      });
+      expect(fetched.codeHost).toBeUndefined();
+      await sql`UPDATE projects SET code_host_connection_id=NULL WHERE id=${projectId}`;
+      expect((await payloadOf()).fetchBase).toEqual({ connection: null });
+      await sql`UPDATE projects SET run_in_place=true WHERE id=${projectId}`;
+      expect((await payloadOf()).fetchBase).toBeUndefined();
     } finally {
+      await sql`UPDATE projects SET fetch_base=false, run_in_place=false WHERE id=${projectId}`;
       await sql`UPDATE projects SET code_host_connection_id=NULL WHERE id=${projectId}`;
       await sql`DELETE FROM connections WHERE id IN (${app.id}, ${pat.id})`;
     }

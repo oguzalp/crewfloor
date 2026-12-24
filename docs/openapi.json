@@ -1720,6 +1720,9 @@
                   "runInPlace": {
                     "type": "boolean"
                   },
+                  "fetchBase": {
+                    "type": "boolean"
+                  },
                   "setupCommand": {
                     "anyOf": [
                       {
