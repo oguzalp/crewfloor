@@ -1,6 +1,6 @@
 ---
 title: Give agents apps
-description: Let agents use Gmail, Google Drive, Google Calendar and monday.com while they work.
+description: Let agents use Gmail, Google Drive, Google Calendar, Salesforce and monday.com while they work.
 ---
 
 Agents can use some of your apps while they work, for example to find an answer in your mail. You choose which agents may use each app.
@@ -28,6 +28,26 @@ For the next Google app, you only turn it on in Google Cloud and connect.
 With a personal account, Google ends each sign-in after 7 days while your Google Cloud app is in **Testing**. Select **Reconnect** then.
 :::
 
+## Add Salesforce
+
+Agents can look up records in Salesforce with your rights: they see what your user may see. You need to be an admin of the org, and the org has to be Enterprise Edition or above, or a Developer Edition.
+
+:::caution
+Salesforce charges a production org for these calls by usage. It doesn't charge a sandbox, so try one first.
+:::
+
+1. Open **Apps (MCP)**, select **Add app** and add Salesforce. Under **Org**, choose **Production or Developer Edition** or **Sandbox or scratch org**.
+2. **Turn on the server.** In Salesforce Setup, open **API Catalog → MCP Servers** and activate **sobject-reads**. If agents should also change records, activate **sobject-all** too.
+3. **Register Crewfloor.** Open the **Headless Toolkit App** and register an agent with the authentication **With Salesforce (OAuth)**. Enter the callback address the window shows as its **Redirect URL**.
+4. **Copy the key.** Under **Agent Identity**, open the agent, then **Authentication → Consumer Key & Secret**. Paste the key into Crewfloor, and the secret if your org requires one.
+5. Leave **Allow changes** off if agents should only read. Select **Connect with Salesforce** and approve.
+
+A new agent can take 30 minutes to work, so if the sign-in fails, wait and try again. For a second org, add Salesforce again.
+
+If you built your own MCP server in the org, enter its name under **Server**, for example `custom/my_server`. That server then decides what agents can do.
+
+An org that only allows sign-ins through its My Domain address can't be connected yet.
+
 ## Add monday.com
 
 1. In monday.com, select your picture, then **Developers → API token → Show**. Copy the token.
@@ -46,14 +66,15 @@ Nobody can use an app until you say so.
 
 ## What agents can do
 
-| App             | At first                    | With **Allow changes**           |
-| --------------- | --------------------------- | -------------------------------- |
-| Gmail           | Read mail                   | Also write drafts and set labels |
-| Google Drive    | Read files                  | Also create files and edit those |
-| Google Calendar | Read events                 | Also create and change events    |
-| monday.com      | Everything the token can do | There is no such choice          |
+| App             | At first                    | With **Allow changes**                 |
+| --------------- | --------------------------- | -------------------------------------- |
+| Gmail           | Read mail                   | Also write drafts and set labels       |
+| Google Drive    | Read files                  | Also create files and edit those       |
+| Google Calendar | Read events                 | Also create and change events          |
+| Salesforce      | Find and read records       | Also create, change and delete records |
+| monday.com      | Everything the token can do | There is no such choice                |
 
-Agents can't send mail or share files. To change what a Google app allows, open it, change **Allow changes** and select **Reconnect**.
+Agents can't send mail or share files from Google. To change what a Google app or Salesforce allows, open it, change **Allow changes** and select **Reconnect**.
 
 :::caution
 A mail or a file can contain text that tries to give your agent orders. Give an agent only the apps it needs, and leave **Allow changes** off unless it has to change something. See [Safety and privacy](../safety/).

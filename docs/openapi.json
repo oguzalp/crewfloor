@@ -11538,6 +11538,7 @@
                       "gmail",
                       "google-drive",
                       "google-calendar",
+                      "salesforce",
                       "monday"
                     ]
                   },
@@ -11592,6 +11593,32 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "options": {
+                    "default": {},
+                    "type": "object",
+                    "properties": {
+                      "environment": {
+                        "default": "production",
+                        "type": "string",
+                        "enum": [
+                          "production",
+                          "sandbox"
+                        ]
+                      },
+                      "server": {
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^(platform|custom)\\/[A-Za-z0-9_-]{1,100}$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
                   }
                 },
                 "required": [

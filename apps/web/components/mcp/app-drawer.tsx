@@ -98,12 +98,19 @@ export function AppDrawer({ server, onClose }: { server: McpServerRow; onClose: 
             className="text-button teal self-start"
             onClick={() => setReplacing(true)}
           >
-            {oauth ? 'Replace the client ID and secret' : 'Replace the token'}
+            {oauth
+              ? `Replace the ${app === 'salesforce' ? 'consumer key' : 'client ID'} and secret`
+              : 'Replace the token'}
           </button>
         )}
         {oauth && (
           <>
-            <AllowChanges app={app} checked={allowChanges} onChange={setAllowChanges} />
+            {!server.appOptions.server && (
+              <AllowChanges app={app} checked={allowChanges} onChange={setAllowChanges} />
+            )}
+            {app === 'salesforce' && (
+              <p className="subtle">For another org or server, add Salesforce again.</p>
+            )}
             <Button
               type="button"
               variant="outline"

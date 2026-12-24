@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import {
   MCP_APPS,
+  mcpAppProvider,
   redact,
   type McpHealthResult,
   type McpServerInput,
@@ -12,13 +13,14 @@ import {
   type RunMcpServer,
 } from '@crewfloor/shared';
 import { checkMcp } from './mcp-health.js';
-import { mcpAppSecret } from './oauth.js';
+import { mcpAppAccess } from './oauth.js';
 import { safeJson } from './tracker-http.js';
 
 /**
  * #174: signed-in MCP apps. An agent talks to this loopback server with a secret of its own run; the
  * relay adds the app's token, fresh on every request, and passes the answer on as it streams. The
- * app's address comes from `MCP_APPS`, never from the request or the stored server.
+ * app's address comes from `MCP_APPS` and the sealed sign-in, never from the request or the stored
+ * server.
  */
 type Route = {
   name: string;
@@ -70,7 +72,7 @@ async function relay(req: http.IncomingMessage, res: http.ServerResponse) {
   const route = secret ? routes.get(secret) : undefined;
   // 403, not 401: a client answers 401 by looking for a sign-in of its own.
   if (!route) return refuse(res, 403, 'This run has no access to the app, or it has ended');
-  const { label, url } = MCP_APPS[route.signIn.app];
+  const { label } = MCP_APPS[route.signIn.app];
   if (!['GET', 'POST', 'DELETE'].includes(req.method ?? ''))
     return refuse(res, 405, 'Method not allowed');
 
@@ -98,17 +100,28 @@ async function relay(req: http.IncomingMessage, res: http.ServerResponse) {
     const value = req.headers[name];
     if (typeof value === 'string') headers.set(name, value);
   }
-  headers.set(
-    'Authorization',
-    `Bearer ${await mcpAppSecret(route.name, route.signIn, route.request)}`,
-  );
-  const response = await route.request(url, {
-    method: req.method,
-    headers,
-    body,
-    redirect: 'manual',
-    signal: AbortSignal.any([gone.signal, route.ended.signal]),
-  });
+  const access = (refused?: string) =>
+    mcpAppAccess(route.name, route.signIn, route.request, refused);
+  const send = ({ url, token }: Awaited<ReturnType<typeof access>>) => {
+    headers.set('Authorization', `Bearer ${token}`);
+    return route.request(url, {
+      method: req.method,
+      headers,
+      body,
+      redirect: 'manual',
+      signal: AbortSignal.any([gone.signal, route.ended.signal]),
+    });
+  };
+  const first = await access();
+  let response = await send(first);
+  if (response.status === 401 && mcpAppProvider(route.signIn.app)) {
+    // A refused request was not carried out, so it can be sent once more with a new token.
+    const renewed = await access(first.token).catch(() => null);
+    if (renewed) {
+      await response.body?.cancel();
+      response = await send(renewed);
+    }
+  }
   if (response.status === 401 || (response.status >= 300 && response.status < 400)) {
     await response.body?.cancel();
     return refuse(
@@ -175,7 +188,7 @@ export async function openMcpApps(servers: RunMcpServer[], request: typeof fetch
         swapped.push(server);
         continue;
       }
-      await mcpAppSecret(server.name, signIn, request);
+      await mcpAppAccess(server.name, signIn, request);
       const url = await listen();
       const relayToken = randomBytes(32).toString('base64url');
       const { name, tools } = server;

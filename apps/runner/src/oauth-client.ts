@@ -17,7 +17,8 @@ export type TokenReply = {
   /** Whose sign-in it is, when the token reply says so. */
   account: string | null;
 };
-export type OauthClient = { id: string; secret: string };
+/** `secret`: null for a Salesforce agent registered without one. */
+export type OauthClient = { id: string; secret: string | null };
 export type OauthAdapter = {
   /** False = the provider documents no PKCE; the client secret and `state` protect the code. */
   pkce: boolean;
@@ -28,12 +29,13 @@ export type OauthAdapter = {
     params: Record<string, string>,
     request: typeof fetch,
     client?: OauthClient,
+    baseUrl?: string | null,
   ) => Promise<TokenReply>;
   /** What the tracker adapter puts where a pasted key goes. */
   secret: (accessToken: string) => string;
   account: (reply: TokenReply, request: typeof fetch) => Promise<string | null>;
   revoke: (
-    tokens: { accessToken: string; refreshToken: string | null },
+    tokens: { accessToken: string; refreshToken: string | null; baseUrl?: string | null },
     request: typeof fetch,
   ) => Promise<void>;
 };
@@ -89,7 +91,7 @@ export async function post(
   const auth = Buffer.from(`${client.id}:${client.secret}`).toString('base64');
   const body = how.basic
     ? params
-    : { ...params, client_id: client.id, client_secret: client.secret };
+    : { ...params, client_id: client.id, ...(client.secret && { client_secret: client.secret }) };
   const init = {
     headers: {
       Accept: 'application/json',

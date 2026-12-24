@@ -421,7 +421,7 @@ Skills a project ships in its own `.claude/skills` or `.agents/skills` (committe
 
 ## Give agents apps
 
-Agents can use Gmail, Google Drive, Google Calendar and monday.com while they work, for example to answer a question from your mailbox. Open **Apps (MCP)** in the rail and select **Add app**; the window shows the setup steps for the app you pick.
+Agents can use Gmail, Google Drive, Google Calendar, Salesforce and monday.com while they work, for example to answer a question from your mailbox. Open **Apps (MCP)** in the rail and select **Add app**; the window shows the setup steps for the app you pick.
 
 These apps give agents tools. They do not copy tasks to your board: for that, import them from a tracker, such as [Linear](#import-linear-issues) or [Jira](#import-jira-issues).
 
@@ -433,6 +433,15 @@ These apps give agents tools. They do not copy tasks to your board: for that, im
 4. Paste the client ID and secret, and select **Connect with Google**.
 
 The next Google app needs only step 1. Each app has its own sign-in, so you can give Gmail to one agent and Calendar to another. A sign-in asks for read access only; tick **Allow changes** for more: drafts and labels in Gmail, new files (and edits to those) in Drive, events in Calendar. Google leaves out tools that need its own approval form, such as sending mail or sharing files.
+
+**Salesforce.** Agents query and search records through Salesforce's own hosted MCP servers, as you: they see what your user may see. Setting it up needs an admin of the org, on Enterprise Edition or above, or a Developer Edition.
+
+1. Choose the org: **Production or Developer Edition**, or **Sandbox or scratch org**. Salesforce charges a production org for these calls by usage and does not charge a sandbox, so try a sandbox first.
+2. In Setup, open **API Catalog → MCP Servers** and activate **sobject-reads**. For **Allow changes**, activate **sobject-all** too: with it, agents can also create, update and delete records.
+3. Register Crewfloor as an agent in the **Headless Toolkit App**, with the authentication **With Salesforce (OAuth)** and the callback address the window shows. An External Client App you made earlier with the `mcp_api` scope also works.
+4. Under **Agent Identity**, open the agent, then **Authentication → Consumer Key & Secret**. Paste the key, and the secret if your org requires one, and select **Connect with Salesforce**. A new agent can take 30 minutes to work.
+
+To use another server, such as one you built in the org, enter its name (`custom/my_server`) under **Server**; that server decides what agents can do. Each org is an app of its own: add Salesforce again for a second one. Salesforce allows 20 tool calls in 10 seconds. An org that only allows sign-ins through its My Domain address cannot be connected yet.
 
 **monday.com.** Paste your personal API token. Agents can do everything the token can, so limit them to single tools under **Access**.
 

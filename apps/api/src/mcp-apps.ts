@@ -2,10 +2,13 @@ import { Router } from 'express';
 import { and, desc, eq, isNotNull, ne, sql } from 'drizzle-orm';
 import {
   MCP_APPS,
+  MCP_OAUTH_PROVIDERS,
   mcpAppCreateSchema,
   mcpAppCredentialSchema,
   mcpAppIdSchema,
+  mcpAppOptionsSchema,
   mcpAppProvider,
+  mcpAppUrl,
   mcpServerSchema,
   mcpSignInRequestSchema,
   type McpAppId,
@@ -57,15 +60,15 @@ async function sharedClient(tx: Tx, provider: McpOauthProvider) {
 }
 
 mcpAppRoutes.post('/mcp-servers/apps', async (req, res) => {
-  const { app, client, token } = mcpAppCreateSchema.parse(req.body);
-  const { label, url } = MCP_APPS[app];
+  const { app, client, token, options } = mcpAppCreateSchema.parse(req.body);
+  const { label } = MCP_APPS[app];
   const provider = mcpAppProvider(app);
   const row = await db.transaction(async (tx) => {
     let credential;
     if (provider)
       credential = client
         ? { clientSecret: client.sealed, clientKeyId: client.keyId }
-        : await sharedClient(tx, provider);
+        : MCP_OAUTH_PROVIDERS[provider].accountWide && (await sharedClient(tx, provider));
     else credential = token && { sealedSecret: token.sealed, keyId: token.keyId };
     if (!credential)
       throw new Error(`${label} needs ${provider ? 'an OAuth client ID and secret' : 'a token'}`);
@@ -76,7 +79,15 @@ mcpAppRoutes.post('/mcp-servers/apps', async (req, res) => {
     for (let n = 2; taken.has(name); n++) name = `${app}-${n}`;
     const [created] = await tx
       .insert(s.mcpServers)
-      .values({ name, app, transport: 'http', url, source: 'app', ...credential })
+      .values({
+        name,
+        app,
+        transport: 'http',
+        url: mcpAppUrl(app, options, false),
+        source: 'app',
+        appOptions: app === 'salesforce' ? options : {},
+        ...credential,
+      })
       .returning();
     // An app with a token is ready at once; the others are checked after their sign-in.
     if (!provider) await queueCheck(tx, created);
@@ -116,7 +127,14 @@ mcpAppRoutes.post('/mcp-servers/:id/sign-in', async (req, res) => {
   const attemptId = await startSignIn(
     provider,
     { mcpServerId: row.id, allowChanges },
-    { mcp: { app, allowChanges, client: { sealed: row.clientSecret, keyId: row.clientKeyId } } },
+    {
+      mcp: {
+        app,
+        allowChanges,
+        client: { sealed: row.clientSecret, keyId: row.clientKeyId },
+        options: mcpAppOptionsSchema.parse(row.appOptions),
+      },
+    },
   );
   res.status(202).json({ id: attemptId });
 });
@@ -132,12 +150,14 @@ export async function revokeRemoved(tx: Tx, row: ServerRow) {
     .select({ app: s.mcpServers.app, account: s.mcpServers.accountLabel })
     .from(s.mcpServers)
     .where(and(ne(s.mcpServers.id, row.id), isNotNull(s.mcpServers.oauthGrant)));
-  const shared = others.some(
-    (x) =>
-      (PROVIDER_APPS(provider) as string[]).includes(x.app ?? '') &&
-      // An unknown account may be the same one.
-      (!x.account || !row.accountLabel || x.account === row.accountLabel),
-  );
+  const shared =
+    MCP_OAUTH_PROVIDERS[provider].accountWide &&
+    others.some(
+      (x) =>
+        (PROVIDER_APPS(provider) as string[]).includes(x.app ?? '') &&
+        // An unknown account may be the same one.
+        (!x.account || !row.accountLabel || x.account === row.accountLabel),
+    );
   if (shared) return;
   await tx.insert(s.commands).values({
     type: 'oauth.revoke',

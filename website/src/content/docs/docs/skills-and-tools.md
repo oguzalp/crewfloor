@@ -37,7 +37,7 @@ Skills that a project keeps in its own `.claude/skills` or `.agents/skills` fold
 
 ## Tools from other apps
 
-For Gmail, Google Drive, Google Calendar and monday.com, see [Give agents apps](../apps/).
+For Gmail, Google Drive, Google Calendar, Salesforce and monday.com, see [Give agents apps](../apps/).
 
 Agents can use any other app through MCP servers. MCP is a common way to connect AI to tools, and many apps offer a server.
 
