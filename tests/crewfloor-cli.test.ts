@@ -175,6 +175,9 @@ describe('command line', () => {
       expect(r.stderr).not.toContain('    at ');
     }
   });
+  it('asks for the account name before it resets a password', () => {
+    expect(cli('reset-password').stderr).toContain('Name the account');
+  });
   it('never updates or uninstalls a clone', () => {
     expect(cli('update').stderr).toContain('is a clone');
     expect(cli('uninstall', '--yes').stderr).toContain('is a clone');

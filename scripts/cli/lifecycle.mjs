@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
 import { runnerPid } from '../runner-state.mjs';
 import * as install from './install.mjs';
@@ -133,6 +134,18 @@ export async function uninstall(root, { yes, deleteData }) {
   const worktrees = path.join(os.homedir(), '.crewfloor/worktrees');
   if ((await fs.readdir(worktrees).catch(() => [])).length)
     console.log(`Work that agents left in ${worktrees} was not touched.`);
+}
+
+/** Runs inside the API container: an install has none of the API's packages on the host. */
+export async function resetPassword(root, username) {
+  if (!username) throw new CliError('Name the account: crewfloor reset-password <username>');
+  await preflight(root);
+  if (!(await healthy())) throw new CliError('Crewfloor is not running. Start it: crewfloor start');
+  const tty = process.stdin.isTTY ? [] : ['-T'];
+  const command = ['pnpm', '--silent', '--filter', '@crewfloor/api', 'reset-password', username];
+  const args = ['compose', 'exec', ...tty, 'api', ...command];
+  const r = spawnSync('docker', args, { cwd: root, stdio: 'inherit' });
+  if (r.status !== 0) process.exitCode = 1; // The script named the problem itself.
 }
 
 /** Names only for secrets: this output ends up in screenshots and bug reports. */

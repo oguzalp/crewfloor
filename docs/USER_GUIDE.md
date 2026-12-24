@@ -1088,13 +1088,13 @@ Runs older than the event retention period do not count for `unused-mcp-server`,
 
 ## Reset a forgotten password
 
-There is no reset by email or from the login screen. On the computer that runs Crewfloor, from the application folder:
+There is no reset by email or from the login screen. On the computer that runs Crewfloor, with the app running:
 
 ```sh
-pnpm auth:reset-password <username>
+crewfloor reset-password <username>
 ```
 
-It reads `DATABASE_URL` from `.env`, asks for the new password twice without showing it, and signs out every browser of that account. Then sign in with the new password.
+In a clone, run `pnpm auth:reset-password <username>` from its folder; it reads `DATABASE_URL` from `.env`. Both ask for the new password twice without showing it, and sign out every browser of that account. Then sign in with the new password.
 
 ## Troubleshooting
 

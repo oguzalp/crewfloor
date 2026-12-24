@@ -18,6 +18,7 @@ Recovery, backups and the details behind the [README](../README.md) for running 
 - **`stop` and `restart`** refuse while runs are in progress, because stopping the runner aborts them. `--force` stops them anyway.
 - **`update`** refuses while runs are in progress, backs up the database, then moves to the newest release (or `--version 1.2.0`). It never goes back to an older one. If it fails halfway, run it again. Pre-releases are ignored.
 - **`restore`** without a name lists the backups. `crewfloor restore <name> --confirm` stops the app, replaces its data and starts it again.
+- **`reset-password <username>`** asks twice for a new password and ends every session of that account. The app must be running.
 - **`uninstall`** keeps the settings, backups, runner key and database; installing again brings everything back. `--delete-data` removes them after you type `crewfloor`. Run worktrees are never deleted.
 - **After a computer restart** run `crewfloor start`: Docker brings its services back, the host runner does not start by itself.
 

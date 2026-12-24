@@ -88,6 +88,7 @@ crewfloor logs        # follow the logs (or one: runner, api, worker, web)
 crewfloor update      # back up, then move to the newest release
 crewfloor backup      # back up the database
 crewfloor doctor      # check Docker, the services, the runner and your agents
+crewfloor reset-password <username>   # set a new password
 crewfloor config      # where the settings file is
 crewfloor uninstall   # remove Crewfloor and keep your data (--delete-data removes both)
 ```

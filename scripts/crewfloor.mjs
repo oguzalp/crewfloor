@@ -27,6 +27,7 @@ Usage: crewfloor <command>
   backup             Back up the database
   restore [file]     List backups, or restore one (--confirm)
   doctor             Check Docker, the services, the runner and your agents
+  reset-password     Set a new password: crewfloor reset-password <username>
   config             Show where the settings are
   uninstall          Remove Crewfloor, keep your data (--delete-data: remove both)
   version            Show the installed version
@@ -85,6 +86,7 @@ const COMMANDS = {
       if (!script(root, 'doctor', ...flags)) process.exitCode = 1; // It named the problem itself.
     },
   },
+  'reset-password': { args: 1, run: (_, [name]) => lifecycle.resetPassword(root, name) },
   config: { run: () => lifecycle.config(root) },
   uninstall: {
     options: { yes: flag, 'delete-data': flag },
