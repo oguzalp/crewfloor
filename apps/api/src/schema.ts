@@ -55,6 +55,9 @@ export const projects = pgTable('projects', {
   folderStatus: text('folder_status').notNull().default('ready'),
   folderError: text('folder_error'),
   folderCheckedAt: timestamp('folder_checked_at', { withTimezone: true }),
+  // #7: the repository address the runner cloned the folder from, without any secret.
+  cloneUrl: text('clone_url'),
+  cloneBranch: text('clone_branch'),
   // #158: runs work in the project's folder instead of a worktree each.
   runInPlace: boolean('run_in_place').notNull().default(false),
   createdAt: created(),

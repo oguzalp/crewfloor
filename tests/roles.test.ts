@@ -123,6 +123,7 @@ const expected: Record<string, Role | 'public'> = {
   'POST /task-imports': 'admin',
   'POST /projects': 'admin',
   'POST /projects/new': 'admin',
+  'POST /projects/clone': 'admin',
   'POST /projects/:id/create-folder': 'admin',
   'PATCH /projects/:id': 'admin',
   'POST /projects/:id/archive': 'admin',

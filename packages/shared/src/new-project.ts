@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const absolutePath = z
+export const absolutePath = z
   .string()
   .trim()
   .min(1)

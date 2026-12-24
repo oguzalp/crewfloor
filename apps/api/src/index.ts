@@ -55,6 +55,7 @@ import { assertLiveRunner, commandForRunner } from './runners.js';
 import { mcpRoute } from './mcp/route.js';
 import { buildOpenApi } from './openapi.js';
 import { createTask } from './tasks.js';
+import { cloneProjectRoutes } from './clone-project.js';
 import { newProjectRoutes } from './new-project.js';
 import { errorHandler } from './errors.js';
 import { assertCodeHostConnection } from './code-host.js';
@@ -230,6 +231,7 @@ app.use('/api/v1', externalSessionRoutes);
 app.use('/api/v1', runnerRoutes);
 app.use('/api/v1', projectArchiveRoutes);
 app.use('/api/v1', newProjectRoutes);
+app.use('/api/v1', cloneProjectRoutes);
 app.post('/api/v1/projects', async (req, res) => {
   const input = projectSchema.parse(req.body);
   if (input.runnerId) await assertLiveRunner(input.runnerId);

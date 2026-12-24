@@ -45,6 +45,7 @@ export * from './conversations';
 export * from './api-tokens';
 export * from './runners';
 export * from './new-project';
+export * from './clone-project';
 export * from './auth';
 export * from './doctor/types';
 export * from './doctor/thresholds';

@@ -46,6 +46,7 @@ import {
   pluginSettingsSchema,
   priceInputSchema,
   projectMergeSchema,
+  cloneProjectSchema,
   newProjectSchema,
   projectSchema,
   questionAnswersSchema,
@@ -183,8 +184,13 @@ const sections: Section[] = [
         queued: true,
         body: newProjectSchema,
       },
+      'POST /projects/clone': {
+        summary: 'Add a project by cloning a Git repository on the runner host',
+        queued: true,
+        body: cloneProjectSchema,
+      },
       'POST /projects/{id}/create-folder': {
-        summary: "Ask the runner again to make a new project's folder",
+        summary: "Ask the runner again to make a new project's folder or clone",
         queued: true,
       },
       'PATCH /projects/{id}': {
