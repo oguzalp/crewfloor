@@ -10,7 +10,7 @@ const HOST_TOKENS = {
 };
 
 /** Git's view of `base` for a remote; `ssh://` prefixes include the remote's own port. */
-function gitHost(base: string, remote: string, username: string): GitHost {
+export function gitHost(base: string, remote: string, username: string): GitHost {
   const { origin, hostname } = new URL(base);
   const withPort = /^ssh:\/\/git@[^/]+\//i.exec(remote)?.[0];
   const ssh = new Set([`git@${hostname}:`, `ssh://git@${hostname}/`]);

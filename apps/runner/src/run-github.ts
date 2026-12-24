@@ -59,7 +59,7 @@ export type GitHost = {
   ssh: string[];
   username: string;
 };
-const GITHUB: GitHost = {
+export const GITHUB: GitHost = {
   origin: 'https://github.com',
   root: 'https://github.com/',
   ssh: ['git@github.com:', 'ssh://git@github.com/'],

@@ -24,22 +24,20 @@ const insideGit = (dir: string) =>
   );
 
 /**
- * #158: makes a new project's folder with its two starter files. The parent must exist inside
+ * Where a project's folder goes, and whether something is there. The parent must exist inside
  * PROJECT_ROOTS after symlinks and outside any repository, whose worktrees the project's runs would
- * otherwise get. A folder that exists is never written to. The files are written aside and renamed,
- * so a crash leaves no half-made project; a repeated command finds the finished one and succeeds.
+ * otherwise get.
  */
-export async function createProjectFolder(p: ProjectCreateCommand, roots = runnerConfig.roots) {
+export async function projectTarget(folder: string, roots = runnerConfig.roots) {
   let parent: string;
   try {
-    parent = await validateProject(path.dirname(p.path), roots);
+    parent = await validateProject(path.dirname(folder), roots);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT')
-      throw new Error(`The parent folder ${path.dirname(p.path)} does not exist`, { cause: e });
+      throw new Error(`The parent folder ${path.dirname(folder)} does not exist`, { cause: e });
     throw e;
   }
-  const target = path.join(parent, path.basename(p.path));
-  const files = starterFiles(p);
+  const target = path.join(parent, path.basename(folder));
   if (await insideGit(parent))
     throw new Error(`${parent} is inside a Git repository; choose a folder outside it`);
   const exists = await fs.lstat(target).then(
@@ -49,11 +47,24 @@ export async function createProjectFolder(p: ProjectCreateCommand, roots = runne
       throw e;
     },
   );
+  return { parent, target, exists };
+}
+export const folderExists = (target: string) =>
+  new Error(
+    `${target} already exists. Add it as an existing folder, or choose another name or folder`,
+  );
+
+/**
+ * #158: makes a new project's folder with its two starter files. A folder that exists is never
+ * written to. The files are written aside and renamed, so a crash leaves no half-made project; a
+ * repeated command finds the finished one and succeeds.
+ */
+export async function createProjectFolder(p: ProjectCreateCommand, roots = runnerConfig.roots) {
+  const { parent, target, exists } = await projectTarget(p.path, roots);
+  const files = starterFiles(p);
   if (exists) {
     if (await isStarter(target, files)) return;
-    throw new Error(
-      `${target} already exists. Add it as an existing folder, or choose another name or folder`,
-    );
+    throw folderExists(target);
   }
   const staging = await fs.mkdtemp(path.join(parent, '.crewfloor-new-'));
   try {

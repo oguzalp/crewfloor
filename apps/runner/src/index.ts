@@ -15,6 +15,7 @@ import { codeHostToken, MERGE_PERMISSIONS, REVERT_PERMISSIONS } from './code-hos
 import { findRevert, mergePullRequest } from './code-host/merge-gate.js';
 import { prepareWorkspace, exec, githubRepo, validateProject } from './workspace.js';
 import { runSetupCommand } from './setup-command.js';
+import { cloneProject } from './clone-project.js';
 import { createProjectFolder } from './new-project.js';
 import { acpAdapter } from './acp.js';
 import { codexAdapter, discoverCodex, CODEX_TESTED_VERSION } from './codex.js';
@@ -62,6 +63,7 @@ import {
   oauthExchangeCommandSchema,
   oauthRevokeCommandSchema,
   oauthStartCommandSchema,
+  projectCloneCommandSchema,
   projectCreateCommandSchema,
   modelsListCommandSchema,
   localCaptureSchema,
@@ -424,6 +426,13 @@ async function execute(command: any) {
         (e: Error) => e.message.slice(0, 5000),
       );
       await api(`projects/${project.projectId}/folder`, { commandId: command.id, error });
+    } else if (command.type === 'project.clone') {
+      const clone = projectCloneCommandSchema.parse(command.payload);
+      const error = await cloneProject(clone).then(
+        () => null,
+        (e: Error) => redact(e.message).slice(0, 5000),
+      );
+      await api(`projects/${clone.projectId}/folder`, { commandId: command.id, error });
     } else if (command.type === 'models.list') {
       const list = modelsListCommandSchema.parse(command.payload);
       await api('model-catalog', { commandId: command.id, ...(await listModels(list)) });
