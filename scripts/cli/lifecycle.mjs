@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
 import { runnerPid } from '../runner-state.mjs';
+import { removeImages } from './images.mjs';
 import * as install from './install.mjs';
 import { APP_URL, compose, healthy, local, refuseActiveRuns, start, stop } from './service.mjs';
 import { CliError, preflight, read, run } from './system.mjs';
@@ -117,7 +118,8 @@ export async function uninstall(root, { yes, deleteData }) {
     throw new CliError('Nothing was removed. (Without a terminal, add --yes.)');
   await preflight(root);
   await stop(root);
-  compose(root, 'down', '--rmi', 'local', ...(deleteData ? ['--volumes'] : []));
+  compose(root, 'down', ...(deleteData ? ['--volumes'] : []));
+  removeImages();
   const home = path.dirname(root);
   if (deleteData) {
     await fs.rm(path.join(os.homedir(), '.crewfloor/runner-key'), { force: true });

@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { imagesReady } from '../scripts/cli/images.mjs';
+import { imagesReady, removeImages } from '../scripts/cli/images.mjs';
 import {
   installed,
   keepData,
@@ -171,6 +171,14 @@ describe('ready-made images', () => {
     expect(docker.calls.some((c) => c.startsWith('tag'))).toBe(false);
     expect((await installed(root)).images).toBeNull();
   });
+  it('removes only its own image names on uninstall', () => {
+    const calls: string[] = [];
+    removeImages((_: string, args: string[]) => {
+      calls.push(args.join(' '));
+      return null; // Already gone, or still used by another container: not a reason to stop.
+    });
+    expect(calls).toEqual(['api', 'worker', 'web'].map((n) => `rmi crewfloor-${n}:latest`));
+  });
   it('always builds in a clone', async () => {
     const docker = setup();
     expect(await imagesReady(root, docker)).toBe(false);
@@ -255,6 +263,10 @@ describe('install.sh', () => {
     expect(sh('--version').stderr).toContain('--version needs a number');
     expect(sh('--version', 'v1.2.0-beta.1').stderr).toContain('is not a release version');
     await expect(fs.stat(path.join(home, 'none'))).rejects.toThrow('ENOENT');
+  });
+  it('is plain ASCII, or the Bash of macOS stops at "$VERSION…"', async () => {
+    const text = await fs.readFile(path.join(repo, 'scripts/install.sh'), 'utf8');
+    expect(text.match(/[^\t\n\x20-\x7e]+/g)).toBeNull();
   });
   it('runs nothing when the download stops halfway', async () => {
     const text = await fs.readFile(path.join(repo, 'scripts/install.sh'), 'utf8');
