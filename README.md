@@ -2,11 +2,13 @@
 
 **An office for your AI coding agents.** Hire Claude and Codex agents into departments, hand them tasks from your trackers, let them pass work to each other, and watch the whole team work live, in a 3D office or a plain list. Every run, tool call, diff, approval and cent of cost is recorded.
 
-Crewfloor runs on your own machine first: your code and your API keys never leave it. When you want a team setup, the same app runs on your own domain with runners on the machines that hold the code.
+**[Website and help](https://oguzalp.github.io/crewfloor/)** · **[Live demo](https://crewfloor-demo.alpineagent.digital)** (made-up team, read-only)
+
+Crewfloor runs on your own machine first: your project folders and API keys stay there, and agents send the AI provider you choose only what they need for a task. When you want a team setup, the same app runs on your own domain with runners on the machines that hold the code.
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-![The Crewfloor office: agents at their desks, live activity on the right](docs/images/office.png)
+![The Crewfloor office: agents at their desks, one of them waiting for approval](docs/images/office.webp)
 
 ## What you get
 
@@ -23,13 +25,25 @@ Crewfloor runs on your own machine first: your code and your API keys never leav
 - **Observation of sessions started elsewhere.** Claude Code, Codex and Cursor sessions that you start in your own terminal or editor show up as guests in the office.
 - **Team ready.** Members get one of four roles (viewer, member, admin, owner) and join through invite links. Every change is written to an audit log. Remote runners let a team share one control plane.
 
-| Tasks                                                   | Agents                                                      |
-| ------------------------------------------------------- | ----------------------------------------------------------- |
-| ![Task board with goals](docs/images/tasks.png)         | ![Org chart with reporting lines](docs/images/agents.png)   |
-| **Runs**                                                | **Calendar**                                                |
-| ![Runs with status and approvals](docs/images/runs.png) | ![Calendar of runs and schedules](docs/images/calendar.png) |
+### Agents
 
-![The office in dark mode](docs/images/office-dark.png)
+Hire agents from templates and arrange who reports to whom.
+
+![Org chart with a tech lead, a product manager and their teams](docs/images/agents.webp)
+
+### Workflows
+
+Draw the steps a task goes through. A failed check sends it back, and a blocked agent sends it to you.
+
+![Workflow diagram: Develop, Test, Review and Merge, with failed steps going back to Develop](docs/images/workflow.webp)
+
+| Tasks and goals                                  | Runs                                                       |
+| ------------------------------------------------ | ---------------------------------------------------------- |
+| ![Task board with goals](docs/images/tasks.webp) | ![A finished run with its timeline](docs/images/runs.webp) |
+| **Budgets**                                      | **Calendar**                                               |
+| ![Spending and budgets](docs/images/budget.webp) | ![Calendar of runs](docs/images/calendar.webp)             |
+
+![The office in dark mode](docs/images/office-dark.webp)
 
 ## How it works
 
@@ -141,7 +155,8 @@ Back up `.env` and the runner key (`~/.crewfloor/runner-key`) safely. Keys paste
 
 ## Documentation
 
-- [User guide](docs/USER_GUIDE.md): every screen and task, step by step.
+- [Help](https://oguzalp.github.io/crewfloor/docs/): plain-language guide for everyone, from install to workflows. Its source is in [`website/`](website).
+- [User guide](docs/USER_GUIDE.md): the full reference, every screen and setting.
 - [Product](docs/PRODUCT.md), [Architecture](docs/ARCHITECTURE.md), [Design](docs/DESIGN.md), [Decisions](docs/DECISIONS.md), [Glossary](docs/GLOSSARY.md).
 - [Operations](docs/OPERATIONS.md): backups, restore, recovery, API contracts, known boundaries.
 - [Deployment](docs/DEPLOYMENT.md): running on a domain, runners, backups, upgrades.

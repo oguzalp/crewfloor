@@ -18,6 +18,7 @@ export default tseslint.config(
       'playwright-report/**',
       '**/dist/**',
       '**/.next/**',
+      '**/.astro/**',
       '**/.next-e2e/**',
       '**/build/**',
       '**/coverage/**',

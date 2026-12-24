@@ -1,0 +1,229 @@
+---
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
+import '../styles/tokens.css';
+import '../styles/landing.css';
+import { Image } from 'astro:assets';
+import office from '../../../docs/images/office.webp';
+import officeDark from '../../../docs/images/office-dark.webp';
+import approval from '../../../docs/images/approval.webp';
+import team from '../../../docs/images/agents-team.webp';
+import workflow from '../../../docs/images/workflow-steps.webp';
+import { site, repo, demo } from '../../site.mjs';
+
+const base = new URL(site).pathname;
+const docs = (page = '') => `${base}docs/${page && `${page}/`}`;
+const title = 'Crewfloor: run a team of AI agents from your own computer';
+const description =
+  'Give tasks to AI agents, watch them work in a live office, and approve anything risky before it happens. Free and open source.';
+const install = `curl -fsSL ${site}install.sh | bash`;
+---
+
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={site} />
+    <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={site} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={`${site}og.png`} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script is:inline>
+      // The same key the help pages use, so a theme picked there holds here.
+      const stored = localStorage.getItem('starlight-theme');
+      document.documentElement.dataset.theme =
+        stored || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      <a class="brand" href={base}>
+        <img src={`${base}favicon.svg`} width="28" height="28" alt="" />
+        Crewfloor
+      </a>
+      <nav aria-label="Main">
+        <a href={docs()}>Help</a>
+        <a href={demo}>Demo</a>
+        <a href={repo}>GitHub</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="hero">
+        <h1>Run a team of AI agents from your own computer</h1>
+        <div class="pitch">
+          <p>
+            Give them tasks, watch them work in a live office, and approve anything risky before it
+            happens. Crewfloor is free and open source.
+          </p>
+          <p class="actions">
+            <a class="button" href={docs('install')}>Install Crewfloor</a>
+            <a class="button quiet" href={demo}>Look around the demo</a>
+          </p>
+        </div>
+        <figure>
+          <Image
+            class="on-light"
+            src={office}
+            alt="The Crewfloor office: agents at desks grouped by department. One of them waits for approval, and the request is open on the right."
+            widths={[800, 1400, 2000]}
+            sizes="(min-width: 1240px) 1180px, 95vw"
+            loading="eager"
+          />
+          <Image
+            class="on-dark"
+            src={officeDark}
+            alt="The Crewfloor office: agents at desks grouped by department. One of them waits for approval, and the request is open on the right."
+            widths={[800, 1400, 2000]}
+            sizes="(min-width: 1240px) 1180px, 95vw"
+            loading="eager"
+          />
+          <figcaption>
+            Each figure is an agent. The badge shows what it is doing right now.
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="path" aria-labelledby="path-title">
+        <h2 id="path-title">How a task gets done</h2>
+        <ol>
+          <li>
+            <h3>You say what you want</h3>
+            <p>
+              Write it in plain words. The CEO agent turns it into tasks and shows you the plan
+              first. You can also give a task straight to one agent, or bring tasks in from GitHub,
+              Linear, Jira, Asana or Notion.
+            </p>
+          </li>
+          <li>
+            <h3>Agents work on it</h3>
+            <p>
+              Each agent has a job, such as developer, tester or writer. In a Git project every run
+              gets its own copy of the code, so agents don't get in each other's way.
+            </p>
+          </li>
+          <li>
+            <h3>They ask before risky steps</h3>
+            <p>
+              A new agent asks before it runs a command or acts outside your project. You read the
+              request, then approve or reject it.
+            </p>
+            <Image src={approval} alt="An approval card: Margaret wants to run git push, with Reject and Approve buttons." width={360} />
+          </li>
+          <li>
+            <h3>You check the result</h3>
+            <p>
+              See the answer, every change and what it cost. Ask for changes, or mark the task as
+              done.
+            </p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="floor" aria-labelledby="floor-title">
+        <h2 id="floor-title">What is on the floor</h2>
+        <div class="plan">
+          <article class="room office-room" style="--zone: var(--engineering)">
+            <h3>Hire agents for each job</h3>
+            <p>
+              Start from a template such as developer, tester, reviewer, writer or support. Run them
+              on Claude, Codex, OpenCode or any OpenRouter model.
+            </p>
+            <a href={docs('agents')}>Hire an agent</a>
+            <Image
+              src={team}
+              alt="Part of an org chart: Ada, the tech lead, with a developer, a tester and a reviewer."
+              widths={[450, 911]}
+              sizes="(min-width: 900px) 340px, 90vw"
+            />
+          </article>
+          <article class="room flow-room" style="--zone: var(--review)">
+            <h3>Let them pass work on</h3>
+            <p>
+              Draw a workflow once: build, test, review, merge. If a check fails, the task goes back.
+              If an agent gets stuck, it comes to you.
+            </p>
+            <a href={docs('workflows')}>Set up a workflow</a>
+            <Image src={workflow} alt="A workflow diagram: Develop, Test, Review and Merge, with failed steps going back to Develop." width={400} densities={[1, 2]} />
+          </article>
+          <article class="room" style="--zone: var(--ceo)">
+            <h3>Keep costs in view</h3>
+            <p>Set a budget for an agent, a project or everything. Work that would go over it waits for you.</p>
+            <a href={docs('costs')}>Set a budget</a>
+          </article>
+          <article class="room" style="--zone: var(--support)">
+            <h3>Put work on a schedule</h3>
+            <p>Run a job every weekday morning, or once next Friday, and see it all in a calendar.</p>
+            <a href={docs('schedules')}>Schedule a job</a>
+          </article>
+          <article class="room" style="--zone: var(--marketing)">
+            <h3>Stop everything at once</h3>
+            <p>One button cancels every run. You can also pause one agent or a whole department.</p>
+            <a href={docs('approvals')}>Stay in control</a>
+          </article>
+        </div>
+      </section>
+
+      <section class="start" aria-labelledby="start-title">
+        <div>
+          <h2 id="start-title">Start on your own machine</h2>
+          <p>
+            Paste one command into a terminal. You need Docker and Git, plus an AI account to run the
+            agents: Claude, Codex or OpenRouter. The install guide explains each one.
+          </p>
+          <a class="button" href={docs('install')}>Read the install guide</a>
+        </div>
+        <pre tabindex="0"><code>{install}</code></pre>
+      </section>
+
+      <section class="ask" aria-labelledby="ask-title">
+        <h2 id="ask-title">Good to know</h2>
+        <dl>
+          <div>
+            <dt>What does it cost?</dt>
+            <dd>
+              Crewfloor is free. You pay your AI provider for what the agents use, through your own
+              key or subscription.
+            </dd>
+          </div>
+          <div>
+            <dt>Where does my code go?</dt>
+            <dd>
+              Your project folders and keys stay on your computer. Agents send the AI provider you
+              choose what they need to read for a task, as they would without Crewfloor.
+            </dd>
+          </div>
+          <div>
+            <dt>Is it only for software?</dt>
+            <dd>
+              No. Agents can research, write and answer support messages too. Installing it does
+              take one command in a terminal.
+            </dd>
+          </div>
+          <div>
+            <dt>Does it run on my system?</dt>
+            <dd>
+              It works on macOS and Linux. On Windows it needs WSL2, and we have not tested that yet.
+            </dd>
+          </div>
+        </dl>
+      </section>
+    </main>
+
+    <footer>
+      <span>Crewfloor is open source under the Apache 2.0 license.</span>
+      <nav aria-label="Footer">
+        <a href={docs()}>Help</a>
+        <a href={docs('safety')}>Safety and privacy</a>
+        <a href={`${repo}/issues`}>Report a problem</a>
+      </nav>
+    </footer>
+  </body>
+</html>

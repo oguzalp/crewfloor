@@ -33,6 +33,7 @@
 
 - pnpm typecheck; pnpm test; pnpm build.
 - Start PostgreSQL, run pnpm test:integration for database behavior.
+- Website changes (`website/`, its own pnpm project): `cd website && pnpm install && pnpm build`, which also checks links.
 - pnpm test:e2e check browser flows. pnpm test:live use configured providers, can incur usage.
 - Report evidence and limitations on GitHub issue and in PR. File follow-ups as new issues.
 - UI actions must use real APIs. Fixture data belong in tests only.

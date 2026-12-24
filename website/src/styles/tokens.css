@@ -1,0 +1,25 @@
+/* The app's design tokens (apps/web/app/tokens.css), the part the site uses. */
+:root {
+  color-scheme: dark;
+  --bg: light-dark(#f3f4f1, #0c0f11);
+  --bg2: light-dark(#eceee9, #11161a);
+  --panel: light-dark(#ffffff, #141a1e);
+  --line: light-dark(#d4d8d0, #2f3c44);
+  --wall: light-dark(#aab2ab, #46555e);
+  --text: light-dark(#14191c, #e7eef1);
+  --muted: light-dark(#445258, #9fadb4);
+  --accent: light-dark(#0b7566, #2dd4bf);
+  --accent-ink: light-dark(#ffffff, #04201c);
+  --engineering: #60a5fa;
+  --qa: #2dd4bf;
+  --review: #a78bfa;
+  --marketing: #f472b6;
+  --sales: #fb923c;
+  --support: #4ade80;
+  --ceo: #fbbf24;
+  --font: 'Geist Variable', system-ui, sans-serif;
+  --mono: 'Geist Mono Variable', ui-monospace, monospace;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}

@@ -1,0 +1,48 @@
+---
+title: Check the result
+description: Read what an agent did, ask for changes, and use the work.
+---
+
+When an agent finishes, its task moves to **Ready for review**. Only you decide that it is done.
+
+![A finished run with its result, conversation and timeline](../../../../../docs/images/runs.webp)
+
+## Read the run
+
+Open the task and select its run.
+
+| Part                    | What it shows                            |
+| ----------------------- | ---------------------------------------- |
+| **Result**              | The agent's final answer.                |
+| **Conversation**        | What it wrote while working.             |
+| **Execution timeline**  | Each step, with details if you open one. |
+| **Usage**               | How much it used and what it cost.       |
+| **Changes & artifacts** | The files it changed, line by line.      |
+
+**Completed** means the agent finished without an error. It does not mean the work is right, so look at the changes and try them.
+
+## Ask for changes
+
+Write what should be different under **Continue this session** and select **Continue in this worktree**. The agent goes on where it stopped.
+
+To start over, select **Retry in a new worktree**.
+
+## Files an agent hands you
+
+A report, a draft or an image shows under **Deliverables** on the task. Open it, then select **Approve** or **Request changes**. A new version replaces the old one, and you can still open the old one.
+
+## Use the changes
+
+In a Git project, the agent's changes are in its own copy, not in your folder. Marking a task done does not move them. You can:
+
+- open the folder shown at the top of the run in your editor and commit from there, or
+- let agents open a pull request and merge it for you with a [workflow](../workflows/).
+
+## If a run did not finish
+
+| Status             | What it means                                               | What to do                                                                |
+| ------------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------- |
+| **Queued**         | It waits for its turn.                                      | Open it. It says what it waits for.                                       |
+| **Needs approval** | It waits for you.                                           | Select the bell.                                                          |
+| **Failed**         | It stopped with an error.                                   | Read the error, fix the cause, then retry.                                |
+| **Interrupted**    | It was cut off, for example because the computer shut down. | Look at the files before you retry. Crewfloor never repeats it by itself. |
