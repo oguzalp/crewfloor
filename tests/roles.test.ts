@@ -175,6 +175,7 @@ const expected: Record<string, Role | 'public'> = {
   'POST /runs/archive-finished': 'member',
   'GET /runs-page': 'viewer',
   'POST /runs/:id/continue': 'member',
+  'POST /runs/:id/review': 'member',
   'POST /runs/:id/retry': 'member',
   'POST /approvals/:id': 'member',
   'POST /deliverables/:id/decision': 'member',

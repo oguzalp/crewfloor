@@ -6,6 +6,12 @@ Approved architecture: Docker web/API/worker/PostgreSQL plus a native Node host 
 
 Events and commands use durable IDs. Runtime status, observation freshness and task status are separate. Each Git run uses an isolated branch/worktree. Completed execution requests human task review.
 
+## Notes on a run's diff (#177) — 2026-12-24
+
+- Automated: `tests/diff.test.ts` (hunks, header look-alikes, renames, binary, quoted paths, stored untracked files, cut diffs, note text and limits), `tests/workspace.test.ts` (new files, a user's `diff.noprefix`, a diff over 2 MB is cut), `tests/run-review-integration.test.ts` (one continuation for a repeated send, comment fallback, a stopped workflow, a newer run), `tests/browser/run-review.spec.ts` (range and file notes, reload, edit, send).
+- A 518 KB diff in a development build: the page was ready 0.8 s after a reload, and opening its 10,000-line file took 2.2 s.
+- Not yet done: a live run where a real agent receives the notes.
+
 ## Apps over MCP: list, Google and monday.com (#174, part A) — 2026-12-24
 
 - Automated: `tests/mcp-apps.test.ts` (read-only scopes unless changes are allowed, sealed tokens bound to their app, unticked permissions refused, revoke; relay: fixed address, wrong or ended run refused, tools outside the grant refused, streaming, one refresh during a run, no redirects, Check through the relay; Codex and Claude configuration without the token), `tests/mcp-apps-integration.test.ts` (sign-in to stored tokens, no ciphertext in answers, shared Google client, fixed address, refreshed tokens, revoke with the last app, launch payload), `tests/browser/mcp-apps.spec.ts`.
