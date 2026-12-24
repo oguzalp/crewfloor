@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { credentialCarrierSchema } from './sealed';
 import { taskStatusSchema } from './task-sources';
+import { feedbackRequestSchema } from './merge-feedback';
 import { CHANGE_REQUEST_URL_PATTERN, codeHostSchema } from './code-host';
 
 const stepName = z.string().trim().min(1).max(60);
@@ -117,6 +118,9 @@ export const transitionSchema = z
     // #10: a step that would go on with success needs the run's `report_tests` results to pass.
     require_tests: requireTestsSchema.optional(),
     on_handoff: targetSchema.optional(),
+    // #178: only on a `merge_gate` step: where the task goes when the pull request itself needs
+    // work (a red check, review comments, a conflict). Without it the workflow stops with a card.
+    on_needs_work: targetSchema.optional(),
     // #27: only on a `branch` step; `yes` when the task has the label (case-insensitive).
     on_label: z
       .object({
@@ -187,10 +191,12 @@ const targetsOf = (t: Transition) =>
     t.on_outcome?.failed,
     t.on_outcome?.blocked,
     t.on_handoff,
+    t.on_needs_work,
     t.on_label?.yes,
     t.on_label?.no,
   ].filter((x): x is Target => !!x);
-const targetName = (x: Target) => ('step' in x ? x.step : 'back' in x ? x.back : null);
+/** The step a target names; null for the end and a person. */
+export const targetName = (x: Target) => ('step' in x ? x.step : 'back' in x ? x.back : null);
 const targetNames = (t: Transition) =>
   targetsOf(t).flatMap((x) => (targetName(x) === null ? [] : [targetName(x)!]));
 
@@ -256,6 +262,16 @@ export const workflowSchema = z
           code: 'custom',
           path: ['steps', i, 'targetKind'],
           message: 'A merge step asks by the merge policy and has no verdict',
+        });
+      const work = s.transition.on_needs_work;
+      if (work && (s.targetKind !== 'merge_gate' || targetName(work) === null))
+        c.addIssue({
+          code: 'custom',
+          path: ['steps', i, 'transition'],
+          message:
+            s.targetKind === 'merge_gate'
+              ? 'A pull request that needs work goes to a step'
+              : 'Only a merge step sends a pull request back',
         });
       if (s.targetKind === 'agent' && !z.guid().safeParse(s.target).success)
         c.addIssue({ code: 'custom', path: ['steps', i, 'target'], message: 'Use an agent id' });
@@ -547,6 +563,10 @@ export type StepOutcome = {
   label?: boolean;
   // #10: the run's `report_tests` results, read by `require_tests`.
   tests?: readonly TestSuiteResult[];
+  // #178: a merge run that stopped because of the pull request itself, and why in one line.
+  needsWork?: string | null;
+  // #178: a person sent it back, so the limits that only guard an unattended loop do not apply.
+  sentBack?: boolean;
 };
 type Counters = { stepId: string; loops: Record<string, number>; depth: number };
 export type NextStep =
@@ -573,7 +593,6 @@ export type NextStep =
  */
 export function nextStep(state: FlowState, steps: FlowStep[], outcome: StepOutcome): NextStep {
   if (outcome.status === 'interrupted') return { kind: 'wait', reason: 'interrupted' };
-  if (outcome.status === 'failed') return { kind: 'wait', reason: 'step_failed' };
   if (outcome.status === 'cancelled')
     return outcome.reason === 'budget' ? { kind: 'wait', reason: 'budget' } : { kind: 'cancel' };
   const find = (pick: (s: FlowStep) => boolean, what: string) => {
@@ -582,6 +601,8 @@ export function nextStep(state: FlowState, steps: FlowStep[], outcome: StepOutco
     return found;
   };
   const { transition } = find((s) => s.id === state.currentStepId, state.currentStepId);
+  const work = outcome.status === 'failed' && outcome.needsWork ? transition.on_needs_work : null;
+  if (outcome.status === 'failed' && !work) return { kind: 'wait', reason: 'step_failed' };
   const stay = (error: string): NextStep => ({
     kind: 'escalate',
     reason: 'step_failed',
@@ -614,7 +635,8 @@ export function nextStep(state: FlowState, steps: FlowStep[], outcome: StepOutco
     depth: state.depth,
   });
   const toStep = outcome.handoff?.toStep;
-  if (transition.on_label) {
+  if (work) target = work;
+  else if (transition.on_label) {
     target = outcome.label ? transition.on_label.yes : transition.on_label.no;
   } else if (toStep) {
     const named = targetsOf(transition).find((t) => targetName(t) === toStep);
@@ -670,10 +692,30 @@ export function nextStep(state: FlowState, steps: FlowStep[], outcome: StepOutco
   const loops = back ? { ...state.loops, [name]: (state.loops[name] ?? 0) + 1 } : state.loops;
   const depth = state.depth + 1;
   const counters = { stepId: to.id, loops, depth };
-  if (back && loops[name] > state.loopLimit)
-    return { kind: 'escalate', reason: 'loop_limit', ...counters };
-  if (depth > state.maxDepth) return { kind: 'escalate', reason: 'max_depth', ...counters };
+  const error = work ? { error: `The last pull request check: ${outcome.needsWork}` } : {};
+  if (back && loops[name] > state.loopLimit && !outcome.sentBack)
+    return { kind: 'escalate', reason: 'loop_limit', ...error, ...counters };
+  if (depth > state.maxDepth && !outcome.sentBack)
+    return { kind: 'escalate', reason: 'max_depth', ...error, ...counters };
   return { kind: 'step', back, ...counters };
+}
+
+/**
+ * #178: the hand-offs a merge step's way back needs when it is taken as often as the loop limit
+ * allows, counted along the step order; null when no merge step has one or the limit is enough.
+ */
+export function handoffsShort(
+  steps: readonly Pick<WorkflowStep, 'name' | 'transition'>[],
+  loopLimit: number,
+  maxDepth: number,
+) {
+  const needed = steps.map((s, i) => {
+    const to = s.transition.on_needs_work;
+    const start = to ? steps.findIndex((x) => x.name === targetName(to)) : -1;
+    return start < 0 || start > i ? 0 : i + loopLimit * (i - start + 1);
+  });
+  const most = Math.max(0, ...needed);
+  return most > maxDepth ? most : null;
 }
 
 /** The inbox item of a workflow: confirm a step (`approval_before`) or decide after a stop. */
@@ -686,6 +728,8 @@ export const workflowApprovalSchema = z.object({
   reason: z.string().nullable(),
   title: z.string(),
   error: z.string().optional(),
+  // #178: the step **Send back** goes to, on a merge step's cards.
+  sendBackTo: z.string().optional(),
   // #159: the files the step waits on, for the card's links.
   deliverables: z
     .array(z.object({ name: z.string(), version: z.number(), runId: z.guid() }))
@@ -718,6 +762,9 @@ export const mergeCommandSchema = z.object({
   // #69: the repository came from the pull request link, not a GitHub task source; the runner
   // refuses unless it is the worktree's `origin`.
   checkRemote: z.boolean().default(false),
+  // #178: set when the step has a way back: the runner then also reads review comments and
+  // conflicts before it merges, and reports what needs work.
+  feedback: feedbackRequestSchema.nullable().default(null),
 });
 export type MergeCommand = z.infer<typeof mergeCommandSchema>;
 

@@ -1,5 +1,6 @@
 import type { TransactionSql, Sql } from 'postgres';
 import {
+  feedbackSummary,
   isChecksPending,
   nextStep,
   owesReport,
@@ -16,6 +17,7 @@ import { NotFoundError } from './agents.js';
 import { ConflictError } from './errors.js';
 import { recordedHandoff, stepReport } from './run-result.js';
 import { holdForDeliverables } from './deliverable-hold.js';
+import { mergeFeedback } from './merge-feedback.js';
 import { waitForChecks } from './workflow-merge.js';
 import { runTests } from './platform.js';
 import {
@@ -133,12 +135,16 @@ async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) 
   if (report)
     await tx`UPDATE runs SET outcome=${outcome}, report=${tx.json(report)},
       verdict=${verdictOfOutcome(outcome)} WHERE id=${f.runId}`;
+  // #178: a merge that stopped because the pull request itself needs work.
+  const work = f.status === 'failed' ? await mergeFeedback(db, f.runId) : null;
   const next = nextStep(f, steps, {
     status: f.status,
     reason: f.reason,
     outcome,
     handoff,
     tests,
+    needsWork: work && feedbackSummary(work),
+    sentBack: work?.sentBack,
   });
   // OpenRouter steps have no worktree; the first one a step reports is shared by later steps.
   if (f.worktree)

@@ -16,6 +16,7 @@ import {
   type Transition,
 } from '@crewfloor/shared';
 import type { Tx } from './db.js';
+import { feedbackText, mergeFeedback } from './merge-feedback.js';
 import * as s from './schema.js';
 import { enqueueOutbox } from './task-sources.js';
 
@@ -106,6 +107,9 @@ export async function handoffFor(tx: Pick<Tx, 'execute'>, runId: string) {
 
 /** One run's hand-off: its report and reply, its recorded hand-off, or its final answer. */
 async function runHandoff(tx: Pick<Tx, 'execute'>, runId: string) {
+  // #178: a merge run hands on what its pull request needs.
+  const feedback = await mergeFeedback(tx, runId);
+  if (feedback) return feedbackText(feedback);
   const structured = await structuredReport(tx, runId);
   if (structured) {
     const answer = await finalAnswer(tx, runId);

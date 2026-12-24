@@ -6,6 +6,11 @@ Approved architecture: Docker web/API/worker/PostgreSQL plus a native Node host 
 
 Events and commands use durable IDs. Runtime status, observation freshness and task status are separate. Each Git run uses an isolated branch/worktree. Completed execution requests human task review.
 
+## A merge step that sends work back (#178) — 2026-12-24
+
+- Automated: `tests/github-feedback.test.ts` (checks with logs, comments by write access and named bots, resolved, draft and handed-on comments, conflicts, unreadable comments; hand-written GitHub replies), `tests/merge-feedback.test.ts` (route, limits, quoting, size), `tests/merge-way-back-integration.test.ts` (a full round and merge, loop limit, no route, GitLab, Send back), `tests/browser/merge-way-back.spec.ts` (editor, card, review bots).
+- Not yet done: a live round on a GitHub repository.
+
 ## Notes on a run's diff (#177) — 2026-12-24
 
 - Automated: `tests/diff.test.ts` (hunks, header look-alikes, renames, binary, quoted paths, stored untracked files, cut diffs, note text and limits), `tests/workspace.test.ts` (new files, a user's `diff.noprefix`, a diff over 2 MB is cut), `tests/run-review-integration.test.ts` (one continuation for a repeated send, comment fallback, a stopped workflow, a newer run), `tests/browser/run-review.spec.ts` (range and file notes, reload, edit, send).

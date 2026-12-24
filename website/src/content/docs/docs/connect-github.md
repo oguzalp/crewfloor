@@ -41,7 +41,7 @@ For pushing and merging, use the app. Fine-grained tokens can't read the results
 You only need this if the button doesn't work for you.
 
 1. On GitHub, open **Settings → Developer settings → GitHub Apps** and select **New GitHub App**. Turn webhooks off.
-2. Under repository permissions, set **Contents**, **Pull requests** and **Issues** to read and write, and **Checks** and **Commit statuses** to read.
+2. Under repository permissions, set **Contents**, **Pull requests** and **Issues** to read and write, and **Checks**, **Commit statuses** and **Actions** to read.
 3. Create it, note the **App ID** and generate a private key. GitHub downloads a file.
 4. Select **Install App** and choose the repositories.
 5. In Crewfloor, add a connection of the kind **GitHub App**. Enter the App ID and paste everything in the file as the private key.

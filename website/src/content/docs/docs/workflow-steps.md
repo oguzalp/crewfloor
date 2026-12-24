@@ -70,6 +70,12 @@ Select **Diagram** on a workflow to see it as a picture. While tasks run, you se
 
 You can't change a workflow while a task is running through it.
 
+## Send a pull request back
+
+On GitHub, the merge step can return work instead of stopping. Open the step and set **If the pull request needs work** to **Back to** your developer. A failed check, an open review comment or a conflict then goes to the agent, together with the details. After the fix, the task passes your other steps again.
+
+Only comments from people with write access count, and from bots you name in the project's settings. You can also select **Send back** on the merge card yourself.
+
 ## Tasks that wait for each other
 
 Open a task and add another one under **Depends on**. Its workflow starts when the other is done. For issues from GitHub, write `Depends on #12` in the issue. Linear's "blocked by" works too.

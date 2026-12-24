@@ -71,7 +71,11 @@ function Handles({ editing = false }: { editing?: boolean }) {
   );
 }
 
-const SLOT_LABEL: Record<string, string> = { complete: 'done', handoff: 'hand-off' };
+const SLOT_LABEL: Record<string, string> = {
+  complete: 'done',
+  handoff: 'hand-off',
+  work: 'needs work',
+};
 const NUDGE: Record<string, [number, number]> = {
   ArrowUp: [0, -8],
   ArrowDown: [0, 8],
@@ -101,7 +105,7 @@ function SlotHandles({ slots }: { slots: string[] }) {
 const toneOf = (slot: string) =>
   ['success', 'pass'].includes(slot)
     ? 'success'
-    : ['failed', 'fail'].includes(slot)
+    : ['failed', 'fail', 'work'].includes(slot)
       ? 'failed'
       : slot === 'blocked'
         ? 'blocked'

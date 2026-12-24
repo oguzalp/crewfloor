@@ -35,6 +35,7 @@ export function routesOf(t: Transition): Route[] {
   // A step that owes a report and has no blocked route escalates a `blocked` report (#106).
   if (owesReport(t) && !t.on_outcome?.blocked) add('blocked', 'blocked', { escalate: true });
   add('hand-off', 'neutral', t.on_handoff);
+  add('needs work', 'failed', t.on_needs_work);
   add('yes', 'neutral', t.on_label?.yes);
   add('no', 'neutral', t.on_label?.no);
   return routes;

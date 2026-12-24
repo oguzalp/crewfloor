@@ -2,7 +2,7 @@ import type { MergeCommand } from '@crewfloor/shared';
 import { githubToken, type AppPermissions } from '../github-app.js';
 import { connectionSecret } from '../oauth.js';
 
-export { MERGE_PERMISSIONS } from '../github-app.js';
+export { LOGS_PERMISSIONS, MERGE_PERMISSIONS } from '../github-app.js';
 /** The revert check reads pull requests and the issue timeline only. */
 export const REVERT_PERMISSIONS: AppPermissions = {
   pull_requests: 'read',

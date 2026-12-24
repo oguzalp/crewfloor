@@ -42,6 +42,8 @@ GitLab and Bitbucket can't use the method **Rebase**.
 
 You get a card in your approvals with the reason. Crewfloor refuses when a check failed, when the code changed after the review, or when GitHub, GitLab or Bitbucket says no. Fix the cause and select **Try again**.
 
+On GitHub, the merge step can also [send the pull request back](../workflow-steps/#send-a-pull-request-back) to an agent by itself.
+
 | It says                                                    | Do this                                                                       |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | "The GitHub App is not installed on …"                     | Install the app on that repository.                                           |

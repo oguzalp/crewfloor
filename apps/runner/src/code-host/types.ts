@@ -1,4 +1,5 @@
-import type { CodeHostKind, MergeCommand } from '@crewfloor/shared';
+import type { CodeHostKind, FeedbackRequest, MergeCommand } from '@crewfloor/shared';
+import type { FeedbackResult } from './github-feedback.js';
 
 /** A pull/merge request as the merge gate needs it. */
 export type ChangeRequest = {
@@ -33,4 +34,13 @@ export interface CodeHost {
   merge(number: number, method: MergeCommand['method'], sha: string): Promise<string>;
   /** The link of the merged change request that reverted `number`, or null. */
   findRevert(number: number): Promise<string | null>;
+  /**
+   * #178: what an agent can fix before the merge. Absent on hosts that cannot tell yet: their
+   * merge step stops with a card, as without a way back.
+   */
+  work?: {
+    /** Whether the head conflicts with its base branch; waits while the host is working it out. */
+    conflict(number: number): Promise<boolean>;
+    feedback(number: number, sha: string, ask: FeedbackRequest): Promise<FeedbackResult>;
+  };
 }

@@ -12,6 +12,7 @@ import { newStep, rolePick, swapSteps, validateForm, workflowToForm } from './wo
 import type { WorkflowForm, WorkflowRow } from './workflow-form';
 import { StepEditor } from './workflow-step-editor';
 import { SelectField } from '../ui/select-field';
+import { LimitsFields } from './limits-fields';
 import { UnattendedField } from './unattended-field';
 import { useFocusStep } from './use-focus-step';
 
@@ -123,28 +124,7 @@ export function WorkflowEditor(props: {
                 ))}
               </SelectField>
             </EditorField>
-            <EditorField
-              label="Loop limit"
-              error={errors.loopLimit}
-              hint="Times a step may go back"
-            >
-              <input
-                type="number"
-                min={1}
-                max={10}
-                value={form.loopLimit}
-                onChange={(e) => set({ loopLimit: Number(e.target.value) })}
-              />
-            </EditorField>
-            <EditorField label="Hand-off limit" error={errors.maxDepth}>
-              <input
-                type="number"
-                min={1}
-                max={50}
-                value={form.maxDepth}
-                onChange={(e) => set({ maxDepth: Number(e.target.value) })}
-              />
-            </EditorField>
+            <LimitsFields form={form} set={set} errors={errors} />
           </div>
           <UnattendedField form={form} set={set} error={errors.maxDenials} />
           <h3 className="text-md font-medium">Steps</h3>

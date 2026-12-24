@@ -5,6 +5,7 @@ import { SelectField } from '../ui/select-field';
 import { useWorkspace } from '../shell/workspace';
 import { ChecksWaitField } from './checks-wait-field';
 import { CodeHostField } from './code-host-field';
+import { ReviewBotsField } from './review-bots-field';
 import { WorktreeFields } from './worktree-fields';
 
 type Row = Record<string, any>;
@@ -75,6 +76,7 @@ export function ProjectSettingsDialog({
               The merge waits until each named check has run on the pull request and succeeded.
             </span>
           </label>
+          <ReviewBotsField project={p} save={save} />
           <ChecksWaitField project={p} save={save} />
           <CodeHostField project={p} save={save} />
           <h3 className="text-sm font-semibold">Runs</h3>

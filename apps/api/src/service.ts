@@ -398,6 +398,7 @@ export async function resolveApproval(
   alwaysCommand = false,
   answers?: QuestionAnswers,
   decidedBy: string | null = null,
+  sendBack = false,
 ) {
   // A request's kind never changes, so reading it before the transaction is safe. Workflow and batch
   // items sit on finished runs too, so they branch before the terminal-run check below.
@@ -405,12 +406,14 @@ export async function resolveApproval(
     .select({ kind: dsql<string | null>`${s.approvals.request}->>'kind'` })
     .from(s.approvals)
     .where(eq(s.approvals.id, id));
+  if (sendBack && kind?.kind !== 'workflow')
+    throw new Error('Only a merge step can send work back');
   if (kind?.kind === 'workflow' || kind?.kind === 'batch') {
     if (always || alwaysCommand)
       throw new Error('Only a permission request can be allowed for good');
     return kind.kind === 'batch'
       ? resolveBatchApproval(id, decision)
-      : resolveWorkflowApproval(id, decision, decidedBy);
+      : resolveWorkflowApproval(id, decision, decidedBy, sendBack);
   }
   await db.transaction(async (tx) => {
     const [candidate] = await tx.select().from(s.approvals).where(eq(s.approvals.id, id));

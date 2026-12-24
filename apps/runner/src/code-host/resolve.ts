@@ -15,10 +15,12 @@ export function codeHostFor(
   target: Target,
   token: string | undefined,
   request: typeof fetch = fetch,
+  logsToken?: () => Promise<string | undefined>,
 ): CodeHost {
   const label = CODE_HOST_LABEL[target.host];
   if (!token) throw new Error(`${label} token is missing on this host`);
-  if (target.host === 'github') return githubHost(target.owner, target.repo, token, request);
+  if (target.host === 'github')
+    return githubHost(target.owner, target.repo, token, request, { logsToken });
   if (target.host === 'bitbucket') return bitbucketHost(target.owner, target.repo, token, request);
   const base = gitlabBase(target.baseUrl) ?? '';
   const allowed = gitlabBase(target.connection?.baseUrl ?? GITLAB_COM);

@@ -296,6 +296,7 @@ const sections: Section[] = [
           decision: z.enum(['allow', 'deny']),
           always: z.literal(true).optional(),
           alwaysCommand: z.literal(true).optional(),
+          sendBack: z.literal(true).optional(),
           answers: questionAnswersSchema.optional(),
         }),
       },

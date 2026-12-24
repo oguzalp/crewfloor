@@ -12,8 +12,14 @@ import { withPermissions } from './permissions.js';
 import { denialBudget } from './denial-budget.js';
 import { syncTaskSource } from './task-sources.js';
 import { runTrackerQuery } from './tracker-query.js';
-import { codeHostToken, MERGE_PERMISSIONS, REVERT_PERMISSIONS } from './code-host/token.js';
-import { findRevert, mergePullRequest } from './code-host/merge-gate.js';
+import {
+  codeHostToken,
+  LOGS_PERMISSIONS,
+  MERGE_PERMISSIONS,
+  REVERT_PERMISSIONS,
+} from './code-host/token.js';
+import { collectSentBack, findRevert, mergePullRequest } from './code-host/merge-gate.js';
+import { NeedsWorkError } from './code-host/pull-work.js';
 import { prepareWorkspace, exec, githubRepo, validateProject } from './workspace.js';
 import { runSetupCommand } from './setup-command.js';
 import { cloneProject } from './clone-project.js';
@@ -55,6 +61,8 @@ import {
   redact,
   changeRequestUrl,
   mergeCommandSchema,
+  MERGE_FEEDBACK,
+  type MergeFeedback,
   revertCheckCommandSchema,
   boundDiffData,
   boundEventData,
@@ -174,6 +182,11 @@ async function emitDiff(
   const data = { kind: 'diff', ...diff, path: workspace.cwd };
   await emit(runId, 'artifact', data, boundDiffData(data));
 }
+/** #178: what a pull request needs, on its merge run; bounded by its own schema. */
+async function emitFeedback(runId: string, feedback: MergeFeedback) {
+  const data = redact({ kind: MERGE_FEEDBACK, feedback });
+  await emit(runId, 'artifact', data, data);
+}
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let flushing = false;
 async function flush() {
@@ -215,7 +228,7 @@ async function reconcile() {
     const file = path.join(cfg.state, 'journal', name);
     const record = JSON.parse(await fs.readFile(file, 'utf8'));
     if (record.state === 'started') {
-      if (record.command.type === 'launch' || record.command.type === 'merge-pr')
+      if (['launch', 'merge-pr', 'pr-feedback'].includes(record.command.type))
         await emit(record.command.runId, 'status', {
           status: 'interrupted',
           error:
@@ -482,7 +495,9 @@ async function execute(command: any) {
       const merge = mergeCommandSchema.parse(command.payload);
       try {
         const token = await codeHostToken(merge, MERGE_PERMISSIONS);
-        const sha = await mergePullRequest(merge, token);
+        const sha = await mergePullRequest(merge, token, fetch, () =>
+          codeHostToken(merge, LOGS_PERMISSIONS),
+        );
         await emit(merge.runId, 'artifact', {
           kind: 'merge',
           pr: changeRequestUrl(merge.host, merge.owner, merge.repo, merge.number, merge.baseUrl),
@@ -490,8 +505,18 @@ async function execute(command: any) {
         });
         await emit(merge.runId, 'status', { status: 'completed' });
       } catch (e: any) {
+        if (e instanceof NeedsWorkError) await emitFeedback(merge.runId, e.feedback);
         await emit(merge.runId, 'status', { status: 'failed', error: redact(e.message) });
       }
+    } else if (command.type === 'pr-feedback') {
+      // #178: a person sent the pull request back; this only reads, it never merges.
+      const merge = mergeCommandSchema.parse(command.payload);
+      const logs = () => codeHostToken(merge, LOGS_PERMISSIONS);
+      const token = () => codeHostToken(merge, MERGE_PERMISSIONS);
+      const feedback = await collectSentBack(merge, token, fetch, logs);
+      await emitFeedback(merge.runId, feedback);
+      const error = redact(new NeedsWorkError(feedback).message);
+      await emit(merge.runId, 'status', { status: 'failed', error });
     } else if (command.type === 'check-reverts') {
       // Read-only: a failed item stays unchecked and is asked again on the next hourly command.
       const checked = [];
