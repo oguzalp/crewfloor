@@ -289,6 +289,16 @@ export async function startInstance(workflowId: string, taskId: string) {
   });
 }
 
+/** Why an instance may be stopped on a run that a continuation of that run can answer. */
+export const CONTINUABLE_REASONS = [
+  'step_failed',
+  'interrupted',
+  'agent_declined',
+  'agent_blocked',
+  'tests_gate',
+  'deliverables',
+];
+
 type Continued = {
   instanceId: string;
   stepId: string;
@@ -307,7 +317,7 @@ export async function workflowToContinue(runId: string): Promise<Continued | nul
     JOIN workflow_steps s ON s.id = i.current_step_id
     JOIN runs r ON r.id = i.current_run_id AND r.input->>'stepId' = i.current_step_id::text
     WHERE i.current_run_id = ${runId} AND i.status IN ('waiting','escalated')
-      AND i.reason IN ('step_failed','interrupted','agent_declined','agent_blocked','tests_gate','deliverables')`;
+      AND i.reason IN ${sql(CONTINUABLE_REASONS)}`;
   if (!row) return null;
   const transition = transitionSchema.parse(row.transition);
   const line = owesReport(transition) ? reportLine(transition) : null;

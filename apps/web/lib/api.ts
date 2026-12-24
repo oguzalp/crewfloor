@@ -13,7 +13,9 @@ export async function request(
   const encoded = body === undefined ? undefined : JSON.stringify(body);
   const isLaunch =
     body !== undefined &&
-    /^\/(?:runs(?:\/[^/]+\/(?:continue|retry))?|conversations(?:\/[^/]+\/messages)?)$/.test(url);
+    /^\/(?:runs(?:\/[^/]+\/(?:continue|retry|review))?|conversations(?:\/[^/]+\/messages)?)$/.test(
+      url,
+    );
   let intentKey: string | undefined;
   let id: string = crypto.randomUUID();
   if (isLaunch) {

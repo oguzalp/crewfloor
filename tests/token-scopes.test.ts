@@ -163,6 +163,7 @@ const expected: Record<string, ReturnType<typeof tokenScopeFor>> = {
   'POST /runs/archive-finished': 'runs:write',
   'GET /runs-page': 'read',
   'POST /runs/:id/continue': 'runs:write',
+  'POST /runs/:id/review': 'runs:write',
   'POST /runs/:id/retry': 'runs:write',
   'POST /approvals/:id': 'approvals:decide',
   'POST /deliverables/:id/decision': 'approvals:decide',

@@ -69,6 +69,7 @@ import {
   workflowSchema,
   modelCatalogQuerySchema,
   deliverableDecisionSchema,
+  reviewSchema,
 } from '@crewfloor/shared';
 import { requiredRole, tokenScopeFor } from './roles.js';
 import { runsPageQuerySchema } from './run-archive.js';
@@ -274,6 +275,12 @@ const sections: Section[] = [
       'POST /runs/{id}/continue': {
         summary: 'Continue a finished managed session with a new prompt',
         body: obj({ prompt: z.string().trim().min(1).max(60000) }),
+        idempotent: true,
+      },
+      'POST /runs/{id}/review': {
+        summary:
+          "Send notes on a finished run's diff to its agent, or to the task when it cannot continue",
+        body: reviewSchema,
         idempotent: true,
       },
       'POST /runs/{id}/retry': { summary: 'Retry a failed run', idempotent: true },
