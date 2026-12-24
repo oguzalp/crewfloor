@@ -935,7 +935,7 @@ Crewfloor can import the pages of one Notion database and keep them in step.
 
 **With OAuth (#9):** connect your own public Notion integration instead of pasting a token.
 
-- In [Notion's developer portal](https://app.notion.com/developers/connections), select **New connection**: authentication method **OAuth**, installable in **Any workspace**, redirect URI `<WEB_ORIGIN>/api/v1/oauth/callback/notion`. On its **Configuration** tab, allow reading and updating content and reading and inserting comments.
+- In [Notion's developer portal](https://app.notion.com/developers/connections), select **New connection**: authentication method **OAuth**, installable in **Any workspace**, redirect URI `<WEB_ORIGIN>/api/v1/oauth/callback/notion`. On its **Configuration** tab, allow reading and updating content and reading and inserting comments. Notion may refuse a callback address without `https`; use an internal integration token then.
 - Put its client ID and secret in the host `.env` as `NOTION_OAUTH_CLIENT_ID` and `NOTION_OAUTH_CLIENT_SECRET`, and restart the runner.
 - In **Settings → Connections**, click **Connect with Notion** and pick the pages to share; include the database you want to import. Then add the tracker (step 4 below). To share another database later, use **Reconnect** or the database's **••• → Connections**.
 

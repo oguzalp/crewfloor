@@ -128,5 +128,6 @@ export const OAUTH_STEPS: Record<OauthProvider, OauthSteps> = {
         the <b>OAuth client ID</b> and <b>OAuth client secret</b> on the <b>Configuration</b> tab
       </>
     ),
+    wantsHttps: true,
   },
 };

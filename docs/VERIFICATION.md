@@ -9,7 +9,7 @@ Events and commands use durable IDs. Runtime status, observation freshness and t
 ## Setup steps behind Connect with … — 2026-12-24
 
 - Automated: `tests/oauth-integration.test.ts` (the shown callback address is the one a sign-in sends), `tests/browser/settings-connections.spec.ts` (six buttons without any app, steps, Connect opens once the runner reports the app).
-- Provider pages and menu names were checked against the providers' documentation, not by creating apps. Asana's documentation asks for `https` callback addresses, so a local one may be refused.
+- Provider pages and menu names were checked against the providers' documentation, not by creating apps. Asana's documentation asks for `https` callback addresses, so a local one may be refused; Notion may refuse one too.
 - Not yet done: creating an app at each provider and signing in with it.
 
 ## Installer on the Bash of macOS (#165) — 2026-12-24
