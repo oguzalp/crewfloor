@@ -91,6 +91,8 @@ export function approvalTitle(request: Record<string, unknown>, agent: string | 
       return `${who} is waiting on a budget limit`;
     case 'routine':
       return 'A routine is waiting for your go-ahead';
+    case 'plan':
+      return `${who} has a plan ready for you`;
     case 'batch':
       return 'A batch is paused';
     case 'workflow':

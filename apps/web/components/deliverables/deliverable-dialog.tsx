@@ -96,14 +96,17 @@ export function DeliverableDialog({
               <Button
                 disabled={loading}
                 onClick={() =>
-                  void act(async () => {
-                    await decide({ decision: 'approve' });
-                    onDecided();
-                    onClose();
-                  }, 'Deliverable approved')
+                  void act(
+                    async () => {
+                      await decide({ decision: 'approve' });
+                      onDecided();
+                      onClose();
+                    },
+                    d.plan ? 'Plan approved; the agent starts' : 'Deliverable approved',
+                  )
                 }
               >
-                Approve
+                {d.plan ? 'Approve and start' : 'Approve'}
               </Button>
             )}
           </div>

@@ -11,5 +11,6 @@ export function launchFromForm(form: FormData) {
     prompt: form.get('prompt'),
     baseRef: form.get('baseRef') || 'HEAD',
     skillIds: form.getAll('skillIds'),
+    ...(form.get('planFirst') ? { planFirst: true } : {}),
   };
 }

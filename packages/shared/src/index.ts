@@ -23,6 +23,7 @@ export * from './agent-templates';
 export * from './budgets';
 export * from './concurrency';
 export * from './quiet-runs';
+export * from './plan-first';
 export * from './kill-switch';
 export * from './mcp';
 export * from './mcp-apps';
@@ -155,6 +156,8 @@ export const launchSchema = z
     // Legacy: schedules saved before #119 resolve through agents.source_preset_id.
     presetId: z.guid().optional(),
     agentId: z.guid().optional(),
+    // #188: the run writes a plan and changes nothing; approving it continues the session.
+    planFirst: z.literal(true).optional(),
   })
   .refine((x) => x.provider || x.agentId || x.presetId, 'Choose a provider or an agent');
 export const scheduleSchema = z
@@ -178,6 +181,8 @@ export const scheduleSchema = z
   .superRefine((v, c) => {
     if ((v.taskTemplate || v.confirm) && !v.launch.agentId)
       c.addIssue({ code: 'custom', message: 'A routine needs an agent' });
+    if (v.launch.planFirst)
+      c.addIssue({ code: 'custom', message: 'Plan first is for a task you launch yourself' });
     if (v.confirm && !v.taskTemplate)
       c.addIssue({ code: 'custom', message: 'Only a routine can ask for confirmation' });
     try {

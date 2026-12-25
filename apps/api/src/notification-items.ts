@@ -68,6 +68,11 @@ export async function notificationItems(
       ? db`AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.run_id = r.id
           AND a.request->>'kind' = 'workflow' AND a.created_at >= r.updated_at - interval '1 second')`
       : db``;
+    // #188: a plan that waits is told as its card, not as a finished run.
+    const planned = events.includes('needs_you')
+      ? db`AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.run_id = r.id
+          AND a.request->>'kind' = 'plan')`
+      : db``;
     // Merge steps have no agent: they end in a card or move on by themselves. A workflow that
     // waits for checks or a provider limit tries again on its own.
     return db<(Row & { status: string })[]>`
@@ -78,7 +83,7 @@ export async function notificationItems(
         AND NOT r.input ? 'merge'
         AND NOT EXISTS (SELECT 1 FROM workflow_instances i WHERE i.current_run_id = r.id
           AND i.status = 'waiting' AND i.reason IN ('checks', 'provider_limit'))
-        ${event === 'run_failed' ? carded : db``} ${only(event, db`r.id`)}`;
+        ${event === 'run_failed' ? carded : planned} ${only(event, db`r.id`)}`;
   };
   for (const event of ['run_failed', 'run_done'] as const) {
     if (!events.includes(event)) continue;

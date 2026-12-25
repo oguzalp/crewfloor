@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
+import { planFirstRuntimes } from '@crewfloor/shared';
 import { Field } from '../shell/common';
 import type { Snapshot } from '../shell/workspace';
 import { SkillChoices } from '../skills/skill-choices';
@@ -99,6 +100,18 @@ export function LaunchFields({
         <input name="baseRef" defaultValue="HEAD" />
       </Field>
       <SkillChoices skills={data.skills} />
+      {/* #188: only a task you launch yourself; the plan's card needs an agent that can go on. */}
+      {forTask && agent && planFirstRuntimes.includes(agent.runtime) && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" name="planFirst" value="on" className="mt-1 accent-accent" />
+          <span>
+            Plan first
+            <small className="block text-xs text-muted">
+              The agent writes a plan and changes no files. It starts when you approve the plan.
+            </small>
+          </span>
+        </label>
+      )}
       <div className="form-info">
         <ShieldCheck size={16} /> Guarded permissions · Isolated workspace · No automatic merge
       </div>

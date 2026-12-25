@@ -23,6 +23,18 @@ Select **Start linked run** on the card, pick an agent and select **Launch agent
 
 There is also a shortcut. In the bar at the bottom of the office, type `@` and an agent's name, then the task: `@Ada fix the login form`.
 
+## Ask for a plan first
+
+For a big or unclear task, tick **Plan first** when you start it. The agent reads the project and writes a plan. It cannot change files while it plans.
+
+The plan waits for you under the bell:
+
+- **Approve and start**: the agent begins the work.
+- **Request changes**: write what should be different. The agent sends a new version.
+- **Dismiss**: nothing starts, and the task goes back to **New**.
+
+Plan first is not available for OpenRouter agents or for scheduled work.
+
 ## Bring in tasks you already have
 
 If your tasks live in GitHub, Linear, Jira, Asana or Notion, you don't have to copy them. See [Connect a tracker](../trackers/).
