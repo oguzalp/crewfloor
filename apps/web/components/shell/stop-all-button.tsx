@@ -45,20 +45,22 @@ export function StopAllButton() {
         title="Stop all?"
         description="Pause holds the queue; Stop also cancels what is running."
       >
-        <p className="text-sm text-muted">
-          Cancels {activeRuns} active run{activeRuns === 1 ? '' : 's'}. New runs and schedules wait
-          until you resume.
-        </p>
-        <div className="mt-4 flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => setOpen(false)} disabled={loading}>
-            Cancel
-          </Button>
-          <Button variant="outline" onClick={() => void send('pause')} disabled={loading}>
-            <Pause size={14} /> Pause queue
-          </Button>
-          <Button variant="destructive" onClick={() => void send('stop')} disabled={loading}>
-            Stop all
-          </Button>
+        <div className="dialog-body">
+          <p className="text-sm text-muted">
+            Cancels {activeRuns} active run{activeRuns === 1 ? '' : 's'}. New runs and schedules
+            wait until you resume.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setOpen(false)} disabled={loading}>
+              Cancel
+            </Button>
+            <Button variant="outline" onClick={() => void send('pause')} disabled={loading}>
+              <Pause size={14} /> Pause queue
+            </Button>
+            <Button variant="destructive" onClick={() => void send('stop')} disabled={loading}>
+              Stop all
+            </Button>
+          </div>
         </div>
       </Dialog>
     </>

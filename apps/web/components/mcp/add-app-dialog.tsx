@@ -14,6 +14,7 @@ import { Dialog } from '../ui/dialog';
 import { useWorkspace } from '../shell/workspace';
 import { openSignIn } from '../settings/oauth-connect';
 import { AllowChanges, AppSteps, sealCredential, useSealKey } from './app-credential';
+import { AppLogo } from './app-logo';
 import type { McpServerRow } from './mcp-format';
 import { SalesforceOrg } from './salesforce-setup';
 
@@ -28,30 +29,33 @@ export function AddAppDialog({ onClose }: { onClose: () => void }) {
       title="Add app"
       description="Agents use an app only after you give them access to it."
     >
-      <ul className="flex flex-col">
-        {mcpAppIdSchema.options.map((id) => (
-          <li
-            key={id}
-            className="flex items-center gap-3 border-b border-line py-3 last:border-b-0"
-          >
-            <div className="min-w-0 flex-1">
-              <strong className="text-sm">{MCP_APPS[id].label}</strong>
-              <small className="block text-xs text-muted">{MCP_APPS[id].about}</small>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label={`Add ${MCP_APPS[id].label}`}
-              onClick={() => setApp(id)}
+      <div className="dialog-body">
+        <ul className="-my-3 flex flex-col">
+          {mcpAppIdSchema.options.map((id) => (
+            <li
+              key={id}
+              className="flex items-center gap-3 border-b border-line py-3 last:border-b-0"
             >
-              <Plus size={14} /> Add
-            </Button>
-          </li>
-        ))}
-      </ul>
-      <p className="subtle pt-3">
-        For any other MCP server, close this and select <b>MCP server</b>.
-      </p>
+              <AppLogo app={id} />
+              <div className="min-w-0 flex-1">
+                <strong className="text-sm">{MCP_APPS[id].label}</strong>
+                <small className="block text-xs text-muted">{MCP_APPS[id].about}</small>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`Add ${MCP_APPS[id].label}`}
+                onClick={() => setApp(id)}
+              >
+                <Plus size={14} /> Add
+              </Button>
+            </li>
+          ))}
+        </ul>
+        <p className="subtle">
+          For any other MCP server, close this and select <b>MCP server</b>.
+        </p>
+      </div>
     </Dialog>
   );
 }

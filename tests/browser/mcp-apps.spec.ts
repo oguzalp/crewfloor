@@ -30,6 +30,20 @@ const remove = async (page: Page, name: string) => {
   await expect(row).toBeHidden();
 };
 
+test('Add app: the list lines up with the title and every app shows its logo', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Add app' }).click();
+  const dialog = page.getByRole('dialog');
+  const logos = dialog.locator('li img');
+  await expect(logos).toHaveCount(6);
+  await expect
+    .poll(() => logos.evaluateAll((all) => all.every((x) => (x as HTMLImageElement).naturalWidth)))
+    .toBe(true);
+  const left = async (selector: string) =>
+    (await dialog.locator(selector).first().boundingBox())!.x;
+  expect(await left('li')).toBe(await left('h2'));
+});
+
 test('Gmail: setup steps, sealed client, and the way to the Google sign-in (#174)', async ({
   page,
 }) => {

@@ -10,6 +10,7 @@ import { useWorkspace } from '../shell/workspace';
 import { OauthStatus } from '../settings/oauth-connect';
 import { AccessDialog } from './access-dialog';
 import { AddAppDialog } from './add-app-dialog';
+import { AppLogo } from './app-logo';
 import { AppDrawer } from './app-drawer';
 import { McpDrawer } from './mcp-drawer';
 import { DiscoveredList } from './discovered-list';
@@ -90,6 +91,7 @@ export function McpScreen() {
                   title={healthLabel[s.health]}
                   className={`size-2 shrink-0 rounded-full ${healthDot[s.health]}`}
                 />
+                {s.app && <AppLogo app={s.app} />}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <button

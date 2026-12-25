@@ -71,31 +71,33 @@ export function FixDialog({
       title={`Fix ${finding.agentName ?? ''}`.trim()}
       description={finding.title}
     >
-      <table className="run-table">
-        <thead>
-          <tr>
-            <th>Setting</th>
-            <th>Now</th>
-            <th>After</th>
-          </tr>
-        </thead>
-        <tbody>
-          {fixDiff(finding)?.map((c) => (
-            <tr key={c.field}>
-              <td>{c.field}</td>
-              <td className="font-mono">{c.before}</td>
-              <td className="font-mono">{c.after}</td>
+      <div className="dialog-body">
+        <table className="run-table">
+          <thead>
+            <tr>
+              <th>Setting</th>
+              <th>Now</th>
+              <th>After</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="dialog-actions">
-        <Button type="button" variant="ghost" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button disabled={busy} onClick={onApply}>
-          Apply fix
-        </Button>
+          </thead>
+          <tbody>
+            {fixDiff(finding)?.map((c) => (
+              <tr key={c.field}>
+                <td>{c.field}</td>
+                <td className="font-mono">{c.before}</td>
+                <td className="font-mono">{c.after}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="dialog-actions">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={busy} onClick={onApply}>
+            Apply fix
+          </Button>
+        </div>
       </div>
     </Dialog>
   );

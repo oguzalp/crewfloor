@@ -1240,7 +1240,8 @@ button.task-card .task-meta .badge {
   font-size: var(--text-label);
   margin-top: var(--space-2);
 }
-.dialog-form {
+.dialog-form,
+.dialog-body {
   padding: var(--space-6);
   display: flex;
   flex-direction: column;
@@ -1734,6 +1735,7 @@ button.task-card .task-meta .badge {
   }
   .dialog-heading,
   .dialog-form,
+  .dialog-body,
   .run-detail {
     padding: var(--space-5);
   }
