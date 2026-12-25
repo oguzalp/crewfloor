@@ -153,16 +153,16 @@ The full guide, covering TLS, backups, upgrades, rollback and releasing images, 
 
 The installer (or `pnpm setup` in a clone) writes `.env` from [`.env.example`](.env.example); `crewfloor config` shows where it is. The settings you are most likely to change:
 
-| Setting                                                                                      | What it does                                                                                                      |
-| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `APP_TOKEN`                                                                                  | One-time setup token. The app asks for it once, when you create the owner account.                                |
-| `RUNNER_TOKEN`                                                                               | Connects the local runner to the API. Keep it private and different from `APP_TOKEN`.                             |
-| `CREWFLOOR_SECRET_KEY`                                                                       | Seals tracker webhook secrets (`openssl rand -base64 32`). Without it, trackers are polled only.                  |
-| `PROJECT_ROOTS`                                                                              | Comma-separated folders agents may work in. Default `~/Projects`.                                                 |
-| `ANTHROPIC_API_KEY`                                                                          | Optional. Host only, never passed into Docker. An agent's API-key connection can name this or any other variable. |
-| `GITHUB_TOKEN`, `LINEAR_API_KEY`, `JIRA_API_TOKEN`, `ASANA_ACCESS_TOKEN`, `NOTION_API_TOKEN` | Optional tracker credentials, named by a connection in Settings. You can also paste them in the UI instead.       |
-| `CLAUDE_BIN`, `CODEX_BIN`                                                                    | CLI executables. Defaults are `claude` and `codex`. An absolute path also works.                                  |
-| `DATABASE_URL`, `API_URL`, `WEB_ORIGIN`                                                      | Where the services live. The defaults fit the local setup.                                                        |
+| Setting                                                                                      | What it does                                                                                                               |
+| -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `APP_TOKEN`                                                                                  | One-time setup token. The app asks for it once, when you create the owner account.                                         |
+| `RUNNER_TOKEN`                                                                               | Connects the local runner to the API. Keep it private and different from `APP_TOKEN`.                                      |
+| `CREWFLOOR_SECRET_KEY`                                                                       | Seals tracker webhook secrets and notification webhooks (`openssl rand -base64 32`). Without it, trackers are polled only. |
+| `PROJECT_ROOTS`                                                                              | Comma-separated folders agents may work in. Default `~/Projects`.                                                          |
+| `ANTHROPIC_API_KEY`                                                                          | Optional. Host only, never passed into Docker. An agent's API-key connection can name this or any other variable.          |
+| `GITHUB_TOKEN`, `LINEAR_API_KEY`, `JIRA_API_TOKEN`, `ASANA_ACCESS_TOKEN`, `NOTION_API_TOKEN` | Optional tracker credentials, named by a connection in Settings. You can also paste them in the UI instead.                |
+| `CLAUDE_BIN`, `CODEX_BIN`                                                                    | CLI executables. Defaults are `claude` and `codex`. An absolute path also works.                                           |
+| `DATABASE_URL`, `API_URL`, `WEB_ORIGIN`                                                      | Where the services live. The defaults fit the local setup.                                                                 |
 
 After changing `.env`, run `crewfloor restart` (in a clone: `pnpm stop:local && pnpm start:local`). Wait for active runs to finish first.
 

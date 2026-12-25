@@ -1,5 +1,6 @@
 import {
   Archive,
+  Bell,
   CircleUser,
   Bot,
   FolderGit2,
@@ -77,6 +78,12 @@ export const settingsSections: SettingsSection[] = [
     label: 'Policies',
     description: 'Workspace-wide rules for agents, tools and data retention.',
     icon: ShieldCheck,
+  },
+  {
+    id: 'notifications',
+    label: 'Notifications',
+    description: 'How Crewfloor reaches you when you are not looking at it.',
+    icon: Bell,
   },
   {
     id: 'doctor',

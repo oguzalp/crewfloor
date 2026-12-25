@@ -13,6 +13,7 @@ description: What each page in Settings is for.
 | **API tokens**            | [Let other tools](../other-sessions/#let-other-tools-add-tasks) work with Crewfloor.                       |
 | **Price book**            | See the prices Crewfloor uses for costs, and add one.                                                      |
 | **Policies**              | Set rules for all agents. See below.                                                                       |
+| **Notifications**         | [Get notified](../notifications/) in your browser, in Slack or on your phone.                              |
 | **Doctor**                | Find agents that [cost more than they need to](../costs/#spend-less).                                      |
 | **Voice**                 | [Hear your agents](../voice/).                                                                             |
 | **Backup & restore**      | [Back up now](../maintenance/#back-up), or go back to a backup.                                            |

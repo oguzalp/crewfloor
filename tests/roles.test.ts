@@ -31,6 +31,8 @@ const expected: Record<string, Role | 'public'> = {
   'GET /agents': 'viewer',
   'GET /agents/:id': 'viewer',
   'GET /api-tokens': 'viewer',
+  'GET /notification-channels': 'admin',
+  'GET /notification-items': 'viewer',
   'GET /batches': 'viewer',
   'GET /batches/:id': 'viewer',
   'GET /budgets': 'viewer',
@@ -198,6 +200,10 @@ const expected: Record<string, Role | 'public'> = {
   'POST /kill-switch': 'member',
   'POST /doctor/dismiss': 'member',
   'POST /api-tokens': 'member',
+  'POST /notification-channels': 'admin',
+  'PATCH /notification-channels/:id': 'admin',
+  'DELETE /notification-channels/:id': 'admin',
+  'POST /notification-channels/:id/test': 'admin',
   'DELETE /api-tokens/:id': 'member',
 };
 

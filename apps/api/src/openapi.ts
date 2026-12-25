@@ -26,6 +26,9 @@ import {
   conversationMessageSchema,
   conversationPatchSchema,
   createApiTokenSchema,
+  createNotificationChannelSchema,
+  notificationItemsQuerySchema,
+  updateNotificationChannelSchema,
   createInviteSchema,
   departmentSchema,
   doctorFindingRefSchema,
@@ -175,6 +178,29 @@ const sections: Section[] = [
         body: createApiTokenSchema,
       },
       'DELETE /api-tokens/{id}': { summary: 'Revoke a token' },
+    },
+  },
+  {
+    tag: 'Notifications',
+    description: 'Messages outside the app: webhooks (admins only) and what a browser shows.',
+    ops: {
+      'GET /notification-channels': { summary: 'List webhooks (never their address)' },
+      'POST /notification-channels': {
+        summary: 'Add a webhook: Slack, ntfy or JSON',
+        body: createNotificationChannelSchema,
+      },
+      'PATCH /notification-channels/{id}': {
+        summary: 'Change a webhook; without `address` the stored one stays',
+        body: updateNotificationChannelSchema,
+      },
+      'DELETE /notification-channels/{id}': { summary: 'Delete a webhook' },
+      'POST /notification-channels/{id}/test': {
+        summary: 'Send a test message now; `error` says why it did not arrive',
+      },
+      'GET /notification-items': {
+        summary: 'Approvals, failed runs and finished work since a moment',
+        query: notificationItemsQuerySchema,
+      },
     },
   },
   {

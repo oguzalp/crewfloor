@@ -34,6 +34,8 @@ export function requiredRole(method: string, path: string): Role {
   if (p === '/audit') return 'admin';
   // Reads too: a sign-in's authorize URL holds the state its public callback accepts (#9).
   if (/^\/oauth(\/|$)/.test(p)) return 'admin';
+  // Reads too: where a workspace's messages go is an admin's business (#179).
+  if (/^\/notification-channels(\/|$)/.test(p)) return 'admin';
   // Reads too: the member list and open invites are the owner's alone.
   if (/^\/(members|invites)(\/|$)/.test(p)) return 'owner';
   if (safeMethods.includes(method.toUpperCase())) return 'viewer';

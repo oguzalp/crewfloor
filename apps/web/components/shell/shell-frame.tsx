@@ -8,6 +8,7 @@ import { LaunchDialog } from '../runs/launch-dialog';
 import { CommandPalette } from './command-palette';
 import { DemoBanner } from './demo-banner';
 import { Boot, Login } from './login';
+import { Notifier } from './notifier';
 import { Rail } from './rail';
 import { SidePanel } from './side-panel';
 import { TopBar } from './top-bar';
@@ -68,6 +69,7 @@ export function ShellFrame({ children }: { children: React.ReactNode }) {
       <Drawer open={panelDrawerOpen} onOpenChange={setPanelDrawerOpen} title="Side panel">
         <SidePanel />
       </Drawer>
+      <Notifier />
       <CommandPalette />
       <LaunchDialog />
       {agentEditor && (

@@ -24,6 +24,8 @@ import {
   type DeliverableState,
   type ExternalSessionEvent,
   type McpAppOptions,
+  type NotificationEvent,
+  type NotificationFormat,
   type WorkflowBranch,
 } from '@crewfloor/shared';
 const id = () => uuid('id').primaryKey().defaultRandom();
@@ -649,6 +651,37 @@ export const taskSourceDeliveries = pgTable(
     consumedAt: timestamp('consumed_at', { withTimezone: true }),
   },
   (t) => [primaryKey({ columns: [t.sourceId, t.deliveryId] })],
+);
+// #179: webhooks that tell a person about approvals, failed runs and finished work.
+export const notificationChannels = pgTable('notification_channels', {
+  id: id(),
+  name: text('name').notNull(),
+  format: text('format').$type<NotificationFormat>().notNull(),
+  // Sealed: the address can hold a secret.
+  address: bytes('address').notNull(),
+  events: text('events').array().$type<NotificationEvent[]>().notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  activeSince: created('active_since'),
+  lastSentAt: timestamp('last_sent_at', { withTimezone: true }),
+  lastError: text('last_error'),
+  lastErrorAt: timestamp('last_error_at', { withTimezone: true }),
+  createdAt: created(),
+});
+/** One row per webhook and item, so nothing is sent twice. */
+export const notificationDeliveries = pgTable(
+  'notification_deliveries',
+  {
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => notificationChannels.id, { onDelete: 'cascade' }),
+    event: text('event').notNull(),
+    itemId: uuid('item_id').notNull(),
+    state: text('state').notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    nextAt: created('next_at'),
+    createdAt: created(),
+  },
+  (t) => [primaryKey({ columns: [t.channelId, t.event, t.itemId] })],
 );
 export const taskSourceItems = pgTable(
   'task_source_items',
