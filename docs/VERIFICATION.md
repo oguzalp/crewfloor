@@ -22,7 +22,8 @@ Events and commands use durable IDs. Runtime status, observation freshness and t
 - Automated: `tests/mcp-apps.test.ts` (user-token scopes, tokens without an end, Slack's errors with status 200, a read-only sign-in with leftover write scopes refused, revoke), `tests/mcp-apps-integration.test.ts` (callback host per provider), `tests/browser/mcp-apps.spec.ts` (the manifest follows **Allow changes**).
 - Slack's addresses and scopes come from its documentation; that it takes an `http://localhost` callback and `is_mcp_enabled` in a manifest, from published tests by others.
 - Fixed 2026-12-25: Slack refused the manifest live, because a bot user needs a bot scope. It now asks for `users:read` for the bot, which Crewfloor never uses.
-- Not yet done: a live sign-in with Slack or Salesforce, creating the Slack app from the corrected manifest, and an agent run that uses either.
+- Live on 2026-12-25 with v1.3.0 on macOS: signed in to a Slack workspace (manifest with the bot scope added by hand) and to a Salesforce Developer Edition org. A Claude Code agent in Chat listed Slack channels and ran one SOQL query, each after an approval.
+- Not yet done: creating the Slack app from the corrected manifest as shown, and an agent changing a Salesforce record.
 
 ## Notes on a run's diff (#177) — 2026-12-24
 
@@ -34,7 +35,7 @@ Events and commands use durable IDs. Runtime status, observation freshness and t
 
 - Automated: `tests/mcp-apps.test.ts` (login host per org kind, consumer secret optional, server per org, choice and **Allow changes**, server names that would leave the address refused, a refused token renewed once and the call sent again, revoke), `tests/mcp-apps-integration.test.ts` (org and server kept, no shared client, an unexpected login host refused), `tests/browser/mcp-apps.spec.ts`.
 - Addresses, scopes and setup steps come from Salesforce's documentation.
-- Not yet done: a live sign-in with an org, and the revoke address.
+- Not yet done: the revoke address (the live sign-in is under part C).
 
 ## Apps over MCP: list, Google and monday.com (#174, part A) — 2026-12-24
 
