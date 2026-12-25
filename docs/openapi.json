@@ -1687,6 +1687,15 @@
                       "maxLength": 100
                     }
                   },
+                  "reviewBots": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    }
+                  },
                   "checksTimeoutMinutes": {
                     "type": "integer",
                     "minimum": 0,
@@ -3676,6 +3685,10 @@
                     "type": "boolean",
                     "const": true
                   },
+                  "sendBack": {
+                    "type": "boolean",
+                    "const": true
+                  },
                   "answers": {
                     "type": "object",
                     "propertyNames": {
@@ -4696,6 +4709,64 @@
                                 }
                               ]
                             },
+                            "on_needs_work": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "step": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 60
+                                    }
+                                  },
+                                  "required": [
+                                    "step"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "back": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 60
+                                    }
+                                  },
+                                  "required": [
+                                    "back"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "end": {
+                                      "type": "boolean",
+                                      "const": true
+                                    }
+                                  },
+                                  "required": [
+                                    "end"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "escalate": {
+                                      "type": "boolean",
+                                      "const": true
+                                    }
+                                  },
+                                  "required": [
+                                    "escalate"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
                             "on_label": {
                               "type": "object",
                               "properties": {
@@ -5569,6 +5640,64 @@
                               "additionalProperties": false
                             },
                             "on_handoff": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "step": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 60
+                                    }
+                                  },
+                                  "required": [
+                                    "step"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "back": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 60
+                                    }
+                                  },
+                                  "required": [
+                                    "back"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "end": {
+                                      "type": "boolean",
+                                      "const": true
+                                    }
+                                  },
+                                  "required": [
+                                    "end"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "escalate": {
+                                      "type": "boolean",
+                                      "const": true
+                                    }
+                                  },
+                                  "required": [
+                                    "escalate"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "on_needs_work": {
                               "anyOf": [
                                 {
                                   "type": "object",

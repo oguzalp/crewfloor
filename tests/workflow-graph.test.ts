@@ -35,7 +35,7 @@ describe('canvas editor graph (#133)', () => {
   it('offers the handles each kind of step has', () => {
     expect(slotsOf(develop)).toEqual(['complete', 'handoff']);
     expect(slotsOf(qa)).toEqual(['success', 'failed', 'blocked', 'handoff']);
-    expect(slotsOf(merge)).toEqual(['complete']);
+    expect(slotsOf(merge)).toEqual(['complete', 'work']);
     expect(
       slotsOf(
         step('B', { on_label: { label: 'x', yes: { end: true }, no: { end: true } } }, 'branch'),

@@ -16,6 +16,8 @@ import {
   rankAgents,
   redact,
   renderStepPrompt,
+  feedbackSummary,
+  targetName,
   transitionSchema,
   UNATTENDED_NOTE,
   type AgentPick,
@@ -26,6 +28,7 @@ import {
 import { db } from './db.js';
 import { FALLBACK_WAIT_MS } from './provider-limits.js';
 import { resolveLaunch } from './launch-agent.js';
+import { mergeFeedback } from './merge-feedback.js';
 import { handoffFor } from './run-result.js';
 import { startMerge, type MergeStep } from './workflow-merge.js';
 import { startParallel, type ParallelStep } from './workflow-parallel.js';
@@ -142,8 +145,15 @@ export async function escalate(
   await setTaskStatus(tx, inst.task_id, 'blocked');
   // shortcut: a first step that never got a run has no inbox item; the instance shows the error.
   if (!inst.current_run_id) return;
-  const [info] = await tx`SELECT s.name, t.title FROM workflow_steps s, tasks t
-    WHERE s.id=${inst.current_step_id} AND t.id=${inst.task_id}`;
+  const [info] = await tx`SELECT s.name, s.target_kind, s.transition, t.title,
+      (SELECT input->'merge'->'feedback' <> 'null'::jsonb FROM runs
+        WHERE id=${inst.current_run_id} AND input->>'stepId' = s.id::text) AS feedback
+    FROM workflow_steps s, tasks t WHERE s.id=${inst.current_step_id} AND t.id=${inst.task_id}`;
+  // #178: a merge step's card can send the pull request back when the step has a way back.
+  const back =
+    info.target_kind === 'merge_gate' && info.feedback
+      ? transitionSchema.parse(info.transition).on_needs_work
+      : null;
   const action =
     reason === 'interrupted'
       ? 'interrupted'
@@ -160,6 +170,7 @@ export async function escalate(
     reason,
     title: (stopTitles[reason] ?? ((step: string) => `${step} failed`))(info.name),
     ...(error ? { error } : {}),
+    ...(back ? { sendBackTo: targetName(back)! } : {}),
   });
 }
 
@@ -225,6 +236,9 @@ export async function startStep(
   // Committed events of a finished run; read on the ORM pool, which handoffFor() is written for.
   const handoff = inst.current_run_id ? await stepInput(tx, inst) : '';
   const transition = transitionSchema.parse(step.transition);
+  // #178: a step a pull request came back to must see why, whether its prompt has {{handoff}} or not.
+  const returned = inst.current_run_id ? await mergeFeedback(db, inst.current_run_id) : null;
+  const unseen = returned && !/\{\{\s*handoff\s*\}\}/.test(step.prompt_template);
   const rendered = renderStepPrompt(
     step.prompt_template,
     { title: task.title, description: task.description, url: task.external_url },
@@ -234,6 +248,7 @@ export async function startStep(
   // An unattended workflow: nobody answers while it runs, so the agent decides, notes it, finishes.
   const prompt = [
     rendered,
+    unseen && handoff,
     inst.reason === 'deliverables' && CHANGES_NOTE,
     step.unattended && UNATTENDED_NOTE,
   ]
@@ -391,6 +406,7 @@ export async function recordHandoff(
   const [toAgent] = agentId
     ? await tx`SELECT name FROM agents WHERE id=${agentId}`
     : [{ name: 'Merge gate' }];
+  const returned = fromRunId ? await mergeFeedback(db, fromRunId) : null;
   const data = {
     instanceId: inst.id,
     workflowId: inst.workflow_id,
@@ -404,6 +420,8 @@ export async function recordHandoff(
     pick,
     reason,
     ...(branched ? { branch: branched } : {}),
+    // #178: why the merge step sent it here.
+    ...(returned ? { why: feedbackSummary(returned) } : {}),
     ...(lane ? { parallelBranch: lane.name } : {}),
   };
   await tx`INSERT INTO events(id,run_id,source_id,sequence,type,data) VALUES(${randomUUID()},${runId},${'handoff:' + handoff.id},0,'handoff',${tx.json(data)}) ON CONFLICT DO NOTHING`;

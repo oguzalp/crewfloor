@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { CronExpressionParser } from 'cron-parser';
 import { parse } from 'yaml';
 import { taskStatusSchema } from './task-sources';
+import { reviewBotsSchema } from './merge-feedback';
 import type {
   AcpAgent,
   CommandRules,
@@ -34,6 +35,7 @@ export * from './tracker-query';
 export * from './tracker-link';
 export * from './goals';
 export * from './workflows';
+export * from './merge-feedback';
 export * from './code-host';
 export * from './github-app-setup';
 export * from './oauth';
@@ -112,6 +114,8 @@ export const projectMergeSchema = z
     mergePolicy: mergePolicySchema,
     mergeMethod: mergeMethodSchema,
     requiredChecks: requiredChecksSchema,
+    // #178: bots whose review comments count when the merge step may send work back.
+    reviewBots: reviewBotsSchema,
     // #66: 0 = refuse a merge while checks run, as before; at most a day.
     checksTimeoutMinutes: z.number().int().min(0).max(1440),
     autoConfirmPlans: z.boolean(),

@@ -44,6 +44,11 @@ export const projects = pgTable('projects', {
     .array()
     .notNull()
     .default(sql`'{}'`),
+  // #178: bots whose review comments count at a merge step with a way back.
+  reviewBots: text('review_bots')
+    .array()
+    .notNull()
+    .default(sql`'{}'`),
   // #66: minutes the merge gate waits for running checks; 0 = refuse at once.
   checksTimeoutMinutes: integer('checks_timeout_minutes').notNull().default(60),
   autoConfirmPlans: boolean('auto_confirm_plans').notNull().default(false),

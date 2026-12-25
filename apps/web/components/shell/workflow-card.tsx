@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { RunLine, type Card } from './approval-card';
+import { useWorkspace } from './workspace';
 
 const stopReasons: Record<string, string> = {
   loop_limit: 'The step went back more often than the loop limit allows.',
@@ -17,6 +18,7 @@ const stopReasons: Record<string, string> = {
 
 /** A workflow asks before a step (`start_step`) or stopped and waits for a human decision. */
 export function WorkflowCard({ approval: a, decide, disabled }: Card) {
+  const { act, request } = useWorkspace();
   const r = a.request;
   const starting = r.action === 'start_step';
   // #159: answered by approving the files on their run or task, not on this card.
@@ -54,6 +56,22 @@ export function WorkflowCard({ approval: a, decide, disabled }: Card) {
         >
           {starting ? 'Skip' : 'Stop workflow'}
         </Button>
+        {/* #178: the runner reads the failed checks and comments, and the step before fixes them. */}
+        {r.sendBackTo && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={disabled}
+            onClick={() =>
+              void act(
+                () => request(`/approvals/${a.id}`, { decision: 'deny', sendBack: true }),
+                `Going back to ${r.sendBackTo}`,
+              )
+            }
+          >
+            Send back to {r.sendBackTo}
+          </Button>
+        )}
         <Button
           size="sm"
           disabled={disabled}

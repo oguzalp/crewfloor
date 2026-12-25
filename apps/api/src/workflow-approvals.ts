@@ -5,6 +5,7 @@ import { NotFoundError } from './agents.js';
 import { pendingDeliverables, recordResolved } from './deliverable-hold.js';
 import { ConflictError } from './errors.js';
 import { queueMerge } from './workflow-merge.js';
+import { sendBack } from './workflow-send-back.js';
 import { groupRunIds } from './workflow-parallel.js';
 import { loadKillSwitch, lockWorkflows, setTaskStatus, startStep } from './workflow-steps.js';
 
@@ -19,6 +20,8 @@ export async function resolveWorkflowApproval(
   id: string,
   decision: 'allow' | 'deny',
   decidedBy: string | null = null,
+  // #178: with `deny`: do not merge, send the pull request back to the step before.
+  back = false,
 ) {
   await sql.begin(async (tx) => {
     await lockWorkflows(tx);
@@ -38,11 +41,14 @@ export async function resolveWorkflowApproval(
       throw new ConflictError('The workflow has moved on; this request no longer applies');
     if (starting && (row.status !== 'queued' || row.reason !== 'confirm'))
       throw new ConflictError('Run is no longer waiting for confirmation');
+    if (back && (decision !== 'deny' || !request.sendBackTo))
+      throw new ConflictError('This step has no way back');
     if (request.action === 'deliverables' && decision === 'allow')
       await assertStepCanRunAgain(tx, inst.id, inst.current_step_id);
     // Answer first: a started step locks the task, and its own approval_before item is new.
     await tx`UPDATE approvals SET decision=${decision}, decided_by=${decidedBy}, resolved_at=now() WHERE id=${id}`;
-    if (decision === 'allow') {
+    if (back) await sendBack(tx, inst.id, starting);
+    else if (decision === 'allow') {
       const [run] = await tx`SELECT input FROM runs WHERE id=${row.run_id}`;
       if (starting && run.input.merge) await queueMerge(tx, row.run_id, run.input.merge, true);
       else if (starting)
@@ -57,7 +63,8 @@ export async function resolveWorkflowApproval(
       await tx`UPDATE workflow_instances SET status='cancelled', updated_at=now() WHERE id=${inst.id}`;
       if (!starting) await setTaskStatus(tx, inst.task_id, 'blocked');
     }
-    await recordResolved(tx, row.run_id, id, decision, request.title, row.agent_id);
+    const title = back ? `${request.title} (sent back to ${request.sendBackTo})` : request.title;
+    await recordResolved(tx, row.run_id, id, decision, title, row.agent_id);
   });
 }
 

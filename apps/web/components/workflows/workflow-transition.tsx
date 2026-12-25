@@ -11,6 +11,8 @@ function TargetSelect(props: {
   names: string[];
   value: Target | undefined;
   onChange: (t: Target | undefined) => void;
+  /** #178: the text of the empty choice; the route is then optional and goes to a step only. */
+  none?: string;
 }) {
   return (
     <EditorField label={props.label}>
@@ -18,9 +20,13 @@ function TargetSelect(props: {
         value={encodeTarget(props.value)}
         onChange={(e) => props.onChange(decodeTarget(e.target.value))}
       >
-        <option value="">Choose…</option>
-        <option value="end">End the workflow</option>
-        <option value="escalate">Escalate to me</option>
+        <option value="">{props.none ?? 'Choose…'}</option>
+        {!props.none && (
+          <>
+            <option value="end">End the workflow</option>
+            <option value="escalate">Escalate to me</option>
+          </>
+        )}
         {props.names.map((n) => (
           <option key={`step:${n}`} value={`step:${n}`}>
             Next: {n}
@@ -159,6 +165,15 @@ export function TransitionFields({
             names={names}
             value={t.on_complete}
             onChange={(on_complete) => set({ on_complete })}
+          />
+        )}
+        {step.targetKind === 'merge_gate' && (
+          <TargetSelect
+            label="If the pull request needs work"
+            none="Stop and ask me"
+            names={names.filter((n) => n !== step.name)}
+            value={t.on_needs_work}
+            onChange={(on_needs_work) => set({ on_needs_work })}
           />
         )}
       </div>

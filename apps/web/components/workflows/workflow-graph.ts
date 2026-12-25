@@ -1,4 +1,7 @@
-import { type Target, type Transition, type WorkflowStep } from '@crewfloor/shared';
+import type { Target, Transition, WorkflowStep } from '@crewfloor/shared';
+import { ALL_SLOTS, routeOf, slotsOf, withRoute, type Slot } from './workflow-slots';
+
+export { routeOf, slotsOf, withRoute, type Slot };
 
 /**
  * #133: the canvas editor's draft and the pure edits on it. A draft step has a `key` that stays
@@ -7,64 +10,6 @@ import { type Target, type Transition, type WorkflowStep } from '@crewfloor/shar
  * to the same or an earlier step into `back`, so the loop rule always holds.
  */
 export type DraftStep = WorkflowStep & { key: string };
-export type Slot =
-  'complete' | 'success' | 'failed' | 'blocked' | 'pass' | 'fail' | 'handoff' | 'yes' | 'no';
-
-/** The routes a step can have, in the order its handles show. */
-export function slotsOf(step: Pick<WorkflowStep, 'targetKind' | 'transition'>): Slot[] {
-  if (step.targetKind === 'branch') return ['yes', 'no'];
-  const t = step.transition;
-  const main: Slot[] = t.on_verdict
-    ? ['pass', 'fail']
-    : t.on_outcome
-      ? ['success', 'failed', 'blocked']
-      : ['complete'];
-  return ['merge_gate', 'parallel'].includes(step.targetKind) ? main : [...main, 'handoff'];
-}
-
-export function routeOf(t: Transition, slot: Slot): Target | undefined {
-  switch (slot) {
-    case 'complete':
-      return t.on_complete;
-    case 'success':
-    case 'failed':
-    case 'blocked':
-      return t.on_outcome?.[slot];
-    case 'pass':
-    case 'fail':
-      return t.on_verdict?.[slot];
-    case 'handoff':
-      return t.on_handoff;
-    case 'yes':
-    case 'no':
-      return t.on_label?.[slot];
-  }
-}
-
-const GROUP: Record<Slot, string | null> = {
-  complete: null,
-  handoff: null,
-  success: 'on_outcome',
-  failed: 'on_outcome',
-  blocked: 'on_outcome',
-  pass: 'on_verdict',
-  fail: 'on_verdict',
-  yes: 'on_label',
-  no: 'on_label',
-};
-const ALL_SLOTS = Object.keys(GROUP) as Slot[];
-
-/** The transition with one route set, or removed when `to` is undefined. */
-export function withRoute(t: Transition, slot: Slot, to: Target | undefined): Transition {
-  const next: Record<string, any> = structuredClone(t);
-  const group = GROUP[slot];
-  const key = slot === 'complete' ? 'on_complete' : slot === 'handoff' ? 'on_handoff' : slot;
-  const holder = group ? (next[group] ??= {}) : next;
-  if (to) holder[key] = to;
-  else delete holder[key];
-  return next as Transition;
-}
-
 export const setRoute = (steps: DraftStep[], key: string, slot: Slot, to: Target | undefined) =>
   steps.map((s) => (s.key === key ? { ...s, transition: withRoute(s.transition, slot, to) } : s));
 

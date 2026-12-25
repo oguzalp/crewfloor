@@ -8,7 +8,7 @@ import { parseReply, safeJson, send } from './tracker-http.js';
 /** #8: what a caller may do with an installation token; GitHub grants no more than asked. */
 export type AppPermissions = Partial<
   Record<
-    'contents' | 'pull_requests' | 'issues' | 'checks' | 'metadata' | 'statuses',
+    'contents' | 'pull_requests' | 'issues' | 'actions' | 'checks' | 'metadata' | 'statuses',
     'read' | 'write'
   >
 >;
@@ -20,6 +20,8 @@ export const MERGE_PERMISSIONS: AppPermissions = {
   statuses: 'read',
   metadata: 'read',
 };
+/** #178: read apart from the merge, so an App without it still merges and only misses the logs. */
+export const LOGS_PERMISSIONS: AppPermissions = { actions: 'read', metadata: 'read' };
 export const ISSUES_PERMISSIONS: AppPermissions = { issues: 'write', metadata: 'read' };
 
 const b64url = (x: string | Buffer) => Buffer.from(x).toString('base64url');

@@ -113,7 +113,8 @@ export function describeEvent(event: EventRow, runs: RunLike[]): Activity | null
       return {
         ...base,
         // #27: a branch step in between shows its label check: "needs-scoping: yes → Scope".
-        text: `${data.branch ? `${data.branch.label}: ${data.branch.matched ? 'yes' : 'no'} · ` : ''}${data.fromAgentName || 'Workflow'} → ${data.toAgentName}: ${data.toStep} (${data.pick})`,
+        // #178: a merge step that sends work back says why: "Merge → Ada: … · check test failed".
+        text: `${data.branch ? `${data.branch.label}: ${data.branch.matched ? 'yes' : 'no'} · ` : ''}${(data.why && data.fromStep) || data.fromAgentName || 'Workflow'} → ${data.toAgentName}: ${data.toStep} (${data.pick})${data.why ? ` · ${data.why}` : ''}`,
         tags: ['handoff'],
       };
     }

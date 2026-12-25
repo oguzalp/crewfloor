@@ -9,7 +9,8 @@ import {
   type RevertCheckItem,
 } from '@crewfloor/shared';
 import { codeHostFor } from './resolve.js';
-import { HeadMovedError, type CodeHost } from './types.js';
+import { HeadMovedError, type CheckSummary } from './types.js';
+import { NeedsWorkError, pullWork, sentBackWork } from './pull-work.js';
 
 const run = promisify(execFile);
 
@@ -71,8 +72,7 @@ async function assertProjectRemote(worktree: string | null, command: MergeComman
 }
 
 /** Refuses (throws) unless every check on `sha` passed; #66 pending → `CHECKS_PENDING`. */
-async function assertChecks(host: CodeHost, sha: string, command: MergeCommand) {
-  const checks = await host.checks(sha, command.requiredChecks);
+function assertChecks(checks: CheckSummary, command: MergeCommand) {
   if (checks.bad.length)
     throw new Error(`Required checks are not green: ${checks.bad.slice(0, 5).join(', ')}`);
   // #66: nothing red, only checks still running or not started yet: the API asks again later.
@@ -95,14 +95,16 @@ async function assertChecks(host: CodeHost, sha: string, command: MergeCommand) 
  * Merges one pull/merge request through its host's adapter (#74). Safe to repeat: an already
  * merged one returns its merge commit. Refuses (throws a one-line reason) when the head is not
  * the reviewed one, when a check is not green, or when the host sees the head move meanwhile.
+ * #178: a pull request that needs work throws `NeedsWorkError` when the step has a way back.
  */
 export async function mergePullRequest(
   command: MergeCommand,
   token: string | undefined,
   request: typeof fetch = fetch,
+  logsToken?: () => Promise<string | undefined>,
 ) {
   if (command.checkRemote) await assertProjectRemote(command.worktree, command);
-  const host = codeHostFor(command, token, request);
+  const host = codeHostFor(command, token, request, logsToken);
   if (!host.methods.includes(command.method))
     throw new Error(
       `${CODE_HOST_LABEL[host.kind]} cannot ${command.method} through its API; pick ${host.methods.join(' or ')} for this project (or set fast-forward merges on the host)`,
@@ -112,7 +114,11 @@ export async function mergePullRequest(
   if (pull.state === 'closed')
     throw new Error(`Pull request #${command.number} is closed without a merge`);
   if (!command.trustHead) await assertReviewed(command.worktree, pull.headSha);
-  await assertChecks(host, pull.headSha, command);
+  const checks = await host.checks(pull.headSha, command.requiredChecks);
+  // #178: with a way back, everything an agent can fix is collected at once and goes there.
+  const work = await pullWork(host, command, pull.headSha, checks);
+  if (work) throw new NeedsWorkError(work);
+  assertChecks(checks, command);
   // #76: a host whose merge call takes no head hash: read the head once more right before it.
   if (!host.shaGuard && (await host.pull(command.number)).headSha !== pull.headSha)
     throw new Error('The pull request head moved while merging; approve the merge to try again');
@@ -126,6 +132,19 @@ export async function mergePullRequest(
     throw e;
   }
 }
+
+/** #178: what goes back with a pull request a person sent back; reads only, never merges. */
+export const collectSentBack = (
+  command: MergeCommand,
+  token: () => Promise<string | undefined>,
+  request: typeof fetch = fetch,
+  logsToken?: () => Promise<string | undefined>,
+) =>
+  sentBackWork(async () => {
+    // Comments of another repository's pull request must never reach the agent.
+    if (command.checkRemote) await assertProjectRemote(command.worktree, command);
+    return codeHostFor(command, await token(), request, logsToken);
+  }, command);
 
 /** The merged change request that reverted this merge (#174), through its host's adapter. */
 export async function findRevert(

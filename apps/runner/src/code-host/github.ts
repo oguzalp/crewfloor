@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { githubCall } from '../github.js';
+import { GOOD, githubFeedback } from './github-feedback.js';
 import { parseReply } from '../tracker-http.js';
 import { HeadMovedError, type CodeHost } from './types.js';
 
@@ -46,7 +47,8 @@ const timelineSchema = z.array(
     .passthrough(),
 );
 
-const GOOD = new Set(['success', 'neutral', 'skipped']);
+const conflictSchema = z.object({ mergeable: z.boolean().nullable().optional() }).passthrough();
+const CONFLICT_TRIES = 5;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** #74: GitHub behind the code host interface (the #49 / #66 / #174 calls, unchanged). */
@@ -55,6 +57,7 @@ export function githubHost(
   name: string,
   token: string,
   request: typeof fetch = fetch,
+  options: { logsToken?: () => Promise<string | undefined>; pollMs?: number } = {},
 ): CodeHost {
   const repo = `${owner}/${name}`;
   const call = githubCall(token, repo, request);
@@ -133,6 +136,20 @@ export function githubHost(
         )
         .sort((a, b) => a!.pull_request!.merged_at!.localeCompare(b!.pull_request!.merged_at!));
       return reverts[0]?.html_url ?? null;
+    },
+    work: {
+      // GitHub works out `mergeable` after a push and answers null until it knows.
+      async conflict(number) {
+        for (let i = 0; i < CONFLICT_TRIES; i++) {
+          if (i) await new Promise((done) => setTimeout(done, options.pollMs ?? 2000));
+          const path = `/repos/${repo}/pulls/${number}`;
+          const { mergeable } = await get(path, conflictSchema, 'pull request');
+          if (typeof mergeable === 'boolean') return !mergeable;
+        }
+        // Still unknown: GitHub's merge call refuses a conflict itself.
+        return false;
+      },
+      feedback: githubFeedback(owner, name, token, request, options.logsToken),
     },
   };
 }

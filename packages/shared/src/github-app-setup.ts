@@ -24,6 +24,8 @@ export const GITHUB_APP_PERMISSIONS = {
   pull_requests: 'write',
   issues: 'write',
   checks: 'read',
+  // #178: the logs of failed checks, for the merge step's way back to an agent.
+  actions: 'read',
   statuses: 'read',
   metadata: 'read',
 } as const;

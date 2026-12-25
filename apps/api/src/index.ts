@@ -314,6 +314,8 @@ app.post('/api/v1/approvals/:id', async (req, res) => {
       always: z.literal(true).optional(),
       // #26: add `<first word>:*` to the agent's allowed commands instead of a whole category.
       alwaysCommand: z.literal(true).optional(),
+      // #178: with `deny` on a merge card: send the pull request back to be fixed.
+      sendBack: z.literal(true).optional(),
       answers: questionAnswersSchema.optional(),
     })
     .parse(req.body);
@@ -324,6 +326,7 @@ app.post('/api/v1/approvals/:id', async (req, res) => {
     body.alwaysCommand,
     body.answers,
     req.user?.id,
+    body.sendBack,
   );
   res.json({ ok: true });
 });

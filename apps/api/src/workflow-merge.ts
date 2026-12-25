@@ -2,6 +2,8 @@ import type { TransactionSql } from 'postgres';
 import {
   CHECKS_PENDING,
   githubSourceConfigSchema,
+  targetName,
+  transitionSchema,
   parseChangeRequestUrl,
   outcomeOfVerdict,
   parseOutcome,
@@ -13,9 +15,10 @@ import { db, sql } from './db.js';
 import { codeHostCredential, gitlabBases } from './code-host.js';
 import { runnerOnline } from './service.js';
 import { anyPullRequestUrl, finalAnswer, pullRequestUrl, recordedHandoff } from './run-result.js';
+import { feedbackRequest } from './merge-feedback.js';
 import { askInbox, escalate, recordHandoff, type Instance } from './workflow-steps.js';
 
-export type MergeStep = { id: string; name: string; project_id: string };
+export type MergeStep = { id: string; name: string; project_id: string; transition: unknown };
 type MergeRun = Omit<MergeCommand, 'runId' | 'trustHead'>;
 
 /** Hands the merge to the host runner, which holds the GitHub token (#49). */
@@ -27,6 +30,15 @@ export async function queueMerge(
 ) {
   await tx`UPDATE runs SET status='running', reason=NULL, updated_at=now() WHERE id=${runId}`;
   await tx`INSERT INTO commands(run_id,type,payload) VALUES(${runId}, 'merge-pr', ${tx.json({ ...merge, runId, trustHead })})`;
+}
+
+/** #178: asks the runner what a pull request needs, for a person who sends it back. No merge. */
+export async function queueFeedback(tx: TransactionSql, runId: string, merge: MergeRun) {
+  await tx`UPDATE runs SET status='running', reason=NULL, updated_at=now() WHERE id=${runId}`;
+  // A person decides again, so comments an earlier round handed on go along too.
+  const feedback = { bots: merge.feedback?.bots ?? [], seen: [] };
+  const payload = { ...merge, feedback, runId, trustHead: false };
+  await tx`INSERT INTO commands(run_id,type,payload) VALUES(${runId}, 'pr-feedback', ${tx.json(payload)})`;
 }
 
 /**
@@ -123,7 +135,7 @@ export async function startMerge(
       : [];
   const connection = sourceConnection ?? (await codeHostCredential(tx, step.project_id, target));
   const [project] = await tx`SELECT merge_policy, merge_method, required_checks,
-    checks_timeout_minutes FROM projects WHERE id=${step.project_id}`;
+    review_bots, checks_timeout_minutes FROM projects WHERE id=${step.project_id}`;
   // #66: the instance waited for checks; a person's restart (human) starts a fresh wait instead.
   const retry = !human && inst.status === 'waiting' && inst.reason === 'checks';
   const [attempt] = retry
@@ -145,6 +157,7 @@ export async function startMerge(
     human || retry || (project.merge_policy === 'auto_after_review' && passed && !review);
   const trustHead = human || (retry && attempt?.trustHead === true);
   const { host, owner, repo, number, checkRemote } = target;
+  const work = transitionSchema.parse(step.transition).on_needs_work;
   const merge: MergeRun = {
     host,
     baseUrl: target.baseUrl ?? null,
@@ -157,6 +170,9 @@ export async function startMerge(
     worktree: inst.worktree,
     waitForChecks: project.checks_timeout_minutes > 0,
     checkRemote,
+    // #178: only GitHub can tell what a pull request needs; elsewhere the step stops with a card.
+    feedback:
+      work && host === 'github' ? await feedbackRequest(tx, inst.id, project.review_bots) : null,
   };
   const input = { merge, workflowInstanceId: inst.id, stepId: step.id };
   const [run] = await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,status,reason)
@@ -170,6 +186,7 @@ export async function startMerge(
       stepName: step.name,
       taskTitle: task.title,
       reason: null,
+      ...(merge.feedback && work ? { sendBackTo: targetName(work)! } : {}),
       title: review ? `${review}: merge PR #${number}?` : `Merge PR #${number}?`,
     });
   await recordHandoff(tx, inst, step, run.id, null, 'fixed');
