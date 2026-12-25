@@ -5,7 +5,7 @@ import { keyIdSchema, sealedSecretSchema } from './sealed';
  * #174: apps an agent reaches through their own hosted MCP server. The address and the scopes are
  * fixed here, on the API and the runner alike, so a stored credential only ever goes to its app.
  */
-export const mcpOauthProviderSchema = z.enum(['google', 'salesforce']);
+export const mcpOauthProviderSchema = z.enum(['google', 'salesforce', 'slack']);
 export type McpOauthProvider = z.infer<typeof mcpOauthProviderSchema>;
 export const MCP_OAUTH_PROVIDERS: Record<
   McpOauthProvider,
@@ -16,6 +16,8 @@ export const MCP_OAUTH_PROVIDERS: Record<
     scopes: string[];
     /** One client and account serve all its apps, and ending one sign-in ends them all. */
     accountWide: boolean;
+    /** Of the two names of this computer, takes `localhost` but not 127.0.0.1 in a callback address. */
+    localhostOnly?: boolean;
   }
 > = {
   google: {
@@ -29,6 +31,14 @@ export const MCP_OAUTH_PROVIDERS: Record<
     authorizeUrl: 'https://login.salesforce.com/services/oauth2/authorize',
     scopes: ['refresh_token'],
     accountWide: false,
+    localhostOnly: true,
+  },
+  slack: {
+    label: 'Slack',
+    authorizeUrl: 'https://slack.com/oauth/v2_user/authorize',
+    scopes: [],
+    accountWide: false,
+    localhostOnly: true,
   },
 };
 
@@ -38,6 +48,7 @@ export const mcpAppIdSchema = z.enum([
   'google-drive',
   'google-calendar',
   'salesforce',
+  'slack',
   'monday',
 ]);
 export type McpAppId = z.infer<typeof mcpAppIdSchema>;
@@ -48,6 +59,27 @@ type McpAppAuth =
 export type McpApp = { label: string; about: string; url: string; auth: McpAppAuth };
 
 const google = (scopes: string[]) => scopes.map((x) => `https://www.googleapis.com/auth/${x}`);
+const SLACK_READ = [
+  'search:read.public',
+  'search:read.private',
+  'search:read.mpim',
+  'search:read.im',
+  'search:read.files',
+  'search:read.users',
+  'channels:history',
+  'groups:history',
+  'mpim:history',
+  'im:history',
+  'channels:read',
+  'groups:read',
+  'mpim:read',
+  'im:read',
+  'users:read',
+  'users:read.email',
+  'files:read',
+  'canvases:read',
+  'reactions:read',
+];
 // `/mcp/v1self`: Google's address for clients that cannot show its approval forms. It leaves out
 // the tools that need one, such as sending mail or sharing files.
 export const MCP_APPS: Record<McpAppId, McpApp> = {
@@ -98,6 +130,17 @@ export const MCP_APPS: Record<McpAppId, McpApp> = {
     // Production, read only; see mcpAppUrl().
     url: 'https://api.salesforce.com/platform/mcp/v1/platform/sobject-reads',
     auth: { type: 'oauth', provider: 'salesforce', read: ['mcp_api'], change: ['mcp_api'] },
+  },
+  slack: {
+    label: 'Slack',
+    about: 'Search and read messages, files and canvases; with changes, also write as you',
+    url: 'https://mcp.slack.com/mcp',
+    auth: {
+      type: 'oauth',
+      provider: 'slack',
+      read: SLACK_READ,
+      change: [...SLACK_READ, 'chat:write', 'reactions:write', 'canvases:write'],
+    },
   },
   monday: {
     label: 'monday.com',

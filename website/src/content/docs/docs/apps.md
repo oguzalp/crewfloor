@@ -1,6 +1,6 @@
 ---
 title: Give agents apps
-description: Let agents use Gmail, Google Drive, Google Calendar, Salesforce and monday.com while they work.
+description: Let agents use Gmail, Google Drive, Google Calendar, Salesforce, Slack and monday.com while they work.
 ---
 
 Agents can use some of your apps while they work, for example to find an answer in your mail. You choose which agents may use each app.
@@ -48,6 +48,17 @@ If you built your own MCP server in the org, enter its name under **Server**, fo
 
 An org that only allows sign-ins through its My Domain address can't be connected yet.
 
+## Add Slack
+
+Agents work as you: they see the channels and messages you see. If they may send messages, those appear under your name. You create a small Slack app of your own, and your workspace may ask an admin to approve it.
+
+1. Open **Apps (MCP)**, select **Add app** and add Slack. Leave **Allow changes** off if agents should only read.
+2. **Create the Slack app.** Open the link, choose **From a manifest** and pick your workspace. Replace the JSON with the text the window shows; **Copy** takes all of it.
+3. **Paste its ID and secret.** In the Slack app's settings, open **Basic Information → App Credentials** and copy both into Crewfloor.
+4. Select **Connect with Slack** and approve.
+
+To allow changes later, first add `chat:write`, `reactions:write` and `canvases:write` in your Slack app, under **OAuth & Permissions → User Token Scopes**. To take them away again, remove the app from Slack, then connect again.
+
 ## Add monday.com
 
 1. In monday.com, select your picture, then **Developers → API token → Show**. Copy the token.
@@ -66,15 +77,16 @@ Nobody can use an app until you say so.
 
 ## What agents can do
 
-| App             | At first                    | With **Allow changes**                 |
-| --------------- | --------------------------- | -------------------------------------- |
-| Gmail           | Read mail                   | Also write drafts and set labels       |
-| Google Drive    | Read files                  | Also create files and edit those       |
-| Google Calendar | Read events                 | Also create and change events          |
-| Salesforce      | Find and read records       | Also create, change and delete records |
-| monday.com      | Everything the token can do | There is no such choice                |
+| App             | At first                    | With **Allow changes**                      |
+| --------------- | --------------------------- | ------------------------------------------- |
+| Gmail           | Read mail                   | Also write drafts and set labels            |
+| Google Drive    | Read files                  | Also create files and edit those            |
+| Google Calendar | Read events                 | Also create and change events               |
+| Salesforce      | Find and read records       | Also create, change and delete records      |
+| Slack           | Search and read messages    | Also send messages, react and edit canvases |
+| monday.com      | Everything the token can do | There is no such choice                     |
 
-Agents can't send mail or share files from Google. To change what a Google app or Salesforce allows, open it, change **Allow changes** and select **Reconnect**.
+Agents can't send mail or share files from Google. To change what any of these except monday.com allows, open it, change **Allow changes** and select **Reconnect**.
 
 :::caution
 A mail or a file can contain text that tries to give your agent orders. Give an agent only the apps it needs, and leave **Allow changes** off unless it has to change something. See [Safety and privacy](../safety/).

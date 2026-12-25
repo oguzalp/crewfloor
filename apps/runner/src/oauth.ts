@@ -19,6 +19,7 @@ import {
   signInLabel,
   signInProviderSchema,
   type CredentialCarrier,
+  type McpAppId,
   type McpAppOptions,
   type McpSignIn,
   type OauthExchangeCommand,
@@ -174,6 +175,16 @@ function assertGranted(provider: SignInProvider, wanted: string[], { scopes }: T
     );
 }
 
+/** Slack adds a sign-in's permissions to those it gave the app before, so asking for less is not enough. */
+function assertReadOnly(app: McpAppId, { scopes }: TokenReply) {
+  const read = mcpAppScopes(app, false);
+  const change = mcpAppScopes(app, true).filter((scope) => !read.includes(scope));
+  if (scopes?.split(' ').some((scope) => change.includes(scope)))
+    throw new Error(
+      `${MCP_APPS[app].label} still lets this app make changes: remove the app in ${MCP_APPS[app].label}, then connect again`,
+    );
+}
+
 /** #9: turns the callback's one-time code into sealed tokens and the account they belong to. */
 export async function exchangeOauth(
   command: OauthExchangeCommand,
@@ -202,7 +213,10 @@ export async function exchangeOauth(
       signInBase(command.provider, command.mcp),
     );
     const { mcp } = command;
-    if (mcp) assertGranted(command.provider, mcpAppScopes(mcp.app, mcp.allowChanges), reply);
+    if (mcp) {
+      assertGranted(command.provider, mcpAppScopes(mcp.app, mcp.allowChanges), reply);
+      if (!mcp.allowChanges) assertReadOnly(mcp.app, reply);
+    }
     const tokens = stored(
       command.provider,
       randomUUID(),
