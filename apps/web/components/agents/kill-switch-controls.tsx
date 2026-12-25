@@ -95,21 +95,24 @@ export function KillSwitchControls({
         title={`Stop ${name}?`}
         description="Queued runs and schedules wait until you resume."
       >
-        <p className="text-sm text-muted">
-          Stops {activeRuns} active run{activeRuns === 1 ? '' : 's'} of {name} and holds its queue.
-        </p>
-        <div className="mt-4 flex justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={() => setConfirming(false)}>
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            disabled={loading}
-            onClick={() => void send('stop')}
-          >
-            Stop
-          </Button>
+        <div className="dialog-body">
+          <p className="text-sm text-muted">
+            Stops {activeRuns} active run{activeRuns === 1 ? '' : 's'} of {name} and holds its
+            queue.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setConfirming(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={loading}
+              onClick={() => void send('stop')}
+            >
+              Stop
+            </Button>
+          </div>
         </div>
       </Dialog>
     </span>

@@ -199,4 +199,4 @@ Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Commit
 
 ## License
 
-Crewfloor is licensed under [Apache-2.0](LICENSE). "Crewfloor" and its logo identify this project; please don't use them for a fork in a way that suggests it is the official project.
+Crewfloor is licensed under [Apache-2.0](LICENSE). "Crewfloor" and its logo identify this project; please don't use them for a fork in a way that suggests it is the official project. The app logos in `apps/web/components/mcp/logos` belong to their owners; they only show which app Crewfloor connects to and imply no endorsement.
