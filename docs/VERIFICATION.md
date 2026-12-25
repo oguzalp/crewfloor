@@ -22,7 +22,7 @@ Events and commands use durable IDs. Runtime status, observation freshness and t
 - Automated: `tests/mcp-apps.test.ts` (user-token scopes, tokens without an end, Slack's errors with status 200, a read-only sign-in with leftover write scopes refused, revoke), `tests/mcp-apps-integration.test.ts` (callback host per provider), `tests/browser/mcp-apps.spec.ts` (the manifest follows **Allow changes**).
 - Slack's addresses and scopes come from its documentation; that it takes an `http://localhost` callback and `is_mcp_enabled` in a manifest, from published tests by others.
 - Fixed 2026-12-25: Slack refused the manifest live, because a bot user needs a bot scope. It now asks for `users:read` for the bot, which Crewfloor never uses.
-- Live on 2026-12-25 with v1.3.0 on macOS: signed in to a Slack workspace (manifest with the bot scope added by hand) and to a Salesforce Developer Edition org. A Claude Code agent in Chat listed Slack channels and ran one SOQL query, each after an approval.
+- Live on 2026-12-25 with v1.3.0 on macOS: signed in to a Slack workspace (manifest with the bot scope added by hand) and to a Salesforce Developer Edition org. A Claude Code agent in Chat listed Slack channels, posted one message to a channel and ran one SOQL query, each after an approval.
 - Not yet done: creating the Slack app from the corrected manifest as shown, and an agent changing a Salesforce record.
 
 ## Notes on a run's diff (#177) — 2026-12-24
