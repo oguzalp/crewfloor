@@ -65,27 +65,30 @@ export function SalesforceSteps() {
           Salesforce MCP servers
         </PageLink>
         <p className="text-sm">
-          In Setup, open <b>API Catalog → MCP Servers</b> and activate <b>sobject-reads</b>. For{' '}
-          <b>Allow changes</b>, activate <b>sobject-all</b>. If you named a server above, activate
+          In Setup, search for <b>MCP Servers</b> and activate <b>SObject Reads</b>. For{' '}
+          <b>Allow changes</b>, activate <b>SObject All</b>. If you named a server above, activate
           that one.
         </p>
       </Step>
       <Step title="Register Crewfloor as an agent">
         <p className="text-sm">
-          Open the <b>Headless Toolkit App</b>, register an agent with the authentication{' '}
-          <b>With Salesforce (OAuth)</b>, and enter this as its <b>Redirect URL</b>:
+          In Setup, assign yourself the permission set <b>Manage Headless Toolkit</b>. Then open{' '}
+          <b>Headless Toolkit</b> from the App Launcher and select <b>Start Registration</b>. For
+          Crewfloor on your own computer, choose <b>On a user&apos;s local machine</b>, otherwise
+          the provider&apos;s server. Keep <b>With Salesforce (OAuth)</b> and enter this as the{' '}
+          <b>Redirect URL</b>:
         </p>
         <CallbackAddress {...callback} />
         <p className="subtle">
-          An External Client App you made earlier with the <b>mcp_api</b> scope also works if it
-          issues JWT-based access tokens.
+          You cannot make an External Client App for this by hand any more. One you made earlier
+          with the <b>mcp_api</b> scope also works if it issues JWT-based access tokens.
         </p>
       </Step>
       <Step title="Paste its consumer key and secret">
         <p className="text-sm">
           Under <b>Agent Identity</b>, open the agent, then{' '}
-          <b>Authentication → Consumer Key &amp; Secret</b>. A new agent can take 30 minutes to
-          work.
+          <b>Authentication → Consumer Key &amp; Secret → View in Setup</b>. A new agent can take 30
+          minutes to work.
         </p>
         <CredentialFields app="salesforce" />
       </Step>
