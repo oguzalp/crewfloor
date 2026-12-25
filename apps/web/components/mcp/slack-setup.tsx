@@ -6,11 +6,12 @@ import { CredentialFields, PageLink } from './app-credential';
 /** What Slack creates the app from (#174): the permissions it may ask for and its MCP access. */
 const slackManifest = (redirectUri: string, allowChanges: boolean) => ({
   display_information: { name: 'Crewfloor' },
-  // Without one, Slack does not let people sign in to the app.
+  // Without a bot user Slack does not let people sign in to the app, and it refuses a bot user
+  // without a bot scope. Crewfloor's sign-in asks for user scopes only and never uses the bot.
   features: { bot_user: { display_name: 'Crewfloor', always_online: false } },
   oauth_config: {
     redirect_urls: [redirectUri],
-    scopes: { user: mcpAppScopes('slack', allowChanges) },
+    scopes: { bot: ['users:read'], user: mcpAppScopes('slack', allowChanges) },
   },
   settings: {
     is_mcp_enabled: true,

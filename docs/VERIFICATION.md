@@ -21,7 +21,8 @@ Events and commands use durable IDs. Runtime status, observation freshness and t
 - Fixed: Salesforce refuses `http://127.0.0.1` callbacks (public reports, among them claude-code#86233), so the address shown since part B could not be registered. Salesforce and Slack now get `http://localhost`.
 - Automated: `tests/mcp-apps.test.ts` (user-token scopes, tokens without an end, Slack's errors with status 200, a read-only sign-in with leftover write scopes refused, revoke), `tests/mcp-apps-integration.test.ts` (callback host per provider), `tests/browser/mcp-apps.spec.ts` (the manifest follows **Allow changes**).
 - Slack's addresses and scopes come from its documentation; that it takes an `http://localhost` callback and `is_mcp_enabled` in a manifest, from published tests by others.
-- Not yet done: a live sign-in with Slack or Salesforce, creating the Slack app from this manifest, and an agent run that uses either.
+- Fixed 2026-12-25: Slack refused the manifest live, because a bot user needs a bot scope. It now asks for `users:read` for the bot, which Crewfloor never uses.
+- Not yet done: a live sign-in with Slack or Salesforce, creating the Slack app from the corrected manifest, and an agent run that uses either.
 
 ## Notes on a run's diff (#177) — 2026-12-24
 
