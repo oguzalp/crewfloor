@@ -34,14 +34,14 @@ Runner (a teammate's machine) ──HTTPS──▶ /api/v1/runner/*   (outbound 
 
 Copy [`deploy/prod.env.example`](../deploy/prod.env.example):
 
-| Setting                | Value                                                                                                                                                                                 |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DOMAIN`               | The host name, without `https://`, for example `crewfloor.example.com`                                                                                                                |
-| `SITE_ADDRESS`         | Easypanel: `:80`. Plain VM: the same host name as `DOMAIN`, so Caddy gets the certificate                                                                                             |
-| `DATABASE_URL`         | `postgres://user:password@host:5432/crewfloor?sslmode=verify-full` ([TLS](#database-tls))                                                                                             |
-| `APP_TOKEN`            | 24+ random characters (`openssl rand -base64 32`). It creates the first owner, once                                                                                                   |
-| `CREWFLOOR_SECRET_KEY` | Optional. 32 random bytes, base64 (`openssl rand -base64 32`). Seals tracker webhook secrets; without it trackers are polled only. Keep it: a new key cannot open secrets already set |
-| `CREWFLOOR_VERSION`    | The image tag to run, for example `0.4.0` ([Releasing images](#releasing-images))                                                                                                     |
+| Setting                | Value                                                                                                                                                                                                                                                    |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DOMAIN`               | The host name, without `https://`, for example `crewfloor.example.com`                                                                                                                                                                                   |
+| `SITE_ADDRESS`         | Easypanel: `:80`. Plain VM: the same host name as `DOMAIN`, so Caddy gets the certificate                                                                                                                                                                |
+| `DATABASE_URL`         | `postgres://user:password@host:5432/crewfloor?sslmode=verify-full` ([TLS](#database-tls))                                                                                                                                                                |
+| `APP_TOKEN`            | 24+ random characters (`openssl rand -base64 32`). It creates the first owner, once                                                                                                                                                                      |
+| `CREWFLOOR_SECRET_KEY` | Optional. 32 random bytes, base64 (`openssl rand -base64 32`). Seals tracker webhook secrets and notification webhooks; without it trackers are polled only and no notification webhook can be added. Keep it: a new key cannot open secrets already set |
+| `CREWFLOOR_VERSION`    | The image tag to run, for example `0.4.0` ([Releasing images](#releasing-images))                                                                                                                                                                        |
 
 ### Database TLS
 

@@ -15,6 +15,8 @@ Agents ask before steps you want to know about. The question waits in your appro
 
 An answer can't be taken back, so read the command first. If you don't understand it, reject it and ask the agent in **Chat** what it was for.
 
+To hear about a request while you do something else, [turn on notifications](../notifications/).
+
 Sometimes an agent asks you a real question instead. Pick an answer or write your own, then select **Send answers**.
 
 ## Stop being asked about the same thing

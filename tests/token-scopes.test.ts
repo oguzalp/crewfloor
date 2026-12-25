@@ -19,6 +19,8 @@ const expected: Record<string, ReturnType<typeof tokenScopeFor>> = {
   'GET /agents': 'read',
   'GET /agents/:id': 'read',
   'GET /api-tokens': 'never',
+  'GET /notification-channels': 'read',
+  'GET /notification-items': 'read',
   'GET /batches': 'read',
   'GET /batches/:id': 'read',
   'GET /budgets': 'read',
@@ -186,6 +188,10 @@ const expected: Record<string, ReturnType<typeof tokenScopeFor>> = {
   'POST /kill-switch': 'never',
   'POST /doctor/dismiss': 'never',
   'POST /api-tokens': 'never',
+  'POST /notification-channels': 'never',
+  'PATCH /notification-channels/:id': 'never',
+  'DELETE /notification-channels/:id': 'never',
+  'POST /notification-channels/:id/test': 'never',
   'DELETE /api-tokens/:id': 'never',
 };
 const unauthenticated = [

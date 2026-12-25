@@ -9,6 +9,7 @@ import { BackupPanel } from './backup-panel';
 import { ConnectionsPanel } from './connections-panel';
 import { DoctorPanel } from './doctor-panel';
 import { MembersPanel } from './members-panel';
+import { NotificationsPanel } from './notifications-panel';
 import { PoliciesPanel } from './policies-panel';
 import { PriceBookPanel } from './price-book-panel';
 import { ProjectsPanel } from './projects-panel';
@@ -29,6 +30,7 @@ const panels: Record<string, () => ReactNode> = {
   'api-tokens': () => <ApiTokensPanel />,
   prices: () => <PriceBookPanel />,
   policies: () => <PoliciesPanel />,
+  notifications: () => <NotificationsPanel />,
   // DoctorPanel reads ?agent=, which needs a Suspense boundary.
   doctor: () => (
     <Suspense>

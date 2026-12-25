@@ -89,6 +89,7 @@ export default defineConfig({
             'docs/skills-and-tools',
             'docs/apps',
             'docs/costs',
+            'docs/notifications',
             'docs/voice',
             'docs/other-sessions',
             'docs/team',

@@ -11,6 +11,11 @@ import { advanceBatch, batchesToAdvance, recordBatchError } from './batch-advanc
 import { deleteExpiredSessions } from './auth.js';
 import { pruneSessionContent } from './external-session-events.js';
 import { pruneDeliveries } from './webhooks.js';
+import {
+  deliverNotifications,
+  notificationTick,
+  pruneNotifications,
+} from './notification-delivery.js';
 assertSecrets();
 await migrate();
 const boss = new PgBoss(config.databaseUrl);
@@ -30,6 +35,13 @@ await boss.work('batch-advance', async (jobs) => {
     }
   }
 });
+// #179: a queue of its own, several at a time, so a slow address holds up neither dispatch nor
+// another webhook.
+await boss.createQueue('notify', { policy: 'stately' });
+await boss.work('notify', { localConcurrency: 5 }, async (jobs) => {
+  for (const job of jobs)
+    await deliverNotifications(z.object({ channelId: z.guid() }).parse(job.data).channelId);
+});
 let lastRetention = 0;
 let lastBatchCatchUp = 0;
 let lastRevertCheck = 0;
@@ -47,6 +59,8 @@ await boss.work('manager-tick', async () => {
     );
   if (catchUp) lastBatchCatchUp = Date.now();
   await dispatch();
+  for (const channelId of await notificationTick())
+    await boss.send('notify', { channelId }, { singletonKey: channelId, retryLimit: 0 });
   await taskSourceTick();
   // An offline runner is asked again next tick, not an hour later.
   if (Date.now() - lastRevertCheck > 3600000 && (await revertCheckTick()))
@@ -58,6 +72,7 @@ await boss.work('manager-tick', async () => {
     await pruneSessionContent(days);
     await deleteExpiredSessions();
     await pruneDeliveries();
+    await pruneNotifications();
     lastRetention = Date.now();
   }
 });

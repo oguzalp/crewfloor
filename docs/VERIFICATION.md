@@ -6,6 +6,11 @@ Approved architecture: Docker web/API/worker/PostgreSQL plus a native Node host 
 
 Events and commands use durable IDs. Runtime status, observation freshness and task status are separate. Each Git run uses an isolated branch/worktree. Completed execution requests human task review.
 
+## Notifications outside the app (#179) — 2026-12-25
+
+- Automated: `tests/notifications.test.ts` (texts without commands or errors, formats, address rules, redirects and timeouts, the browser's own grouping), `tests/notifications-integration.test.ts` (a burst, answered before sending, each event, three tries, a cut-off message, turning on, sealed address), `tests/browser/notifications.spec.ts` (an approval through the running worker to a local webhook and to the page's notification, with the browser's `Notification` replaced by a stand-in; clicking it; a blocked browser).
+- Not yet done: a real Slack channel, ntfy on a phone, and a system notification on a desktop.
+
 ## A merge step that sends work back (#178) — 2026-12-24
 
 - Automated: `tests/github-feedback.test.ts` (checks with logs, comments by write access and named bots, resolved, draft and handed-on comments, conflicts, unreadable comments; hand-written GitHub replies), `tests/merge-feedback.test.ts` (route, limits, quoting, size), `tests/merge-way-back-integration.test.ts` (a full round and merge, loop limit, no route, GitLab, Send back), `tests/browser/merge-way-back.spec.ts` (editor, card, review bots).

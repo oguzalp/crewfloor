@@ -60,6 +60,7 @@ export * from './doctor/project-files';
 export * from './external-sessions';
 export * from './patch';
 export * from './questions';
+export * from './notifications';
 
 export const providerSchema = z.enum(['codex', 'claude', 'openrouter', 'acp']);
 export type Provider = z.infer<typeof providerSchema>;

@@ -36,6 +36,7 @@ This guide describes the interface implemented as of September 14, 2026. The app
 - [Import Asana tasks](#import-asana-tasks)
 - [Import Notion pages](#import-notion-pages)
 - [Get tracker changes in seconds](#get-tracker-changes-in-seconds)
+- [Get notified outside the app](#get-notified-outside-the-app)
 - [Hear your agents](#hear-your-agents)
 - [Settings and everyday maintenance](#settings-and-everyday-maintenance)
 - [Members and roles](#members-and-roles)
@@ -1058,6 +1059,23 @@ The secret is entered with **Set secret** on the source row. It is sealed on the
 ## See tracker comments
 
 A local task has its own **Comments** too (#94): what you or an agent writes there stays in Crewfloor. Comments on an imported issue, task or page appear in the task's drawer under **Comments** (open the task on the **Tasks** board). To reply, write in **Add a comment** below the thread and press **Comment**. It shows as **waiting for the next sync** (up to about 5 minutes with the runner online), then is posted to the tracker under the account of the source's token. If the tracker refuses it five times, it shows **not sent** with the reason; write it again once the cause is fixed. To check it, comment on an imported task and look at the item in the tracker after the next sync. Every sync reads the newest 100 comments of each item that changed and of every task in **In progress** or **Review**, so a new, edited or deleted comment shows within one sync (about 5 minutes) for those tasks. On a task in **New** or **Blocked**, a comment shows when the tracker also marks the item as updated. Comments Crewfloor posted itself (run results, agent comments) are marked **Crewfloor** and never shown twice. When an agent runs on the task, `read_task` gives it the newest 20 comments as quoted text that it is told not to follow as instructions. If a thread cannot be read, the comments already shown stay and **Settings → Trackers** shows the error.
+
+## Get notified outside the app
+
+An agent that waits for an approval waits until someone looks. **Settings → Notifications** tells you when you are elsewhere (#179).
+
+- **This browser:** Turn on the switch and allow notifications. A system notification appears while Crewfloor is open in a tab, also in the background; selecting it opens the run and **Approvals**. The choice is saved in this browser, and with several tabs open one of them notifies. The browser may slow a hidden tab down, so a notification can take up to a minute there. It needs `https://` or localhost.
+- **Webhooks** (owner and admins): **Add webhook**, then pick a format.
+  - **Slack:** the address of an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/).
+  - **ntfy (phone):** `https://ntfy.sh/<topic>` or your own ntfy server. For a protected topic add ntfy's `?auth=` parameter. On ntfy.sh anyone who knows the topic can read it.
+  - **JSON:** a `POST` with `title`, `text`, `url` and `items` (`event`, `id`, `title`, `agent`, `task`, `url`, `at`).
+- **What you hear about, per channel:** **Needs you** (approvals, questions, a stopped workflow, a budget limit) and **Run failed** are on at first; **Workflow finished** and **Run finished** are off. A failed run that already became a workflow card is told once, as the card. A merge step's own run is never told: it ends in a card or moves on.
+- **What a message holds:** the event, the agent and the task title, with a link. Never a command, code, a diff or an error text.
+- **Not too many:** what happens within a few seconds is one message, and a request answered before that is not sent. Turning a webhook on sends nothing old.
+- **When sending fails:** Crewfloor tries three times (after 10 seconds and after a minute) and shows the reason under **Last message**. A message that was cut off by a restart is not repeated, because it may have arrived.
+- **Addresses:** stored encrypted with `CREWFLOOR_SECRET_KEY` and never shown again; without that key no webhook can be added. `https://` is required except for private addresses, and a hosted Crewfloor refuses private ones. Redirects are not followed.
+- **Links:** they use Crewfloor's own address (`WEB_ORIGIN`). On a local install that is `http://127.0.0.1:4311`, which opens on that computer but not on a phone.
+- **Check it works:** select **Send test**.
 
 ## Hear your agents
 

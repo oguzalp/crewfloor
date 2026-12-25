@@ -27,6 +27,6 @@ export function assertSecrets() {
 export function secretKeyWarning(key = config.secretKey) {
   if (Buffer.from(key, 'base64').length === 32) return undefined;
   return key
-    ? 'CREWFLOOR_SECRET_KEY is not 32 bytes of base64: tracker webhook secrets cannot be stored'
-    : 'CREWFLOOR_SECRET_KEY is not set: tracker webhook secrets cannot be stored (run pnpm setup)';
+    ? 'CREWFLOOR_SECRET_KEY is not 32 bytes of base64: webhook secrets and notification webhooks cannot be stored'
+    : 'CREWFLOOR_SECRET_KEY is not set: webhook secrets and notification webhooks cannot be stored (run pnpm setup)';
 }
