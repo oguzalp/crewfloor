@@ -19,6 +19,7 @@ import {
   changePasswordSchema,
   commandRulesSchema,
   concurrencySchema,
+  quietRunsSchema,
   confirmPlanSchema,
   connectionFieldsSchema,
   connectionSchema,
@@ -514,6 +515,10 @@ const sections: Section[] = [
         body: obj({ days: z.number().int().min(7).max(3650) }),
       },
       'PUT /settings/concurrency': { summary: 'Concurrency limits', body: concurrencySchema },
+      'PUT /settings/quiet-runs': {
+        summary: 'Minutes without activity before a run is reported as quiet; null turns it off',
+        body: quietRunsSchema,
+      },
       'PUT /settings/permission-defaults': {
         summary: 'Default agent permissions',
         body: permissionDefaultsSchema,

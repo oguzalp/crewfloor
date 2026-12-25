@@ -107,6 +107,7 @@ const expected: Record<string, Role | 'public'> = {
   'PUT /settings/agents': 'admin',
   'PUT /settings/batch-hold-labels': 'admin',
   'PUT /settings/concurrency': 'admin',
+  'PUT /settings/quiet-runs': 'admin',
   'PUT /settings/permission-defaults': 'admin',
   'PUT /settings/command-rule-defaults': 'admin',
   'POST /settings/retention': 'admin',

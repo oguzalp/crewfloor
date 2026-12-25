@@ -24,14 +24,15 @@ description: What each page in Settings is for.
 
 ## Policies
 
-| Setting                                  | What it does                                                                                         | At first                                           |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| **Default permissions for new agents**   | What a newly hired agent may do. Agents you already have don't change.                               | [See Agents](../agents/#change-how-an-agent-works) |
-| **Default command rules for new agents** | Commands a new agent may always or never run. See [command rules](../approvals/#rules-for-commands). | None                                               |
-| **Parallel runs**                        | How many runs may work at the same time, from 1 to 16.                                               | 2                                                  |
-| **Batch hold labels**                    | Tasks with these labels are left out when you [run many tasks](../workflow-steps/#run-many-tasks).   | None                                               |
-| **Retention**                            | How many days the details of finished runs are kept.                                                 | 30 days                                            |
-| **MCP tool search**                      | Whether Claude agents load a tool's description only when they need it. Leave it on **Auto**.        | Auto                                               |
+| Setting                                  | What it does                                                                                               | At first                                           |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| **Default permissions for new agents**   | What a newly hired agent may do. Agents you already have don't change.                                     | [See Agents](../agents/#change-how-an-agent-works) |
+| **Default command rules for new agents** | Commands a new agent may always or never run. See [command rules](../approvals/#rules-for-commands).       | None                                               |
+| **Parallel runs**                        | How many runs may work at the same time, from 1 to 16.                                                     | 2                                                  |
+| **Warn about quiet runs after**          | Tells you when a run shows [no activity](../notifications/#when-a-run-goes-quiet), after 5 to 240 minutes. | 20 minutes                                         |
+| **Batch hold labels**                    | Tasks with these labels are left out when you [run many tasks](../workflow-steps/#run-many-tasks).         | None                                               |
+| **Retention**                            | How many days the details of finished runs are kept.                                                       | 30 days                                            |
+| **MCP tool search**                      | Whether Claude agents load a tool's description only when they need it. Leave it on **Auto**.              | Auto                                               |
 
 Each agent also has its own **Max parallel runs** under **Runtime and model**. It is 1 at first, so raise it if one agent should do several tasks at once.
 

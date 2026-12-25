@@ -1069,13 +1069,25 @@ An agent that waits for an approval waits until someone looks. **Settings → No
   - **Slack:** the address of an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/).
   - **ntfy (phone):** `https://ntfy.sh/<topic>` or your own ntfy server. For a protected topic add ntfy's `?auth=` parameter. On ntfy.sh anyone who knows the topic can read it.
   - **JSON:** a `POST` with `title`, `text`, `url` and `items` (`event`, `id`, `title`, `agent`, `task`, `url`, `at`).
-- **What you hear about, per channel:** **Needs you** (approvals, questions, a stopped workflow, a budget limit) and **Run failed** are on at first; **Workflow finished** and **Run finished** are off. A failed run that already became a workflow card is told once, as the card. A merge step's own run is never told: it ends in a card or moves on.
+- **What you hear about, per channel:** **Needs you** (approvals, questions, a stopped workflow, a budget limit, a [quiet run](#see-when-a-run-goes-quiet), an offline runner that work waits for) and **Run failed** are on at first; **Workflow finished** and **Run finished** are off. A failed run that already became a workflow card is told once, as the card. A merge step's own run is never told: it ends in a card or moves on.
 - **What a message holds:** the event, the agent and the task title, with a link. Never a command, code, a diff or an error text.
 - **Not too many:** what happens within a few seconds is one message, and a request answered before that is not sent. Turning a webhook on sends nothing old.
 - **When sending fails:** Crewfloor tries three times (after 10 seconds and after a minute) and shows the reason under **Last message**. A message that was cut off by a restart is not repeated, because it may have arrived.
 - **Addresses:** stored encrypted with `CREWFLOOR_SECRET_KEY` and never shown again; without that key no webhook can be added. `https://` is required except for private addresses, and a hosted Crewfloor refuses private ones. Redirects are not followed.
 - **Links:** they use Crewfloor's own address (`WEB_ORIGIN`). On a local install that is `http://127.0.0.1:4311`, which opens on that computer but not on a phone.
 - **Check it works:** select **Send test**.
+
+## See when a run goes quiet
+
+A run that hangs still says **Running**. When a running agent shows no activity for 20 minutes, Crewfloor marks its run (#189).
+
+- **Where you see it:** **No activity for 25 min** on the run page, in **Runs** and on the agent in the office. The run page also names the last thing the run did, such as the command it started.
+- **You are told once:** each silence is one **Needs you** [notification](#get-notified-outside-the-app). The next sign of life clears the mark within a minute, and a later silence tells you again.
+- **Nothing is stopped:** a long build looks the same as a hang. Select **Cancel run** if you want it to end.
+- **What does not count:** a run that waits for your answer or for a usage limit, and time in which the computer slept or the runner was offline.
+- **Work that waits for an offline runner:** when queued runs have waited that long because their runner is offline, you get one notification for the outage, not one per run.
+- **Change it:** **Settings → Policies → Warn about quiet runs after**, from 5 to 240 minutes, or **Turn off**.
+- **Check it works:** set it to 5 minutes and ask an agent to run `sleep 600`. After 5 to 6 minutes the run page shows **No activity for 5 min**.
 
 ## Hear your agents
 
@@ -1095,6 +1107,7 @@ Speech uses your browser's built-in voices; nothing is sent to a speech service.
 - **Lock workspace:** In **Settings → This workspace**, select this to sign out of the browser. It does not stop services or active runs.
 - **Default permissions:** In **Settings → Policies**, pick a runtime, set its permissions and select **Save defaults**. New agents (from a template or after switching runtime in the editor) start with them; existing agents keep theirs. **Reset to built-in** restores Crewfloor's defaults.
 - **Parallel runs:** Under **Policies**, enter 1–16 and select **Save parallel runs**. The default is 2 active runs across all agents. Each agent also has **Max parallel runs** (1–8, default 1) in its editor under **Runtime and model**; a run for an agent at its limit waits as agent busy while runs of other agents start.
+- **Warn about quiet runs after:** Under **Policies**, enter 5–240 minutes and select **Save minutes**, or **Turn off**. The default is 20. See [quiet runs](#see-when-a-run-goes-quiet).
 - **Retention:** Under **Policies**, enter 7–3650 days and select **Save retention**. The default is 30 days. Retention cleans old terminal-run events and external observations; it does not automatically remove worktrees or provider history.
 - **Backup from Settings:** In **Settings → Backup & restore**, select **Back up now** (the host runner must be connected). The host runner writes the same file `pnpm backup` writes, in the `backups/` folder; it appears in the panel within a few seconds.
 - **Restore from Settings:** Works only on the Docker stack (`pnpm start:local`), with no unfinished runs. Pick a file from `backups/` (drop a `pnpm backup` file there to restore it), type `RESTORE` and select **Restore…**. The api, worker and web services restart; Crewfloor reloads in about a minute. Schedules are paused and unfinished runs are marked interrupted. A failed restore leaves the database unchanged and shows the error in the panel. If the host runner stops mid-restore, only the database is left running: run `pnpm start:local`.

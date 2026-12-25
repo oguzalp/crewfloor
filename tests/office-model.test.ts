@@ -49,6 +49,16 @@ function input(over: Partial<OfficeInput['snapshot']> = {}, rest: Partial<Office
 }
 const figure = (i: OfficeInput, id: string) => officeModel(i).agents.find((a) => a.id === id)!;
 
+describe('a quiet run (#189)', () => {
+  it('shows the silence instead of the prompt, and only while it runs', () => {
+    const quiet = { quietSince: ago(25 * 60_000) };
+    const note = (status: string) =>
+      figure(input({ runs: [run('r1', 'devon', status, quiet)] }), 'devon').note;
+    expect(note('running')).toBe('no activity for 25 min');
+    expect(note('waiting_approval')).not.toContain('no activity');
+  });
+});
+
 describe('state precedence', () => {
   it('orders paused > budget > approval > error > tool > working > done > idle', () => {
     const all = {
