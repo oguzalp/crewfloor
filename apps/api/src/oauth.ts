@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { and, eq, gt, lt, sql as dsql } from 'drizzle-orm';
 import {
   gitlabBase,
+  MCP_OAUTH_PROVIDERS,
   mcpAppIdSchema,
   mcpAppOptionsSchema,
   mcpAppUrl,
@@ -36,8 +37,14 @@ import * as s from './schema.js';
 const TTL_MS = 15 * 60_000;
 const fresh = () => gt(s.oauthAttempts.createdAt, new Date(Date.now() - TTL_MS));
 const guid = (raw: string) => z.guid().parse(raw);
-const redirectUri = (provider: SignInProvider) =>
-  `${config.origin.replace(/\/$/, '')}${oauthCallbackPath(provider)}`;
+function redirectUri(provider: SignInProvider) {
+  const own = mcpOauthProviderSchema.safeParse(provider);
+  const origin = new URL(config.origin);
+  // The callback works under both names, and goes on to `config.origin`.
+  if (own.success && MCP_OAUTH_PROVIDERS[own.data].localhostOnly && origin.hostname === '127.0.0.1')
+    origin.hostname = 'localhost';
+  return `${origin.origin}${oauthCallbackPath(provider)}`;
+}
 const oneLine = (error: string) => redact(error).replace(/\s+/g, ' ').slice(0, 500);
 /** GitLab's instance or Salesforce's login host as the runner names it; the others have none. */
 function instance(provider: SignInProvider, baseUrl: string | null) {

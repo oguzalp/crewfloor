@@ -77,7 +77,8 @@ export function SalesforceSteps() {
         </p>
         <CallbackAddress {...callback} />
         <p className="subtle">
-          An External Client App you made earlier with the <b>mcp_api</b> scope also works.
+          An External Client App you made earlier with the <b>mcp_api</b> scope also works if it
+          issues JWT-based access tokens.
         </p>
       </Step>
       <Step title="Paste its consumer key and secret">

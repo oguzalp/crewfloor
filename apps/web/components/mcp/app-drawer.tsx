@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { MCP_APPS, mcpAppProvider } from '@crewfloor/shared';
+import { MCP_APPS, mcpAppProvider, mcpAppScopes } from '@crewfloor/shared';
 import { Button } from '../ui/button';
 import { Drawer } from '../ui/drawer';
 import { Field } from '../shell/common';
@@ -107,6 +107,13 @@ export function AppDrawer({ server, onClose }: { server: McpServerRow; onClose: 
           <>
             {!server.appOptions.server && (
               <AllowChanges app={app} checked={allowChanges} onChange={setAllowChanges} />
+            )}
+            {app === 'slack' && allowChanges && !server.allowChanges && (
+              <p className="subtle">
+                First add{' '}
+                {mcpAppScopes(app, true).slice(mcpAppScopes(app, false).length).join(', ')} in your
+                Slack app, under OAuth &amp; Permissions → User Token Scopes.
+              </p>
             )}
             {app === 'salesforce' && (
               <p className="subtle">For another org or server, add Salesforce again.</p>

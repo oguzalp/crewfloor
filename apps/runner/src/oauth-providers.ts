@@ -265,6 +265,56 @@ const salesforce: OauthAdapter = {
   },
 };
 
+/** Slack answers 200 to a refused call too and names the reason in `error`. */
+function slackReply(json: unknown, what: string) {
+  const reply = z
+    .object({
+      ok: z.boolean(),
+      error: z
+        .string()
+        .regex(/^[a-z_]{1,60}$/)
+        .optional()
+        .catch(undefined),
+    })
+    .safeParse(json);
+  if (!reply.success || !reply.data.ok)
+    throw new Error(`Slack ${what} failed: ${reply.data?.error ?? 'unexpected answer'}`);
+  return json;
+}
+// #174: Slack's MCP server acts as the person who signs in, through your own Slack app.
+const slack: OauthAdapter = {
+  // Slack takes PKCE only from apps that opted in, for good; the client secret protects the code.
+  pkce: false,
+  authorizeParams: {},
+  async token(params, request, client) {
+    const url = 'https://slack.com/api/oauth.v2.user.access';
+    const json = slackReply(
+      await post('slack', url, params, 'sign-in', request, { client }),
+      'sign-in',
+    );
+    const team = z.object({ team: z.object({ name: z.string() }) }).safeParse(json).data?.team;
+    const reply = tokenReply('slack', json, team?.name);
+    return { ...reply, scopes: reply.scopes?.replaceAll(',', ' ') ?? null };
+  },
+  secret: (accessToken) => accessToken,
+  account: async ({ account }) => account,
+  async revoke({ accessToken }, request) {
+    const init = {
+      method: 'POST',
+      redirect: 'manual' as const,
+      headers: { Authorization: `Bearer ${accessToken}` },
+    };
+    const response = await send(
+      'Slack',
+      request,
+      'https://slack.com/api/auth.revoke',
+      init,
+      'revoke',
+    );
+    slackReply(safeJson(await response.text()), 'revoke');
+  },
+};
+
 export const providers: Record<SignInProvider, OauthAdapter> = {
   linear,
   asana,
@@ -274,4 +324,5 @@ export const providers: Record<SignInProvider, OauthAdapter> = {
   bitbucket,
   google,
   salesforce,
+  slack,
 };
