@@ -8,7 +8,7 @@ Agents can use some of your apps while they work, for example to find an answer 
 These apps don't put tasks on your board. For that, [connect a tracker](../trackers/).
 
 :::note
-**Add app** is newer than version 1.2.0. If the screen is called **MCP** and has no such button, run `crewfloor update` when a newer version is out.
+**Add app** needs version 1.3.0 or newer. If the screen is called **MCP** and has no such button, run `crewfloor update`.
 :::
 
 ## Add Gmail, Google Drive or Google Calendar
