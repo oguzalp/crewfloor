@@ -128,6 +128,8 @@ test('Slack: the manifest follows Allow changes (#174)', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Add Slack' }).click();
   const manifest = dialog.locator('pre');
   await expect(manifest).toContainText('"is_mcp_enabled":true');
+  // Slack refuses a manifest whose bot user has no bot scope.
+  await expect(manifest).toContainText('"bot":["users:read"]');
   await expect(manifest).toContainText(/http:\/\/localhost:\d+\/api\/v1\/oauth\/callback\/slack/);
   await expect(manifest).not.toContainText('chat:write');
   await dialog.getByRole('checkbox', { name: 'Allow changes' }).check();

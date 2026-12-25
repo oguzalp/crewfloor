@@ -53,7 +53,7 @@ An org that only allows sign-ins through its My Domain address can't be connecte
 Agents work as you: they see the channels and messages you see. If they may send messages, those appear under your name. You create a small Slack app of your own, and your workspace may ask an admin to approve it.
 
 1. Open **Apps (MCP)**, select **Add app** and add Slack. Leave **Allow changes** off if agents should only read.
-2. **Create the Slack app.** Open the link, choose **From a manifest** and pick your workspace. Replace the JSON with the text the window shows; **Copy** takes all of it.
+2. **Create the Slack app.** Open the link, choose **From a manifest** and pick your workspace. Replace the JSON with the text the window shows; **Copy** takes all of it. In version 1.3.0, Slack refuses that text because the bot user has no permission: add `"bot":["users:read"],` right after `"scopes":{`.
 3. **Paste its ID and secret.** In the Slack app's settings, open **Basic Information → App Credentials** and copy both into Crewfloor.
 4. Select **Connect with Slack** and approve.
 
