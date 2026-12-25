@@ -37,10 +37,13 @@ Salesforce charges a production org for these calls by usage. It doesn't charge 
 :::
 
 1. Open **Apps (MCP)**, select **Add app** and add Salesforce. Under **Org**, choose **Production or Developer Edition** or **Sandbox or scratch org**.
-2. **Turn on the server.** In Salesforce Setup, open **API Catalog → MCP Servers** and activate **sobject-reads**. If agents should also change records, activate **sobject-all** too.
-3. **Register Crewfloor.** Open the **Headless Toolkit App** and register an agent with the authentication **With Salesforce (OAuth)**. Enter the callback address the window shows as its **Redirect URL**.
-4. **Copy the key.** Under **Agent Identity**, open the agent, then **Authentication → Consumer Key & Secret**. Paste the key into Crewfloor, and the secret if your org requires one.
-5. Leave **Allow changes** off if agents should only read. Select **Connect with Salesforce** and approve.
+2. **Turn on the server.** In Salesforce Setup, search for **MCP Servers** and activate **SObject Reads**. If agents should also change records, activate **SObject All** too.
+3. **Get access to the Headless Toolkit.** In Setup, open **Permission Sets → Manage Headless Toolkit** and assign it to yourself.
+4. **Register Crewfloor.** Open **Headless Toolkit** from the App Launcher and select **Start Registration**. Name the agent, and choose **On a user's local machine** if Crewfloor runs on your own computer. Keep **With Salesforce (OAuth)** and enter the callback address the window shows as the **Redirect URL**. The permission set and the scope are optional: they limit who may use the agent and which objects it reaches.
+5. **Copy the key.** Under **Agent Identity**, open the agent, then **Authentication → Consumer Key & Secret → View in Setup**. Paste the key into Crewfloor, and the secret if your org requires one.
+6. Leave **Allow changes** off if agents should only read. Select **Connect with Salesforce** and approve.
+
+You can't create an External Client App for this by hand any more: Salesforce makes one when you register the agent.
 
 A new agent can take 30 minutes to work, so if the sign-in fails, wait and try again. For a second org, add Salesforce again.
 
