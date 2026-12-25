@@ -10,6 +10,7 @@ Events and commands use durable IDs. Runtime status, observation freshness and t
 
 - Automated: `tests/github-feedback.test.ts` (checks with logs, comments by write access and named bots, resolved, draft and handed-on comments, conflicts, unreadable comments; hand-written GitHub replies), `tests/merge-feedback.test.ts` (route, limits, quoting, size), `tests/merge-way-back-integration.test.ts` (a full round and merge, loop limit, no route, GitLab, Send back), `tests/browser/merge-way-back.spec.ts` (editor, card, review bots).
 - Not yet done: a live round on a GitHub repository.
+
 ## Apps over MCP: Slack, and the callback on localhost (#174, part C) — 2026-12-24
 
 - Fixed: Salesforce refuses `http://127.0.0.1` callbacks (public reports, among them claude-code#86233), so the address shown since part B could not be registered. Salesforce and Slack now get `http://localhost`.

@@ -125,7 +125,7 @@ export function DoctorPanel() {
       )}
       {fixed && (
         <div
-          className="fixed bottom-4 right-4 flex items-center gap-3 rounded-card bg-panel-2 px-4 py-2 text-sm shadow-lg"
+          className="fixed bottom-4 right-4 z-70 flex items-center gap-3 rounded-card bg-panel-2 px-4 py-2 text-sm shadow-lg"
           role="status"
         >
           <Check size={16} /> {fixed.title}

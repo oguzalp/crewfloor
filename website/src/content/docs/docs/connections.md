@@ -42,7 +42,7 @@ The steps are the same everywhere:
 5. **Connect.** Select **Connect with …** again and approve.
 
 :::tip[You only see "Create GitHub App"?]
-In versions up to 1.2.0, the other buttons stay hidden until step 4 is done. Follow the steps here and they appear, or run `crewfloor update` when a newer version is out.
+In versions up to 1.2.0, the other buttons stay hidden until step 4 is done. Follow the steps here and they appear, or run `crewfloor update` to get a newer version.
 :::
 
 The callback address is always this, with the last word from the table:

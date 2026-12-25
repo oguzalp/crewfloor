@@ -37,7 +37,7 @@ test('create from a template, edit, refuse a duplicate name, and retire', async 
   await drawer.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(drawer).toBeHidden();
   await edit(page, name);
-  await expect(drawer.getByLabel(/^Model/)).toHaveAttribute('data-value', 'opus');
+  await expect(drawer.getByLabel(/^Model/)).toHaveText('opus');
   await expect(
     drawer.getByRole('group', { name: 'Push branch' }).getByRole('radio', { name: 'Ask' }),
   ).toBeChecked();
