@@ -101,6 +101,11 @@ describe.skipIf(!enabled)('Team files on PostgreSQL (#190)', () => {
   });
   afterAll(async () => {
     if (sql) await sql`UPDATE workflows SET enabled=false WHERE project_id=${projectId}`;
+    // Parallel steps block the 0077 down file in later migration round trips, and imported
+    // copies have a prefix or a number around the name.
+    if (sql)
+      await sql`DELETE FROM workflow_steps WHERE target_kind='parallel'
+        AND workflow_id IN (SELECT id FROM workflows WHERE name LIKE ${`%Ship ${tag}%`})`;
     await (await import('../apps/api/src/db')).closeDatabase();
   });
 
