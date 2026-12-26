@@ -144,7 +144,7 @@ Down migrations are refused in production. To roll back, restore the backup take
 
 ## Releasing images
 
-**Actions → Images → Run workflow** with a version such as `0.4.0`, after its release tag `v0.4.0` exists. On a new package's first push, set each of the three packages to **Public** (package page → **Package settings**), or nobody else can pull them. The workflow ([`images.yml`](../.github/workflows/images.yml)):
+Publishing a GitHub release with a tag such as `v0.4.0` starts it. If a run fails, or a tag has no images yet, use **Actions → Images → Run workflow** with the version, such as `0.4.0`. Until it is done, `crewfloor update` builds the images on the user's machine. On a new package's first push, set each of the three packages to **Public** (package page → **Package settings**), or nobody else can pull them. The workflow ([`images.yml`](../.github/workflows/images.yml)):
 
 1. checks out the tag and builds the `api`, `worker` and `web` images, for amd64 and arm64, each on its own machine (steps 1 to 4 run on both);
 2. scans them with Trivy and stops on any **CRITICAL** finding. The images ship dev dependencies (they run through `tsx`), so a CRITICAL there can block a release until the dependency is bumped;
