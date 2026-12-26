@@ -1,9 +1,11 @@
 name: Images
 
-# Manual release (#69): from the release's tag, build the web, api and worker images for amd64 and
+# Runs when a release is published (#69), or by hand for a tag: from the release's tag, build the web, api and worker images for amd64 and
 # arm64 (#165), refuse a CRITICAL finding, smoke-test the hosted compose twice on one database, then
 # push to GHCR. The version's own tag appears only after both architectures passed.
 on:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       version:
@@ -29,7 +31,24 @@ env:
   TRIVY_VERSION: 0.77.0
 
 jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - id: check
+        env:
+          # A tag such as v1.2.0, or the version typed by hand.
+          NAME: ${{ github.event.release.tag_name || inputs.version }}
+        run: |
+          version="${NAME#v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "Use a semver tag"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   release:
+    needs: version
     name: Build, scan, smoke, push (${{ matrix.arch }})
     strategy:
       matrix:
@@ -45,19 +64,16 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env:
-      VERSION: ${{ inputs.version }}
+      VERSION: ${{ needs.version.outputs.version }}
       # What this job builds and pushes; `publish` joins both under the plain version.
-      CREWFLOOR_VERSION: ${{ inputs.version }}-${{ matrix.arch }}
+      CREWFLOOR_VERSION: ${{ needs.version.outputs.version }}-${{ matrix.arch }}
     defaults:
       run:
         working-directory: deploy
     steps:
-      - name: Check the version
-        working-directory: .
-        run: '[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "Use a semver tag"; exit 1; }'
       - uses: actions/checkout@v4
         with:
-          ref: refs/tags/v${{ inputs.version }}
+          ref: refs/tags/v${{ needs.version.outputs.version }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -94,11 +110,11 @@ jobs:
 
   publish:
     name: Publish the version
-    needs: release
+    needs: [version, release]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      VERSION: ${{ inputs.version }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - name: Join both architectures under one tag
         run: |
