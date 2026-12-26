@@ -1,5 +1,6 @@
 import { sql as dsql } from 'drizzle-orm';
 import {
+  BUCKET_COUNT,
   BUDGET_TIME_ZONE,
   METRIC_RUN_IDS,
   round6,
@@ -10,6 +11,8 @@ import {
   type Metric,
 } from '@crewfloor/shared';
 import { db } from './db.js';
+import { periodWindow } from './period-window.js';
+import { runRows, teamMetrics, type RunRow } from './team-metrics.js';
 
 // shortcut: every number links to at most METRIC_RUN_IDS runs (newest first); page them if the UI needs all.
 const limit = dsql.raw(String(METRIC_RUN_IDS));
@@ -24,24 +27,6 @@ const metric = (value: number | null, runIds: unknown = []): Metric => ({
   value,
   runIds: (runIds as string[] | null) ?? [],
 });
-
-/** Terminal runs per agent, status and day; a run counts on the day it was created. */
-function runRows(from: string, to: string) {
-  return db.execute<{
-    agentId: string;
-    status: string;
-    day: string;
-    n: number;
-    ids: string[];
-  }>(dsql`
-    SELECT r.agent_id::text AS "agentId", r.status,
-      to_char(r.created_at AT TIME ZONE ${BUDGET_TIME_ZONE}::text, 'YYYY-MM-DD') AS day,
-      count(*)::int AS n, ${ids('r.id::text ORDER BY r.created_at DESC')} AS ids
-    FROM runs r
-    WHERE r.agent_id IS NOT NULL AND r.status IN ('completed', 'failed', 'interrupted')
-      AND r.created_at >= ${from}::timestamptz AND r.created_at < ${to}::timestamptz
-    GROUP BY 1, 2, 3 ORDER BY 3`);
-}
 
 /**
  * Verdicts per judged agent. The judged run is the nearest earlier run of another step in the same
@@ -121,13 +106,11 @@ function doneRows(from: string, to: string) {
 
 type RunTotals = Record<'completed' | 'failed' | 'interrupted', Metric>;
 
-function runTotals(
-  rows: { agentId: string; status: string; day: string; n: number; ids: string[] }[],
-) {
+function runTotals(rows: RunRow[]) {
   const totals = new Map<string, RunTotals>();
   const days = new Map<string, Map<string, AgentMetricsDay>>();
   for (const r of rows) {
-    const status = r.status as keyof RunTotals;
+    const { status } = r;
     const t = totals.get(r.agentId) ?? {
       completed: metric(0),
       failed: metric(0),
@@ -145,8 +128,11 @@ function runTotals(
   return { totals, days };
 }
 
-export async function agentMetrics(q: AgentMetricsQuery): Promise<AgentMetricsReport> {
-  const from = q.from.toISOString();
+export async function agentMetrics(
+  q: Partial<AgentMetricsQuery> & Pick<AgentMetricsQuery, 'from' | 'to'>,
+): Promise<AgentMetricsReport> {
+  const window = q.bucket && (await periodWindow(q.bucket, BUCKET_COUNT[q.bucket], q.to));
+  const from = window ? window.from : q.from.toISOString();
   const to = q.to.toISOString();
   const [agents, runs, verdicts, merges, done] = await Promise.all([
     db.execute<{ id: string; name: string; archived: boolean }>(
@@ -200,5 +186,6 @@ export async function agentMetrics(q: AgentMetricsQuery): Promise<AgentMetricsRe
     timeZone: BUDGET_TIME_ZONE,
     // Archived agents are listed only while they still have numbers in the period.
     agents: list.filter((x, i) => !agents[i].archived || hasData(x)),
+    ...(window && { team: await teamMetrics(q.bucket!, window, [...runs]) }),
   };
 }

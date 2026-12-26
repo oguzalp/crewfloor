@@ -1,11 +1,21 @@
 import { z } from 'zod';
 import { DAY, instant } from './usage';
+import { usageBucketSchema, type UsageBucket } from './usage-series';
 
-/** `GET /api/v1/metrics/agents`: [from, to), default the last 30 days, at most 366 days. */
+/**
+ * `GET /api/v1/metrics/agents`: [from, to), default the last 30 days, at most 366 days. With
+ * `bucket` the period is the last 30 days, 12 weeks or 12 months instead, and `team` is filled.
+ */
 export const agentMetricsQuerySchema = z
-  .object({ from: instant.optional(), to: instant.optional() })
+  .object({
+    from: instant.optional(),
+    to: instant.optional(),
+    bucket: usageBucketSchema.optional(),
+  })
   .strict()
-  .transform(({ from, to = new Date() }) => ({
+  .refine((q) => !q.bucket || (!q.from && !q.to), 'Use bucket or from and to, not both')
+  .transform(({ from, to = new Date(), bucket }) => ({
+    bucket,
     to,
     from: from ?? new Date(to.getTime() - 30 * DAY),
   }))
@@ -49,9 +59,26 @@ export interface AgentMetrics {
   daily: AgentMetricsDay[];
 }
 
+/** The whole team in the last buckets; a task several agents worked on counts once. */
+export interface TeamMetrics {
+  bucket: UsageBucket;
+  /** First day of each bucket, oldest first; `series` has one entry per bucket. */
+  buckets: string[];
+  series: Omit<AgentMetricsDay, 'day'>[];
+  successRate: number | null;
+  /** The same number of buckets before, up to the same point. */
+  previousSuccessRate: number | null;
+  mergedTasks: number;
+  /** null while any merge is not checked for a revert yet. */
+  revertedMerges: number | null;
+  medianTimeToDoneSeconds: number | null;
+}
+
 export interface AgentMetricsReport {
   from: string;
   to: string;
   timeZone: string;
   agents: AgentMetrics[];
+  /** Only for a query with `bucket`. */
+  team?: TeamMetrics;
 }

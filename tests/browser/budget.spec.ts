@@ -27,7 +27,7 @@ const freshProject = async (page: Page, name: string) => {
 test('add, edit, refuse a duplicate and delete a project budget; save the per-run cap', async ({
   page,
 }) => {
-  await open(page, '/budget', 'Budget');
+  await open(page, '/budget?tab=budgets', 'Budget');
   const project = await freshProject(page, `Budget e2e ${Date.now().toString(36)}`);
   await page.reload();
 
@@ -43,8 +43,8 @@ test('add, edit, refuse a duplicate and delete a project budget; save the per-ru
   await add();
   await expect(dialog).toBeHidden();
   const row = page.getByTestId('budget-row').filter({ hasText: project.name });
-  await expect(row).toContainText('$0.00 spent · $0.00 held / $12.50');
-  await expect(row).toContainText('project');
+  await expect(row).toContainText('$0.00 / $12.50');
+  await expect(row).toContainText('project · month · resets');
   await expect(row.getByRole('meter')).toHaveAttribute('data-state', 'ok');
 
   await add();
@@ -121,7 +121,7 @@ test('a run blocked by a $0 budget shows the budget card, and Allow this run cle
   await expect(card).toContainText('for this run > $0.00 (month project budget)');
   await expect(card.getByRole('link', { name: 'Raise the limit' })).toHaveAttribute(
     'href',
-    '/budget',
+    '/budget?tab=budgets',
   );
   await expect(card.getByRole('button', { name: 'Wait' })).toBeVisible();
   await card.getByRole('button', { name: 'Allow this run' }).click();
@@ -133,29 +133,91 @@ test('a run blocked by a $0 budget shows the budget card, and Allow this run cle
   await page.request.post(`/api/v1/runs/${run.id}/cancel`, { data: {} });
 });
 
-test('By runtime lists this month per runtime with display names, raw id as fallback', async ({
+/** Three groups over three buckets; the API itself has its own integration test. */
+const seriesReport = (by: string, bucket: string) => {
+  const zero = { runs: 0, costUsd: 0, estimatedCostUsd: 0, inputTokens: 0, outputTokens: 0 };
+  const totals = { ...zero, cacheWriteTokens: 0, cacheReadTokens: 0, tokens: 0, unpricedRows: 0 };
+  const group = (key: string, label: string, cost: number[], tokens: number[]) => ({
+    ...totals,
+    key,
+    label,
+    runs: 2,
+    costUsd: cost.reduce((a, b) => a + b, 0),
+    tokens: tokens.reduce((a, b) => a + b, 0),
+    costSeries: cost,
+    tokenSeries: tokens,
+  });
+  const names = {
+    agent: ['Ada fixture', 'Quinn fixture'],
+    model: ['big-model', 'small-model'],
+    runtime: ['claude', 'cursor'],
+  }[by]!;
+  return {
+    by,
+    bucket,
+    from: '2026-12-23T23:00:00Z',
+    to: '2026-12-26T12:00:00Z',
+    timeZone: 'Europe/Berlin',
+    buckets: ['2026-12-24', '2026-12-25', '2026-12-26'],
+    groups: [
+      group(names[0], names[0], [1, 0, 2], [1e6, 0, 2e6]),
+      group(names[1], names[1], [0.5, 0, 0], [4e6, 0, 0]),
+    ],
+    total: {
+      ...totals,
+      runs: 4,
+      costUsd: 3.5,
+      estimatedCostUsd: 2,
+      tokens: 7e6,
+      cacheReadTokens: 6e6,
+      inputTokens: 1e6,
+      costSeries: [1.5, 0, 2],
+      tokenSeries: [5e6, 0, 2e6],
+      runSeries: [3, 0, 1],
+    },
+    previous: { ...totals, runs: 2, costUsd: 7, tokens: 3.5e6 },
+    unknownRuns: 1,
+  };
+};
+
+test('Usage charts cost and tokens per agent, model and runtime for each period', async ({
   page,
 }) => {
-  const queries: string[] = [];
-  // Mocked: real usage needs a runner to report it; the API grouping has its own integration test.
-  await page.route('**/api/v1/usage?groupBy=runtime*', async (route) => {
-    queries.push(route.request().url());
-    const group = (key: string, costUsd: number) => ({ key, label: key, runs: 1, costUsd });
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        groupBy: 'runtime',
-        groups: [group('claude', 1.5), group('codex', 0.25), group('cursor', 0.1)],
-        unknownRuns: 0,
-      }),
-    });
+  const queries: URLSearchParams[] = [];
+  await page.route('**/api/v1/usage/series*', async (route) => {
+    const q = new URL(route.request().url()).searchParams;
+    queries.push(q);
+    await route.fulfill({ status: 200, json: seriesReport(q.get('by')!, q.get('bucket')!) });
   });
   await open(page, '/budget', 'Budget');
-  const tile = page.getByTestId('runtime-tile');
-  await expect(tile).toContainText('Claude Agent SDK$1.50');
-  await expect(tile).toContainText('Codex CLI$0.25');
-  await expect(tile).toContainText('cursor$0.10');
-  expect(queries[0]).toContain('tz=Europe%2FBerlin');
-  expect(new URL(queries[0]).searchParams.get('from')).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  await expect(page.getByRole('region', { name: 'Spend, last 30 days' })).toContainText(
+    '$3.50↓ 50 % vs previous 30 days',
+  );
+  await expect(page.getByRole('region', { name: 'Tokens' })).toContainText('7M');
+  const table = page.getByRole('table', { name: 'Usage by agent' });
+  await expect(table.locator('tbody tr').first()).toContainText('Ada fixture$3.0086 %3M2$1.50');
+  await expect(page.getByText('1 run with unknown usage is not in these numbers.')).toBeVisible();
+
+  // The chart reads out column by column from the keyboard.
+  const chart = page.getByRole('application');
+  await expect(chart).toHaveAccessibleName(/Cost by agent, last 30 days: \$3\.50 in total/);
+  await chart.focus();
+  await expect(page.getByText('24 Dec 2026')).toBeVisible();
+  await expect(page.locator('.recharts-tooltip-wrapper')).toContainText('Quinn fixture$0.50');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.recharts-tooltip-wrapper')).toContainText('Total$2.00');
+
+  await page.getByRole('button', { name: 'Tokens', exact: true }).click();
+  await page.getByRole('button', { name: 'Runtime', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Tokens by runtime' })).toBeVisible();
+  // A runtime's display name, and the raw id where no agent runtime has it.
+  await expect(page.getByRole('listitem').filter({ hasText: 'Claude Agent SDK' })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: /^cursor$/ })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Weekly' }).click();
+  await expect(page.getByRole('region', { name: 'Spend, last 12 weeks' })).toBeVisible();
+  await page.getByRole('button', { name: 'Monthly' }).click();
+  await expect(page.getByRole('region', { name: 'Spend, last 12 months' })).toBeVisible();
+  expect(queries.at(-1)!.get('bucket')).toBe('month');
 });

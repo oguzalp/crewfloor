@@ -71,6 +71,7 @@ import { auditRoutes, auditWrites } from './roles.js';
 import { notificationRoutes } from './notification-routes.js';
 import { memberRoutes, publicInviteRoutes } from './member-routes.js';
 import { expireConfirmations } from './routines.js';
+import { usageSeries } from './usage-series.js';
 import { addPrice, listPrices, runUsageSummary, seedPriceBook, usageReport } from './usage.js';
 import {
   projectSchema,
@@ -79,6 +80,7 @@ import {
   nextCron,
   redact,
   usageQuerySchema,
+  usageSeriesQuerySchema,
   agentMetricsQuerySchema,
   permissionDefaultsSchema,
   commandRulesSchema,
@@ -295,6 +297,9 @@ app.get('/api/v1/runs/:id', async (req, res) => {
 });
 app.get('/api/v1/metrics/agents', async (req, res) => {
   res.json(await agentMetrics(agentMetricsQuerySchema.parse(req.query)));
+});
+app.get('/api/v1/usage/series', async (req, res) => {
+  res.json(await usageSeries(usageSeriesQuerySchema.parse(req.query)));
 });
 app.get('/api/v1/usage', async (req, res) => {
   res.json(await usageReport(usageQuerySchema.parse(req.query)));

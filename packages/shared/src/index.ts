@@ -32,6 +32,7 @@ export * from './mcp-apps';
 export * from './plugins';
 export * from './permissions';
 export * from './usage';
+export * from './usage-series';
 export * from './metrics';
 export * from './maintenance';
 export * from './task-sources';

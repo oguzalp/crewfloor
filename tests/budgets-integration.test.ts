@@ -318,6 +318,33 @@ describe.skipIf(!enabled)('Budgets on PostgreSQL', () => {
     expect(listed).toMatchObject({ spentUsd: 1.7, heldUsd: 0, unknownRuns: 0, state: 'ok' });
   });
 
+  it('reports what runs cost before the budget was added, without counting it (#201)', async () => {
+    const a = await agent();
+    const usage = (id: string, cost: number | null, charged: number | null) =>
+      sql`INSERT INTO run_usage(run_id,source,model,input_tokens,output_tokens,reported,cost_usd,provider_cost_usd,billing,event_id,event_sequence)
+        VALUES(${id},'s','m',1,1,'{}',${cost},${charged},'api',${randomUUID()},1)`;
+    const at = (id: string, when: string) => sql`UPDATE runs SET created_at=${when} WHERE id=${id}`;
+    const before = await run(a, { status: 'completed' });
+    const charged = await run(a, { status: 'completed' });
+    const lastMonth = await run(a, { status: 'completed' });
+    const after = await run(a, { status: 'completed' });
+    const other = await run(await agent(), { status: 'completed' });
+    await usage(before, 1.25, 9);
+    await usage(charged, null, 0.5);
+    for (const id of [lastMonth, after, other]) await usage(id, 4, null);
+    for (const id of [before, charged, other]) await at(id, '2032-03-02T10:00:00Z');
+    await at(lastMonth, '2032-02-20T10:00:00Z');
+    await at(after, '2032-03-06T10:00:00Z');
+    const b = await budget(a, 10);
+    const listed = async () => (await budgets.listBudgets(NOW)).find((x: any) => x.id === b);
+    await sql`UPDATE budgets SET created_at='2032-03-05T10:00:00Z' WHERE id=${b}`;
+    expect(await listed()).toMatchObject({ spentUsd: 0, uncountedUsd: 1.75, state: 'ok' });
+    // A budget from an earlier period counted every run of this one.
+    await sql`UPDATE budgets SET created_at='2032-01-05T10:00:00Z' WHERE id=${b}`;
+    expect((await listed()).uncountedUsd).toBe(0);
+    await sql`DELETE FROM run_usage WHERE run_id IN ${sql([before, charged, lastMonth, after, other])}`;
+  });
+
   it('keeps the cap of a finished run without usage as unknown, never 0', async () => {
     const a = await agent(1.5);
     const b = await budget(a, 100);

@@ -12,7 +12,7 @@ const open = async (page: Page, path: string, heading: string) => {
 
 const runId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const none = { value: null, runIds: [] };
-const fixture = (agentId: string, name: string) => {
+const fixture = (agentId: string, name: string, bucket: string | null) => {
   const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Berlin' });
   const busy = {
     agentId,
@@ -37,14 +37,30 @@ const fixture = (agentId: string, name: string) => {
   };
   const to = new Date();
   const from = new Date(to.getTime() - 30 * 86400000);
-  return { from, to, timeZone: 'Europe/Berlin', agents: [busy, idle] };
+  const team = {
+    buckets: [day],
+    series: [{ completed: 3, failed: 0, interrupted: 1 }],
+    successRate: 0.75,
+    previousSuccessRate: 0.5,
+    mergedTasks: 2,
+    revertedMerges: null,
+    medianTimeToDoneSeconds: 5400,
+  };
+  return {
+    from,
+    to,
+    timeZone: 'Europe/Berlin',
+    agents: [busy, idle],
+    ...(bucket && { team: { bucket, ...team } }),
+  };
 };
 
 // Mocked: real metrics need finished, merged runs; the API has its own integration test.
 const mockMetrics = async (page: Page, agentId: string, name: string, queries: string[] = []) =>
   page.route('**/api/v1/metrics/agents*', async (route) => {
     queries.push(route.request().url());
-    await route.fulfill({ status: 200, json: fixture(agentId, name) });
+    const bucket = new URL(route.request().url()).searchParams.get('bucket');
+    await route.fulfill({ status: 200, json: fixture(agentId, name, bucket) });
   });
 
 const firstAgent = async (page: Page) => {
@@ -78,37 +94,50 @@ test('the agent panel shows the sparkline and four numbers that link to their ru
   await expect(quality).toContainText('Newest 50 runs shown');
 });
 
-test('the Metrics tab sorts by every column, keeps no data last and links runs', async ({
+test('the Quality tab charts results, sorts agents, keeps no data last and links runs', async ({
   page,
 }) => {
   await open(page, '/budget', 'Budget');
   const agent = await firstAgent(page);
   const queries: string[] = [];
   await mockMetrics(page, agent.id, agent.name, queries);
-  await page.getByRole('tab', { name: 'Metrics' }).click();
+  await page.getByRole('tab', { name: 'Quality' }).click();
+  await expect(page.getByRole('region', { name: 'Success rate, last 30 days' })).toContainText(
+    '75 %↑ 25 points vs previous 30 days',
+  );
+  await expect(page.getByRole('region', { name: 'Merged tasks' })).toContainText(
+    '2not yet checked for reverts',
+  );
+  await expect(page.getByRole('application')).toHaveAccessibleName(
+    'Runs by result, last 30 days: 3 completed, 0 failed, 1 interrupted',
+  );
+
   const table = page.getByRole('table', { name: 'Agent quality' });
-  const firstCell = table.locator('tbody tr').first().locator('td').first();
-  await expect(firstCell).toHaveText('Aaa idle fixture');
-  await expect(table.locator('tbody tr').nth(0)).toContainText('no data');
-  await expect(table.locator('tbody tr').nth(0)).not.toContainText('$0');
-
-  await expect(table.getByRole('columnheader', { name: /Reverted merges/ })).toBeVisible();
+  const rows = table.locator('tbody > tr');
+  await expect(table.getByRole('columnheader', { name: /Success rate/ })).toHaveAttribute(
+    'aria-sort',
+    'ascending',
+  );
+  await expect(rows.first()).toContainText(agent.name);
   const header = table.getByRole('columnheader', { name: /Merged tasks/ });
-  await header.getByRole('button').click();
-  await expect(header).toHaveAttribute('aria-sort', 'descending');
-  await expect(firstCell).toHaveText(agent.name);
-  await header.getByRole('button').click();
-  await expect(header).toHaveAttribute('aria-sort', 'ascending');
-  await expect(firstCell).toHaveText(agent.name);
+  for (const direction of ['descending', 'ascending']) {
+    await header.getByRole('button').click();
+    await expect(header).toHaveAttribute('aria-sort', direction);
+    await expect(rows.last()).toContainText('Aaa idle fixture');
+    await expect(rows.last()).toContainText('no data');
+    await expect(rows.last()).not.toContainText('$0');
+  }
 
+  // The less used numbers open per agent and still link their runs.
+  await rows.first().getByText(agent.name, { exact: true }).click();
+  await expect(rows.first()).toContainText('Reverted merges');
   await table.getByLabel(`${agent.name} Interrupted: 1. Show runs`).click();
   await expect(table.getByRole('link', { name: `Run ${runId(4).slice(0, 8)}` })).toHaveAttribute(
     'href',
     `/runs/${runId(4)}`,
   );
 
-  await page.getByRole('button', { name: '7 days' }).click();
-  await expect.poll(() => queries.length).toBeGreaterThan(1);
-  const from = new Date(new URL(queries.at(-1)!).searchParams.get('from')!);
-  expect(Date.now() - from.getTime()).toBeLessThan(8 * 86400000);
+  await page.getByRole('button', { name: 'Weekly' }).click();
+  await expect(page.getByRole('region', { name: 'Success rate, last 12 weeks' })).toBeVisible();
+  expect(new URL(queries.at(-1)!).searchParams.get('bucket')).toBe('week');
 });

@@ -62,5 +62,7 @@ export interface BudgetSummary extends BudgetInput {
   /** Held caps of active runs plus caps kept for finished runs with unknown usage. */
   heldUsd: number;
   unknownRuns: number;
+  /** Recorded cost in this period of runs that started before the budget was added; not counted. */
+  uncountedUsd: number;
   state: 'ok' | 'warn' | 'blocked';
 }

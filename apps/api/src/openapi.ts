@@ -76,6 +76,7 @@ import {
   trackerDiscoverSchema,
   trackerSearchSchema,
   usageQuerySchema,
+  usageSeriesQuerySchema,
   workflowSchema,
   modelCatalogQuerySchema,
   deliverableDecisionSchema,
@@ -130,6 +131,10 @@ const sections: Section[] = [
         }),
       },
       'GET /usage': { summary: 'Usage and cost report', query: usageQuerySchema },
+      'GET /usage/series': {
+        summary: 'Usage per day, week or month by agent, model or runtime',
+        query: usageSeriesQuerySchema,
+      },
       'GET /metrics/agents': { summary: 'Per-agent run metrics', query: agentMetricsQuerySchema },
       'POST /kill-switch': { summary: 'Pause or resume all work', body: killSwitchActionSchema },
     },

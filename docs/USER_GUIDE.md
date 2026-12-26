@@ -458,7 +458,7 @@ If someone saved the skill while you had it open, saving shows "Skill changed si
 - **MCP tool search.** Claude agents with MCP servers load tool descriptions on demand. Change it in **Settings → Policies → MCP tool search**: **Auto** (default) loads them on demand when there are many, **On** always does, **Off** loads every tool up front.
 - **Effort.** New agents think at **medium** effort. Built-in templates set it explicitly (the senior reviewer uses **high**), and the Developer, QA and Senior reviewer templates add a read-only `explorer` subagent on Haiku for broad searches.
 - **Same configuration, same hash.** Each run records a configuration hash in its session event and its input. Two runs of an unchanged agent share it; changing the instructions, a skill revision, a grant, the model or the effort changes it.
-- **Measured context cost.** In the agent editor, under **Skills and MCP**, **Context per run** shows the median number of tokens the agent's setup sent with its first reply (instructions, tools, skills, plugins) and the cache hit share, both over its last 20 runs. It reads "No runs yet" until a Claude run has reported. **Budget → By agent** shows the same next to each agent's cost. Numbers come from the provider, never an estimate; Codex and OpenRouter runs do not report a first-reply figure yet.
+- **Measured context cost.** In the agent editor, under **Skills and MCP**, **Context per run** shows the median number of tokens the agent's setup sent with its first reply (instructions, tools, skills, plugins) and the cache hit share, both over its last 20 runs. It reads "No runs yet" until a Claude run has reported. Numbers come from the provider, never an estimate; Codex and OpenRouter runs do not report a first-reply figure yet.
 
 ### Pin a skill on an agent
 
@@ -913,14 +913,27 @@ Read totals with `GET /api/v1/usage?groupBy=agent|model|runtime|day&from=YYYY-MM
 
 To check how well each agent works, read `GET /api/v1/metrics/agents?from=YYYY-MM-DD&to=YYYY-MM-DD` (default: the last 30 days). It gives runs and success rate, review pass rate, QA returns, merged tasks, cost per merged task and median time to done, each with the run ids it came from. An empty value (`null`) means there is no data yet, not zero. Review numbers start with runs reviewed after this version; older runs count as no data.
 
+## See usage
+
+**Budget → Usage** charts what your agents spent and used. **Daily** covers the last 30 days, **Weekly** the last 12 weeks (from Monday) and **Monthly** the last 12 months, all in Europe/Berlin time and up to now.
+
+- The four figures compare the period with the one before it.
+- **Cost / Tokens** and **Agent / Model / Runtime** change the chart. The six largest groups have a colour and the rest are **Other**. Point at a column, or focus the chart and use the arrow keys, to read every value.
+- **Agents** lists spend, share, tokens used, runs and cost per run, and how much of the agent's monthly budget is used.
+- **Where the tokens go** splits tokens into input, output, cache writes and cache reads. Cache reads are often most of the tokens and cost the least.
+
+A line at the bottom says what is estimated, which runs have unknown usage (they are never counted as $0) and which tokens have no price. The same numbers are at `GET /api/v1/usage/series?by=agent|model|runtime&bucket=day|week|month`.
+
+To check it, compare the total with the **Agents** table: both add up to the same cost for every period.
+
 ## Set budgets
 
-**Budget** shows three tiles and one row per budget.
+**Budget → Budgets** shows this month's spend and one line per budget.
 
-- **This month** is the recorded cost of runs created since 00:00 on the 1st (Europe/Berlin), with the estimated (local sign-in) share and the number of finished runs with unknown usage. With a workspace monthly budget it adds "of $limit".
-- **By runtime** splits this month's recorded cost by the runtime each run started on (Claude Agent SDK, Codex CLI, …). Editing an agent's runtime later does not move its past runs.
-- **Policy**: each budget warns at its threshold (default 80 %) and stops at 100 %, asking in Approvals. **Default per-run cap** is what a run reserves when its agent sets no per-run cap.
-- Each row shows the budget's target, scope, period and reset date, a bar of spent (solid) and held (faded) with a marker at the warning threshold, and "$spent spent · $held held / $limit". The bar is teal while fine, amber past the threshold and red when blocked.
+- **Spend this month** adds up the recorded cost of runs created since 00:00 on the 1st (Europe/Berlin), next to last month. A workspace monthly budget is drawn as the **Limit** line.
+- Each line shows what the budget covers, its reset date, a bar of spent (solid) and held (faded) with a mark at the warning threshold, "$spent / $limit" and the percent used, held money included. Scope and period show when they are not agent and month. The budget closest to its limit is first. The bar is teal while fine, amber past the threshold and red when blocked.
+- A budget counts only runs that started after it was added. When earlier runs in the same period cost something, the line says how much.
+- **Default per-run cap**, under the list, is what a run reserves when its agent sets no per-run cap.
 
 **Add budget** takes a scope (agent, department, project or workspace), a target for all but the workspace, a period (day, week or month; periods start at midnight Europe/Berlin, weeks on Monday), a limit in USD and a warning percentage. A target has at most one budget per period. **Edit** changes only the limit and the warning; delete and add a budget again to change its scope or period. **Delete** asks first and is refused while a running run holds part of the budget. An agent's monthly budget is the same row as the one in the agent editor.
 
@@ -933,7 +946,7 @@ When a run does not fit, it stays queued and the bell gets a red **budget** card
 Crewfloor counts how well each agent does from its finished runs. Nothing is graded by a model.
 
 - **Agent panel → Quality · last 30 days:** a small bar chart of runs per day (teal finished, red failed or interrupted) and four numbers: **success rate**, **review pass rate**, **merged tasks** and **cost per merged task**.
-- **Budget → Metrics:** every agent in one table for the last 7, 30 or 90 days. Click a column header to sort by it; click again to reverse. Agents without data always sort to the bottom.
+- **Budget → Quality:** the same for all agents together. Choose **Daily** (last 30 days), **Weekly** (12 weeks) or **Monthly** (12 months) to see completed, failed and interrupted runs over time. The table below compares agents: click a column header to sort by it and again to reverse, and click an agent for QA returns, reverted merges and interrupted runs. Agents without data always sort to the bottom.
 
 Click any number to list the runs it came from, and click a run to open it. Lists show the newest 50 runs at most and say so when they stop there. "no data" means there was nothing to count (for example, no review judged the agent's work), which is not the same as 0.
 

@@ -82,4 +82,4 @@ Open the agent and use **Pause** to hold it, **Stop** to also cancel what it is 
 
 ## Is it doing a good job?
 
-Select an agent to see its last 30 days: how many runs succeeded, how often its work passed review and what a finished task cost. **Budget → Metrics** compares all agents.
+Select an agent to see its last 30 days: how many runs succeeded, how often its work passed review and what a finished task cost. **Budget → Quality** compares all agents.

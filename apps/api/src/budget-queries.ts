@@ -10,7 +10,7 @@ import { db, type Tx } from './db.js';
 import type * as s from './schema.js';
 
 export type Run = typeof s.runs.$inferSelect;
-export type BudgetRow = Omit<BudgetSummary, 'state'>;
+export type BudgetRow = Omit<BudgetSummary, 'state' | 'uncountedUsd'>;
 export type Applicable = BudgetRow & { committedUsd: number };
 
 const zone = dsql`${BUDGET_TIME_ZONE}::text`;
@@ -55,8 +55,38 @@ const stateOf = (b: BudgetRow): BudgetSummary['state'] => {
   return budgetVerdict(committed, 0, b.limitUsd, b.warnPct) === 'ok' ? 'ok' : 'warn';
 };
 
+/**
+ * Recorded cost, per budget added during its current period, of runs it holds no reservation for
+ * because they started before it existed. Older budgets counted every run of the period.
+ */
+async function uncountedUsd(budgets: BudgetRow[]) {
+  if (!budgets.length) return new Map<string, number>();
+  const periods = JSON.stringify(
+    budgets.map((b) => ({ id: b.id, start: b.periodStart, end: b.periodEnd })),
+  );
+  const rows = await db.execute<{ id: string; usd: number }>(dsql`
+    SELECT b.id, sum(coalesce(u.cost_usd, u.provider_cost_usd))::float8 AS usd
+    FROM jsonb_to_recordset(${periods}::text::jsonb) AS p(id uuid, start timestamptz, "end" timestamptz)
+    JOIN budgets b ON b.id = p.id AND b.created_at > p.start
+    JOIN runs r ON r.created_at >= p.start AND r.created_at < least(p."end", b.created_at)
+    LEFT JOIN agents a ON a.id = r.agent_id
+    JOIN run_usage u ON u.run_id = r.id
+    WHERE (b.scope = 'workspace' OR (b.scope = 'agent' AND r.agent_id = b.scope_id)
+        OR (b.scope = 'department' AND a.department_id = b.scope_id)
+        OR (b.scope = 'project' AND r.project_id = b.scope_id))
+      AND NOT EXISTS (SELECT 1 FROM budget_reservations x WHERE x.budget_id = b.id AND x.run_id = r.id)
+    GROUP BY b.id`);
+  return new Map(rows.map((r) => [r.id, round6(r.usd ?? 0)]));
+}
+
 export async function listBudgets(now = new Date()): Promise<BudgetSummary[]> {
-  return (await budgetRows(db, dsql`true`, now)).map((b) => ({ ...b, state: stateOf(b) }));
+  const budgets = await budgetRows(db, dsql`true`, now);
+  const uncounted = await uncountedUsd(budgets);
+  return budgets.map((b) => ({
+    ...b,
+    state: stateOf(b),
+    uncountedUsd: uncounted.get(b.id) ?? 0,
+  }));
 }
 
 export async function budgetLabel(tx: Tx, scope: BudgetScope, scopeId: string | null) {

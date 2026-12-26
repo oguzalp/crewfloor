@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { berlinMonthStart, budgetBar } from '../apps/web/components/budget/budget-math';
+import type { BudgetSummary } from '@crewfloor/shared';
+import {
+  berlinMonthStart,
+  budgetBar,
+  byUse,
+  monthTotals,
+  usedPercent,
+} from '../apps/web/components/budget/budget-math';
 
 describe('budgetBar', () => {
   it('splits spent and held under the warning threshold', () => {
@@ -37,6 +44,40 @@ describe('budgetBar', () => {
     expect(budgetBar({ spentUsd: 1, heldUsd: 5, limitUsd: 0, warnPct: 80 })).toMatchObject({
       spentPct: 100,
       heldPct: 0,
+    });
+  });
+});
+
+describe('usedPercent and byUse', () => {
+  const budget = (spentUsd: number, heldUsd: number, limitUsd: number) =>
+    ({ spentUsd, heldUsd, limitUsd }) as BudgetSummary;
+  it('counts held money and goes past 100', () => {
+    expect(usedPercent(budget(11.81, 3, 50))).toBe(30);
+    expect(usedPercent(budget(15, 5, 10))).toBe(200);
+    expect(usedPercent(budget(0, 0, 0))).toBe(0);
+    expect(usedPercent(budget(0, 5, 0))).toBe(100);
+  });
+  it('puts the budget closest to its limit first', () => {
+    const [low, high, over] = [budget(1, 0, 10), budget(4, 4, 10), budget(12, 0, 10)];
+    expect([low, high, over].sort(byUse)).toEqual([over, high, low]);
+  });
+});
+
+describe('monthTotals', () => {
+  it('adds up this month and the month before, across a new year', () => {
+    const days = [
+      '2026-11-30',
+      '2026-12-01',
+      '2026-12-02',
+      '2026-12-31',
+      '2027-01-01',
+      '2027-01-02',
+    ];
+    expect(monthTotals(days, [9, 1, 2, 0, 0.5, 0.25])).toEqual({
+      month: '2027-01',
+      previousMonth: '2026-12',
+      current: [0.5, 0.75],
+      previous: [1, 3, 3],
     });
   });
 });
