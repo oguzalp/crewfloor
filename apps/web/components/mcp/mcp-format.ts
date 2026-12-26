@@ -1,6 +1,7 @@
 import {
   MCP_APPS,
   mcpAppProvider,
+  SALESFORCE_SERVERS,
   type McpAppId,
   type McpAppOptions,
   type McpServerInput,
@@ -66,10 +67,13 @@ export function appSummary(
   s: Pick<McpServerRow, 'app' | 'keyId' | 'accountLabel' | 'allowChanges' | 'appOptions'>,
 ) {
   const app = s.app!;
+  const { server } = s.appOptions;
   const access = !mcpAppProvider(app)
     ? 'signed in with a token'
-    : // A server chosen by name decides itself what it allows.
-      (s.appOptions.server ?? (s.keyId && (s.allowChanges ? 'can make changes' : 'read only')));
+    : server
+      ? // A chosen server decides itself what it allows.
+        (SALESFORCE_SERVERS.find((x) => x.name === server)?.label ?? server)
+      : s.keyId && (s.allowChanges ? 'can make changes' : 'read only');
   const org = s.appOptions.environment === 'sandbox' && 'sandbox';
   return [MCP_APPS[app].label, org, s.accountLabel, access].filter(Boolean).join(' · ');
 }

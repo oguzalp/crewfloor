@@ -11,7 +11,9 @@ import {
   type Launch,
   type Permissions,
   type Provider,
+  mcpAppServer,
   type McpAppId,
+  type McpAppOptions,
   type RunMcpServer,
   type RunPlugin,
 } from '@crewfloor/shared';
@@ -155,7 +157,13 @@ export async function resolveLaunch(
     await tx`SELECT slug,description,instructions,model,tools FROM agent_subagents WHERE agent_id=${agent.id} ORDER BY sort,slug`;
   // Effective grants: agent ∪ department, enabled servers only; NULL tools (all) on either side wins.
   const mcpRows = await tx<
-    (RunMcpServer & { app: McpAppId | null; sealed: string | null; keyId: string | null })[]
+    (RunMcpServer & {
+      app: McpAppId | null;
+      sealed: string | null;
+      keyId: string | null;
+      appOptions: Partial<McpAppOptions>;
+      allowChanges: boolean;
+    })[]
   >`
     WITH g AS (
       SELECT server_id,tools FROM agent_mcp_grants WHERE agent_id=${agent.id}
@@ -165,6 +173,7 @@ export async function resolveLaunch(
     SELECT m.name,m.transport,m.command,m.args,m.url,m.env_refs AS "envRefs",
       m.header_refs AS "headerRefs",m.bearer_token_ref AS "bearerTokenRef",
       m.app,encode(m.sealed_secret,'base64') AS sealed,m.key_id AS "keyId",
+      m.app_options AS "appOptions",m.allow_changes AS "allowChanges",
       CASE WHEN bool_or(g.tools IS NULL) THEN NULL
         ELSE ARRAY(SELECT DISTINCT t FROM g g2, unnest(g2.tools) t WHERE g2.server_id=m.id ORDER BY t)
       END AS tools
@@ -177,9 +186,11 @@ export async function resolveLaunch(
     m.app ? !!m.sealed : m.transport === 'http' ? !!m.url : !!m.command;
   const mcpServers: RunMcpServer[] = mcpRows
     .filter(configured)
-    .map(({ app, sealed, keyId, ...m }) =>
-      app ? { ...m, signIn: { app, sealed: sealed!, keyId } } : m,
-    );
+    .map(({ app, sealed, keyId, appOptions, allowChanges, ...m }) => {
+      if (!app) return m;
+      const server = mcpAppServer(app, { server: appOptions.server ?? null }, allowChanges);
+      return { ...m, signIn: { app, sealed: sealed!, keyId, server } };
+    });
   const [connection] = agent.connection_id
     ? await tx`SELECT name,kind,credential_ref,base_url,encode(sealed_secret,'base64') AS sealed,key_id
       FROM connections WHERE id=${agent.connection_id}`

@@ -6,6 +6,11 @@ Approved architecture: Docker web/API/worker/PostgreSQL plus a native Node host 
 
 Events and commands use durable IDs. Runtime status, observation freshness and task status are separate. Each Git run uses an isolated branch/worktree. Completed execution requests human task review.
 
+## Apps over MCP: several Salesforce servers (#174) — 2026-12-26
+
+- Automated: `tests/mcp-apps.test.ts` (server addresses and sign-in pages with a My Domain, a server read from the URL Setup shows, one token for every server of its sign-in and for no other), `tests/mcp-apps-integration.test.ts` (one entry per server, a server added later to the same org, one sign-in and one new key for all of them, only the org's own sign-in page accepted, revoke with the last entry), `tests/browser/mcp-apps.spec.ts` (server list, pasted URL, added entries).
+- Not yet done: a live sign-in for several servers, through a My Domain, and with the servers `platform/headless` and `platform/sobject-mutations`.
+
 ## Notifications outside the app (#179) — 2026-12-25
 
 - Automated: `tests/notifications.test.ts` (texts without commands or errors, formats, address rules, redirects and timeouts, the browser's own grouping), `tests/notifications-integration.test.ts` (a burst, answered before sending, each event, three tries, a cut-off message, turning on, sealed address), `tests/browser/notifications.spec.ts` (an approval through the running worker to a local webhook and to the page's notification, with the browser's `Notification` replaced by a stand-in; clicking it; a blocked browser).

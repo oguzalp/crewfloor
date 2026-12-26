@@ -206,6 +206,76 @@ describe.skipIf(!enabled)('MCP apps on PostgreSQL (#174)', () => {
     expect(await commands('oauth.revoke')).toHaveLength(1);
   });
 
+  it('connects several servers of a Salesforce org with one sign-in (#174)', async () => {
+    const client = await value();
+    const options = { domain: 'acme-dev-ed/develop' };
+    const first = await add({
+      app: 'salesforce',
+      client,
+      options,
+      servers: ['platform/sobject-reads', 'platform/headless'],
+    });
+    const more = { app: 'salesforce', sameOrgAs: first.id };
+    const { id: third } = await add({ ...more, servers: ['custom/my_orders'] });
+    const twice = { ...more, servers: ['platform/headless'] };
+    expect((await send('POST', '/mcp-servers/apps', twice)).status).toBe(400);
+    const other = await add({ app: 'salesforce', client: await value(), options });
+    const names = async () =>
+      (await send('GET', '/mcp-servers')).json.filter((x: any) => x.app).map((x: any) => x.name);
+    expect(await names()).toEqual([
+      'salesforce',
+      'salesforce-2',
+      'salesforce-headless',
+      'salesforce-my_orders',
+    ]);
+
+    // Started from any of them.
+    const { json } = await send('POST', `/mcp-servers/${third}/sign-in`, {});
+    const servers = ['platform/headless', 'platform/sobject-reads', 'custom/my_orders'];
+    const [{ mcp }] = await commands('oauth.start');
+    expect([...mcp.servers].sort()).toEqual([...servers].sort());
+    const state = crypto.randomBytes(32).toString('base64url');
+    const from = (host: string) =>
+      send('POST', `/runner/oauth/attempts/${json.id}/start`, {
+        authorizeUrl: `https://${host}/services/oauth2/authorize?state=${state}`,
+        state,
+        baseUrl: `https://${host}`,
+      });
+    // Only the page of this org, not of any other.
+    expect((await from('login.salesforce.com')).status).toBe(400);
+    expect((await from('evil.my.salesforce.com')).status).toBe(400);
+    expect((await from('acme-dev-ed.develop.my.salesforce.com')).status).toBe(200);
+    await send('GET', `/oauth/callback/salesforce?code=c1&state=${state}`);
+    const tokens = { grantId: randomUUID(), ...(await value()) };
+    await send('POST', `/runner/oauth/attempts/${json.id}/result`, {
+      ...tokens,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      scopes: 'mcp_api',
+      accountLabel: 'acme.my.salesforce.com',
+    });
+    const checks = await commands('check-mcp');
+    expect(checks.map((x: any) => x.signIn.server).sort()).toEqual([...servers].sort());
+    expect(checks.every((x: any) => x.signIn.sealed === tokens.sealed)).toBe(true);
+    expect((await listed(third)).url).toBe(
+      'https://api.salesforce.com/platform/mcp/v1/d/acme-dev-ed/develop/custom/my_orders',
+    );
+    expect((await listed(other.id)).keyId).toBeNull();
+
+    // A new key counts for the whole org; the authorization ends with its last server.
+    const next = await value();
+    await send('PUT', `/mcp-servers/${first.id}/credential`, next);
+    await send('POST', `/mcp-servers/${third}/sign-in`, {});
+    expect((await commands('oauth.start')).at(-1).mcp).toMatchObject({ client: next });
+    const rest = (await send('GET', '/mcp-servers')).json.filter(
+      (x: any) => x.app && x.id !== other.id,
+    );
+    for (const [i, row] of rest.entries()) {
+      expect(await commands('oauth.revoke')).toHaveLength(0);
+      expect((await send('DELETE', `/mcp-servers/${row.id}`)).status, String(i)).toBe(200);
+    }
+    expect(await commands('oauth.revoke')).toHaveLength(1);
+  });
+
   it('registers a callback on localhost where 127.0.0.1 is refused', async () => {
     const setup = async (provider: string) =>
       new URL((await send('GET', `/oauth/${provider}/setup`)).json.redirectUri).hostname;

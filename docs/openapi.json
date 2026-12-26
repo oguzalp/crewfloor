@@ -12135,12 +12135,24 @@
                           "sandbox"
                         ]
                       },
+                      "domain": {
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^[a-z0-9-]{1,80}(?:\\/(?:develop|sandbox|scratch))?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "server": {
                         "default": null,
                         "anyOf": [
                           {
                             "type": "string",
-                            "pattern": "^(platform|custom)\\/[A-Za-z0-9_-]{1,100}$"
+                            "pattern": "^(?:platform|custom)\\/[A-Za-z0-9_-]{1,100}$"
                           },
                           {
                             "type": "null"
@@ -12148,6 +12160,28 @@
                         ]
                       }
                     }
+                  },
+                  "servers": {
+                    "default": [],
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:platform|custom)\\/[A-Za-z0-9_-]{1,100}$"
+                    }
+                  },
+                  "sameOrgAs": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [

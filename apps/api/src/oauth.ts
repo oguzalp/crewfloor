@@ -17,8 +17,7 @@ import {
   oauthStartResultSchema,
   oauthTokensSchema,
   redact,
-  SALESFORCE_LOGIN,
-  sealedValueSchema,
+  salesforceLogin,
   signInLabel,
   signInProviderSchema,
   type OauthAttempt,
@@ -30,7 +29,8 @@ import { NotFoundError } from './agents.js';
 import { config } from './config.js';
 import { db, type Tx } from './db.js';
 import { freeName } from './github-app-setup.js';
-import { queueCheck } from './mcp-apps.js';
+import { queueCheck, sameSignIn, signInCommand } from './mcp-apps.js';
+import { getServer } from './mcp-routes.js';
 import * as s from './schema.js';
 
 /** #9: "Connect with …". The runner talks to the provider; the API moves sealed tokens around. */
@@ -46,13 +46,8 @@ function redirectUri(provider: SignInProvider) {
   return `${origin.origin}${oauthCallbackPath(provider)}`;
 }
 const oneLine = (error: string) => redact(error).replace(/\s+/g, ' ').slice(0, 500);
-/** GitLab's instance or Salesforce's login host as the runner names it; the others have none. */
+/** GitLab's instance as the runner names it; the others have none. */
 function instance(provider: SignInProvider, baseUrl: string | null) {
-  if (provider === 'salesforce') {
-    if (!baseUrl || !Object.values(SALESFORCE_LOGIN).includes(baseUrl))
-      throw new Error('Unexpected Salesforce address');
-    return baseUrl;
-  }
   if (provider !== 'gitlab') return null;
   if (!baseUrl || gitlabBase(baseUrl) !== baseUrl) throw new Error('Unexpected GitLab address');
   return baseUrl;
@@ -130,10 +125,7 @@ async function mcpExchange(
   { mcpServerId, allowChanges }: typeof s.oauthAttempts.$inferSelect,
 ): Promise<Pick<OauthStartCommand, 'mcp'>> {
   if (!mcpServerId) return {};
-  const [row] = await tx.select().from(s.mcpServers).where(eq(s.mcpServers.id, mcpServerId));
-  const client = sealedValueSchema.parse({ sealed: row?.clientSecret, keyId: row?.clientKeyId });
-  const options = mcpAppOptionsSchema.parse(row.appOptions);
-  return { mcp: { app: mcpAppIdSchema.parse(row.app), allowChanges, client, options } };
+  return { mcp: await signInCommand(tx, await getServer(tx, mcpServerId), allowChanges) };
 }
 
 /**
@@ -196,13 +188,15 @@ oauthRoutes.post('/runner/oauth/attempts/:id/start', async (req, res) => {
   }
   const [row] = await db.select().from(s.oauthAttempts).where(eq(s.oauthAttempts.id, id));
   const provider = signInProviderSchema.safeParse(row?.provider);
+  if (!provider.success) throw new Error('Sign-in not found');
+  const page =
+    provider.data === 'salesforce' && row.mcpServerId
+      ? salesforceLogin(
+          mcpAppOptionsSchema.parse((await getServer(db, row.mcpServerId)).appOptions),
+        )
+      : instance(provider.data, result.baseUrl);
   // The browser is sent to this address: only the provider's own page is accepted.
-  if (
-    !provider.success ||
-    !result.authorizeUrl.startsWith(
-      `${oauthAuthorizeUrl(provider.data, instance(provider.data, result.baseUrl))}?`,
-    )
-  )
+  if (!result.authorizeUrl.startsWith(`${oauthAuthorizeUrl(provider.data, page)}?`))
     throw new Error('Unexpected authorize URL');
   await db
     .update(s.oauthAttempts)
@@ -227,35 +221,37 @@ oauthRoutes.post('/runner/oauth/attempts/:id/result', async (req, res) => {
       .for('update');
     if (!attempt) return;
     if (attempt.mcpServerId) {
-      const [current] = await tx
-        .select({ app: s.mcpServers.app, options: s.mcpServers.appOptions })
-        .from(s.mcpServers)
-        .where(eq(s.mcpServers.id, attempt.mcpServerId));
-      const [server] = await tx
-        .update(s.mcpServers)
-        .set({
-          // Shown only: the runner takes the address from the sealed sign-in.
-          url: mcpAppUrl(
-            mcpAppIdSchema.parse(current.app),
-            mcpAppOptionsSchema.parse(current.options),
-            attempt.allowChanges,
-          ),
-          sealedSecret: result.sealed,
-          keyId: result.keyId,
-          oauthGrant: result.grantId,
-          oauthScopes: result.scopes,
-          tokenExpiresAt: result.expiresAt ? new Date(result.expiresAt) : null,
-          accountLabel: account,
-          allowChanges: attempt.allowChanges,
-          health: 'unknown',
-          lastError: null,
-          updatedAt: dsql`now()`,
-        })
-        .where(eq(s.mcpServers.id, attempt.mcpServerId))
-        .returning();
+      const current = await getServer(tx, attempt.mcpServerId);
+      // One sign-in connects every server of a Salesforce org.
+      for (const row of await sameSignIn(tx, current)) {
+        const allowChanges = row.id === current.id ? attempt.allowChanges : row.allowChanges;
+        const [server] = await tx
+          .update(s.mcpServers)
+          .set({
+            // Shown only: the runner takes the address from the sealed sign-in.
+            url: mcpAppUrl(
+              mcpAppIdSchema.parse(row.app),
+              mcpAppOptionsSchema.parse(row.appOptions),
+              allowChanges,
+            ),
+            sealedSecret: result.sealed,
+            keyId: result.keyId,
+            oauthGrant: result.grantId,
+            oauthScopes: result.scopes,
+            tokenExpiresAt: result.expiresAt ? new Date(result.expiresAt) : null,
+            accountLabel: account,
+            allowChanges,
+            health: 'unknown',
+            lastError: null,
+            updatedAt: dsql`now()`,
+          })
+          .where(eq(s.mcpServers.id, row.id))
+          .returning();
+        // Fills the tool list, which Access offers.
+        await queueCheck(tx, server);
+      }
       await tx.update(s.oauthAttempts).set({ status: 'done' }).where(eq(s.oauthAttempts.id, id));
-      // Fills the tool list, which Access offers.
-      return queueCheck(tx, server);
+      return;
     }
     const provider = oauthProviderSchema.parse(attempt.provider);
     const { label, kind } = OAUTH_PROVIDERS[provider];
@@ -300,7 +296,7 @@ oauthRoutes.post('/runner/oauth/attempts/:id/result', async (req, res) => {
  */
 oauthRoutes.post('/runner/oauth/tokens', async (req, res) => {
   const { grantId, sealed, keyId, expiresAt, scopes } = oauthTokensSchema.parse(req.body);
-  // A grant belongs to one connection or one MCP app (#174).
+  // A grant belongs to one connection, or to the MCP apps of one sign-in (#174).
   for (const table of [s.connections, s.mcpServers])
     await db
       .update(table)

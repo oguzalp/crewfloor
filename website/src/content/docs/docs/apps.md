@@ -37,19 +37,32 @@ Salesforce charges a production org for these calls by usage. It doesn't charge 
 :::
 
 1. Open **Apps (MCP)**, select **Add app** and add Salesforce. Under **Org**, choose **Production or Developer Edition** or **Sandbox or scratch org**.
-2. **Turn on the server.** In Salesforce Setup, search for **MCP Servers** and activate **SObject Reads**. If agents should also change records, activate **SObject All** too.
+2. **Choose the servers.** Tick what agents may use, then activate the same servers in Salesforce Setup under **MCP Servers**. See [Salesforce servers](#salesforce-servers).
 3. **Get access to the Headless Toolkit.** In Setup, open **Permission Sets → Manage Headless Toolkit** and assign it to yourself.
 4. **Register Crewfloor.** Open **Headless Toolkit** from the App Launcher and select **Start Registration**. Name the agent, and choose **On a user's local machine** if Crewfloor runs on your own computer. Keep **With Salesforce (OAuth)** and enter the callback address the window shows as the **Redirect URL**. The permission set and the scope are optional: they limit who may use the agent and which objects it reaches.
 5. **Copy the key.** Under **Agent Identity**, open the agent, then **Authentication → Consumer Key & Secret → View in Setup**. Paste the key into Crewfloor, and the secret if your org requires one.
-6. Leave **Allow changes** off if agents should only read. Select **Connect with Salesforce** and approve.
+6. Select **Connect with Salesforce** and approve.
 
 You can't create an External Client App for this by hand any more: Salesforce makes one when you register the agent.
 
-A new agent can take 30 minutes to work, so if the sign-in fails, wait and try again. For a second org, add Salesforce again.
+A new agent can take 30 minutes to work, so if the sign-in fails, wait and try again.
 
-If you built your own MCP server in the org, enter its name under **Server**, for example `custom/my_server`. That server then decides what agents can do.
+### Salesforce servers
 
-An org that only allows sign-ins through its My Domain address can't be connected yet.
+| Server                | What agents can do                                                                                                                                        |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **SObject Reads**     | Look up records                                                                                                                                           |
+| **SObject Mutations** | Also create and update records                                                                                                                            |
+| **SObject All**       | Also delete records                                                                                                                                       |
+| **Salesforce**        | Work with Setup, users, metadata and Apex. Its `dispatch` tool can change the org itself; leave that tool off under **Access** if agents should only look |
+
+For any other server, paste its URL from Salesforce Setup under **Another server**, or enter its name, for example `custom/my_server`. If your org only allows sign-ins through its My Domain address, paste a URL that contains it (`…/v1/d/acme/…`): Crewfloor then signs in there.
+
+Each server gets its own line and its own **Access**, and the servers of one org share one sign-in. To add one later, select **Add app** again and pick your org under **Org**. You don't need the key again. For a second org, choose its kind there instead.
+
+:::note
+In version 1.3.1 and older, the window has one **Server** field and an **Allow changes** box instead of the list. There, add Salesforce once for each server, and enter its name, for example `platform/headless`. Those versions can't sign in through My Domain.
+:::
 
 ## Add Slack
 

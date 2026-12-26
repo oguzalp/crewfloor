@@ -7,7 +7,6 @@ import {
   mcpAppIdSchema,
   mcpAppProvider,
   type McpAppId,
-  type McpAppOptions,
 } from '@crewfloor/shared';
 import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
@@ -16,7 +15,7 @@ import { openSignIn } from '../settings/oauth-connect';
 import { AllowChanges, AppSteps, sealCredential, useSealKey } from './app-credential';
 import { AppLogo } from './app-logo';
 import type { McpServerRow } from './mcp-format';
-import { SalesforceOrg } from './salesforce-setup';
+import { newSalesforce, SalesforceOrg, salesforceOrgs } from './salesforce-org';
 
 /** #174: pick an app from the list, set it up once and sign in. */
 export function AddAppDialog({ onClose }: { onClose: () => void }) {
@@ -84,12 +83,11 @@ function SetUpApp({
       s.clientKeyId === sealKey?.keyId,
   );
   const [ownClient, setOwnClient] = useState(false);
-  const shared = !!donor && !ownClient;
+  const salesforce = app === 'salesforce';
+  const orgs = salesforceOrgs(snapshot.mcpServers as McpServerRow[], sealKey?.keyId);
+  const [choice, setChoice] = useState(() => newSalesforce(orgs[0]));
+  const shared = salesforce ? !!choice.sameOrgAs : !!donor && !ownClient;
   const [allowChanges, setAllowChanges] = useState(false);
-  const [options, setOptions] = useState<McpAppOptions>({
-    environment: 'production',
-    server: null,
-  });
   // Made by an earlier try whose sign-in did not open: the next try goes on with it.
   const [created, setCreated] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -102,7 +100,12 @@ function SetUpApp({
       const sealed = shared ? null : await sealCredential(app, form, sealKey);
       let id = created;
       if (!id) {
-        const body = { app, options, [provider ? 'client' : 'token']: sealed };
+        const { sameOrgAs, org, servers } = choice;
+        const body = {
+          app,
+          [provider ? 'client' : 'token']: sealed,
+          ...(salesforce && { sameOrgAs, options: org, servers }),
+        };
         id = ((await request('/mcp-servers/apps', body)) as { id: string }).id;
         setCreated(id);
       } else if (sealed) await request(`/mcp-servers/${id}/credential`, sealed, 'PUT');
@@ -122,7 +125,8 @@ function SetUpApp({
     }
   };
 
-  const changes = provider && !options.server && (
+  // Salesforce: the chosen servers decide it.
+  const changes = provider && !salesforce && (
     <AllowChanges app={app} checked={allowChanges} onChange={setAllowChanges} />
   );
 
@@ -133,7 +137,7 @@ function SetUpApp({
       title={`Add ${label}`}
       description={
         provider && !shared
-          ? app === 'salesforce'
+          ? salesforce
             ? 'You register Crewfloor as an agent in your org, once. It needs an admin.'
             : app === 'slack'
               ? 'You create a Slack app of your own, once. Your workspace may ask an admin to approve it.'
@@ -148,8 +152,8 @@ function SetUpApp({
           void connect(new FormData(e.currentTarget));
         }}
       >
-        {app === 'salesforce' && (
-          <SalesforceOrg value={options} onChange={setOptions} disabled={!!created} />
+        {salesforce && (
+          <SalesforceOrg value={choice} orgs={orgs} onChange={setChoice} disabled={!!created} />
         )}
         {/* What the new Slack app may do is part of its setup. */}
         {app === 'slack' && changes}
@@ -184,7 +188,7 @@ function SetUpApp({
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={busy || !sealKey}>
+          <Button disabled={busy || !sealKey || (salesforce && !choice.servers.length)}>
             {busy && <Loader2 size={15} className="spin" />}
             {provider ? `Connect with ${MCP_OAUTH_PROVIDERS[provider].label}` : `Add ${label}`}
           </Button>

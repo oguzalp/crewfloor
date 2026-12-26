@@ -9,12 +9,14 @@ import {
   mcpAppOptionsSchema,
   mcpAppProvider,
   mcpAppScopes,
+  mcpAppServer,
   mcpAppTokenSchema,
   mcpAppUrl,
   mcpClientSchema,
   oauthAuthorizeUrl,
   oauthProviderSchema,
-  SALESFORCE_LOGIN,
+  salesforceLogin,
+  salesforceServerSchema,
   sealSecret,
   signInLabel,
   signInProviderSchema,
@@ -55,6 +57,8 @@ const storedSchema = z.object({
       client: z.object({ id: z.string(), secret: z.string().nullable() }),
       options: mcpAppOptionsSchema.prefault({}),
       allowChanges: z.boolean().default(false),
+      // The other servers of the org this sign-in is for; a run names the one it wants.
+      servers: z.array(salesforceServerSchema).default([]),
     })
     .nullable()
     .default(null),
@@ -98,10 +102,7 @@ function signInClient({ provider, mcp }: Pick<OauthStartCommand, 'provider' | 'm
 const signInBase = (
   provider: SignInProvider,
   mcp: { options: McpAppOptions } | null | undefined,
-) =>
-  provider === 'salesforce' && mcp
-    ? SALESFORCE_LOGIN[mcp.options.environment]
-    : oauthBase(provider);
+) => (provider === 'salesforce' && mcp ? salesforceLogin(mcp.options) : oauthBase(provider));
 
 /** #9: the sign-in's authorize URL. Its PKCE verifier stays in a private file on this host. */
 export async function startOauth(command: OauthStartCommand): Promise<OauthStartResult> {
@@ -217,12 +218,7 @@ export async function exchangeOauth(
       assertGranted(command.provider, mcpAppScopes(mcp.app, mcp.allowChanges), reply);
       if (!mcp.allowChanges) assertReadOnly(mcp.app, reply);
     }
-    const tokens = stored(
-      command.provider,
-      randomUUID(),
-      reply,
-      mcp ? { app: mcp.app, client, options: mcp.options, allowChanges: mcp.allowChanges } : null,
-    );
+    const tokens = stored(command.provider, randomUUID(), reply, mcp ? { ...mcp, client } : null);
     const accountLabel = await adapter.account(reply, request);
     return { ...(await seal(tokens)), accountLabel, baseUrl: tokens.baseUrl };
   } catch (e) {
@@ -345,8 +341,15 @@ export async function mcpAppAccess(
   // Another request may have refreshed it meanwhile.
   if (tokens.accessToken === refused) tokens = await refreshOnce(tokens, name, request);
   if (tokens.mcp?.app !== signIn.app) throw wrongApp;
-  const { app, options, allowChanges } = tokens.mcp;
-  return { url: mcpAppUrl(app, options, allowChanges), token: tokens.accessToken };
+  const { app, options, allowChanges, servers } = tokens.mcp;
+  const own = mcpAppServer(app, options, allowChanges);
+  const server = signIn.server ?? own;
+  if (server !== own && !servers.includes(server!))
+    throw new Error(`"${name}" was added after its sign-in: connect it on Apps (MCP)`);
+  return {
+    url: mcpAppUrl(app, { ...options, server }, allowChanges),
+    token: tokens.accessToken,
+  };
 }
 
 async function freshTokens(

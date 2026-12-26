@@ -6,6 +6,7 @@ import {
   mcpAppIdSchema,
   mcpAppOptionsSchema,
   mcpOauthProviderSchema,
+  salesforceServerSchema,
   sealedValueSchema,
 } from './mcp-apps';
 
@@ -79,7 +80,7 @@ const signInPages: Record<SignInProvider, { label: string; authorizeUrl: string 
 };
 export const signInLabel = (provider: SignInProvider) => signInPages[provider].label;
 
-/** The provider's sign-in page; `baseUrl` is the GitLab instance or the Salesforce login host. */
+/** The provider's sign-in page; `baseUrl` is the GitLab instance or the Salesforce login page. */
 export const oauthAuthorizeUrl = (provider: SignInProvider, baseUrl: string | null) =>
   provider === 'gitlab' && baseUrl
     ? `${baseUrl}/oauth/authorize`
@@ -109,6 +110,8 @@ export const oauthStartCommandSchema = z.object({
       allowChanges: z.boolean(),
       client: sealedValueSchema,
       options: mcpAppOptionsSchema.prefault({}),
+      // Every server of the org the sign-in is for (Salesforce).
+      servers: z.array(salesforceServerSchema).default([]),
     })
     .optional(),
 });
