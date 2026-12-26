@@ -5,6 +5,7 @@ import { ShieldCheck } from 'lucide-react';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { PermissionCard, RunLine, type Card } from './approval-card';
+import { PlanCard } from './plan-card';
 import { WorkflowCard } from './workflow-card';
 import { QuestionCard } from './question-card';
 import { agentQuestions } from '@crewfloor/shared';
@@ -76,6 +77,7 @@ export function ApprovalBody(card: Card) {
   const kind = card.approval.request.kind;
   if (kind === 'budget') return <BudgetCard {...card} />;
   if (kind === 'routine') return <RoutineCard {...card} />;
+  if (kind === 'plan') return <PlanCard {...card} />;
   if (kind === 'workflow') return <WorkflowCard {...card} />;
   if (agentQuestions(card.approval.request)) return <QuestionCard {...card} />;
   return <PermissionCard {...card} />;

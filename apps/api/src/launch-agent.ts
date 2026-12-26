@@ -4,6 +4,8 @@ import {
   effortAllowed,
   parseSkill,
   commandRuleTools,
+  planFirstRuntimes,
+  planPermissions,
   trimmedTools,
   commandRuleRuntimes,
   type AcpAgent,
@@ -116,6 +118,7 @@ export async function resolveLaunch(
   opts: { readOnly?: boolean } = {},
 ) {
   if (!input.agentId && !input.presetId) {
+    if (input.planFirst) throw new Error('Plan first needs an agent');
     if (!input.provider) throw new Error('Choose a provider or an agent');
     refuseUnkeyedWhenHosted(undefined);
     if (input.provider === 'openrouter')
@@ -214,9 +217,15 @@ export async function resolveLaunch(
       .filter((x) => x.revision !== null)
       .map((x) => [x.skill_id as string, x.revision as number]),
   );
+  if (input.planFirst && !planFirstRuntimes.includes(provider))
+    throw new Error('OpenRouter agents cannot plan first: they have no session to go on with');
   const claude = provider === 'claude';
   const permissions = (
-    opts.readOnly ? { ...agent.permissions, write: 'deny' } : agent.permissions
+    input.planFirst
+      ? planPermissions(agent.permissions)
+      : opts.readOnly
+        ? { ...agent.permissions, write: 'deny' }
+        : agent.permissions
   ) as Permissions;
   // #26: Claude Code Bash rules; denied ones join the deny list, allowed ones skip the inbox.
   const rules = claude

@@ -7,6 +7,7 @@ import { sql } from './db.js';
 import { sendChanges } from './deliverable-changes.js';
 import { releaseHold } from './deliverable-hold.js';
 import { ConflictError } from './errors.js';
+import { openPlanCard, resolvePlanApproval } from './plan-first.js';
 import { lockWorkflows } from './workflow-steps.js';
 
 /** #159: files agents handed over: listing, opening and deciding. */
@@ -19,7 +20,7 @@ const superseded = () => sql`EXISTS (SELECT 1 FROM deliverables n WHERE n.name =
 /** Newest version first within a name; `content` is never selected here. */
 const list = (where: PendingQuery<Row[]>) => sql<Deliverable[]>`
   SELECT d.id, d.task_id AS "taskId", d.run_id AS "runId", d.name, d.version, d.title, d.mime,
-    d.size, d.state, d.note, a.name AS "agentName", u.username AS "decidedBy",
+    d.size, coalesce(r.input->>'planFirst' = 'true', false) AS plan, d.state, d.note, a.name AS "agentName", u.username AS "decidedBy",
     d.decided_at AS "decidedAt", d.created_at AS "createdAt", NOT ${superseded()} AS latest
   FROM deliverables d JOIN runs r ON r.id = d.run_id
   LEFT JOIN agents a ON a.id = r.agent_id LEFT JOIN users u ON u.id = d.decided_by
@@ -44,6 +45,12 @@ async function taskDeliverables(taskId: string) {
 export async function decideDeliverable(id: string, raw: unknown, userId: string | null) {
   const body = deliverableDecisionSchema.parse(raw);
   const approve = body.decision === 'approve';
+  // #188: approving a plan that waits is its card's answer, wherever it is given.
+  const [card] = approve ? await openPlanCard(id) : [];
+  if (card) {
+    await resolvePlanApproval(card.id, 'allow', userId);
+    return { state: 'approved' as const, runId: card.id };
+  }
   const row = await sql.begin(async (tx) => {
     await lockWorkflows(tx);
     const [found] = await tx`SELECT d.id, d.task_id AS "taskId", d.run_id AS "runId", d.name,

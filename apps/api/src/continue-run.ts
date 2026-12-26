@@ -2,13 +2,19 @@ import { eq } from 'drizzle-orm';
 import { terminal } from '@crewfloor/shared';
 import { NotFoundError } from './agents.js';
 import { parentSkillsSchema } from './conversations.js';
-import { db } from './db.js';
+import { db, sql } from './db.js';
 import { enqueueRun } from './service.js';
 import { continueInWorkflow, workflowToContinue } from './workflows.js';
 import * as s from './schema.js';
 
 /** Continues a finished managed session with a new prompt; `key` makes a repeat return the same run. */
-export async function continueRun(id: string, typed: string, key: string) {
+export async function continueRun(
+  id: string,
+  typed: string,
+  key: string,
+  // #188: the approved plan's run drops `planFirst`; any other continue keeps planning.
+  over: { planFirst?: undefined } = {},
+) {
   const [run] = await db.select().from(s.runs).where(eq(s.runs.id, id));
   if (!run) throw new NotFoundError('Run not found');
   if (!terminal(run.status) || !run.sessionId || !run.worktree)
@@ -19,7 +25,7 @@ export async function continueRun(id: string, typed: string, key: string) {
   const flow = await workflowToContinue(id);
   const prompt = flow?.reportLine ? `${typed}\n\n${flow.reportLine}` : typed;
   const next = await enqueueRun(
-    { ...(run.input as object), prompt },
+    { ...(run.input as object), prompt, ...over },
     key,
     // A continue of a chat run joins the same conversation (#122).
     {
@@ -36,6 +42,10 @@ export async function continueRun(id: string, typed: string, key: string) {
         : {}),
     },
   );
+  // #188: another round of planning ends in a new card.
+  if (next.id !== id && !('planFirst' in over))
+    await sql`UPDATE approvals SET decision='expired', resolved_at=now()
+      WHERE run_id=${id} AND decision IS NULL AND request->>'kind'='plan'`;
   if (flow) await continueInWorkflow(id, next.id, flow);
   return next;
 }

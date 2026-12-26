@@ -31,7 +31,9 @@ export function TaskDeliverables({ task }: { task: { id: string; status: string 
   }, [load, now, loading]);
   if (error) return <p className="subtle">Could not load deliverables: {error}</p>;
   if (!data?.items.length) return null;
-  const approved = data.items.every((d) => !d.latest || d.state === 'approved');
+  // #188: an approved plan starts the work; it says nothing about the task being done.
+  const files = data.items.filter((d) => d.latest && !d.plan);
+  const approved = files.length > 0 && files.every((d) => d.state === 'approved');
   const finishable = approved && !data.workflowOpen && task.status !== 'done';
   return (
     <section className="flex flex-col gap-2" aria-label="Deliverables">

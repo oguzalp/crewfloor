@@ -22,6 +22,7 @@ import { enqueueStatus } from './task-sources.js';
 import { enqueueRunResult, storeReply } from './run-result.js';
 import { resolveWorkflowApproval } from './workflow-approvals.js';
 import { resolveBatchApproval } from './batches.js';
+import { askAboutPlan, resolvePlanApproval } from './plan-first.js';
 import { noteStartWithoutPlan } from './ceo-blocked.js';
 import { mintPlatformToken } from './platform-token.js';
 import {
@@ -33,6 +34,7 @@ import * as s from './schema.js';
 import {
   eventSchema,
   launchSchema,
+  PLAN_FIRST_PROMPT,
   nextCron,
   prevCron,
   cronOccurrences,
@@ -65,6 +67,7 @@ export async function enqueueRun(
   extra: Record<string, unknown> = {},
 ) {
   const input = launchSchema.parse(raw);
+  if (input.planFirst && !input.taskId) throw new Error('Plan first needs a task');
   const [project] = await db.select().from(s.projects).where(eq(s.projects.id, input.projectId));
   if (!project) throw new Error('Project not found');
   // A replay of an accepted run id still answers with the stored run below.
@@ -140,6 +143,8 @@ async function refuseMissingCredential(
   );
 }
 
+const isPlanRun = (input: unknown) => (input as { planFirst?: boolean } | null)?.planFirst === true;
+
 /** `runnerId`: the runner that posted it (#67), which must own the run's project. */
 export async function ingest(raw: unknown, runnerId?: string) {
   const e = eventSchema.parse(raw);
@@ -207,9 +212,20 @@ export async function ingest(raw: unknown, runnerId?: string) {
             ...(typeof e.data.worktree === 'string' ? { worktree: e.data.worktree } : {}),
           })
           .where(eq(s.runs.id, e.runId));
+        // #188: a run that only planned is no result yet: its card, not the task's status, asks.
+        const planned = status === 'completed' && isPlanRun(run.input);
+        if (terminal(status))
+          await tx
+            .update(s.approvals)
+            .set({ decision: 'deny', resolvedAt: new Date() })
+            .where(and(eq(s.approvals.runId, e.runId), dsql`${s.approvals.decision} IS NULL`));
+        const asked = planned && (await askAboutPlan(tx, e.runId));
         if (run.taskId) {
-          const next: TaskStatus =
-            status === 'completed'
+          const next: TaskStatus = planned
+            ? asked
+              ? 'in_progress'
+              : 'blocked'
+            : status === 'completed'
               ? 'review'
               : ['failed', 'interrupted'].includes(status)
                 ? 'blocked'
@@ -230,17 +246,13 @@ export async function ingest(raw: unknown, runnerId?: string) {
             )
             .returning({ id: s.tasks.id });
           if (changed.length) await enqueueStatus(tx, run.taskId, next);
-          await enqueueRunResult(tx, e.runId, status);
+          if (!planned) await enqueueRunResult(tx, e.runId, status);
         }
         if (terminal(status)) {
           await storeReply(tx, e.runId);
           await noteStartWithoutPlan(tx, e.runId);
           await settleRun(tx, e.runId, true);
           await tx.update(s.commands).set({ status: 'done' }).where(eq(s.commands.runId, e.runId));
-          await tx
-            .update(s.approvals)
-            .set({ decision: 'deny', resolvedAt: new Date() })
-            .where(and(eq(s.approvals.runId, e.runId), dsql`${s.approvals.decision} IS NULL`));
           await tx
             .update(s.sessions)
             .set({ status, lastSeen: new Date() })
@@ -408,9 +420,10 @@ export async function resolveApproval(
     .where(eq(s.approvals.id, id));
   if (sendBack && kind?.kind !== 'workflow')
     throw new Error('Only a merge step can send work back');
-  if (kind?.kind === 'workflow' || kind?.kind === 'batch') {
+  if (kind?.kind === 'workflow' || kind?.kind === 'batch' || kind?.kind === 'plan') {
     if (always || alwaysCommand)
       throw new Error('Only a permission request can be allowed for good');
+    if (kind.kind === 'plan') return resolvePlanApproval(id, decision, decidedBy);
     return kind.kind === 'batch'
       ? resolveBatchApproval(id, decision)
       : resolveWorkflowApproval(id, decision, decidedBy, sendBack);
@@ -786,7 +799,8 @@ export async function dispatch(now = new Date()) {
       await expireBudgetApprovals(tx, run.id);
       const { platformTokenHash: _, ...input } = run.input as Record<string, unknown>;
       // The goal is read at launch, so a run carries the task's goal as it is when it starts.
-      const prompt = goal ? `${goalContextLine(goal)}\n\n${run.prompt}` : run.prompt;
+      const asked = isPlanRun(input) ? `${run.prompt}\n\n${PLAN_FIRST_PROMPT}` : run.prompt;
+      const prompt = goal ? `${goalContextLine(goal)}\n\n${asked}` : asked;
       const payload = {
         ...input,
         id: run.id,

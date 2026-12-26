@@ -252,7 +252,7 @@ export const codexAdapter: AgentAdapter = {
       const params = {
         cwd: input.path,
         approvalPolicy: codexApprovalPolicy(input),
-        sandbox: 'workspace-write',
+        sandbox: input.planFirst ? 'read-only' : 'workspace-write',
         ...(input.model ? { model: input.model } : {}),
         ...(input.instructions ? { developerInstructions: input.instructions } : {}),
         ...(platform ? { config: codexPlatformConfig(platform) } : {}),
@@ -286,11 +286,10 @@ export const codexAdapter: AgentAdapter = {
         input: [{ type: 'text', text: input.prompt }],
         cwd: input.path,
         approvalPolicy: codexApprovalPolicy(input),
-        sandboxPolicy: {
-          type: 'workspaceWrite',
-          writableRoots: [input.path],
-          networkAccess: false,
-        },
+        // #188: a run that only plans cannot write, whatever command it is allowed.
+        sandboxPolicy: input.planFirst
+          ? { type: 'readOnly' }
+          : { type: 'workspaceWrite', writableRoots: [input.path], networkAccess: false },
         // Per turn, so a resumed thread can change level; omitted keeps the thread's setting.
         ...(input.effort ? { effort: input.effort } : {}),
       });

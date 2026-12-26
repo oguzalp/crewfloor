@@ -22,6 +22,8 @@ function resolvedText({ data, runId }: EventRow, runs: RunLike[]) {
       : `Kept waiting: ${data.title}`;
   if (data.kind === 'routine')
     return data.decision === 'allow' ? `Confirmed: ${data.title}` : `Skipped: ${data.title}`;
+  if (data.kind === 'plan')
+    return data.decision === 'allow' ? 'Plan approved: the work starts' : 'Plan dismissed';
   if (data.kind === 'workflow')
     return data.decision === 'allow'
       ? `Workflow continued: ${data.title}`
