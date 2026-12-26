@@ -585,6 +585,36 @@ Your Mac, application services, and host runner need to be available to execute 
 
 For recurring work owned by an agent, choose **Type → Routine for an agent**, pick the agent and give a **Task title**; the prompt becomes the task's brief. Each occurrence files that task and queues a run for the agent. With **Ask me before each run**, the occurrence waits in Approvals as "Run <name> now?" (**Run now** or **Skip**); an unanswered one expires when the next occurrence comes due or when you pause or delete the routine. A skipped or expired occurrence removes its task. A one-time routine's question waits until you answer it.
 
+### Start a schedule from a webhook
+
+Another program can start a schedule by sending a message to its address: a failed deploy, a new error in Sentry, a script on your computer. Choose **Type → When a message arrives**, or tick **A message can start it too (webhook)** on a recurring schedule or a routine. An existing one gets an address with **Webhook** on its row. It needs an agent, and `CREWFLOOR_SECRET_KEY` (`pnpm setup` writes it).
+
+After **Save** the dialog shows the **Address** and the **Secret**. The secret is shown this once. Try it with the default, **Secret in a header**:
+
+```sh
+curl -X POST 'http://127.0.0.1:4311/api/v1/hooks/schedules/<id>' \
+  -H "Authorization: Bearer $WEBHOOK_SECRET" \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Something happened"}'
+```
+
+**Check it works:** the answer is `{"ok":true}`, and within about 5 seconds **Last messages** shows **Started** with a link to the run.
+
+- **How the sender proves itself:** a secret in the `Authorization` header (scripts, CI, Grafana); a **Signature**, HMAC-SHA256 of the message as hex in a header you name (GitHub, Sentry, Grafana); or **Standard Webhooks** (`webhook-id`, `webhook-timestamp`, `webhook-signature`, at most 5 minutes old).
+- **Fields of the message for the prompt:** a name and a path such as `data.issue.title` or `alerts.0.labels.alertname`. **Pick from an example message** reads a pasted example in your browser. The fields come after your prompt, marked as text from outside, each cut at 2,000 characters and all together at 8,000. Crewfloor stores nothing else of the message.
+- **Start only when:** up to 3 conditions, such as `action` is `opened, reopened`. Without one, every message starts a run, a service's test message too.
+- **Most runs in 24 hours:** 20 unless you change it. Later messages start nothing.
+- **What the agent may do:** a message can hold instructions meant to mislead the agent. With message fields in the prompt, commands, the network, apps and pushes ask first, merging is refused and "always allow" command rules do not count. In a project that works in its own folder, writing asks too. **Continue** and **Retry** keep this. **Use the agent's own permissions** lifts it for one schedule.
+- **One at a time:** while a run works, up to 10 messages wait, for at most a day. A message that comes while the schedule is paused or held never starts later. With **Ask me before each run**, the question expires after a day.
+- **Repeats:** the same message sent again starts nothing. With a secret in the header, add an `Idempotency-Key` header of your own to each event; without an id, the same text within 10 minutes counts as a repeat. With a signature, the same text counts as a repeat for 7 days.
+- **Refused:** a wrong secret or signature is answered with 401, and the dialog shows when and why.
+
+**GitHub:** in the repository, **Settings → Webhooks → Add webhook**. Content type `application/json`, your address and secret, and the events you want. In Crewfloor choose **Signature** with the header `X-Hub-Signature-256`, and a condition, or GitHub's first ping starts a run.
+
+**Sentry:** create an internal integration with a webhook URL. In Crewfloor choose **Signature**, the header `Sentry-Hook-Signature`, and put Sentry's client secret in **Secret from the other service**.
+
+Messages from the internet reach a hosted Crewfloor directly. A local one needs a tunnel: see [Webhooks on a local install](DEPLOYMENT.md#webhooks-on-a-local-install).
+
 The calendar above the list shows a week (default) or month in your browser's time zone: solid cards for runs and one-time schedules, dashed cards for recurring schedules over the next 30 days, tinted by the agent's department. Select a run card to open the run, or a schedule card to jump to its row.
 
 Select **Pause** to stop future scheduling or **Enable** to resume it. While the queue, the schedule's agent or that agent's department is paused, the row shows **Held** in place of the next execution: a recurring schedule skips those occurrences, and a one-time schedule starts after you resume. When Crewfloor turns a schedule off itself, because its launch can no longer start (for example its agent was archived) or its project was archived, the row shows **Turned off:** and the reason in place of the next execution. Fix the cause, then select **Enable**, which clears the reason. Use the row's delete control to remove the schedule. Pausing or deleting a schedule does not cancel a run already created; open that run and use **Cancel run** if needed. To change the timing or prompt, replace the schedule using the current UI.
