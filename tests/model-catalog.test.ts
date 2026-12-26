@@ -14,7 +14,7 @@ import {
 } from '../apps/runner/src/models-list';
 import { claudeLocalModels, hostSupportedModels } from '../apps/runner/src/claude-models';
 import { openrouterBase } from '../apps/runner/src/config';
-import { due, RETRY_AFTER_ERROR_MS } from '../apps/api/src/model-catalog';
+import { due, RETRY_AFTER_ERROR_MS } from '../apps/api/src/model-lists';
 import {
   catalogNote,
   matchModel,

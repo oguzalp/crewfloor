@@ -17,11 +17,22 @@ const rates = [
 ] as const;
 
 /** The append-only price book (USD per million tokens); rows are never edited or deleted. */
-export function PriceBookPanel() {
+export function PriceBookPanel({
+  model,
+  setModel,
+  onAdded,
+  version,
+}: {
+  /** The model a price is being entered for; '' = any model, null = the form is closed. */
+  model: string | null;
+  setModel: (model: string | null) => void;
+  onAdded: () => void;
+  /** Changes when prices may have changed. */
+  version: unknown;
+}) {
   const { request } = useWorkspace();
   const [rows, setRows] = useState<PriceRow[] | null>(null);
   const [error, setError] = useState('');
-  const [open, setOpen] = useState(false);
   const load = useCallback(
     () =>
       request('/price-book').then(
@@ -33,7 +44,7 @@ export function PriceBookPanel() {
       ),
     [request],
   );
-  useEffect(() => void load(), [load]);
+  useEffect(() => void load(), [load, version]);
   const current = currentPriceIds(rows ?? []);
   const models = [...new Set(rows?.map((r) => r.modelId))];
   const submit = async (form: FormData) => {
@@ -46,14 +57,15 @@ export function PriceBookPanel() {
       source: form.get('source'),
     });
     await load();
+    onAdded();
   };
   return (
     <section className="panel">
       <PanelHeading
-        title="Price book"
+        title="Price history"
         count={rows?.length}
         right={
-          <button className="text-button teal" onClick={() => setOpen(true)}>
+          <button className="text-button teal" onClick={() => setModel('')}>
             <Plus size={14} /> Add price
           </button>
         }
@@ -105,17 +117,23 @@ export function PriceBookPanel() {
       )}
       <div className="panel-footer">
         USD per million tokens. A new price applies to runs created from its start; past runs keep
-        theirs.
+        theirs. A price you add is not replaced by automatic updates.
       </div>
       <FormDialog
-        open={open}
-        onClose={() => setOpen(false)}
+        open={model !== null}
+        onClose={() => setModel(null)}
         title="Add price"
         message="Price added"
         onSubmit={submit}
       >
         <Field label="Model id">
-          <input name="model" required maxLength={200} list="price-models" />
+          <input
+            name="model"
+            required
+            maxLength={200}
+            list="price-models"
+            defaultValue={model ?? ''}
+          />
           <datalist id="price-models">
             {models.map((m) => (
               <option key={m} value={m} />

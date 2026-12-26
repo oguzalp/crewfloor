@@ -78,6 +78,8 @@ export async function claudeLocalModels(list: SupportedModels = sdkSupportedMode
       contextLength: null,
       inputPrice: null,
       outputPrice: null,
+      cacheReadPrice: null,
+      cacheWritePrice: null,
       isDefault: id === fallback,
     });
   }

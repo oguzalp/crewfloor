@@ -11,7 +11,7 @@ import { DoctorPanel } from './doctor-panel';
 import { MembersPanel } from './members-panel';
 import { NotificationsPanel } from './notifications-panel';
 import { PoliciesPanel } from './policies-panel';
-import { PriceBookPanel } from './price-book-panel';
+import { ModelsPanel } from './models-panel';
 import { ProjectsPanel } from './projects-panel';
 import { ProvidersPanel } from './providers-panel';
 import { RunnersPanel } from './runners-panel';
@@ -28,7 +28,7 @@ const panels: Record<string, () => ReactNode> = {
   runtimes: () => <ProvidersPanel />,
   runners: () => <RunnersPanel />,
   'api-tokens': () => <ApiTokensPanel />,
-  prices: () => <PriceBookPanel />,
+  models: () => <ModelsPanel />,
   policies: () => <PoliciesPanel />,
   notifications: () => <NotificationsPanel />,
   // DoctorPanel reads ?agent=, which needs a Suspense boundary.

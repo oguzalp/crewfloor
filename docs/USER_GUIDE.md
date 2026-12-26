@@ -339,7 +339,7 @@ The agent editor's **Runtime and model** section decides who runs the agent and 
 
 1. **Runtime**: **Claude** (Claude Code or the Claude Agent SDK), **Codex** (the Codex CLI) or **OpenRouter** (any OpenRouter model, no files or shell).
 2. **Connection**: which credentials pay for the run. **None** means the CLI's own sign-in on the runner machine (your Claude or ChatGPT subscription). An API-key connection (Anthropic or OpenRouter, added under **Settings → Connections**) uses that key; the key itself stays in the runner host's `.env`.
-3. **Model**: open the picker. It lists the models that runtime and connection can use right now, with the API id under each name (for example **Sonnet** `claude-sonnet-5-5`). Type to search by name or id. **Runtime default** leaves the choice to the CLI. You can also type any id and pick **Use `<id>`**, for example a model released after the list was loaded.
+3. **Model**: open the picker. It lists the models that runtime and connection can use right now, with the API id under each name (for example **Sonnet** `claude-sonnet-5-5`). It opens on **My models**, the models your workspace works with. Type to search all of them: "sonn" lists the Sonnet models, "deep" the DeepSeek models on OpenRouter. A model you pick from **All models** joins **My models** with its price. **Runtime default** leaves the choice to the CLI. When nothing matches, you can still use what you typed with **Use `<id>`**, for example for a model released after the list was loaded.
 
 With your own Claude sign-in, a new Claude model shows after you update Claude Code on the runner machine (`claude update`) and refresh the list.
 
@@ -902,12 +902,22 @@ External sessions are observation-only. Continue or cancel them in the original 
 
 ## Usage and cost
 
-Crewfloor records the token counts each provider reports at the end of a run (Claude) or as it goes (Codex), per model, and prices them with a local price book (seeded from `apps/api/price-book.json`, list prices copied from the providers' pricing pages on 2026-11-24).
+Crewfloor records the token counts each provider reports at the end of a run (Claude) or as it goes (Codex), per model, and prices them with a local price book. It starts from the prices that ship with Crewfloor (`apps/api/price-book.json`), and the prices of the models you use are then kept up to date.
 
-**Settings → Price book** lists every price, newest first per model, and marks the one in force now as **current**. **Add price** takes a model id, the five USD per million token rates (cache writes have a 5-minute and a 1-hour rate), an optional start time (empty means now; past times are rejected) and an optional source URL. Prices are never edited or deleted: a change is a new row, and it applies only to runs created after it starts. The seed on API start never overwrites a price you added.
+**Settings → Models** lists **My models**: the models your agents and subagents use, the ones you picked, and models a run used without anyone choosing them, marked **Added by a run**. Each line shows the price for input and output, where it comes from, when it was last checked and which agents use the model.
+
+- **Add model** searches the models of every provider you have connected. **Remove** hides a model from the lists; past costs stay. A model an agent uses cannot be removed.
+- Once a day, and when you select **Sync now**, the runner downloads the public price list of [models.dev](https://models.dev) and updates the Anthropic and OpenAI models in your list. Nothing about your workspace is sent. Turn **Update prices daily** off to stop this.
+- A price that becomes 0, at least doubles or at least halves waits for you: choose **Use new price** or **Keep old price**. Runs use the old price until then, because budgets stop runs based on it.
+- **Set price** enters a price by hand. Updates never replace it, until you select **Use automatic price**.
+- OpenRouter reports what it charged for each run, so its models need no price; the list shows OpenRouter's own.
+- If models.dev cannot be reached, the current prices stay and the page says when the last check worked.
+
+**Price history** below lists every price, newest first per model, and marks the one in force now as **current**. **Add price** takes a model id, the five USD per million token rates (cache writes have a 5-minute and a 1-hour rate), an optional start time (empty means now; past times are rejected) and an optional source URL. Prices are never edited or deleted: a change is a new row, and it applies only to runs created after it starts. A price that ships with a new version never replaces one you added.
 
 - **Cost is fixed when recorded.** A run is priced with the prices valid when it was created; later price changes do not change past runs.
 - **API or estimated.** Runs on an Anthropic or OpenRouter API-key connection are marked `api`. Runs on a local sign-in, or without an agent, are marked `estimated`: your subscription, not this number, is what you pay.
+- **Today's spend** in the top bar is today's column of the Usage chart. `~` before it means some usage has no cost; hover to see what is missing.
 - **Unknown is not zero.** A run with no reported usage (for example a cancelled Claude run) shows usage as unknown. A model without a price keeps its token counts and is counted as unpriced instead of costing 0. Codex subagent threads do not report their model, so they are unpriced.
 - **Approximate for long prompts.** The price book holds one input rate per model, so prompts above a provider's long-context threshold (Haiku 5.5 over 100,000 tokens, OpenAI models over 272K input tokens) are undercounted. Claude's 1-hour cache writes are priced at the 1-hour rate. For Claude runs, the provider's own estimate is kept next to the computed cost for comparison.
 

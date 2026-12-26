@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { connectionKindSchema, runtimeCatalog, runtimeSchema, type Runtime } from './agents';
+import type { ModelProvider } from './my-models';
 import { credentialCarrierSchema } from './sealed';
 
 /**
@@ -17,6 +18,8 @@ export const catalogModelSchema = z.object({
   // USD per million tokens, as the provider lists it.
   inputPrice: z.number().nonnegative().nullable().default(null),
   outputPrice: z.number().nonnegative().nullable().default(null),
+  cacheReadPrice: z.number().nonnegative().nullable().default(null),
+  cacheWritePrice: z.number().nonnegative().nullable().default(null),
   isDefault: z.boolean().default(false),
 });
 export type CatalogModel = z.infer<typeof catalogModelSchema>;
@@ -43,10 +46,21 @@ export function modelSource(runtime: Runtime, kind: string | null): ModelSource 
 export const modelCatalogKey = (runtime: Runtime, connectionId: string | null) =>
   `${runtime}:${connectionId ?? 'local'}`;
 
+/** The models.dev price list's cache row; its ids are `<provider>/<model id>`. */
+export const PRICE_LIST_KEY = 'prices:models_dev';
+
 /** The `models.list` runner command. The connection is absent for the CLI's own sign-in. */
 export const modelsListCommandSchema = z.object({
   key: z.string().min(1).max(100),
-  source: z.enum(['anthropic', 'openrouter', 'openrouter_anthropic', 'codex', 'claude_local']),
+  source: z.enum([
+    'anthropic',
+    'openrouter',
+    'openrouter_anthropic',
+    'codex',
+    'claude_local',
+    // #204: the public price list, stored under PRICE_LIST_KEY.
+    'models_dev',
+  ]),
   connection: credentialCarrierSchema
     .extend({ kind: connectionKindSchema, baseUrl: z.string().nullable() })
     .nullable(),
@@ -69,6 +83,10 @@ export const modelCatalogQuerySchema = z.object({
 /** GET /model-catalog: `live` once a provider list arrived, else the built-in list. */
 export type ModelCatalogView = {
   runtime: Runtime;
+  /** Null when the runtime's ids belong to no known provider (ACP). */
+  provider: ModelProvider | null;
+  /** The ids in My models (#204), shown before the rest. */
+  mine: string[];
   source: 'live' | 'builtin';
   // False when this runtime and connection have no list API.
   refreshable: boolean;
@@ -83,7 +101,7 @@ export const builtinModels = (runtime: Runtime): CatalogModel[] =>
   runtimeCatalog[runtime].models.filter((id) => id).map((id) => catalogModelSchema.parse({ id }));
 
 // Aliases a provider list never names; offered next to the live list.
-const modelAliases: Record<Runtime, string[]> = {
+export const modelAliases: Record<Runtime, string[]> = {
   claude: ['fable', 'opus', 'sonnet', 'haiku'],
   codex: [],
   openrouter: ['openrouter/auto'],

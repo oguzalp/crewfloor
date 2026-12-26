@@ -44,7 +44,7 @@ It can't do steps of a workflow that [runs without you](../workflows/#let-it-run
 
 ## Choose a model
 
-Open **Model** in the agent. The list comes from the provider and shows what your account can use now. Type to search. **Runtime default** leaves the choice to the tool.
+Open **Model** in the agent. The list comes from the provider and shows what your account can use now. It shows the models you already use first. Type to search all the others. **Runtime default** leaves the choice to the tool.
 
 If it says **Showing the built-in list**, the runner is offline or the provider refused the key. The reason is shown below the list.
 

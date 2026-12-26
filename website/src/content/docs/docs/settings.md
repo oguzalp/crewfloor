@@ -11,7 +11,7 @@ description: What each page in Settings is for.
 | **Runtimes**              | See which AI tools Crewfloor found, and how close you are to your plan's limit.                            |
 | **Runners**               | [Use more computers](../team/#use-more-computers).                                                         |
 | **API tokens**            | [Let other tools](../other-sessions/#let-other-tools-add-tasks) work with Crewfloor.                       |
-| **Price book**            | See the prices Crewfloor uses for costs, and add one.                                                      |
+| **Models**                | Choose the models you work with, and [see their prices](#models-and-prices).                               |
 | **Policies**              | Set rules for all agents. See below.                                                                       |
 | **Notifications**         | [Get notified](../notifications/) in your browser, in Slack or on your phone.                              |
 | **Doctor**                | Find agents that [cost more than they need to](../costs/#spend-less).                                      |
@@ -36,6 +36,14 @@ description: What each page in Settings is for.
 
 Each agent also has its own **Max parallel runs** under **Runtime and model**. It is 1 at first, so raise it if one agent should do several tasks at once.
 
-## Prices
+## Models and prices
 
-Crewfloor counts what a run used and multiplies it by the price of the model. If a model has no price, its runs show as unpriced. Open **Price book**, select **Add price** and enter the prices from the provider's website. A new price counts only for runs you start afterwards.
+Crewfloor counts what a run used and multiplies it by the price of the model. **Models** lists the models your agents use and the ones you picked. Lists where you choose a model show these first; type to search all the others, and the one you pick joins the list.
+
+- **Add model** searches the models of every provider you have connected.
+- Prices for Anthropic and OpenAI models are checked once a day with [models.dev](https://models.dev), a public price list. Select **Sync now** to check at once, or turn **Update prices daily** off.
+- If a price changes a lot, Crewfloor asks you first: **Use new price** or **Keep old price**.
+- **Set price** enters your own price. Updates don't replace it.
+- OpenRouter tells Crewfloor what each run cost, so its models need no price.
+
+A new price counts only for runs you start afterwards. If a model has no price, its runs show as unpriced.

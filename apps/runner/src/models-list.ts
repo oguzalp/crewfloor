@@ -21,6 +21,8 @@ const model = (m: Partial<CatalogModel> & { id: string }): CatalogModel => ({
   contextLength: null,
   inputPrice: null,
   outputPrice: null,
+  cacheReadPrice: null,
+  cacheWritePrice: null,
   isDefault: false,
   ...m,
   id: m.id.slice(0, 200),
@@ -73,7 +75,14 @@ const openrouterList = z.object({
       id: z.string(),
       name: z.string().nullish(),
       context_length: z.number().nullish(),
-      pricing: z.object({ prompt: price, completion: price }).nullish(),
+      pricing: z
+        .object({
+          prompt: price,
+          completion: price,
+          input_cache_read: price,
+          input_cache_write: price,
+        })
+        .nullish(),
     }),
   ),
 });
@@ -104,8 +113,46 @@ export async function openrouterModels(
             : null,
         inputPrice: m.pricing?.prompt ?? null,
         outputPrice: m.pricing?.completion ?? null,
+        cacheReadPrice: m.pricing?.input_cache_read ?? null,
+        cacheWritePrice: m.pricing?.input_cache_write ?? null,
       }),
     );
+}
+
+const MODELS_DEV = 'https://models.dev/api.json';
+const rate = z.number().nonnegative().nullish();
+const modelsDevProvider = z.object({
+  models: z.record(
+    z.string(),
+    z.object({
+      name: z.string().nullish(),
+      cost: z.object({ input: rate, output: rate, cache_read: rate, cache_write: rate }).nullish(),
+    }),
+  ),
+});
+const modelsDevList = z.object({ anthropic: modelsDevProvider, openai: modelsDevProvider });
+
+/**
+ * models.dev's public price list (#204): Anthropic's and OpenAI's own model lists have no prices.
+ * USD per million tokens; ids are `<provider>/<model id>`. Nothing about the workspace is sent.
+ */
+export async function modelsDevPrices(request: typeof fetch = fetch) {
+  const json = await getJson('models.dev', request, MODELS_DEV, UA);
+  const list = parseReply('models.dev', modelsDevList, json, 'price list');
+  return (['anthropic', 'openai'] as const).flatMap((provider) =>
+    Object.entries(list[provider].models)
+      .filter(([, m]) => m.cost)
+      .map(([id, m]) =>
+        model({
+          id: `${provider}/${id}`,
+          name: m.name ?? null,
+          inputPrice: m.cost?.input ?? null,
+          outputPrice: m.cost?.output ?? null,
+          cacheReadPrice: m.cost?.cache_read ?? null,
+          cacheWritePrice: m.cost?.cache_write ?? null,
+        }),
+      ),
+  );
 }
 
 const codexPage = z.object({
@@ -165,6 +212,7 @@ export async function listModels(
     let models: CatalogModel[];
     if (command.source === 'codex') models = await codexModels(deps.codex);
     else if (command.source === 'claude_local') models = await claudeLocalModels(deps.claude);
+    else if (command.source === 'models_dev') models = await modelsDevPrices(request);
     else if (command.source === 'openrouter' && !command.connection)
       models = await openrouterModels(null, null, false, request);
     else {

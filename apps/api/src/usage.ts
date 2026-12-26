@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { and, desc, eq, lt, lte, sql as dsql } from 'drizzle-orm';
+import { and, desc, eq, lt, sql as dsql } from 'drizzle-orm';
 import {
   costUsd,
   priceInputSchema,
@@ -16,6 +16,8 @@ import {
   type UsageReport,
 } from '@crewfloor/shared';
 import { db, type Tx } from './db.js';
+import { firstPrice, priceFor } from './model-prices.js';
+import { addRunModel } from './my-models.js';
 import * as s from './schema.js';
 
 type Run = typeof s.runs.$inferSelect;
@@ -35,14 +37,21 @@ const seedFile = path.resolve(import.meta.dirname, '../price-book.json');
 /** Inserts seed prices that are not there yet; never updates an existing row. */
 export async function seedPriceBook(raw?: unknown) {
   const entries = seedSchema.parse(raw ?? JSON.parse(await readFile(seedFile, 'utf8')));
-  if (!entries.length) return;
+  // #204: a seeded price that starts later never takes over from a price a person set.
+  const byHand = await db
+    .select({ model: s.priceBook.modelId })
+    .from(s.priceBook)
+    .where(eq(s.priceBook.origin, 'person'));
+  const fresh = entries.filter((e) => !byHand.some((p) => p.model === e.model));
+  if (!fresh.length) return;
   await db
     .insert(s.priceBook)
     .values(
-      entries.map(({ model, validFrom, ...r }) => ({
+      fresh.map(({ model, validFrom, ...r }) => ({
         ...r,
         modelId: model,
         validFrom: new Date(validFrom),
+        origin: 'seed' as const,
       })),
     )
     .onConflictDoNothing();
@@ -64,6 +73,11 @@ export async function addPrice(raw: unknown, now = Date.now()) {
     .insert(s.priceBook)
     .values({ ...rates, modelId: model, validFrom: from })
     .returning();
+  // A person has decided the price, so no other one waits for an answer.
+  await db
+    .update(s.workspaceModels)
+    .set({ heldPrice: null })
+    .where(eq(s.workspaceModels.modelId, model));
   return row;
 }
 
@@ -110,22 +124,6 @@ async function baseline(tx: Tx, run: Run, source: string, model: string) {
   return row?.reported as Counters | undefined;
 }
 
-async function priceFor(tx: Tx, key: string, at: Date) {
-  if (!key) return undefined;
-  const [price] = await tx
-    .select()
-    .from(s.priceBook)
-    .where(
-      and(
-        lte(s.priceBook.validFrom, at),
-        dsql`(${s.priceBook.modelId} = ${key} OR starts_with(${key}, ${s.priceBook.modelId} || '-'))`,
-      ),
-    )
-    .orderBy(dsql`length(${s.priceBook.modelId}) DESC`, desc(s.priceBook.validFrom))
-    .limit(1);
-  return price;
-}
-
 // Frozen at launch in runs.input.connection, so a later connection edit never changes it.
 function billingFor(input: unknown): Billing {
   const kind = (input as { connection?: { kind?: string } | null }).connection?.kind;
@@ -142,7 +140,10 @@ export async function recordUsage(tx: Tx, run: Run, e: AgentEvent) {
     const source = entry.source ?? run.sessionId ?? '';
     const reported = counters(entry);
     const own = share(reported, source ? await baseline(tx, run, source, entry.model) : undefined);
-    const price = await priceFor(tx, entry.priceKey, run.createdAt);
+    const listed = await addRunModel(tx, run, entry);
+    const price =
+      (await priceFor(tx, entry.priceKey, run.createdAt)) ??
+      (listed && (await firstPrice(tx, listed, entry.priceKey, run.createdAt)));
     const row = {
       ...own,
       runId: run.id,

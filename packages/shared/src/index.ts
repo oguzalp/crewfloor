@@ -33,6 +33,7 @@ export * from './plugins';
 export * from './permissions';
 export * from './usage';
 export * from './usage-series';
+export * from './my-models';
 export * from './metrics';
 export * from './maintenance';
 export * from './task-sources';
