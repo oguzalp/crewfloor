@@ -18,7 +18,7 @@ const writeRules: [RegExp, Role][] = [
   // Starting and cancelling workflow instances is running work, not configuring it.
   [/^\/workflows\/[^/]+\/instances(\/|$)/, 'member'],
   [
-    /^\/(agents|agent-templates|departments|connections|mcp-servers|host-plugins|skills|settings|budgets|price-book|task-sources|task-imports|projects|schedules|observation|sessions|workflows|runners|model-catalog|github-app)(\/|$)/,
+    /^\/(agents|agent-templates|teams|departments|connections|mcp-servers|host-plugins|skills|settings|budgets|price-book|task-sources|task-imports|projects|schedules|observation|sessions|workflows|runners|model-catalog|github-app)(\/|$)/,
     'admin',
   ],
   [/^\/doctor\/(fix|undo)$/, 'admin'],

@@ -4,7 +4,7 @@ import { db, type Tx } from './db.js';
 import * as s from './schema.js';
 import { getAgent, insertAgent, listAgents, lockAgents } from './agents.js';
 
-async function departmentNamed(tx: Tx, name: string) {
+export async function departmentNamed(tx: Tx, name: string) {
   await tx.insert(s.departments).values({ name }).onConflictDoNothing();
   const [row] = await tx
     .select({ id: s.departments.id })

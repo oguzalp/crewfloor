@@ -12,7 +12,7 @@ import { cancelRun } from './service.js';
 
 const OPEN = ['running', 'waiting', 'escalated'];
 
-async function getWorkflow(id: string) {
+export async function getWorkflow(id: string) {
   const [workflow] = await db.select().from(s.workflows).where(eq(s.workflows.id, id));
   if (!workflow) throw new NotFoundError('Workflow not found');
   const steps = await db
@@ -149,16 +149,15 @@ async function openInstances(tx: Tx, workflowId: string) {
     .limit(1);
 }
 
-export async function createWorkflow(raw: unknown) {
+export async function insertWorkflow(tx: Tx, raw: unknown) {
   const { steps, ...fields } = workflowSchema.parse(raw);
-  const id = await db.transaction(async (tx) => {
-    await assertReferences(tx, { ...fields, steps });
-    const [row] = await tx.insert(s.workflows).values(fields).returning({ id: s.workflows.id });
-    await saveSteps(tx, row.id, steps);
-    return row.id;
-  });
-  return getWorkflow(id);
+  await assertReferences(tx, { ...fields, steps });
+  const [row] = await tx.insert(s.workflows).values(fields).returning({ id: s.workflows.id });
+  await saveSteps(tx, row.id, steps);
+  return row.id;
 }
+export const createWorkflow = async (raw: unknown) =>
+  getWorkflow(await db.transaction((tx) => insertWorkflow(tx, raw)));
 
 /** Full replace; refused while an instance is open so a running task never sees its steps change. */
 export async function updateWorkflow(id: string, raw: unknown) {

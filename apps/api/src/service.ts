@@ -394,13 +394,17 @@ export async function saveSkill(
       await tx.insert(s.skillRevisions).values({ skillId: id, revision, content });
       return updated;
     }
-    const [created] = await tx
-      .insert(s.skills)
-      .values({ ...meta, content, source })
-      .returning();
-    await tx.insert(s.skillRevisions).values({ skillId: created.id, revision: 1, content });
-    return created;
+    return insertSkill(tx, content, source);
   });
+}
+/** A new skill with its first revision. */
+export async function insertSkill(tx: Tx, content: string, source?: string) {
+  const [created] = await tx
+    .insert(s.skills)
+    .values({ ...parseSkill(content), content, source })
+    .returning();
+  await tx.insert(s.skillRevisions).values({ skillId: created.id, revision: 1, content });
+  return created;
 }
 
 export async function resolveApproval(
