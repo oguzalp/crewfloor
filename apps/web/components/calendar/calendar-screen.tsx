@@ -1,13 +1,16 @@
 'use client';
 import { useState } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight, Clock3, Plus, ShieldCheck, X } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Clock3, Plus, ShieldCheck } from 'lucide-react';
 import { heldBy } from '@crewfloor/shared';
 import { Button } from '../ui/button';
-import { Empty, PanelHeading, StatusBadge } from '../shell/common';
+import { Empty, PanelHeading } from '../shell/common';
 import { useWorkspace } from '../shell/workspace';
 import { RunTable } from '../runs/run-table';
 import { readKillSwitch } from '../shell/lib/kill-switch';
 import { ScheduleDialog } from './schedule-dialog';
+import { ScheduleRow } from './schedule-row';
+import type { Schedule } from './webhook-address';
+import { ScheduleWebhookDialog } from './webhook-dialog';
 import {
   addDays,
   calendarItems,
@@ -22,8 +25,11 @@ import { findProject } from '../shell/lib/snapshot';
 const VIEWS: CalendarView[] = ['day', 'week', 'month', 'agenda'];
 
 export function CalendarScreen() {
-  const { snapshot, act, request, now } = useWorkspace();
+  const { snapshot, now } = useWorkspace();
   const [dialogOpen, setDialogOpen] = useState(false);
+  // #192: whose webhook dialog is open, and the secret it shows once.
+  const [webhookOf, setWebhookOf] = useState<{ id: string; secret: string | null } | null>(null);
+  const webhookSchedule = snapshot.schedules.find((s) => s.id === webhookOf?.id);
   const [view, setView] = useState<CalendarView>('week');
   const [anchor, setAnchor] = useState(() => new Date(now));
   const days = visibleDays(anchor, view);
@@ -122,52 +128,12 @@ export function CalendarScreen() {
         {snapshot.schedules.length ? (
           <div className="schedule-list">
             {snapshot.schedules.map((s) => (
-              <div className="schedule-row" key={s.id} id={`schedule-${s.id}`}>
-                <span className="schedule-symbol">
-                  <Clock3 size={20} />
-                </span>
-                <div>
-                  <h3>
-                    {s.name}
-                    {s.data.taskTemplate && (
-                      <span className="subtle"> · Routine{s.confirm ? ', asks first' : ''}</span>
-                    )}
-                  </h3>
-                  <p>
-                    {s.data.kind === 'cron' ? s.data.cron : 'One-time'} · {s.data.timezone}
-                  </p>
-                </div>
-                <div className="schedule-next">
-                  <small>Next execution</small>
-                  {!s.enabled && s.disabledReason ? (
-                    // #15: Crewfloor turned it off; Enable clears the reason.
-                    <span className="schedule-off-reason">Turned off: {s.disabledReason}</span>
-                  ) : (
-                    <span>
-                      {!s.enabled
-                        ? 'Paused / finished'
-                        : heldReason(s) || new Date(s.nextAt).toLocaleString()}
-                    </span>
-                  )}
-                </div>
-                <StatusBadge status={s.enabled ? 'running' : 'paused'} />
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    void act(() => request(`/schedules/${s.id}`, { enabled: !s.enabled }, 'PATCH'))
-                  }
-                >
-                  {s.enabled ? 'Pause' : 'Enable'}
-                </Button>
-                <button
-                  aria-label={`Delete ${s.name}`}
-                  className="icon-button"
-                  onClick={() => void act(() => request(`/schedules/${s.id}`, {}, 'DELETE'))}
-                >
-                  <X size={16} />
-                </button>
-              </div>
+              <ScheduleRow
+                key={s.id}
+                schedule={s as Schedule}
+                held={heldReason(s)}
+                onWebhook={() => setWebhookOf({ id: s.id, secret: null })}
+              />
             ))}
           </div>
         ) : (
@@ -188,7 +154,20 @@ export function CalendarScreen() {
         </div>
         {scheduledRuns.length > 0 && <RunTable runs={scheduledRuns} projectName={projectName} />}
       </section>
-      <ScheduleDialog open={dialogOpen} onClose={() => setDialogOpen(false)} />
+      <ScheduleDialog
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+        onWebhook={(id, secret) => setWebhookOf({ id, secret })}
+      />
+      {webhookOf && webhookSchedule && (
+        <ScheduleWebhookDialog
+          key={webhookOf.id}
+          schedule={webhookSchedule as Schedule}
+          secret={webhookOf.secret}
+          onSecret={(secret) => setWebhookOf({ ...webhookOf, secret })}
+          onClose={() => setWebhookOf(null)}
+        />
+      )}
     </div>
   );
 }

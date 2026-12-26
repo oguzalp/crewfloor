@@ -151,9 +151,11 @@ function RoutineCard({ approval: a, decide, disabled }: Card) {
         {r.title}
       </div>
       <p className="py-1 text-xs text-muted">
-        {r.expiresAt
-          ? `Expires at the next occurrence, ${new Date(r.expiresAt).toLocaleString()}.`
-          : 'Expires at the next occurrence.'}
+        {r.byMessage
+          ? `A message arrived ${new Date(r.occurrence).toLocaleString()}. Expires ${new Date(r.expiresAt).toLocaleString()}.`
+          : r.expiresAt
+            ? `Expires at the next occurrence, ${new Date(r.expiresAt).toLocaleString()}.`
+            : 'Expires at the next occurrence.'}
       </p>
       <RunLine runId={a.runId} />
       <div className="flex items-center justify-end gap-2">
