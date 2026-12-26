@@ -11,6 +11,7 @@ import { advanceBatch, batchesToAdvance, recordBatchError } from './batch-advanc
 import { deleteExpiredSessions } from './auth.js';
 import { pruneSessionContent } from './external-session-events.js';
 import { pruneDeliveries } from './webhooks.js';
+import { quietTick } from './quiet-runs.js';
 import {
   deliverNotifications,
   notificationTick,
@@ -59,6 +60,7 @@ await boss.work('manager-tick', async () => {
     );
   if (catchUp) lastBatchCatchUp = Date.now();
   await dispatch();
+  await quietTick();
   for (const channelId of await notificationTick())
     await boss.send('notify', { channelId }, { singletonKey: channelId, retryLimit: 0 });
   await taskSourceTick();

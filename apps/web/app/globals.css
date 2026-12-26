@@ -270,6 +270,11 @@ svg {
   font-size: var(--text-xs);
   color: var(--faint);
 }
+.run-quiet {
+  display: block;
+  margin-top: 4px;
+  color: var(--status-waiting-text);
+}
 .subtle {
   color: var(--muted);
   font-size: var(--text-label);

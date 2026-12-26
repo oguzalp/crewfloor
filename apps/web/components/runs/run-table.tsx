@@ -2,8 +2,10 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowUpRight, FolderGit2 } from 'lucide-react';
+import { quietFor } from '@crewfloor/shared';
 import { ProviderIcon, StatusBadge } from '../shell/common';
 import { relative, short } from '../shell/lib/format';
+import { isQuiet } from './quiet';
 
 type Row = Record<string, any>;
 
@@ -54,6 +56,9 @@ export function RunTable({
               </td>
               <td>
                 <StatusBadge status={run.status} />
+                {isQuiet(run) && (
+                  <small className="run-quiet">No activity for {quietFor(run.quietSince)}</small>
+                )}
               </td>
               <td className="subtle nowrap">{relative(run.updatedAt)}</td>
               <td>

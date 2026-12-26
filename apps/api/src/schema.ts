@@ -150,6 +150,9 @@ export const runs = pgTable('runs', {
   // Merge runs (#174): the merged pull request that reverted this merge; NULL checked_at = never checked.
   revertedBy: text('reverted_by'),
   revertCheckedAt: timestamp('revert_checked_at', { withTimezone: true }),
+  // #189: the last sign of life of a quiet run, and when the worker noticed; NULL = not quiet.
+  quietSince: timestamp('quiet_since', { withTimezone: true }),
+  quietAt: timestamp('quiet_at', { withTimezone: true }),
 });
 export const conversations = pgTable('conversations', {
   id: id(),

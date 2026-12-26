@@ -1,4 +1,4 @@
-import { active, heldBy, terminal } from '@crewfloor/shared';
+import { active, heldBy, quietFor, terminal } from '@crewfloor/shared';
 import type { EventRow } from '../shell/lib/event-stream';
 import { readKillSwitch } from '../shell/lib/kill-switch';
 import type { Snapshot } from '../shell/lib/snapshot';
@@ -6,6 +6,7 @@ import { resolveState, type OfficeState } from './state';
 import { guestsOf, type OfficeGuest } from './guests';
 import { deskSlots, subagentOffsets, zonesFor, type Point, type Zone } from './layout';
 import { teamSeats } from './team-table';
+import { isQuiet } from '../runs/quiet';
 
 type Row = Record<string, any>;
 export type OfficeSubagent = { id: string; label: string; pos: Point };
@@ -92,6 +93,9 @@ function figureState(runs: Row[], input: OfficeInput, paused: boolean) {
     tool: (mcpParts(toolName) ?? [toolName]).join(' · '),
     working: clip(String(current?.prompt ?? '')),
   };
+  // #189: the silence says more than the tool or the prompt it started with.
+  if (current && isQuiet(current))
+    notes.tool = notes.working = `no activity for ${quietFor(current.quietSince, now)}`;
   const bubble = state === 'budget' ? 'budget' : state === 'waiting' ? 'approval' : null;
   // Unlike the error pill, the ring has no time limit: only a newer run or a dismissal clears it.
   const failedRunId =

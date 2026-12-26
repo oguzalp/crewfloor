@@ -1,8 +1,9 @@
-import type { Sql, TransactionSql } from 'postgres';
+import type { Fragment, Sql, TransactionSql } from 'postgres';
 import {
   approvalTitle,
   notificationName,
   notificationTask,
+  quietFor,
   type NotificationEvent,
   type NotificationItem,
 } from '@crewfloor/shared';
@@ -17,6 +18,7 @@ type Row = {
 };
 /** `new`: not filed for this webhook yet; `pending`: filed, not sent. */
 type Filed = { channelId: string; state: 'new' | 'pending' };
+type Only = (event: NotificationEvent, id: Fragment) => Fragment;
 
 const base = (event: NotificationEvent, row: Row) => ({
   event,
@@ -37,7 +39,7 @@ export async function notificationItems(
   since: Date | string,
   filed?: Filed,
 ): Promise<NotificationItem[]> {
-  const only = (event: NotificationEvent, id: ReturnType<typeof db>) => {
+  const only: Only = (event, id) => {
     if (!filed) return db``;
     const rows = db`SELECT 1 FROM notification_deliveries d
       WHERE d.channel_id=${filed.channelId} AND d.event=${event} AND d.item_id=${id}`;
@@ -58,6 +60,7 @@ export async function notificationItems(
         title: approvalTitle(row.request, row.agent),
         path: `/runs/${row.run_id}?approvals=1`,
       });
+    items.push(...(await quietItems(db, since, only)));
   }
   const ended = (event: 'run_failed' | 'run_done', statuses: string[]) => {
     // A failure that already became a card is told once, as the card.
@@ -104,6 +107,46 @@ export async function notificationItems(
       });
   }
   return items.sort((a, b) => a.at.localeCompare(b.at));
+}
+
+/**
+ * #189: quiet runs, and one item for each runner that is offline while work waits for it. The ids
+ * are made from the last sign of life, so each silence and each outage is told once.
+ */
+async function quietItems(
+  db: Sql | TransactionSql,
+  since: Date | string,
+  only: Only,
+): Promise<NotificationItem[]> {
+  const quietId = db`md5(r.id::text || extract(epoch FROM r.quiet_since)::text)::uuid`;
+  const quiet = await db<(Row & { quiet_since: Date })[]>`
+    SELECT ${quietId} AS id, r.id AS run_id, r.quiet_at AS at, r.quiet_since, g.name AS agent, t.title AS task
+    FROM runs r LEFT JOIN agents g ON g.id = r.agent_id LEFT JOIN tasks t ON t.id = r.task_id
+    WHERE r.status = 'running' AND r.quiet_at > ${since} AND r.quiet_at > now() - interval '1 day'
+      ${only('needs_you', quietId)}`;
+  const outages = await db<(Row & { runner: string | null; waiting: number })[]>`
+    SELECT o.*, NULL AS run_id, NULL AS agent, NULL AS task FROM (
+      SELECT md5(n.id::text || coalesce(extract(epoch FROM n.last_seen_at)::text, ''))::uuid AS id,
+        min(r.quiet_at) AS at, count(*)::int AS waiting,
+        CASE WHEN n.is_default THEN NULL ELSE n.name END AS runner
+      FROM runs r JOIN projects p ON p.id = r.project_id JOIN runners n ON n.id = p.runner_id
+      WHERE r.status = 'queued' AND r.reason = 'runner_offline'
+      GROUP BY n.id) o
+    WHERE o.at > ${since} AND o.at > now() - interval '1 day' ${only('needs_you', db`o.id`)}`;
+  return [
+    ...quiet.map((row) => ({
+      ...base('needs_you', row),
+      title: `${row.agent ? notificationName(row.agent) : 'A run'}: no activity for ${quietFor(row.quiet_since)}`,
+      path: `/runs/${row.run_id}`,
+    })),
+    ...outages.map((row) => ({
+      ...base('needs_you', row),
+      title: `${row.runner ? `Runner “${notificationName(row.runner)}”` : 'The host runner'} is offline: ${
+        row.waiting === 1 ? '1 run waits' : `${row.waiting} runs wait`
+      }`,
+      path: '/runs',
+    })),
+  ];
 }
 
 /** Files each new item once for a webhook, or for every webhook that is on. */

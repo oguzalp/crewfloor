@@ -15,6 +15,7 @@ import { RunPrompt } from './run-prompt';
 import { StepReportSection } from './step-report';
 import { RunChanges } from './run-changes';
 import { RunSections } from './run-sections';
+import { RunQuiet } from './run-quiet';
 import { RunWaiting } from './run-waiting';
 import { DecidedApprovals, type DecidedApproval } from './decided-approvals';
 import { DeliverableList } from '../deliverables/deliverable-list';
@@ -169,19 +170,8 @@ export function RunDetail({ id }: { id: string }) {
           <code>{run.worktree}</code>
         </div>
       )}
-      {run.reason === 'budget' && (
-        <div className={run.status === 'queued' ? 'alert' : 'alert error'}>
-          {run.status === 'queued' ? (
-            <>
-              Waiting on a budget. Allow it in Approvals or raise the limit on{' '}
-              <Link href="/budget">Budget</Link>.
-            </>
-          ) : (
-            'Stopped: budget cap reached'
-          )}
-        </div>
-      )}
       <RunWaiting run={run} />
+      <RunQuiet run={run} events={events} />
       <ProviderLimitAlert run={run} />
       {run.error && <div className="alert error">{run.error}</div>}
       {run.report && <StepReportSection report={run.report} />}

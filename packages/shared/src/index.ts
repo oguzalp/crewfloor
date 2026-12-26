@@ -22,6 +22,7 @@ export * from './sealed';
 export * from './agent-templates';
 export * from './budgets';
 export * from './concurrency';
+export * from './quiet-runs';
 export * from './kill-switch';
 export * from './mcp';
 export * from './mcp-apps';

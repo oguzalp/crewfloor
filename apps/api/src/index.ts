@@ -81,6 +81,7 @@ import {
   commandRulesSchema,
   agentSettingsSchema,
   concurrencySchema,
+  quietRunsSchema,
   backupEntrySchema,
   maintenanceSchema,
   sealKeySchema,
@@ -424,6 +425,14 @@ app.put('/api/v1/settings/concurrency', async (req, res) => {
   await db
     .insert(s.settings)
     .values({ key: 'concurrency', value })
+    .onConflictDoUpdate({ target: s.settings.key, set: { value } });
+  res.json({ ok: true });
+});
+app.put('/api/v1/settings/quiet-runs', async (req, res) => {
+  const value = quietRunsSchema.parse(req.body);
+  await db
+    .insert(s.settings)
+    .values({ key: 'quietRuns', value })
     .onConflictDoUpdate({ target: s.settings.key, set: { value } });
   res.json({ ok: true });
 });

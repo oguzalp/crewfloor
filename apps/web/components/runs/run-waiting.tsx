@@ -1,5 +1,20 @@
-/** Why a queued run has not started yet; budget and provider limits have their own notices. */
+import Link from 'next/link';
+
+/** Why a queued run has not started yet, or that a budget stopped it; provider limits have their own notice. */
 export function RunWaiting({ run }: { run: { status?: string; reason?: string | null } }) {
+  if (run.reason === 'budget')
+    return (
+      <div className={run.status === 'queued' ? 'alert' : 'alert error'}>
+        {run.status === 'queued' ? (
+          <>
+            Waiting on a budget. Allow it in Approvals or raise the limit on{' '}
+            <Link href="/budget">Budget</Link>.
+          </>
+        ) : (
+          'Stopped: budget cap reached'
+        )}
+      </div>
+    );
   if (run.status !== 'queued') return null;
   if (run.reason === 'runner_offline')
     return (

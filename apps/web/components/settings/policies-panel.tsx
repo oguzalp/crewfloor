@@ -14,13 +14,13 @@ import { useWorkspace } from '../shell/workspace';
 import { CommandRulesFields, PermissionGrid } from '../agents/editor-permissions';
 import { runtimes } from '../agents/editor-runtime';
 import { SelectField } from '../ui/select-field';
+import { RunPolicies } from './run-policies';
 
 /** New-agent permission defaults per runtime, event retention, parallel runs and fixed policies. */
 export function PoliciesPanel() {
   const { snapshot, act, request } = useWorkspace();
   const saved: PermissionDefaults = snapshot.settings.permissionDefaults ?? {};
   const days = snapshot.settings.retention?.days || 30;
-  const maxRuns = snapshot.settings.concurrency?.maxRuns || 2;
   const holdLabels: string[] = snapshot.settings.batchHoldLabels ?? [];
   const toolSearch: ToolSearchMode = snapshot.settings.agents?.toolSearch ?? 'auto';
   const [runtime, setRuntime] = useState<Runtime>('claude');
@@ -145,30 +145,7 @@ export function PoliciesPanel() {
           </Button>
         </form>
         <Policy name="Coding isolation" value="Git worktree per run" />
-        <Policy name="Parallel runs" value={`${maxRuns} at once, across all agents`} />
-        <form
-          className="inline-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const value = Number(new FormData(e.currentTarget).get('maxRuns'));
-            void act(
-              () => request('/settings/concurrency', { maxRuns: value }, 'PUT'),
-              'Parallel runs updated',
-            );
-          }}
-        >
-          <input
-            aria-label="Parallel runs"
-            name="maxRuns"
-            type="number"
-            min="1"
-            max="16"
-            defaultValue={maxRuns}
-          />
-          <Button variant="outline" size="sm">
-            Save parallel runs
-          </Button>
-        </form>
+        <RunPolicies />
         <label className="field">
           <span>MCP tool search (Claude agents with MCP access)</span>
           <SelectField

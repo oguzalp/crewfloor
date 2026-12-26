@@ -95,6 +95,7 @@ const expected: Record<string, ReturnType<typeof tokenScopeFor>> = {
   'PUT /settings/agents': 'never',
   'PUT /settings/batch-hold-labels': 'never',
   'PUT /settings/concurrency': 'never',
+  'PUT /settings/quiet-runs': 'never',
   'PUT /settings/permission-defaults': 'never',
   'PUT /settings/command-rule-defaults': 'never',
   'POST /settings/retention': 'never',
