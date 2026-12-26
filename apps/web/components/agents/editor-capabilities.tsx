@@ -3,6 +3,7 @@ import { useWorkspace } from '../shell/workspace';
 import { skillOn, toggleSkill } from './agent-form';
 import { projectSkills } from './project-skills';
 import { ContextCost } from './context-cost';
+import { Tick } from '../teams/team-text';
 import { Chips, EditorField, Section, type SectionProps } from './editor-field';
 import { MarkdownEditor } from '../ui/markdown-editor';
 import { SelectField } from '../ui/select-field';
@@ -21,6 +22,10 @@ export function InstructionsSection({ form, set, errors }: SectionProps) {
           onChange={(e) => set({ instructions: e.target.value })}
         />
       </EditorField>
+      <Tick checked={form.suggestNotes} onChange={(suggestNotes) => set({ suggestNotes })}>
+        Suggest notes: while it works, the agent may suggest short notes for its next tasks. You
+        decide which ones it keeps.
+      </Tick>
     </Section>
   );
 }

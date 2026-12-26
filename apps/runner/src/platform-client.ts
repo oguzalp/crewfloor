@@ -15,6 +15,8 @@ export type PlatformEnv = {
   folder?: string;
   /** #159: files that hold the runner's own credentials. */
   privateFiles?: string[];
+  /** #191: offer `suggest_note`. */
+  suggestNotes?: boolean;
 };
 
 export class PlatformError extends Error {

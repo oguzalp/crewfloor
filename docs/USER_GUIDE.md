@@ -380,6 +380,17 @@ Crewfloor's rules come first on every runtime. A repository's own settings (`.cl
 
 To reuse an agent you tuned, select its card and choose **Save as template** in the agent panel. The template keeps every setting except the name.
 
+### Notes an agent keeps
+
+An agent starts every task fresh. With notes it no longer has to find out the same thing twice, for example "Run `pnpm db:up` before the tests" (#191). Notes belong to one agent in one project, and the agent gets them at the start of every new task there.
+
+- While it works, an agent can suggest up to three notes, or a better text for one it has. The run and its task go on without waiting for you.
+- The suggestions of a run wait on one card under the bell. **Keep** puts a note to use, **Edit** lets you change the text first, and **Discard** deletes the suggestion. Until you keep it, a note is in no run.
+- Select an agent to see its **Notes** per project, with who wrote each one, from which run and when. You can also add, change and delete notes there.
+- A run page shows **Started with 2 notes** and what they said at the time. A continued session keeps the notes it started with; changes count from the next new task.
+
+Read a suggestion before you keep it, because it works like an instruction, and agents also read text from outside, such as issue comments and web pages. An agent can have 20 notes per project with 300 characters each. Rules for every agent belong in the project's `CLAUDE.md` or `AGENTS.md`. Only owners and admins can change notes; everybody can read them. To stop the suggestions, edit the agent and clear **Suggest notes** under **Instructions**. It still gets the notes it has.
+
 ### Share or move a team
 
 A team file holds agents, the skills they use and workflows. Use it to share a team or to move it to another Crewfloor. You need the admin role.
@@ -782,6 +793,7 @@ Every agent run, on every runtime, gets a built-in MCP server named `crewfloor`.
 | `handoff`          | Reports the step and hands the work on: a `status` (`success`, `failed`, `blocked`), a summary, optional warnings, assumptions, questions and artifacts, a target step and data (`verdict` `pass`/`fail` still works). Once per run; the run ends after that turn and the workflow moves on.              |
 | `assign_task`      | Creates a sub-task under the run's task and queues a run for an agent or a role. It follows the agent's **external** permission: allowed, refused, or a card in Approvals that the agent waits for.                                                                                                       |
 | `request_approval` | Asks you a question (with optional choices) as a card in Approvals. The agent waits until you answer; the run shows as waiting meanwhile.                                                                                                                                                                 |
+| `suggest_note`     | Suggests a short note for its next tasks in the project, at most 3 per run (see **Notes an agent keeps**). It does not wait for you. Agents with **Suggest notes** off do not get this tool.                                                                                                              |
 
 To check it, open a run of an agent and look at its events: the tool calls show as `mcp__crewfloor__…`, progress notes and comments appear as messages, and a hand-off appears before the run ends. The provider never sees the runner's token or the run's token in its environment; they reach only the `crewfloor` server. A run started before this feature, or a call after the run ended, is refused.
 

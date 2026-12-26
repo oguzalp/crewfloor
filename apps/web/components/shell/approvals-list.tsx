@@ -9,6 +9,9 @@ import { PlanCard } from './plan-card';
 import { WorkflowCard } from './workflow-card';
 import { QuestionCard } from './question-card';
 import { agentQuestions } from '@crewfloor/shared';
+import { NoteCard } from '../notes/note-card';
+import { noteGroups } from '../notes/note-groups';
+import { useMayEditNotes } from '../notes/note-suggestion';
 import { budgetName } from './lib/activity';
 import { usd } from './lib/format';
 import { Empty } from './common';
@@ -40,8 +43,10 @@ export function ApprovalsList() {
   const approvals = snapshot.approvals;
   const decide = (id: string, decision: 'allow' | 'deny') =>
     void act(() => request(`/approvals/${id}`, { decision }));
+  const notes = noteGroups(snapshot.noteSuggestions);
+  const mayEdit = useMayEditNotes();
 
-  if (!approvals.length)
+  if (!approvals.length && !notes.length)
     return (
       <Empty
         icon={ShieldCheck}
@@ -64,10 +69,22 @@ export function ApprovalsList() {
             <ApprovalBody approval={a} decide={decide} disabled={loading} />
           </li>
         ))}
+        {notes.map((group) => (
+          <li
+            key={group[0].runId ?? group[0].id}
+            tabIndex={0}
+            data-approval-card="true"
+            className="rounded-card border border-line bg-panel-2 p-3 focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <NoteCard notes={group} mayEdit={mayEdit} />
+          </li>
+        ))}
       </ul>
-      <small className="px-3 pb-3 text-xs text-faint">
-        Focus a card: A approve · R reject · Shift+A always allow · ↑ ↓ move
-      </small>
+      {approvals.length > 0 && (
+        <small className="px-3 pb-3 text-xs text-faint">
+          Focus a card: A approve · R reject · Shift+A always allow · ↑ ↓ move
+        </small>
+      )}
     </div>
   );
 }

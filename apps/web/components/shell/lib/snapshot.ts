@@ -1,4 +1,5 @@
 import type { HostPluginRow } from '../../skills/plugin-format';
+import type { AgentNote } from '@crewfloor/shared';
 type Row = Record<string, any>;
 export type Snapshot = {
   projects: Row[];
@@ -20,6 +21,8 @@ export type Snapshot = {
   hostPlugins: HostPluginRow[];
   /** #100: plan usage per sign-in (Claude's 5-hour window), as the provider last reported it. */
   providerLimits?: Row[];
+  /** #191: notes agents suggest, waiting for a person. */
+  noteSuggestions?: AgentNote[];
 };
 export const emptySnapshot: Snapshot = {
   projects: [],
@@ -39,6 +42,7 @@ export const emptySnapshot: Snapshot = {
   goals: [],
   hostPlugins: [],
   providerLimits: [],
+  noteSuggestions: [],
 };
 
 /** A project by id, archived ones included, for names on history (runs, chats, workflows). */

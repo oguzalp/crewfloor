@@ -17,6 +17,7 @@ import type { RunPlugin } from './plugins';
 import type { HistoryMessage } from './conversations';
 import type { CredentialCarrier } from './sealed';
 export * from './agents';
+export * from './agent-notes';
 export * from './models';
 export * from './sealed';
 export * from './agent-templates';
@@ -269,6 +270,8 @@ export interface RunInput extends Launch {
   sessionId?: string;
   skills: { slug: string; content: string }[];
   instructions?: string;
+  // #191: this run's agent may suggest notes for its next runs in the project.
+  suggestNotes?: boolean;
   worktree?: string;
   // Carried from the launch's agent; absent for launches without one.
   connection?: (CredentialCarrier & { kind: ConnectionKind; baseUrl: string | null }) | null;

@@ -9,6 +9,7 @@ import { recordUsage } from './usage.js';
 import { heldRuns, holdForLimit, recordRateLimit } from './provider-limits.js';
 import { blockRun, expireBudgetApprovals, reserve, settleRun, stopIfOverCap } from './budgets.js';
 import { allowCategories, allowCommandRule } from './agents.js';
+import { notesForRun } from './agent-notes.js';
 import {
   askToRun,
   dropRoutineTask,
@@ -59,6 +60,7 @@ import {
   type TaskStatus,
   type CredentialCarrier,
   type RunInput,
+  withNotes,
 } from '@crewfloor/shared';
 
 export async function enqueueRun(
@@ -727,6 +729,7 @@ export async function dispatch(now = new Date()) {
         },
         departmentId: s.agents.departmentId,
         agentCap: s.agents.maxConcurrentRuns,
+        suggestNotes: s.agents.suggestNotes,
         goal: { title: s.goals.title, description: s.goals.description },
       })
       .from(s.runs)
@@ -771,6 +774,7 @@ export async function dispatch(now = new Date()) {
       codeHost,
       departmentId,
       agentCap,
+      suggestNotes,
       goal,
     } of ready) {
       if (slots <= 0) break;
@@ -801,7 +805,12 @@ export async function dispatch(now = new Date()) {
         continue;
       }
       await expireBudgetApprovals(tx, run.id);
-      const { platformTokenHash: _, ...input } = run.input as Record<string, unknown>;
+      const {
+        platformTokenHash: _,
+        notes: _n,
+        ...input
+      } = run.input as Record<string, unknown> & { instructions?: string };
+      const notes = await notesForRun(tx, run);
       // The goal is read at launch, so a run carries the task's goal as it is when it starts.
       const asked = isPlanRun(input) ? `${run.prompt}\n\n${PLAN_FIRST_PROMPT}` : run.prompt;
       const prompt = goal ? `${goalContextLine(goal)}\n\n${asked}` : asked;
@@ -811,6 +820,9 @@ export async function dispatch(now = new Date()) {
         path,
         provider: run.provider,
         prompt,
+        // #191: after the agent's own instructions, which stay as they are for the provider cache.
+        ...(notes.length ? { instructions: withNotes(input.instructions ?? '', notes) } : {}),
+        ...(suggestNotes ? { suggestNotes } : {}),
         ...(setupCommand ? { setupCommand } : {}),
         ...(runInPlace ? { runInPlace } : {}),
         ...runCodeHost(codeHost),
@@ -832,7 +844,11 @@ export async function dispatch(now = new Date()) {
           status: 'dispatching',
           reason: null,
           updatedAt: new Date(),
-          input: { ...input, platformTokenHash: platform.hash },
+          input: {
+            ...input,
+            ...(notes.length ? { notes } : {}),
+            platformTokenHash: platform.hash,
+          },
         })
         .where(eq(s.runs.id, run.id));
       slots--;

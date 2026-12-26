@@ -1,5 +1,6 @@
 'use client';
 import { AgentPanel } from '../agents/agent-panel';
+import { noteGroups } from '../notes/note-groups';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { ActivityFeed } from './activity-feed';
 import { ApprovalsList } from './approvals-list';
@@ -24,14 +25,13 @@ export function useOpenApprovals() {
 
 export function SidePanel() {
   const { snapshot, panelTab, setPanelTab } = useWorkspace();
+  const waiting = snapshot.approvals.length + noteGroups(snapshot.noteSuggestions).length;
   return (
     <Tabs value={panelTab} onValueChange={(v) => setPanelTab(v as PanelTab)}>
       <TabsList aria-label="Side panel">
         <TabsTrigger value="activity">Activity</TabsTrigger>
         <TabsTrigger value="agent">Agent</TabsTrigger>
-        <TabsTrigger value="approvals">
-          Approvals{snapshot.approvals.length ? ` (${snapshot.approvals.length})` : ''}
-        </TabsTrigger>
+        <TabsTrigger value="approvals">Approvals{waiting ? ` (${waiting})` : ''}</TabsTrigger>
         <TabsTrigger value="ceo">CEO</TabsTrigger>
       </TabsList>
       <TabsContent value="activity">
