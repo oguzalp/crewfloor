@@ -1,5 +1,8 @@
-import { spawnSync } from 'node:child_process';
-import { describe, expect, it } from 'vitest';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs script without type declarations
 import { decideForBranch, parseDependsOn } from '../scripts/autoloop/next-issue.mjs';
 
@@ -54,11 +57,23 @@ describe('autoloop resume of a checked-out issue branch', () => {
 });
 
 describe('autoloop guard hook', () => {
+  // The guard reads the checked-out branch, so it runs in a repository of its own.
+  let repo: string;
+  const checkout = (branch: string) =>
+    execFileSync('git', ['symbolic-ref', 'HEAD', `refs/heads/${branch}`], { cwd: repo });
   const guard = (tool_name: string, tool_input: Record<string, string>) =>
-    spawnSync(process.execPath, ['scripts/autoloop/guard.mjs'], {
+    spawnSync(process.execPath, [resolve('scripts/autoloop/guard.mjs')], {
+      cwd: repo,
       input: JSON.stringify({ tool_name, tool_input }),
       encoding: 'utf8',
     }).status;
+
+  beforeAll(() => {
+    repo = mkdtempSync(join(tmpdir(), 'autoloop-guard-'));
+    execFileSync('git', ['init', '-q'], { cwd: repo });
+    checkout('31-main-menu');
+  });
+  afterAll(() => rmSync(repo, { recursive: true, force: true }));
 
   it.each([
     'git push origin main',
@@ -79,6 +94,16 @@ describe('autoloop guard hook', () => {
     'pnpm test:e2e',
   ])('allows %s', (command) => {
     expect(guard('Bash', { command })).toBe(0);
+  });
+
+  it('blocks any push while main is checked out', () => {
+    checkout('main');
+    try {
+      expect(guard('Bash', { command: 'git push' })).toBe(2);
+      expect(guard('Bash', { command: 'git push -u origin 31-main-menu' })).toBe(2);
+    } finally {
+      checkout('31-main-menu');
+    }
   });
 
   it('protects its own files from edits', () => {
