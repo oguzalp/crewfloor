@@ -3,6 +3,11 @@ import { CronExpressionParser } from 'cron-parser';
 import { parse } from 'yaml';
 import { taskStatusSchema } from './task-sources';
 import { reviewBotsSchema } from './merge-feedback';
+import {
+  scheduleWebhookInputSchema,
+  WEBHOOK_PROMPT_LIMIT,
+  webhookPromptError,
+} from './schedule-webhooks';
 import type {
   AcpAgent,
   CommandRules,
@@ -67,6 +72,7 @@ export * from './external-sessions';
 export * from './patch';
 export * from './questions';
 export * from './notifications';
+export * from './schedule-webhooks';
 
 export const providerSchema = z.enum(['codex', 'claude', 'openrouter', 'acp']);
 export type Provider = z.infer<typeof providerSchema>;
@@ -162,12 +168,28 @@ export const launchSchema = z
     agentId: z.guid().optional(),
     // #188: the run writes a plan and changes nothing; approving it continues the session.
     planFirst: z.literal(true).optional(),
+    // #192: the prompt holds text from a webhook, so the run asks before it reaches further.
+    outsideText: z.literal(true).optional(),
   })
   .refine((x) => x.provider || x.agentId || x.presetId, 'Choose a provider or an agent');
+function checkWebhook(
+  v: { kind: string; webhook?: unknown; launch: { agentId?: string; prompt: string } },
+  c: z.RefinementCtx,
+) {
+  const issue = (message: string) => c.addIssue({ code: 'custom', message });
+  if (!v.webhook) {
+    if (v.kind === 'webhook') issue('Say how the sender proves itself');
+    return;
+  }
+  if (v.kind === 'once') issue('A one-time schedule cannot have a webhook address');
+  if (!v.launch.agentId) issue('A schedule with a webhook address needs an agent');
+  if (v.launch.prompt.length > WEBHOOK_PROMPT_LIMIT) issue(webhookPromptError);
+}
 export const scheduleSchema = z
   .object({
     name: z.string().min(1).max(100),
-    kind: z.enum(['once', 'cron']),
+    // `webhook` (#192): no time pattern, only its own address starts it.
+    kind: z.enum(['once', 'cron', 'webhook']),
     cron: z.string().max(100).default(''),
     timezone: z.string().default('UTC'),
     at: z.string().datetime().optional(),
@@ -181,18 +203,22 @@ export const scheduleSchema = z
       })
       .optional(),
     confirm: z.boolean().default(false),
+    // #192: an address that starts it, alone or beside a time pattern.
+    webhook: scheduleWebhookInputSchema.optional(),
   })
   .superRefine((v, c) => {
+    checkWebhook(v, c);
     if ((v.taskTemplate || v.confirm) && !v.launch.agentId)
       c.addIssue({ code: 'custom', message: 'A routine needs an agent' });
     if (v.launch.planFirst)
       c.addIssue({ code: 'custom', message: 'Plan first is for a task you launch yourself' });
-    if (v.confirm && !v.taskTemplate)
+    if (v.confirm && !v.taskTemplate && !v.webhook)
       c.addIssue({ code: 'custom', message: 'Only a routine can ask for confirmation' });
     try {
       new Intl.DateTimeFormat('en', { timeZone: v.timezone });
       if (v.kind === 'cron') nextCron(v.cron, v.timezone);
-      else if (!v.at) c.addIssue({ code: 'custom', message: 'A one-time schedule needs a date' });
+      else if (v.kind === 'once' && !v.at)
+        c.addIssue({ code: 'custom', message: 'A one-time schedule needs a date' });
     } catch {
       c.addIssue({ code: 'custom', message: 'Invalid cron expression or timezone' });
     }

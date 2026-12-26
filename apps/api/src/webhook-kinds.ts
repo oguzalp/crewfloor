@@ -38,10 +38,10 @@ export const header = (headers: IncomingHttpHeaders, name: string) => {
   return typeof value === 'string' ? value : undefined;
 };
 export const sha256 = (raw: Buffer) => createHash('sha256').update(raw).digest('hex');
-const hmac = (secret: string, raw: Buffer) =>
+export const hmac = (secret: string, raw: Buffer) =>
   createHmac('sha256', secret).update(raw).digest('hex');
 /** Constant-time compare that also survives a value of the wrong length. */
-function same(given: string | undefined, expected: string) {
+export function same(given: string | undefined, expected: string) {
   if (given === undefined) return false;
   const a = Buffer.from(given);
   const b = Buffer.from(expected);

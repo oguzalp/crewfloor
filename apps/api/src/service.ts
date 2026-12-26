@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, isNull, ne, not, sql as dsql, type SQL } from '
 import { db, sql, type Tx } from './db.js';
 import { assertProjectActive } from './project-archive.js';
 import { resolveLaunch } from './launch-agent.js';
+export { scheduleTick, setScheduleEnabled } from './schedules.js';
 import { ConflictError, ForbiddenError } from './errors.js';
 import { runnerReports } from './runners.js';
 import { recordUsage } from './usage.js';
@@ -10,15 +11,7 @@ import { heldRuns, holdForLimit, recordRateLimit } from './provider-limits.js';
 import { blockRun, expireBudgetApprovals, reserve, settleRun, stopIfOverCap } from './budgets.js';
 import { allowCategories, allowCommandRule } from './agents.js';
 import { notesForRun } from './agent-notes.js';
-import {
-  askToRun,
-  dropRoutineTask,
-  expireConfirmations,
-  fileRoutineTask,
-  recordSkipped,
-  resolveRoutineApproval,
-  type ScheduleRow,
-} from './routines.js';
+import { dropRoutineTask, resolveRoutineApproval } from './routines.js';
 import { enqueueStatus } from './task-sources.js';
 import { enqueueRunResult, storeReply } from './run-result.js';
 import { resolveWorkflowApproval } from './workflow-approvals.js';
@@ -36,9 +29,6 @@ import {
   eventSchema,
   launchSchema,
   PLAN_FIRST_PROMPT,
-  nextCron,
-  prevCron,
-  cronOccurrences,
   parseSkill,
   redact,
   terminal,
@@ -868,95 +858,6 @@ export async function dispatch(now = new Date()) {
       slots <= 0 ? 'slots_full' : null,
       parked.length ? not(inArray(s.runs.id, parked)) : undefined,
     );
-  });
-}
-
-// `data` is the stored scheduleSchema body; legacy rows predate some fields, so it is read loosely.
-type DueSchedule = ScheduleRow & { next_at: Date; data: Record<string, any> };
-
-/**
- * Fires due schedules. Catch-up: of the cron occurrences missed since `next_at`, only the latest
- * may run; the rest (and every occurrence that could not run) are recorded as skipped.
- */
-/** Pause or enable a schedule; either clears the reason Crewfloor turned it off (#15). */
-export async function setScheduleEnabled(id: string, enabled: boolean) {
-  const [old] = await db.select().from(s.schedules).where(eq(s.schedules.id, id));
-  if (!old) throw new Error('Schedule not found');
-  const data = old.data as { kind?: string; cron?: string; timezone?: string };
-  await db
-    .update(s.schedules)
-    .set({
-      enabled,
-      disabledReason: null,
-      ...(enabled && data.kind === 'cron' ? { nextAt: nextCron(data.cron!, data.timezone!) } : {}),
-    })
-    .where(eq(s.schedules.id, id));
-  if (!enabled) await sql.begin((tx) => expireConfirmations(tx, id));
-}
-
-export async function scheduleTick(now = new Date()) {
-  await sql.begin(async (tx) => {
-    await tx`SELECT pg_advisory_xact_lock(765433)`;
-    const [switchRow] = await tx`SELECT value FROM settings WHERE key='killSwitch'`;
-    const killSwitch = killSwitchSchema.parse(switchRow?.value ?? {});
-    const due = await tx<
-      DueSchedule[]
-    >`SELECT * FROM schedules WHERE enabled=true AND next_at<=${now} FOR UPDATE`;
-    for (const row of due) {
-      const data = row.data;
-      const cron = data.kind === 'cron';
-      if (row.confirm) await expireConfirmations(tx, row.id);
-      const [busy] =
-        await tx`SELECT id FROM runs WHERE schedule_id=${row.id} AND status IN ('queued','dispatching','running','waiting_approval') LIMIT 1`;
-      const occurrence = cron ? prevCron(data.cron, data.timezone, now) : new Date(row.next_at);
-      const nextAt = cron ? nextCron(data.cron, data.timezone, now) : null;
-      let held = killSwitch.all;
-      let fired = false;
-      // The runner need not be online: dispatch holds the run with reason 'runner_offline', so the
-      // catch-up survives a worker tick that wins the race against the runner's first heartbeat.
-      if (!busy && !held) {
-        let failure = 'Its launch could not be resolved';
-        const resolved = await resolveLaunch(tx, launchSchema.parse(data.launch)).catch(
-          (error: unknown) => {
-            if (error instanceof Error && error.message) failure = error.message;
-            return null;
-          },
-        );
-        const launch = resolved?.launch;
-        if (!resolved || !launch) {
-          // #15: kept, so the calendar can say why the schedule stopped.
-          await tx`UPDATE schedules SET enabled=false, disabled_reason=${failure} WHERE id=${row.id}`;
-          continue;
-        }
-        const [agent] = resolved.agentId
-          ? await tx`SELECT department_id FROM agents WHERE id=${resolved.agentId}`
-          : [];
-        held = !!heldBy(killSwitch, {
-          agentId: resolved.agentId,
-          departmentId: agent?.department_id,
-        });
-        if (!held) {
-          const taskId = data.taskTemplate
-            ? await fileRoutineTask(tx, data.taskTemplate)
-            : launch.taskId || null;
-          const input = { ...launch, taskId, ...resolved.carry };
-          const [run] =
-            await tx`INSERT INTO runs(project_id,task_id,schedule_id,provider,prompt,input,agent_id,reason) VALUES(${launch.projectId},${taskId},${row.id},${launch.provider!},${launch.prompt},${tx.json(input)},${resolved.agentId},${row.confirm ? 'confirm' : null}) RETURNING id`;
-          if (row.confirm) await askToRun(tx, row, run.id, occurrence, nextAt);
-          fired = true;
-        }
-      }
-      // Held is treated like busy: a one-time schedule stays due, a cron fire is skipped.
-      if (!cron) {
-        if (!busy && !held) await tx`UPDATE schedules SET enabled=false WHERE id=${row.id}`;
-        continue;
-      }
-      // shortcut: at most 100 skipped events per tick; a longer outage records only the oldest 100.
-      const missedUntil = fired ? new Date(occurrence.getTime() - 1) : now;
-      const missed = cronOccurrences(data.cron, data.timezone, row.next_at, missedUntil, 100);
-      await recordSkipped(tx, row, missed);
-      await tx`UPDATE schedules SET next_at=${nextAt} WHERE id=${row.id}`;
-    }
   });
 }
 

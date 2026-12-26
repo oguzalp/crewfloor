@@ -3476,6 +3476,10 @@
                   "planFirst": {
                     "type": "boolean",
                     "const": true
+                  },
+                  "outsideText": {
+                    "type": "boolean",
+                    "const": true
                   }
                 },
                 "required": [
@@ -11861,7 +11865,8 @@
                     "type": "string",
                     "enum": [
                       "once",
-                      "cron"
+                      "cron",
+                      "webhook"
                     ]
                   },
                   "cron": {
@@ -11960,6 +11965,10 @@
                       "planFirst": {
                         "type": "boolean",
                         "const": true
+                      },
+                      "outsideText": {
+                        "type": "boolean",
+                        "const": true
                       }
                     },
                     "required": [
@@ -11988,6 +11997,100 @@
                   "confirm": {
                     "default": false,
                     "type": "boolean"
+                  },
+                  "webhook": {
+                    "type": "object",
+                    "properties": {
+                      "auth": {
+                        "type": "string",
+                        "enum": [
+                          "bearer",
+                          "signature",
+                          "standard"
+                        ]
+                      },
+                      "header": {
+                        "default": "X-Hub-Signature-256",
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9-]{1,100}$"
+                      },
+                      "fields": {
+                        "default": [],
+                        "maxItems": 10,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60
+                            },
+                            "path": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "pattern": "^[^.\\s]+(\\.[^.\\s]+)*$"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "path"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "conditions": {
+                        "default": [],
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "pattern": "^[^.\\s]+(\\.[^.\\s]+)*$"
+                            },
+                            "values": {
+                              "minItems": 1,
+                              "maxItems": 10,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              }
+                            }
+                          },
+                          "required": [
+                            "path",
+                            "values"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "dailyLimit": {
+                        "default": 20,
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 200
+                      },
+                      "ownPermissions": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "secret": {
+                        "type": "string",
+                        "minLength": 16,
+                        "maxLength": 500
+                      }
+                    },
+                    "required": [
+                      "auth"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -12101,6 +12204,348 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/schedules/{id}/webhook": {
+      "put": {
+        "tags": [
+          "Skills and schedules"
+        ],
+        "summary": "Give a schedule a webhook address, or change it; a new secret is shown once",
+        "operationId": "putSchedulesIdWebhook",
+        "x-required-role": "admin",
+        "x-token-scope": "never",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "auth": {
+                    "type": "string",
+                    "enum": [
+                      "bearer",
+                      "signature",
+                      "standard"
+                    ]
+                  },
+                  "header": {
+                    "default": "X-Hub-Signature-256",
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9-]{1,100}$"
+                  },
+                  "fields": {
+                    "default": [],
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60
+                        },
+                        "path": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "pattern": "^[^.\\s]+(\\.[^.\\s]+)*$"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "path"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "conditions": {
+                    "default": [],
+                    "maxItems": 3,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "pattern": "^[^.\\s]+(\\.[^.\\s]+)*$"
+                        },
+                        "values": {
+                          "minItems": 1,
+                          "maxItems": 10,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          }
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "values"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "dailyLimit": {
+                    "default": 20,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200
+                  },
+                  "ownPermissions": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "secret": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "auth"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Skills and schedules"
+        ],
+        "summary": "Remove the webhook address",
+        "operationId": "deleteSchedulesIdWebhook",
+        "x-required-role": "admin",
+        "x-token-scope": "never",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/schedules/{id}/webhook/secret": {
+      "post": {
+        "tags": [
+          "Skills and schedules"
+        ],
+        "summary": "Replace the secret; one made by Crewfloor is shown once",
+        "operationId": "postSchedulesIdWebhookSecret",
+        "x-required-role": "admin",
+        "x-token-scope": "never",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "secret": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 500
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/schedules/{id}/deliveries": {
+      "get": {
+        "tags": [
+          "Skills and schedules"
+        ],
+        "summary": "The last 20 messages and what came of them",
+        "operationId": "getSchedulesIdDeliveries",
+        "x-required-role": "viewer",
+        "x-token-scope": "read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/settings/webhooks": {
+      "put": {
+        "tags": [
+          "Skills and schedules"
+        ],
+        "summary": "The address the internet reaches this install at",
+        "operationId": "putSettingsWebhooks",
+        "x-required-role": "admin",
+        "x-token-scope": "never",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "publicUrl": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 300,
+                        "format": "uri"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -15629,6 +16074,37 @@
         "parameters": [
           {
             "name": "sourceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/hooks/schedules/{id}": {
+      "post": {
+        "tags": [
+          "Trackers"
+        ],
+        "summary": "Start a schedule from outside, with the schedule's own secret or signature",
+        "operationId": "postHooksSchedulesId",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
             "in": "path",
             "required": true,
             "schema": {
