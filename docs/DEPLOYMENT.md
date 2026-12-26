@@ -34,14 +34,14 @@ Runner (a teammate's machine) ──HTTPS──▶ /api/v1/runner/*   (outbound 
 
 Copy [`deploy/prod.env.example`](../deploy/prod.env.example):
 
-| Setting                | Value                                                                                                                                                                                                                                                    |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DOMAIN`               | The host name, without `https://`, for example `crewfloor.example.com`                                                                                                                                                                                   |
-| `SITE_ADDRESS`         | Easypanel: `:80`. Plain VM: the same host name as `DOMAIN`, so Caddy gets the certificate                                                                                                                                                                |
-| `DATABASE_URL`         | `postgres://user:password@host:5432/crewfloor?sslmode=verify-full` ([TLS](#database-tls))                                                                                                                                                                |
-| `APP_TOKEN`            | 24+ random characters (`openssl rand -base64 32`). It creates the first owner, once                                                                                                                                                                      |
-| `CREWFLOOR_SECRET_KEY` | Optional. 32 random bytes, base64 (`openssl rand -base64 32`). Seals tracker webhook secrets and notification webhooks; without it trackers are polled only and no notification webhook can be added. Keep it: a new key cannot open secrets already set |
-| `CREWFLOOR_VERSION`    | The image tag to run, for example `0.4.0` ([Releasing images](#releasing-images))                                                                                                                                                                        |
+| Setting                | Value                                                                                                                                                                                                                                                                                     |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DOMAIN`               | The host name, without `https://`, for example `crewfloor.example.com`                                                                                                                                                                                                                    |
+| `SITE_ADDRESS`         | Easypanel: `:80`. Plain VM: the same host name as `DOMAIN`, so Caddy gets the certificate                                                                                                                                                                                                 |
+| `DATABASE_URL`         | `postgres://user:password@host:5432/crewfloor?sslmode=verify-full` ([TLS](#database-tls))                                                                                                                                                                                                 |
+| `APP_TOKEN`            | 24+ random characters (`openssl rand -base64 32`). It creates the first owner, once                                                                                                                                                                                                       |
+| `CREWFLOOR_SECRET_KEY` | Optional. 32 random bytes, base64 (`openssl rand -base64 32`). Seals the secrets of tracker and schedule webhooks and notification webhooks; without it trackers are polled only and no schedule or notification webhook can be added. Keep it: a new key cannot open secrets already set |
+| `CREWFLOOR_VERSION`    | The image tag to run, for example `0.4.0` ([Releasing images](#releasing-images))                                                                                                                                                                                                         |
 
 ### Database TLS
 
@@ -54,6 +54,24 @@ The API connects with postgres.js and the worker with pg-boss (node-postgres). T
 | `no-verify`   | refused unless the certificate is trusted | encrypted, certificate not checked                         |
 
 Use **`sslmode=verify-full`**: both processes then check the server's certificate, and both start only if it chains to a trusted CA. Providers with a public certificate, such as Neon, need nothing else (Neon itself was not tested here). A database with a private CA needs that CA in the containers, through `NODE_EXTRA_CA_CERTS` pointing at a mounted file. A self-hosted PostgreSQL on the same Docker network as the stack can go without TLS: leave `sslmode` out.
+
+## Webhooks on a local install
+
+A program on the same computer can start a schedule at `http://127.0.0.1:4311/api/v1/hooks/…` with no setup. For messages from the internet, publish that path and nothing else. With a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-apps/configuration/ingress) whose host name points to it, `config.yml` is:
+
+```yaml
+tunnel: <tunnel id>
+credentials-file: /path/to/<tunnel id>.json
+ingress:
+  - hostname: hooks.example.com
+    path: ^/api/v1/hooks/
+    service: http://127.0.0.1:4311
+  - service: http_status:404
+```
+
+Check it before you use it: `cloudflared tunnel ingress validate`, then open `https://hooks.example.com/` in a browser, which must answer 404 and not show Crewfloor. Never publish the whole address: a quick tunnel (`cloudflared tunnel --url`) does that.
+
+Then open **Webhook** on a schedule, **Messages from the internet**, and enter `https://hooks.example.com`. Every schedule's dialog then shows that address. The computer and Crewfloor must be running when a message comes; most services do not send it again later.
 
 ## Easypanel (reference)
 

@@ -75,7 +75,14 @@ async function createAssignment(tx: TransactionSql, run: PlatformRun, body: Assi
   const prompt = body.brief ? `${body.title}\n\n${body.brief}` : body.title;
   const { launch, carry } = await resolveLaunch(
     tx,
-    launchSchema.parse({ projectId: run.projectId, taskId: task.id, agentId, prompt }),
+    launchSchema.parse({
+      projectId: run.projectId,
+      taskId: task.id,
+      agentId,
+      prompt,
+      // #192: a brief written from outside text carries it on, so its limits go along.
+      ...((run.input as { outsideText?: unknown }).outsideText ? { outsideText: true } : {}),
+    }),
   );
   const input = { ...launch, ...carry, assignedBy: run.id };
   await tx`INSERT INTO runs(id,project_id,task_id,provider,prompt,input,agent_id) VALUES(${body.requestId},${launch.projectId},${task.id},${launch.provider!},${launch.prompt},${tx.json(input)},${agentId})`;

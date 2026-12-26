@@ -312,6 +312,13 @@ describe.skipIf(!enabled)('Platform tools API on PostgreSQL (#47)', () => {
     expect(queued).toMatchObject({ status: 'queued', agent_id: target, task_id: sub.id });
     expect(queued.input.assignedBy).toBe(id);
     // By role, under a sub-task; never under another task's tree.
+    // #192: text from a webhook goes on in the brief, so its limits go along.
+    const tainted = { ...run, input: { ...run.input, outsideText: true } };
+    const passedOn = { ...body, requestId: randomUUID() };
+    await assign.assignTask(tainted, passedOn);
+    const [limited] = await sql`SELECT input FROM runs WHERE id=${passedOn.requestId}`;
+    expect(limited.input).toMatchObject({ outsideText: true, permissions: { merge: 'deny' } });
+    expect(limited.input.permissions.bash).not.toBe('allow');
     const byRole = await assign.assignTask(run, {
       requestId: randomUUID(),
       title: 'Review',

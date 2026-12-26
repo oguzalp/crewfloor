@@ -6,6 +6,7 @@ import {
   commandRuleTools,
   planFirstRuntimes,
   planPermissions,
+  outsideTextPermissions,
   trimmedTools,
   commandRuleRuntimes,
   type AcpAgent,
@@ -109,6 +110,22 @@ function checkedEffort(provider: Provider, effort: string | null | undefined) {
   return effort;
 }
 
+/** The agent's permissions, narrowed for a run that plans, only reads or holds outside text. */
+async function runPermissions(
+  tx: TransactionSql,
+  input: Launch,
+  own: Permissions,
+  readOnly?: boolean,
+): Promise<Permissions> {
+  let permissions = own;
+  if (input.outsideText) {
+    const [project] = await tx`SELECT run_in_place FROM projects WHERE id=${input.projectId}`;
+    permissions = outsideTextPermissions(own, !!project?.run_in_place);
+  }
+  if (input.planFirst) return planPermissions(permissions);
+  return readOnly ? { ...permissions, write: 'deny' } : permissions;
+}
+
 /**
  * Applies the launch's agent (directly or through a preset's migrated agent) to the request.
  * Without either, the launch is returned unchanged with empty instructions, as before agents.
@@ -121,6 +138,8 @@ export async function resolveLaunch(
 ) {
   if (!input.agentId && !input.presetId) {
     if (input.planFirst) throw new Error('Plan first needs an agent');
+    // Without an agent there are no permissions to narrow.
+    if (input.outsideText) throw new Error('A run with text from a webhook needs an agent');
     if (!input.provider) throw new Error('Choose a provider or an agent');
     refuseUnkeyedWhenHosted(undefined);
     if (input.provider === 'openrouter')
@@ -231,17 +250,18 @@ export async function resolveLaunch(
   if (input.planFirst && !planFirstRuntimes.includes(provider))
     throw new Error('OpenRouter agents cannot plan first: they have no session to go on with');
   const claude = provider === 'claude';
-  const permissions = (
-    input.planFirst
-      ? planPermissions(agent.permissions)
-      : opts.readOnly
-        ? { ...agent.permissions, write: 'deny' }
-        : agent.permissions
-  ) as Permissions;
+  const permissions = await runPermissions(
+    tx,
+    input,
+    agent.permissions as Permissions,
+    opts.readOnly,
+  );
+  // #192: with outside text in the prompt, "always allow" rules do not count; "never" ones do.
+  const commandRules: CommandRules = input.outsideText
+    ? { ...(agent.command_rules as CommandRules), allow: [] }
+    : (agent.command_rules as CommandRules);
   // #26: Claude Code Bash rules; denied ones join the deny list, allowed ones skip the inbox.
-  const rules = claude
-    ? commandRuleTools(permissions, agent.command_rules as CommandRules)
-    : { allowed: [], denied: [] };
+  const rules = claude ? commandRuleTools(permissions, commandRules) : { allowed: [], denied: [] };
   const lean = {
     instructions: agent.instructions as string,
     skills: await snapshotSkills(tx, launch.skillIds, pins),
@@ -262,9 +282,7 @@ export async function resolveLaunch(
       permissions,
       acpAgent: (agent.acp_agent as AcpAgent | null) ?? null,
       // #120: every runtime with a shell answers from the rules (decide()).
-      commandRules: commandRuleRuntimes.includes(provider)
-        ? (agent.command_rules as CommandRules)
-        : null,
+      commandRules: commandRuleRuntimes.includes(provider) ? commandRules : null,
       subagents: [...subagents],
       mcpServers,
       mcpUnconfigured: mcpRows.filter((m) => !configured(m)).map((m) => m.name),

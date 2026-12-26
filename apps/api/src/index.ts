@@ -11,7 +11,6 @@ import {
   enqueueRun,
   ingest,
   resolveApproval,
-  setScheduleEnabled,
   decidedApprovals,
   saveSkill,
   tailStartCursor,
@@ -66,19 +65,18 @@ import { newProjectRoutes } from './new-project.js';
 import { errorHandler } from './errors.js';
 import { assertCodeHostConnection } from './code-host.js';
 import { hookRoute } from './webhooks.js';
+import { scheduleHookRoute } from './schedule-webhooks.js';
+import { listSchedules, scheduleRoutes } from './schedule-routes.js';
 import { authRoutes, currentSessionId, publicAuthRoutes, requireAuth } from './auth-routes.js';
 import { eventStreams } from './request-limits.js';
 import { auditRoutes, auditWrites } from './roles.js';
 import { notificationRoutes } from './notification-routes.js';
 import { memberRoutes, publicInviteRoutes } from './member-routes.js';
-import { expireConfirmations } from './routines.js';
 import { usageSeries } from './usage-series.js';
 import { addPrice, listPrices, runUsageSummary, seedPriceBook, usageReport } from './usage.js';
 import {
   projectSchema,
   projectMergeSchema,
-  scheduleSchema,
-  nextCron,
   redact,
   usageQuerySchema,
   usageSeriesQuerySchema,
@@ -111,6 +109,12 @@ app.set('trust proxy', 'loopback, uniquelocal');
 // Tracker webhooks (#68): public, signed over the raw body, so before express.json and the
 // browser Origin check (a tracker sends no Origin).
 app.post('/api/v1/hooks/:sourceId', express.raw({ type: '*/*', limit: '1mb' }), hookRoute);
+// #192: the same for a schedule's own address.
+app.post(
+  '/api/v1/hooks/schedules/:id',
+  express.raw({ type: '*/*', limit: '1mb' }),
+  scheduleHookRoute,
+);
 app.use(express.json({ limit: '2mb' }));
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -179,7 +183,7 @@ app.get('/api/v1/state', async (_req, res) => {
       .orderBy(desc(s.sessions.lastSeen))
       .limit(300),
     db.select().from(s.skills),
-    db.select().from(s.schedules),
+    listSchedules(),
     db.select().from(s.approvals).where(isNull(s.approvals.decision)),
     db.select().from(s.settings),
     listAgents(),
@@ -216,6 +220,7 @@ app.get('/api/v1/state', async (_req, res) => {
     noteSuggestions,
   });
 });
+app.use('/api/v1', scheduleRoutes);
 app.use('/api/v1', agentRoutes);
 app.use('/api/v1', agentNoteRoutes);
 app.use('/api/v1', connectionTestRoutes);
@@ -391,42 +396,6 @@ app.post('/api/v1/skills/import', async (req, res) => {
     throw new Error('Discover the skill before importing');
   await db.insert(s.commands).values({ type: 'import-skill', payload: { path: source } });
   res.status(202).json({ ok: true });
-});
-app.post('/api/v1/schedules', async (req, res) => {
-  const data = scheduleSchema.parse(req.body);
-  const [project] = await db
-    .select()
-    .from(s.projects)
-    .where(eq(s.projects.id, data.launch.projectId));
-  if (!project) throw new Error('Project not found');
-  if (data.launch.agentId) {
-    const [agent] = await db.select().from(s.agents).where(eq(s.agents.id, data.launch.agentId));
-    if (!agent || agent.archivedAt) throw new Error('Agent not found');
-  }
-  const [row] = await db
-    .insert(s.schedules)
-    .values({
-      name: data.name,
-      enabled: data.enabled,
-      data,
-      agentId: data.launch.agentId ?? null,
-      confirm: data.confirm,
-      nextAt: data.kind === 'cron' ? nextCron(data.cron, data.timezone) : new Date(data.at!),
-    })
-    .returning();
-  res.status(201).json(row);
-});
-app.patch('/api/v1/schedules/:id', async (req, res) => {
-  await setScheduleEnabled(z.guid().parse(req.params.id), z.boolean().parse(req.body.enabled));
-  res.json({ ok: true });
-});
-app.delete('/api/v1/schedules/:id', async (req, res) => {
-  const id = z.guid().parse(req.params.id);
-  await sql.begin(async (tx) => {
-    await expireConfirmations(tx, id);
-    await tx`DELETE FROM schedules WHERE id=${id}`;
-  });
-  res.json({ ok: true });
 });
 app.post('/api/v1/settings/retention', async (req, res) => {
   const days = z.number().int().min(7).max(3650).parse(req.body.days);
