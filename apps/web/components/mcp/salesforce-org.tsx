@@ -87,7 +87,7 @@ function Servers({
           ))}
       </fieldset>
       <div className="flex items-end gap-2">
-        <div className="min-w-0 flex-1 [&>.field]:mb-0">
+        <div className="min-w-0 flex-1 [&>.field]:mb-0!">
           <Field label="Another server">
             <input
               className="font-mono text-xs"
