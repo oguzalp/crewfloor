@@ -341,6 +341,8 @@ The agent editor's **Runtime and model** section decides who runs the agent and 
 2. **Connection**: which credentials pay for the run. **None** means the CLI's own sign-in on the runner machine (your Claude or ChatGPT subscription). An API-key connection (Anthropic or OpenRouter, added under **Settings → Connections**) uses that key; the key itself stays in the runner host's `.env`.
 3. **Model**: open the picker. It lists the models that runtime and connection can use right now, with the API id under each name (for example **Sonnet** `claude-sonnet-5-5`). Type to search by name or id. **Runtime default** leaves the choice to the CLI. You can also type any id and pick **Use `<id>`**, for example a model released after the list was loaded.
 
+With your own Claude sign-in, a new Claude model shows after you update Claude Code on the runner machine (`claude update`) and refresh the list.
+
 Where the list comes from:
 
 | Runtime and connection                   | List                                                                                           |

@@ -12,7 +12,7 @@ import {
   listModels,
   openrouterModels,
 } from '../apps/runner/src/models-list';
-import { claudeLocalModels } from '../apps/runner/src/claude-models';
+import { claudeLocalModels, hostSupportedModels } from '../apps/runner/src/claude-models';
 import { openrouterBase } from '../apps/runner/src/config';
 import { due, RETRY_AFTER_ERROR_MS } from '../apps/api/src/model-catalog';
 import {
@@ -210,6 +210,17 @@ describe('runner model lists', () => {
       },
     });
     expect(down).toEqual({ models: [], error: 'Claude Code is not signed in' });
+  });
+
+  it("asks the host's own Claude Code first and the bundled one when it cannot answer", async () => {
+    const row = (value: string) => [{ value, displayName: value, description: '' }];
+    const host = await hostSupportedModels(async (exe) => row(exe ? 'newest' : 'bundled'));
+    expect(host.map((m) => m.value)).toEqual(['newest']);
+    const missing = await hostSupportedModels(async (exe) => {
+      if (exe) throw new Error('Claude Code native binary not found');
+      return row('bundled');
+    });
+    expect(missing.map((m) => m.value)).toEqual(['bundled']);
   });
 
   it('reads the public OpenRouter list without a connection or key', async () => {

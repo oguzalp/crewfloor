@@ -34,7 +34,7 @@ export const runtimeCatalog: Record<
   { models: readonly string[]; efforts: readonly string[]; connections: ConnectionKind[] }
 > = {
   claude: {
-    // Aliases and IDs from code.claude.com/docs/en/model-config and the Claude models overview (2026-11).
+    // Aliases and IDs from code.claude.com/docs/en/model-config and the Claude models overview (2026-12).
     models: [
       '',
       'fable',
@@ -42,7 +42,9 @@ export const runtimeCatalog: Record<
       'sonnet',
       'haiku',
       'claude-fable-5-2',
+      'claude-opus-5-6',
       'claude-opus-5-5',
+      'claude-sonnet-5-6',
       'claude-sonnet-5-5',
       'claude-haiku-5-5',
     ],
