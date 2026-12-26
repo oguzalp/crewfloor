@@ -1,66 +1,15 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Command } from 'cmdk';
 import { Check, ChevronDown, RefreshCw, TriangleAlert } from 'lucide-react';
-import type { ModelCatalogView, Runtime } from '@crewfloor/shared';
-import { request } from '../../lib/api';
-import { catalogNote, matchModel, missingFromList, modelMeta } from './model-options';
-
-const POLL_MS = 3000;
-const MAX_POLLS = 20;
+import type { Runtime } from '@crewfloor/shared';
+import { catalogNote, groupModels, missingFromList } from './model-options';
+import { ModelOption } from './model-option';
+import { useModelCatalog } from './use-model-catalog';
 
 /**
- * The model list for a runtime and connection (#103): the provider's cached list, else the built-in
- * one. Polls while the runner loads it; `refresh` asks for a new list.
- */
-export function useModelCatalog(runtime: Runtime, connectionId: string | null) {
-  // Tagged with its query, so a list for the previous runtime or connection is never shown.
-  const [loaded, setLoaded] = useState<{ query: string; view: ModelCatalogView } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const polls = useRef(0);
-  const query = `/model-catalog?runtime=${runtime}${connectionId ? `&connectionId=${connectionId}` : ''}`;
-  // `tick` reloads while the runner loads the list; each load is dropped once the query changes.
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    request(query).then(
-      (view: ModelCatalogView) => alive && (setLoaded({ query, view }), setError(null)),
-      (e: Error) => alive && setError(e.message || 'Could not load models'),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [query, tick]);
-  useEffect(() => {
-    polls.current = 0;
-  }, [query]);
-  const view = loaded?.query === query ? loaded.view : null;
-  useEffect(() => {
-    if (!view?.refreshing || polls.current >= MAX_POLLS) return;
-    const timer = setTimeout(() => {
-      polls.current += 1;
-      setTick((t) => t + 1);
-    }, POLL_MS);
-    return () => clearTimeout(timer);
-  }, [view]);
-  const refresh = async () => {
-    try {
-      polls.current = 0;
-      setLoaded({
-        query,
-        view: await request('/model-catalog/refresh', { runtime, connectionId }),
-      });
-      setError(null);
-    } catch (e: any) {
-      setError(e?.message ?? 'Could not refresh models');
-    }
-  };
-  return { view, error, refresh };
-}
-
-/**
- * A searchable model picker: provider models with context and price, the runtime default as
- * `emptyLabel`, and any typed id (custom or not listed yet). A saved id the provider no longer lists
+ * A searchable model picker: My models first, the provider's other models once something is typed,
+ * and the runtime default as `emptyLabel`. An id that nothing matches can still be used as typed. A saved id the provider no longer lists
  * stays selected, with a warning.
  */
 export function ModelCombobox({
@@ -81,12 +30,12 @@ export function ModelCombobox({
   emptyLabel?: string;
   className?: string;
 }) {
-  const { view, error, refresh } = useModelCatalog(runtime, connectionId);
+  const { view, error, refresh, addToMine } = useModelCatalog(runtime, connectionId);
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const trigger = useRef<HTMLButtonElement>(null);
   const models = view?.models ?? [];
-  const shown = models.filter((m) => matchModel(m, search)).slice(0, 200);
+  const { mine, rest, hidden } = groupModels(view, search);
   const typed = search.trim();
   const close = () => {
     setOpen(false);
@@ -96,6 +45,7 @@ export function ModelCombobox({
   const pick = (model: string) => {
     close();
     onChange(model);
+    if (model) void addToMine(model, models.find((m) => m.id === model)?.name ?? null);
   };
   const current = models.find((m) => m.id === value);
   return (
@@ -136,7 +86,7 @@ export function ModelCombobox({
         >
           <Command.Input
             autoFocus
-            placeholder="Search models or type an id…"
+            placeholder="Search all models…"
             value={search}
             onValueChange={setSearch}
           />
@@ -147,27 +97,35 @@ export function ModelCombobox({
                 {value === '' && <Check size={14} />}
               </Command.Item>
             )}
-            {shown.map((m) => {
-              const meta = modelMeta(m);
-              return (
-                <Command.Item key={m.id} value={m.id} onSelect={() => pick(m.id)}>
-                  <span className="model-option">
-                    <span className="model-option-name">{m.name ?? m.id}</span>
-                    {m.name && <code>{m.id}</code>}
-                    {meta && <small>{meta}</small>}
-                  </span>
-                  {m.id === value && <Check size={14} />}
-                </Command.Item>
-              );
-            })}
-            {typed && !/\s/.test(typed) && !models.some((m) => m.id === typed) && (
+            {(
+              [
+                ['My models', mine],
+                ['All models', rest],
+              ] as const
+            ).map(
+              ([heading, list]) =>
+                !!list.length && (
+                  <Command.Group key={heading} heading={heading}>
+                    {list.map((m) => (
+                      <Command.Item key={m.id} value={m.id} onSelect={() => pick(m.id)}>
+                        <ModelOption model={m} />
+                        {m.id === value && <Check size={14} />}
+                      </Command.Item>
+                    ))}
+                  </Command.Group>
+                ),
+            )}
+            {!!hidden && <p className="model-search-hint">Type to search {hidden} more models.</p>}
+            {typed && !/\s/.test(typed) && !mine.length && !rest.length && (
               <Command.Item value={`__custom:${typed}`} onSelect={() => pick(typed)}>
                 <span>
                   Use <code>{typed}</code>
                 </span>
               </Command.Item>
             )}
-            {!shown.length && !typed && <Command.Empty>No models.</Command.Empty>}
+            {!mine.length && !rest.length && (!typed || /\s/.test(typed)) && (
+              <p className="model-search-hint">No models.</p>
+            )}
           </Command.List>
           <div className="model-combobox-footer">
             <small>{error ?? catalogNote(view)}</small>

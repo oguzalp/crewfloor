@@ -32,7 +32,10 @@ test('create from a template, edit, refuse a duplicate name, and retire', async 
   await expect(page.getByRole('region', { name: 'Engineering' }).getByText(name)).toBeVisible();
 
   await edit(page, name);
-  await choose(drawer.getByLabel(/^Model/), 'opus');
+  // Not in My models yet, so it takes a search (#204).
+  await drawer.getByLabel(/^Model/).click();
+  await drawer.getByPlaceholder('Search all models…').fill('op');
+  await drawer.locator('[role="option"][data-value="opus"]').click();
   await drawer.getByRole('group', { name: 'Push branch' }).getByText('Ask').click();
   await drawer.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(drawer).toBeHidden();

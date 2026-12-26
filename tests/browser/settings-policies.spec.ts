@@ -13,7 +13,8 @@ const open = async (page: Page, path: string, heading: string) => {
 
 test('add a future price and see it listed', async ({ page }) => {
   const model = `e2e-model-${Date.now().toString(36)}`;
-  await open(page, '/settings/prices', 'Price book');
+  // The old address still works (#204).
+  await open(page, '/settings/prices', 'Price history');
   await page.getByRole('button', { name: 'Add price' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Model id').fill(model);

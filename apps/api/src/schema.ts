@@ -24,7 +24,9 @@ import {
   type AgentNoteState,
   type DeliverableState,
   type ExternalSessionEvent,
+  type HeldPrice,
   type McpAppOptions,
+  type ModelProvider,
   type NotificationEvent,
   type NotificationFormat,
   type WorkflowBranch,
@@ -600,9 +602,27 @@ export const priceBook = pgTable(
     cacheWrite1hUsdPerMTok: rate('cache_write_1h_usd_per_mtok'),
     cacheReadUsdPerMTok: rate('cache_read_usd_per_mtok'),
     source: text('source').notNull(),
+    // #204: the sync never replaces a person's price.
+    origin: text('origin').$type<'seed' | 'sync' | 'person'>().notNull().default('person'),
     createdAt: created(),
   },
   (t) => [uniqueIndex('price_book_model_id_valid_from_key').on(t.modelId, t.validFrom)],
+);
+// #204: a removed model keeps its row, so a run on it does not bring it back.
+export const workspaceModels = pgTable(
+  'workspace_models',
+  {
+    id: id(),
+    provider: text('provider').$type<ModelProvider>().notNull(),
+    modelId: text('model_id').notNull(),
+    name: text('name'),
+    addedBy: text('added_by').$type<'person' | 'agent' | 'run'>().notNull(),
+    heldPrice: jsonb('held_price').$type<HeldPrice>(),
+    priceCheckedAt: timestamp('price_checked_at', { withTimezone: true }),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex('workspace_models_provider_model_id_key').on(t.provider, t.modelId)],
 );
 const tokens = (name: string) => bigint(name, { mode: 'number' });
 const money = (name: string) => numeric(name, { precision: 14, scale: 6, mode: 'number' });

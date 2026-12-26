@@ -40,8 +40,8 @@ export function BudgetScreen({ initialTab }: { initialTab: BudgetTab }) {
     <div className="flex flex-col gap-4 p-6">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-medium">Budget</h1>
-        <Link href="/settings/prices" className="text-sm text-accent">
-          Price book
+        <Link href="/settings/models" className="text-sm text-accent">
+          Models and prices
         </Link>
       </div>
       <Tabs value={tab} onValueChange={(t) => setTab(t as BudgetTab)}>

@@ -79,6 +79,9 @@ import {
   usageSeriesQuerySchema,
   workflowSchema,
   modelCatalogQuerySchema,
+  modelPriceActionSchema,
+  modelPricePolicySchema,
+  myModelInputSchema,
   deliverableDecisionSchema,
   reviewSchema,
 } from '@crewfloor/shared';
@@ -497,6 +500,25 @@ const sections: Section[] = [
         summary:
           'Models for a runtime and connection: the cached provider list, else the built-in one; loads a missing or day-old list in the background',
         query: modelCatalogQuerySchema,
+      },
+      'GET /models': {
+        summary: 'My models: prices, where they come from and the agents that use each (#204)',
+      },
+      'GET /models/available': {
+        summary: "Every model in the connected providers' cached lists; loads missing or old ones",
+      },
+      'POST /models': { summary: 'Add a model to My models', body: myModelInputSchema },
+      'DELETE /models/{id}': {
+        summary: 'Remove a model from My models; refused while an agent uses it',
+      },
+      'POST /models/sync': { summary: 'Check the prices of My models now', queued: true },
+      'PUT /models/prices': {
+        summary: 'Turn daily price updates on or off',
+        body: modelPricePolicySchema,
+      },
+      'POST /models/{id}/price': {
+        summary: 'Answer a held price, or use automatic prices again',
+        body: modelPriceActionSchema,
       },
       'POST /model-catalog/refresh': {
         summary: 'Reload the provider model list on the runner',

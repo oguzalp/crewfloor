@@ -1,12 +1,11 @@
 import { Router } from 'express';
-import { z } from 'zod';
-import { and, eq, gt, or } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import {
-  MODEL_CATALOG_TTL_MS,
-  catalogModelSchema,
+  PRICE_LIST_KEY,
   mergeModels,
   modelCatalogKey,
   modelCatalogQuerySchema,
+  modelProvider,
   modelSource,
   modelsListCommandSchema,
   modelsListResultSchema,
@@ -18,8 +17,10 @@ import {
 import { db } from './db.js';
 import * as s from './schema.js';
 import { NotFoundError } from './agents.js';
-import { runnerOnline } from './service.js';
 import { sealedTo } from './connection-test.js';
+import { due, enqueueList, pendingKeys, runnerIsOnline } from './model-lists.js';
+import { applyPrices, withPrices } from './model-prices.js';
+import { adoptAgentModels, listedModels, storedModels } from './my-models.js';
 
 /**
  * Live model lists (#103). Only the runner can use a key, so it asks the provider (`models.list`)
@@ -27,12 +28,6 @@ import { sealedTo } from './connection-test.js';
  * the built-in list until one arrives.
  */
 export const modelCatalogRoutes = Router();
-
-// A failed refresh is not retried on every open: at most once per this interval.
-export const RETRY_AFTER_ERROR_MS = 5 * 60 * 1000;
-// An accepted command older than this is taken as lost (runner restarted mid-list).
-const IN_FLIGHT_MS = 2 * 60 * 1000;
-const storedModels = z.array(catalogModelSchema).catch([]);
 
 type Target = {
   runtime: Runtime;
@@ -57,73 +52,59 @@ async function target(runtime: Runtime, connectionId: string | null): Promise<Ta
   };
 }
 
-async function pendingKeys() {
-  const rows = await db
-    .select({ payload: s.commands.payload })
-    .from(s.commands)
-    .where(
-      and(
-        eq(s.commands.type, 'models.list'),
-        or(
-          eq(s.commands.status, 'pending'),
-          and(
-            eq(s.commands.status, 'accepted'),
-            gt(s.commands.createdAt, new Date(Date.now() - IN_FLIGHT_MS)),
-          ),
-        ),
-      ),
-    );
-  return new Set(rows.map((r) => (r.payload as { key?: string }).key));
-}
-
-async function runnerIsOnline() {
-  const [health] = await db.select().from(s.settings).where(eq(s.settings.key, 'runner'));
-  return runnerOnline(health?.value as { lastSeen?: string } | undefined);
-}
-
-/** Queues one `models.list`; the partial unique index (migration 0066) drops a duplicate. */
 async function enqueue(t: Target) {
   if (!t.source) throw new Error('This runtime and connection have no model list to load');
   const c = t.connection;
-  const payload = modelsListCommandSchema.parse({
-    key: t.key,
-    source: t.source,
-    connection: c && {
-      name: c.name,
-      kind: c.kind,
-      credentialRef: c.credentialRef,
-      sealed: c.sealedSecret,
-      keyId: c.keyId,
-      baseUrl: c.baseUrl,
-    },
-  });
-  await db
-    .insert(s.commands)
-    .values({ type: 'models.list', payload, runnerId: await sealedTo(c?.keyId ?? null) })
-    .onConflictDoNothing();
+  const connection = c && {
+    name: c.name,
+    kind: c.kind,
+    credentialRef: c.credentialRef,
+    sealed: c.sealedSecret,
+    keyId: c.keyId,
+    baseUrl: c.baseUrl,
+  };
+  await enqueueList({ key: t.key, source: t.source, connection }, await sealedTo(c?.keyId ?? null));
 }
 
 async function view(t: Target): Promise<ModelCatalogView> {
   const [row] = await db.select().from(s.modelCatalogs).where(eq(s.modelCatalogs.key, t.key));
   const live = storedModels.parse(row?.models ?? []);
+  const provider = modelProvider(t.runtime, t.connection?.kind ?? null);
+  const models = mergeModels(t.runtime, live);
+  await adoptAgentModels();
   return {
     runtime: t.runtime,
+    provider,
+    mine: (await listedModels()).filter((m) => m.provider === provider).map((m) => m.modelId),
     source: live.length ? 'live' : 'builtin',
     refreshable: t.source !== null,
     refreshing: t.source !== null && (await pendingKeys()).has(t.key),
     fetchedAt: row?.fetchedAt?.toISOString() ?? null,
     lastError: row?.lastError ?? null,
-    models: mergeModels(t.runtime, live),
+    models: provider ? await withPrices(provider, models) : models,
   };
 }
 
-/** Whether an open should load the list: none yet or older than a day, and no recent failure. */
-export function due(
-  row: { fetchedAt: Date | null; checkedAt: Date | null } | undefined,
-  now = Date.now(),
-) {
-  if (row?.checkedAt && now - row.checkedAt.getTime() < RETRY_AFTER_ERROR_MS) return false;
-  return !row?.fetchedAt || now - row.fetchedAt.getTime() > MODEL_CATALOG_TTL_MS;
+async function loadIfDue(t: Target) {
+  if (!t.source) return;
+  const [row] = await db.select().from(s.modelCatalogs).where(eq(s.modelCatalogs.key, t.key));
+  if (due(row) && (await runnerIsOnline())) await enqueue(t);
+}
+
+/** Loads the missing or day-old list of every connection and sign-in, for a search over all (#204). */
+export async function loadAllLists() {
+  const connections = await db
+    .select({ id: s.connections.id, kind: s.connections.kind })
+    .from(s.connections);
+  await loadIfDue(await target('claude', null));
+  await loadIfDue(await target('codex', null));
+  for (const c of connections)
+    for (const runtime of ['claude', 'openrouter'] as const) {
+      // The Claude runtime's OpenRouter list is a part of OpenRouter's own.
+      if (runtime === 'claude' && c.kind === 'openrouter_key') continue;
+      if ((runtimeCatalog[runtime].connections as string[]).includes(c.kind))
+        await loadIfDue(await target(runtime, c.id));
+    }
 }
 
 // Opening a picker loads a missing or day-old list in the background; the reply is what is cached.
@@ -133,10 +114,7 @@ modelCatalogRoutes.get('/model-catalog', async (req, res) => {
     connectionId: req.query.connectionId || null,
   });
   const t = await target(query.runtime, query.connectionId);
-  if (t.source) {
-    const [row] = await db.select().from(s.modelCatalogs).where(eq(s.modelCatalogs.key, t.key));
-    if (due(row) && (await runnerIsOnline())) await enqueue(t);
-  }
+  await loadIfDue(t);
   res.json(await view(t));
 });
 
@@ -199,5 +177,6 @@ modelCatalogRoutes.post('/runner/model-catalog', async (req, res) => {
     .values({ key: payload.key, runtime, connectionId, ...update })
     .onConflictDoUpdate({ target: s.modelCatalogs.key, set: update });
   await db.update(s.commands).set({ status: 'done' }).where(eq(s.commands.id, command.id));
+  if (error === null && payload.key === PRICE_LIST_KEY) await applyPrices();
   res.json({ ok: true, applied: true });
 });

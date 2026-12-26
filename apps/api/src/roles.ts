@@ -22,6 +22,8 @@ const writeRules: [RegExp, Role][] = [
     'admin',
   ],
   [/^\/doctor\/(fix|undo)$/, 'admin'],
+  // Picking a model in a dropdown adds it to the list (POST /models); the rest is configuration.
+  [/^\/models\/./, 'admin'],
 ];
 
 /**
