@@ -1,7 +1,7 @@
 import os from 'node:os';
 import { query, type ModelInfo, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { CatalogModel } from '@crewfloor/shared';
-import { providerEnvironment } from './config.js';
+import { providerEnvironment, runnerConfig } from './config.js';
 
 // Claude Code answers its control requests within seconds; a stuck start is cut off here.
 const TIMEOUT_MS = 30_000;
@@ -11,9 +11,10 @@ export type SupportedModels = () => Promise<ModelInfo[]>;
 /**
  * Asks Claude Code itself which models the host's own sign-in may use (the `/model` list). The
  * session gets no prompt, so nothing is sent to a model and nothing is billed; it is closed as soon
- * as the list arrives. The host's user settings apply, so an `availableModels` limit narrows it.
+ * as the list arrives. Runs on the sign-in use the host's own Claude Code, so its list is the right
+ * one: the SDK's bundled copy does not know models released after it. The host's user settings apply, so an `availableModels` limit narrows it.
  */
-export const sdkSupportedModels: SupportedModels = async () => {
+const listWith = async (executable?: string) => {
   // A prompt stream that never yields: the session starts, answers control requests, and waits.
   async function* idle(): AsyncGenerator<SDKUserMessage> {
     yield await new Promise<SDKUserMessage>(() => {});
@@ -23,6 +24,7 @@ export const sdkSupportedModels: SupportedModels = async () => {
     options: {
       cwd: os.homedir(),
       env: providerEnvironment('claude'),
+      ...(executable ? { pathToClaudeCodeExecutable: executable } : {}),
       settingSources: ['user'],
       persistSession: false,
       // Listing needs no tools: no MCP server or claude.ai connector is started for it.
@@ -47,6 +49,16 @@ export const sdkSupportedModels: SupportedModels = async () => {
     session.close();
   }
 };
+
+/** The host's Claude Code; the SDK's bundled copy when that one is missing or cannot answer. */
+export const hostSupportedModels = async (list: (executable?: string) => Promise<ModelInfo[]>) => {
+  try {
+    return await list(runnerConfig.claude);
+  } catch {
+    return list();
+  }
+};
+export const sdkSupportedModels: SupportedModels = () => hostSupportedModels(listWith);
 
 /**
  * The local sign-in's models with their API ids: an alias row (`sonnet`) is listed under the id it
