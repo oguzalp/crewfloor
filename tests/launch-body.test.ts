@@ -23,5 +23,11 @@ describe('launchFromForm', () => {
     const body = launchFromForm(form({ ...base, agentId: 'a1', model: 'opus' }));
     expect(body).toMatchObject({ agentId: 'a1', model: 'opus' });
     expect(body).not.toHaveProperty('provider');
+    expect(body).not.toHaveProperty('planFirst');
+  });
+  it('asks for a plan first only when it is ticked (#188)', () => {
+    expect(launchFromForm(form({ ...base, agentId: 'a1', planFirst: 'on' }))).toMatchObject({
+      planFirst: true,
+    });
   });
 });

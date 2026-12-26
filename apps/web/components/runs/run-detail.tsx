@@ -11,6 +11,7 @@ import { ended, short } from '../shell/lib/format';
 import { useOpenApprovals } from '../shell/side-panel';
 import { useWorkspace } from '../shell/workspace';
 import { ContinueForm } from './continue-form';
+import { RunPlan } from './run-plan';
 import { RunPrompt } from './run-prompt';
 import { StepReportSection } from './step-report';
 import { RunChanges } from './run-changes';
@@ -170,6 +171,7 @@ export function RunDetail({ id }: { id: string }) {
           <code>{run.worktree}</code>
         </div>
       )}
+      <RunPlan run={run} hasPlan={!!deliverables?.some((d) => d.plan)} />
       <RunWaiting run={run} />
       <RunQuiet run={run} events={events} />
       <ProviderLimitAlert run={run} />

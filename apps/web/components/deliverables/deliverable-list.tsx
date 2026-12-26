@@ -38,6 +38,7 @@ function Row({ item: d, onOpen }: { item: Deliverable; onOpen: () => void }) {
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">
           {d.name}
+          {d.plan && <span className="text-muted"> · Plan</span>}
           {d.version > 1 && <span className="text-muted"> · v{d.version}</span>}
         </p>
         {d.title && <p className="truncate text-xs">{d.title}</p>}

@@ -202,6 +202,18 @@ The app reports **Agent queued**. Open the run from its task card or from **Runs
 
 For a standalone request, use **Launch agent** on **Runs**, the command bar on **Office** (type `@Name your task` to create a task for that agent; see [Talk to the CEO](#talk-to-the-ceo)), or **Launch an agent** in the command palette. That run will not be linked to a task card.
 
+### Ask for a plan first
+
+When you start a task with an agent, tick **Plan first** in the launch window. The agent then reads the project and hands you a plan as a file. While it plans, it cannot change files, push or merge, and it asks before a command that its own rules do not already allow.
+
+The plan waits under the bell and on the run:
+
+- **Approve and start** continues the same session with the agent's normal permissions. The work begins.
+- **Request changes** sends your note back. The agent writes a new version and asks again.
+- **Dismiss** starts nothing and puts the task back to **New**.
+
+Until you answer, the task stays **In progress** and no workflow picks it up. If the agent ends without a plan, the task becomes **Blocked**. Plan first works with Claude, Codex and ACP agents, on tasks you start yourself. It is not available for OpenRouter agents or schedules.
+
 ### Link tasks to a goal
 
 1. On **Tasks**, select **New goal** in the Goals strip above the board. Enter a **Goal title**, optionally **Why it matters** and a **Target date**, choose the **Project** its tasks run in, and select **Save**. A goal belongs to one project; a goal made before this has none until you first run it.

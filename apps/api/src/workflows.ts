@@ -37,7 +37,7 @@ import { finishedGroups, groupRunIds, joinGroup } from './workflow-parallel.js';
 /**
  * Tasks a workflow's trigger would start: in its status (and source), never run by it, no open
  * workflow, and no live run of its own (#136): a run sets its task in_progress, and a task someone
- * already started directly must not get a second workflow for that.
+ * already started directly must not get a second workflow for that, nor one whose plan waits (#188).
  */
 const triggerMatch = (q: Sql | TransactionSql) => q`
   w.trigger IS NOT NULL AND t.status = w.trigger->>'status' AND t.archived_at IS NULL
@@ -46,7 +46,9 @@ const triggerMatch = (q: Sql | TransactionSql) => q`
   AND NOT EXISTS (SELECT 1 FROM workflow_instances i WHERE i.task_id = t.id
     AND i.status IN ('running','waiting','escalated'))
   AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id
-    AND r.status IN ('queued','dispatching','running','waiting_approval'))`;
+    AND (r.status IN ('queued','dispatching','running','waiting_approval')
+      OR EXISTS (SELECT 1 FROM approvals a WHERE a.run_id = r.id AND a.decision IS NULL
+        AND a.request->>'kind' = 'plan')))`;
 
 export async function countMatching(workflowId: string) {
   const [row] =

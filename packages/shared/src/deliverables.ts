@@ -51,6 +51,8 @@ export type Deliverable = {
   title: string | null;
   mime: string;
   size: number;
+  /** #188: made by a run that only plans; approving it starts the work. */
+  plan: boolean;
   state: DeliverableState;
   note: string | null;
   agentName: string | null;

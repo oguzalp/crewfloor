@@ -64,7 +64,7 @@ export async function releaseHold(tx: TransactionSql, taskId: string, decidedBy:
   return true;
 }
 
-/** The feed line of an answered `workflow` inbox item. */
+/** The feed line of an answered `workflow` or `plan` inbox item. */
 export async function recordResolved(
   tx: TransactionSql,
   runId: string,
@@ -72,10 +72,11 @@ export async function recordResolved(
   decision: 'allow' | 'deny',
   title: string,
   agentId: string | null,
+  kind: 'workflow' | 'plan' = 'workflow',
 ) {
   const data = {
     approvalId,
-    kind: 'workflow',
+    kind,
     decision,
     title,
     categories: [],
