@@ -50,6 +50,7 @@ export function agentToForm(a: AgentInput): AgentForm {
     disabledSkillIds: a.disabledSkillIds,
     extraDisabledTools: a.extraDisabledTools,
     commandRules: a.commandRules ?? { allow: [], deny: [] },
+    suggestNotes: a.suggestNotes,
   };
 }
 

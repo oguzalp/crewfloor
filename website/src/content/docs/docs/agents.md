@@ -49,6 +49,20 @@ For exact rules, such as "always allow `npm test`", see [Rules for commands](../
 
 **Skills and MCP** gives the agent [skills and tools](../skills-and-tools/). **Budget** sets a limit for the month and for each run.
 
+## Let an agent remember
+
+An agent starts every task fresh. **Notes** save it from learning the same thing twice, for example "Start the database before the tests."
+
+1. While it works, the agent may suggest a note. It does not wait for your answer.
+2. Open the bell. The card shows what it suggests and which task it comes from.
+3. Select **Keep**, change the text with **Edit**, or select **Discard**.
+
+The agent gets the notes you keep at the start of every new task in that project. Select the agent to read, add, change or delete its notes.
+
+Read a note before you keep it, because the agent follows it like an instruction. Rules for all your agents belong in the project's `CLAUDE.md` or `AGENTS.md` file.
+
+You don't want suggestions? Select **Edit** on the agent and clear **Suggest notes** under **Instructions**.
+
 ## Use a good agent again
 
 Select the agent's card and then **Save as template**. It appears next to the others when you hire.

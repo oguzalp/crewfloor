@@ -21,6 +21,7 @@ import {
 import { getTableColumns, sql } from 'drizzle-orm';
 import {
   LOCAL_TASK_SOURCE_ID,
+  type AgentNoteState,
   type DeliverableState,
   type ExternalSessionEvent,
   type McpAppOptions,
@@ -425,6 +426,7 @@ export const agents = pgTable('agents', {
   avatarColor: text('avatar_color').notNull().default('teal'),
   extraDisabledTools: text('extra_disabled_tools').array().notNull().default([]),
   commandRules: jsonb('command_rules').notNull().default({ allow: [], deny: [] }),
+  suggestNotes: boolean('suggest_notes').notNull().default(true),
   sourcePresetId: uuid('source_preset_id').unique(),
   archivedAt: timestamp('archived_at', { withTimezone: true }),
   createdAt: created(),
@@ -434,6 +436,23 @@ const agentRef = () =>
   uuid('agent_id')
     .notNull()
     .references(() => agents.id, { onDelete: 'cascade' });
+// #191: a waiting note is a suggestion and in no run; `replaces` makes it a better text for a kept one.
+export const agentNotes = pgTable('agent_notes', {
+  id: id(),
+  agentId: agentRef(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  text: text('text').notNull(),
+  state: text('state').$type<AgentNoteState>().notNull(),
+  replaces: uuid('replaces').references((): AnyPgColumn => agentNotes.id, { onDelete: 'set null' }),
+  runId: uuid('run_id').references(() => runs.id, { onDelete: 'set null' }),
+  createdBy: uuid('created_by'),
+  decidedBy: uuid('decided_by'),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  createdAt: created(),
+  updatedAt: created('updated_at'),
+});
 export const agentSubagents = pgTable(
   'agent_subagents',
   {

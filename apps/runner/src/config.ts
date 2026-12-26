@@ -207,6 +207,7 @@ export function platformMcpServer(input: RunInput): ResolvedMcpServer | undefine
       ...(input.path && input.provider !== 'openrouter'
         ? { CREWFLOOR_RUN_FOLDER: input.path }
         : {}),
+      ...(input.suggestNotes ? { CREWFLOOR_SUGGEST_NOTES: '1' } : {}),
       CREWFLOOR_PRIVATE_FILES: JSON.stringify(credentialPaths().filter((f) => !f.startsWith('~'))),
     },
     headers: {},

@@ -18,6 +18,8 @@ import {
 } from './service.js';
 import { listAgents, NotFoundError } from './agents.js';
 import { agentRoutes } from './agent-routes.js';
+import { agentNoteRoutes } from './agent-note-routes.js';
+import { listNoteSuggestions } from './agent-notes.js';
 import { connectionTestRoutes } from './connection-test.js';
 import { oauthCallbackRoutes, oauthRoutes } from './oauth.js';
 import { githubAppCallbackRoutes, githubAppSetupRoutes } from './github-app-setup.js';
@@ -157,6 +159,7 @@ app.get('/api/v1/state', async (_req, res) => {
     goals,
     hostPlugins,
     providerLimits,
+    noteSuggestions,
   ] = await Promise.all([
     db.select().from(s.projects),
     db.select().from(s.tasks).where(isNull(s.tasks.archivedAt)).orderBy(desc(s.tasks.createdAt)),
@@ -184,6 +187,7 @@ app.get('/api/v1/state', async (_req, res) => {
     listGoals(),
     listHostPlugins(),
     listProviderLimits(),
+    listNoteSuggestions(),
   ]);
   res.json({
     // Pickers read `projects`; archived ones are only for names and the Settings list.
@@ -205,9 +209,12 @@ app.get('/api/v1/state', async (_req, res) => {
     hostPlugins,
     // #100: plan usage per sign-in, as the providers last reported it.
     providerLimits,
+    // #191: notes agents suggest, waiting for a person.
+    noteSuggestions,
   });
 });
 app.use('/api/v1', agentRoutes);
+app.use('/api/v1', agentNoteRoutes);
 app.use('/api/v1', connectionTestRoutes);
 app.use('/api/v1', githubAppSetupRoutes);
 app.use('/api/v1', oauthRoutes);

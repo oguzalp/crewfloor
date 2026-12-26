@@ -3,6 +3,9 @@ import {
   githubAppSetupRequestSchema,
   oauthStartRequestSchema,
   acceptInviteSchema,
+  addAgentNoteSchema,
+  editAgentNoteSchema,
+  keepAgentNoteSchema,
   agentFieldsSchema,
   agentMetricsQuerySchema,
   agentSchema,
@@ -427,6 +430,24 @@ const sections: Section[] = [
       'PATCH /agents/{id}': { summary: 'Update an agent', body: patchSchema(agentFieldsSchema) },
       'DELETE /agents/{id}': { summary: 'Archive an agent' },
       'POST /agents/{id}/restore': { summary: 'Restore an archived agent' },
+      'GET /agents/{id}/notes': {
+        summary: 'Notes an agent has or suggests, in every project',
+      },
+      'POST /agents/{id}/notes': {
+        summary: 'Add a note for one project',
+        body: addAgentNoteSchema,
+      },
+      'PATCH /agents/{id}/notes/{noteId}': {
+        summary: 'Change the text of a kept note',
+        body: editAgentNoteSchema,
+      },
+      'DELETE /agents/{id}/notes/{noteId}': {
+        summary: 'Delete a note, or discard a suggestion',
+      },
+      'POST /agents/{id}/notes/{noteId}/keep': {
+        summary: 'Keep a suggested note, optionally with another text',
+        body: keepAgentNoteSchema,
+      },
       'GET /departments': { summary: 'List departments' },
       'POST /departments': { summary: 'Create a department', body: departmentSchema },
       'PATCH /departments/{id}': {

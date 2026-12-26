@@ -299,6 +299,8 @@ export const agentFieldsSchema = z.object({
   extraDisabledTools: z.array(z.string().trim().min(1).max(200)).max(30).default([]),
   /** #26: Bash rule bodies for Claude runs; see commandRulesSchema. */
   commandRules: commandRulesSchema.default(emptyCommandRules),
+  /** #191: the agent may suggest notes; off, it still gets the ones it has. */
+  suggestNotes: z.boolean().default(true),
 });
 /** Longest agent name; the org chart cards are sized for it. */
 export const agentNameMaxLength = 16;

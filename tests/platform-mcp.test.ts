@@ -36,10 +36,10 @@ function fakeApi(replies: Reply[]) {
   return { request, calls };
 }
 
-async function connect(replies: Reply[]) {
+async function connect(replies: Reply[], more: { suggestNotes?: boolean } = {}) {
   const api = fakeApi(replies);
   const wait = vi.fn(async () => {});
-  const server = createPlatformServer(env, { request: api.request, wait });
+  const server = createPlatformServer({ ...env, ...more }, { request: api.request, wait });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await server.connect(a);
   const client = new Client({ name: 'test', version: '1' });
@@ -66,6 +66,28 @@ describe('platform MCP server tools (fake API)', () => {
       'report_tests',
       'request_approval',
     ]);
+  });
+
+  it('offers suggest_note only when the agent may suggest notes (#191)', async () => {
+    const { client, call, calls } = await connect(
+      [
+        { body: { known: false } },
+        { body: { known: true } },
+        { status: 409, body: { error: 'A task can suggest at most 3 notes' } },
+      ],
+      { suggestNotes: true },
+    );
+    const { tools } = await client.listTools();
+    expect(tools.map((t) => t.name)).toContain('suggest_note');
+    expect((await call('suggest_note', { text: 'Run db:up', replaces: 1 })).text).toMatch(
+      /^Suggested/,
+    );
+    expect(calls[0].body).toEqual({ text: 'Run db:up', replaces: 1 });
+    expect((await call('suggest_note', { text: 'Run db:up' })).text).toMatch(/already have/);
+    expect(await call('suggest_note', { text: 'More' })).toMatchObject({
+      isError: true,
+      text: expect.stringContaining('at most 3 notes'),
+    });
   });
 
   it('maps propose_plan arguments to the API body', async () => {

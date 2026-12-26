@@ -21,6 +21,7 @@ import {
 } from './agent-panel-sections';
 import { useRuntimeLabel } from './editor-runtime';
 import { KillSwitchControls } from './kill-switch-controls';
+import { AgentNotes } from '../notes/agent-notes';
 import { AgentQuality } from '../metrics/agent-quality';
 import { departmentColor } from '../shell/lib/format';
 import { Avatar } from './org-chart';
@@ -149,6 +150,9 @@ function AgentDetails({ agent }: { agent: Row }) {
       </PanelSection>
       <PanelSection title="Recent runs">
         <RecentRuns runs={runs.slice(0, 5)} />
+      </PanelSection>
+      <PanelSection title="Notes">
+        <AgentNotes key={agent.id} agent={agent} />
       </PanelSection>
       <PanelSection title="Skills">
         <Chips items={skills} />

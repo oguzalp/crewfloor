@@ -5,6 +5,7 @@ import {
   DELIVERABLE_MAX_BYTES,
   PLATFORM_TOKEN_HEADER,
 } from '@crewfloor/shared';
+import { suggestNote } from './agent-notes.js';
 import { NotFoundError } from './agents.js';
 import { addDeliverable } from './deliverable-upload.js';
 import {
@@ -32,6 +33,7 @@ const tools: Record<string, (run: PlatformRun, body: unknown) => Promise<unknown
   assign_task: assignTask,
   request_approval: requestApproval,
   propose_plan: proposePlan,
+  suggest_note: suggestNote,
 };
 
 // #159: the file itself is the body, so it has its own size limit. The token and the announced
