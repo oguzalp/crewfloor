@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useState } from 'react';
-import { Building2, GitBranch, Plus, UserPlus, Users } from 'lucide-react';
+import { Building2, Download, GitBranch, Plus, Upload, UserPlus, Users } from 'lucide-react';
 import { Button } from '../ui/button';
 import { PageHeader } from '../ui/page-header';
 import { Empty, PanelHeading, SearchBox, matching } from '../shell/common';
@@ -11,6 +11,8 @@ import { OrgChart } from './org-chart';
 import { OrgTree } from './org-tree';
 import { HireDialog } from './hire-dialog';
 import { DepartmentsDialog } from './departments-dialog';
+import { ExportTeamDialog } from '../teams/export-team-dialog';
+import { ImportTeamDialog } from '../teams/import-team-dialog';
 
 const orgViews: [ShellPrefs['orgView'], string][] = [
   ['tree', 'Reporting lines'],
@@ -24,6 +26,7 @@ export function AgentsScreen() {
   const [showRetired, setShowRetired] = useState(false);
   const [hiring, setHiring] = useState(false);
   const [managing, setManaging] = useState(false);
+  const [team, setTeam] = useState<'export' | 'import' | null>(null);
   const view = useShellPrefs().orgView;
   const open = useCallback((agent: Record<string, any>) => selectAgent(agent.id), [selectAgent]);
   const visibleAgents = snapshot.agents.filter((a) => showRetired || !a.archivedAt);
@@ -47,6 +50,12 @@ export function AgentsScreen() {
         title="Agents"
         actions={
           <>
+            <Button variant="outline" onClick={() => setTeam('import')}>
+              <Upload size={15} /> Import team
+            </Button>
+            <Button variant="outline" onClick={() => setTeam('export')}>
+              <Download size={15} /> Export team
+            </Button>
             <Button variant="outline" onClick={() => setManaging(true)}>
               <Building2 size={15} /> Manage departments
             </Button>
@@ -60,6 +69,8 @@ export function AgentsScreen() {
         }
       />
       {hiring && <HireDialog onClose={() => setHiring(false)} />}
+      {team === 'export' && <ExportTeamDialog onClose={() => setTeam(null)} />}
+      {team === 'import' && <ImportTeamDialog onClose={() => setTeam(null)} />}
       {managing && <DepartmentsDialog onClose={() => setManaging(false)} />}
       <div className="flex items-center gap-4">
         <SearchBox

@@ -20,6 +20,7 @@ export * from './agents';
 export * from './models';
 export * from './sealed';
 export * from './agent-templates';
+export * from './team-file';
 export * from './budgets';
 export * from './concurrency';
 export * from './quiet-runs';

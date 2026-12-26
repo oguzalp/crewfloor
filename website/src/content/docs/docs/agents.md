@@ -53,6 +53,15 @@ For exact rules, such as "always allow `npm test`", see [Rules for commands](../
 
 Select the agent's card and then **Save as template**. It appears next to the others when you hire.
 
+## Share a team
+
+You can save agents, their skills and workflows in one file and use it in another Crewfloor.
+
+- **To share:** open **Agents**, select **Export team** and tick what goes in. Read the preview, then select **Download file**. Your keys and accounts are never in the file.
+- **To use a team file:** select **Import team** and choose the file. Read what it adds, then select **Import team**.
+
+Someone else may have written the file, so read the instructions first. The new agents get at most your default permissions, and workflows arrive turned off.
+
 ## Pause or retire one
 
 Open the agent and use **Pause** to hold it, **Stop** to also cancel what it is doing, and **Resume** to let it work again.

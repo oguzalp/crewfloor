@@ -140,13 +140,13 @@ export const hireSchema = z.object({
 });
 
 /** `base`, or the first free `base 2`, `base 3`, … (case-insensitive), cut to the name limit. */
-export function proposeName(base: string, taken: string[]) {
+export function proposeName(base: string, taken: string[], max = agentNameMaxLength) {
   const used = new Set(taken.map((x) => x.toLowerCase()));
-  const trimmed = base.trim().slice(0, agentNameMaxLength).trim();
+  const trimmed = base.trim().slice(0, max).trim();
   if (!used.has(trimmed.toLowerCase())) return trimmed;
   for (let n = 2; ; n++) {
     const suffix = ` ${n}`;
-    const name = trimmed.slice(0, agentNameMaxLength - suffix.length).trimEnd() + suffix;
+    const name = trimmed.slice(0, max - suffix.length).trimEnd() + suffix;
     if (!used.has(name.toLowerCase())) return name;
   }
 }

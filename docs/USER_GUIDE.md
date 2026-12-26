@@ -380,6 +380,29 @@ Crewfloor's rules come first on every runtime. A repository's own settings (`.cl
 
 To reuse an agent you tuned, select its card and choose **Save as template** in the agent panel. The template keeps every setting except the name.
 
+### Share or move a team
+
+A team file holds agents, the skills they use and workflows. Use it to share a team or to move it to another Crewfloor. You need the admin role.
+
+**Export:**
+
+1. Open **Agents → Export team**, enter a name and tick agents and workflows.
+2. Select **Preview**. It lists what goes in. An agent that a workflow names comes along by itself.
+3. If a text looks like it holds a key, or names a folder on your computer, the preview says where. Check these places. The check finds common key formats, not every secret, so read the instructions yourself too.
+4. Select **Download file**.
+
+Keys, connections, sign-ins, MCP server settings, budgets, project folders, tasks and runs are never in the file.
+
+**Import:**
+
+1. Open **Agents → Import team** and choose the file. Nothing is saved yet.
+2. Read the instructions, permissions, skills and workflows. Someone else may have written them.
+3. An agent gets at most your default permissions. If the file asks for more, you see what, and you can tick **Use the permissions and commands from the file** for that agent. Your own never-allowed commands always stay.
+4. Tick the MCP servers and plugins an agent may use. A skill that can run commands without asking is left out until you tick it.
+5. Choose a project for the workflows and select **Import team**.
+
+A taken name gets a number. If you already have a skill with the same name, the agent uses yours unless you import the other one under a new name. Workflows arrive turned off and nothing runs. To check it works: export a team and import it again; you get a second team with numbered names.
+
 ### Import an existing skill
 
 1. Open **Skills & Plugins → Discover local skills**.
