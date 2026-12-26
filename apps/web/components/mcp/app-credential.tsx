@@ -97,7 +97,7 @@ export function AppSteps({
     ) : (
       <GoogleSteps app={app} />
     );
-  if (app === 'salesforce') return <SalesforceSteps />;
+  if (app === 'salesforce') return <SalesforceSteps shared={shared} />;
   if (app === 'slack') return <SlackSteps allowChanges={allowChanges} />;
   return (
     <ol className="flex list-decimal flex-col gap-5 pl-5">

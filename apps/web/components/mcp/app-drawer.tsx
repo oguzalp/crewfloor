@@ -116,7 +116,10 @@ export function AppDrawer({ server, onClose }: { server: McpServerRow; onClose: 
               </p>
             )}
             {app === 'salesforce' && (
-              <p className="subtle">For another org or server, add Salesforce again.</p>
+              <p className="subtle">
+                The servers of one org share a sign-in and its consumer key. For another server or
+                org, select <b>Add app</b> again.
+              </p>
             )}
             <Button
               type="button"

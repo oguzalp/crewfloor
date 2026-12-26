@@ -86,7 +86,7 @@ test('Gmail: setup steps, sealed client, and the way to the Google sign-in (#174
   await remove(page, 'gmail');
 });
 
-test('Salesforce: org, server and setup steps, without a consumer secret (#174)', async ({
+test('Salesforce: org, servers and setup steps, without a consumer secret (#174)', async ({
   page,
 }) => {
   await open(page);
@@ -106,18 +106,67 @@ test('Salesforce: org, server and setup steps, without a consumer secret (#174)'
   await dialog.getByRole('combobox', { name: 'Org' }).click();
   await page.getByRole('option', { name: 'Sandbox or scratch org' }).click();
   await expect(dialog).toContainText('does not charge for calls to a sandbox');
-  // A server chosen by name decides itself what it allows.
-  await dialog.getByLabel('Server (optional)').fill('custom/orders');
+  await expect(dialog.getByRole('checkbox', { name: 'SObject Reads' })).toBeChecked();
   await expect(dialog.getByRole('checkbox', { name: 'Allow changes' })).toHaveCount(0);
-  await dialog.getByLabel('Server (optional)').fill('');
-  await expect(dialog.getByRole('checkbox', { name: 'Allow changes' })).not.toBeChecked();
+  const other = dialog.getByLabel('Another server');
+  const addServer = dialog.getByRole('button', { name: 'Add server' });
+  await other.fill('https://attacker.example/custom/orders');
+  await addServer.click();
+  await expect(dialog.getByRole('alert')).toContainText('Paste a server URL');
+  // The address from Setup ticks its server and names the org's own sign-in page.
+  await other.fill(
+    'https://api.salesforce.com/platform/mcp/v1/d/acme--uat/sandbox/platform/headless',
+  );
+  await other.press('Enter');
+  await expect(dialog.getByRole('checkbox', { name: 'Salesforce', exact: true })).toBeChecked();
+  await expect(dialog).toContainText('Signs in at acme--uat.sandbox.my.salesforce.com');
+  await other.fill('custom/orders');
+  await addServer.click();
+  await expect(dialog.getByText('custom/orders', { exact: true })).toBeVisible();
   await dialog.getByLabel('Consumer key').fill('e2e-key');
   await dialog.getByRole('button', { name: 'Connect with Salesforce' }).click();
   await expect(page.getByRole('heading', { name: 'Salesforce stand-in' })).toBeVisible();
   await page.goto('/mcp');
-  const row = page.getByTestId('mcp-row').filter({ hasText: 'salesforce' });
-  await expect(row).toContainText('Salesforce · sandbox');
-  await expect(row).toContainText('not connected');
+  const rows = page.getByTestId('mcp-row').filter({ hasText: 'salesforce' });
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first()).toContainText('Salesforce · sandbox · SObject Reads');
+  await expect(rows.first()).toContainText('not connected');
+  for (const name of ['salesforce-headless', 'salesforce-orders', 'salesforce'])
+    await remove(page, name);
+});
+
+test('Salesforce: another server for a connected org needs no key (#174)', async ({ page }) => {
+  await open(page);
+  // A connected org, without a sign-in at Salesforce: only its account name is made up.
+  const created = await page.request.post('/api/v1/mcp-servers/apps', {
+    headers: { Origin: new URL(page.url()).origin },
+    data: {
+      app: 'salesforce',
+      client: { sealed: Buffer.alloc(200, 1).toString('base64'), keyId: sealKey.keyId },
+      servers: ['platform/sobject-reads'],
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  await page.route('**/api/v1/state*', async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    for (const x of json.mcpServers ?? [])
+      if (x.name === 'salesforce') x.accountLabel = 'acme.my.salesforce.com';
+    await route.fulfill({ response, json });
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Add app' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Add Salesforce' }).click();
+  await expect(dialog.getByRole('combobox', { name: 'Org' })).toContainText(
+    'acme.my.salesforce.com',
+  );
+  await expect(dialog.getByLabel('Consumer key')).toHaveCount(0);
+  const connect = dialog.getByRole('button', { name: 'Connect with Salesforce' });
+  await expect(connect).toBeDisabled();
+  await dialog.getByRole('checkbox', { name: 'SObject Mutations' }).check();
+  await expect(connect).toBeEnabled();
+  await page.keyboard.press('Escape');
   await remove(page, 'salesforce');
 });
 

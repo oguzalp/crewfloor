@@ -6,6 +6,7 @@ import path from 'node:path';
 import {
   MCP_APPS,
   mcpAppOptionsSchema,
+  parseSalesforceServer,
   mcpAppScopes,
   sealSecret,
   type McpAppId,
@@ -349,12 +350,14 @@ describe('#174 MCP apps on the runner', () => {
       options: Partial<McpAppOptions> = {},
       allowChanges = false,
       secret: string | null = null,
+      servers: string[] = [],
     ) => {
       const mcp = {
         app: 'salesforce' as const,
         allowChanges,
         client: await seal({ provider: 'salesforce', id: 'key-1', secret }),
         options: mcpAppOptionsSchema.parse(options),
+        servers,
       };
       const attemptId = randomUUID();
       const command = {
@@ -424,12 +427,72 @@ describe('#174 MCP apps on the runner', () => {
         true,
         `${api}/sandbox/custom/orders`,
       ],
+      [{ domain: 'acme' }, false, `${api}/d/acme/platform/sobject-reads`],
+      [
+        { domain: 'acme-dev-ed/develop', server: 'platform/headless' },
+        false,
+        `${api}/d/acme-dev-ed/develop/platform/headless`,
+      ],
     ])('reaches the server of its sign-in: %j, changes %s', async (options, changes, url) => {
       const { signIn } = await connect('access-0', options, changes);
       const { calls, request } = upstream(() => json({ jsonrpc: '2.0', id: 1, result: {} }));
       const { servers } = await open([server(signIn)], request);
       await post(servers[0], list);
       expect(calls).toMatchObject([{ url, auth: 'Bearer access-0' }]);
+    });
+
+    it('signs in at the page of the org with a My Domain, and refreshes there', async () => {
+      for (const [domain, host] of [
+        ['acme', 'acme.my.salesforce.com'],
+        ['acme-dev-ed/develop', 'acme-dev-ed.develop.my.salesforce.com'],
+        ['acme--uat/sandbox', 'acme--uat.sandbox.my.salesforce.com'],
+      ])
+        expect((await start({ domain })).url.host).toBe(host);
+      const { calls } = await connect('access-0', { domain: 'acme' });
+      expect(calls[0].url).toBe('https://acme.my.salesforce.com/services/oauth2/token');
+      for (const domain of ['acme.evil', 'evil.example/', 'acme/other', 'a/develop/b', 'a@b', ''])
+        expect(mcpAppOptionsSchema.safeParse({ domain }).success).toBe(false);
+    });
+
+    it('reaches every server of its sign-in with one token, and no other', async () => {
+      const { signIn } = await connect('access-0', {}, false, null, ['platform/headless']);
+      const { calls, request } = upstream(() => json({ jsonrpc: '2.0', id: 1, result: {} }));
+      const reach = async (name: string) => {
+        const { servers } = await open([server({ ...signIn, server: name })], request);
+        return (await post(servers[0], list)).status;
+      };
+      expect(await reach('platform/headless')).toBe(200);
+      expect(await reach('platform/sobject-reads')).toBe(200);
+      await expect(reach('platform/sobject-all')).rejects.toThrow('added after its sign-in');
+      expect(calls.map((c) => c.url)).toEqual([
+        `${api}/platform/headless`,
+        `${api}/platform/sobject-reads`,
+      ]);
+    });
+
+    it('reads a server from the address Salesforce Setup shows', () => {
+      const org = (environment: string, domain: string | null) => ({ environment, domain });
+      const cases: [string, unknown][] = [
+        ['custom/orders', { server: 'custom/orders', org: null }],
+        [`${api}/platform/headless`, { server: 'platform/headless', org: org('production', null) }],
+        [` ${api}/sandbox/custom/orders/ `, { server: 'custom/orders', org: org('sandbox', null) }],
+        [
+          `${api}/d/acme-dev-ed/develop/platform/sobject-mutations`,
+          { server: 'platform/sobject-mutations', org: org('production', 'acme-dev-ed/develop') },
+        ],
+        [
+          `${api}/d/acme/platform/sobject-all`,
+          { server: 'platform/sobject-all', org: org('production', 'acme') },
+        ],
+        [
+          `${api}/d/acme--uat/sandbox/platform/headless`,
+          { server: 'platform/headless', org: org('sandbox', 'acme--uat/sandbox') },
+        ],
+        ['https://attacker.example/platform/mcp/v1/platform/headless', null],
+        [`${api}/sobject-all`, null],
+        ['headless', null],
+      ];
+      for (const [text, result] of cases) expect(parseSalesforceServer(text), text).toEqual(result);
     });
 
     it('takes no server name that leaves the address', () => {
