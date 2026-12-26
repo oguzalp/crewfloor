@@ -14,6 +14,7 @@ const expected: Record<string, ReturnType<typeof tokenScopeFor>> = {
   'GET /state': 'read',
   'GET /events': 'read',
   'GET /usage': 'read',
+  'GET /usage/series': 'read',
   'GET /metrics/agents': 'read',
   'GET /doctor': 'read',
   'GET /agents': 'read',

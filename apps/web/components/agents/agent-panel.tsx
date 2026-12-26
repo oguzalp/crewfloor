@@ -9,7 +9,7 @@ import { Empty } from '../shell/common';
 import { readKillSwitch } from '../shell/lib/kill-switch';
 import { useWorkspace } from '../shell/workspace';
 import { berlinMonthStart } from '../budget/budget-math';
-import { useMonthUsage } from '../budget/budget-tiles';
+import { useMonthUsage } from '../budget/use-month-usage';
 import { agentState, runsSince, worksOn } from './agent-panel-data';
 import {
   Chips,

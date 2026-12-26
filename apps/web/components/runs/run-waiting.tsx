@@ -8,7 +8,7 @@ export function RunWaiting({ run }: { run: { status?: string; reason?: string | 
         {run.status === 'queued' ? (
           <>
             Waiting on a budget. Allow it in Approvals or raise the limit on{' '}
-            <Link href="/budget">Budget</Link>.
+            <Link href="/budget?tab=budgets">Budget</Link>.
           </>
         ) : (
           'Stopped: budget cap reached'

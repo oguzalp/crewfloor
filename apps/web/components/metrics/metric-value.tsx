@@ -2,33 +2,27 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  DAY,
   METRIC_RUN_IDS,
-  terminal,
   type AgentMetricsDay,
   type AgentMetricsReport,
   type Metric,
+  type UsageBucket,
 } from '@crewfloor/shared';
 import { short } from '../shell/lib/format';
+import { useRunChanges } from '../shell/use-run-changes';
 import { useWorkspace } from '../shell/workspace';
 import { formatMetric, type MetricKind } from './metrics-format';
 
-/** GET /metrics/agents for the last `days` days; refetched only when a run ends or a task moves. */
-export function useAgentMetrics(days: number) {
-  const { request, snapshot } = useWorkspace();
+/** GET /metrics/agents for the last 30 days, or for a chart's buckets; refetched when a run ends. */
+export function useAgentMetrics(bucket?: UsageBucket) {
+  const { request } = useWorkspace();
   const [report, setReport] = useState<AgentMetricsReport | null>(null);
   const [error, setError] = useState('');
-  // Metrics change when a run ends or a task is merged, not on every 5 s tick.
-  const changes =
-    snapshot.runs
-      .filter((r) => terminal(r.status))
-      .map((r) => r.id)
-      .join() + snapshot.tasks.map((t) => t.status).join();
+  const changes = useRunChanges();
   useEffect(() => {
-    const from = encodeURIComponent(new Date(Date.now() - days * DAY).toISOString());
     // A slower answer for an earlier period must not overwrite the current one.
     let stale = false;
-    request(`/metrics/agents?from=${from}`).then(
+    request(`/metrics/agents${bucket ? `?bucket=${bucket}` : ''}`).then(
       (r: AgentMetricsReport) => {
         if (stale) return;
         setReport(r);
@@ -39,7 +33,7 @@ export function useAgentMetrics(days: number) {
     return () => {
       stale = true;
     };
-  }, [request, days, changes]);
+  }, [request, bucket, changes]);
   return { report, error };
 }
 
@@ -57,7 +51,10 @@ export function MetricValue({
   if (metric.value === null) return <span className="text-muted">{text}</span>;
   return (
     <details>
-      <summary className="cursor-pointer font-mono" aria-label={`${label}: ${text}. Show runs`}>
+      <summary
+        className="cursor-pointer font-mono whitespace-nowrap"
+        aria-label={`${label}: ${text}. Show runs`}
+      >
         {text}
       </summary>
       {metric.runIds.length ? (

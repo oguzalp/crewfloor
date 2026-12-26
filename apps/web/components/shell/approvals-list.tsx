@@ -116,7 +116,7 @@ function BudgetCard({ approval: a, decide, disabled }: Card) {
       </p>
       <RunLine runId={a.runId} />
       <div className="flex items-center justify-end gap-2">
-        <Link href="/budget" className="mr-auto text-xs text-accent">
+        <Link href="/budget?tab=budgets" className="mr-auto text-xs text-accent">
           Raise the limit
         </Link>
         <Button

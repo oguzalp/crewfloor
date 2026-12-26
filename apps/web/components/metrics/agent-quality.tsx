@@ -7,7 +7,7 @@ const panelColumns = metricColumns.filter((c) => panelKeys.includes(c.key));
 
 /** DESIGN#agent-panel: runs per day and four quality numbers for the last 30 days. */
 export function AgentQuality({ agentId }: { agentId: string }) {
-  const { report, error } = useAgentMetrics(30);
+  const { report, error } = useAgentMetrics();
   if (error) return <p className="error-text">{error}</p>;
   if (!report) return <p className="subtle">Loading metrics…</p>;
   const agent = report.agents.find((a) => a.agentId === agentId);

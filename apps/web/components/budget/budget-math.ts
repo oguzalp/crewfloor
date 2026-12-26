@@ -1,4 +1,4 @@
-import { BUDGET_TIME_ZONE } from '@crewfloor/shared';
+import { BUDGET_TIME_ZONE, type BudgetSummary } from '@crewfloor/shared';
 
 const clamp = (x: number) => Math.min(100, Math.max(0, x));
 
@@ -16,6 +16,32 @@ export function budgetBar(b: {
   const spentPct = clamp((b.spentUsd / b.limitUsd) * 100);
   const heldPct = Math.min(100 - spentPct, clamp((b.heldUsd / b.limitUsd) * 100));
   return { spentPct, heldPct, markerPct: clamp(b.warnPct) };
+}
+
+/** Spent and held in percent of the limit; a zero limit is reached once money is committed. */
+export function usedPercent(b: Pick<BudgetSummary, 'spentUsd' | 'heldUsd' | 'limitUsd'>) {
+  const committed = b.spentUsd + b.heldUsd;
+  if (b.limitUsd <= 0) return committed > 0 ? 100 : 0;
+  return Math.round((committed / b.limitUsd) * 100);
+}
+
+/** Budgets closest to their limit first. */
+export const byUse = (a: BudgetSummary, b: BudgetSummary) => usedPercent(b) - usedPercent(a);
+
+const adding = (values: number[]) => {
+  let total = 0;
+  return values.map((v) => (total += v));
+};
+
+/** Daily cost split into the running totals of the last day's month and of the month before. */
+export function monthTotals(days: string[], cost: number[]) {
+  const last = days[days.length - 1];
+  const month = last.slice(0, 7);
+  const before = new Date(`${month}-01T00:00:00Z`);
+  before.setUTCMonth(before.getUTCMonth() - 1);
+  const previousMonth = before.toISOString().slice(0, 7);
+  const of = (m: string) => adding(cost.filter((_, i) => days[i].startsWith(m)));
+  return { month, previousMonth, current: of(month), previous: of(previousMonth) };
 }
 
 const berlin = new Intl.DateTimeFormat('en-CA', {

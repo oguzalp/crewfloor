@@ -229,6 +229,40 @@ describe.skipIf(!enabled)('Agent quality metrics on PostgreSQL (#59a)', () => {
     expect(all.find((x: any) => x.agentId === quinn).revertedMerges.value).toBe(1);
   });
 
+  it('adds team numbers per bucket, counting a shared task once (#201)', async () => {
+    const at = { from: new Date(from), to: new Date(to) };
+    expect((await metrics.agentMetrics(at)).team).toBeUndefined();
+    const week = await metrics.agentMetrics({ ...at, bucket: 'week' });
+    expect(week.team.buckets).toHaveLength(12);
+    expect(week.team.buckets.slice(-2)).toEqual(['2027-05-31', '2027-06-07']);
+    // r0 r1 r2 r3 r5 r8 r9 r11 completed, r4 failed, r7 interrupted; m1 has no agent.
+    expect(week.team.series.slice(-2)).toEqual([
+      { completed: 8, failed: 1, interrupted: 1 },
+      { completed: 0, failed: 0, interrupted: 0 },
+    ]);
+    // Ada and Quinn both worked on the one merged task.
+    expect(week.team).toMatchObject({
+      mergedTasks: 1,
+      revertedMerges: 1,
+      medianTimeToDoneSeconds: (86400 + 10800) / 2,
+      successRate: 0.8,
+      previousSuccessRate: null,
+    });
+    expect(week.agents.find((a: any) => a.agentId === ada).completed.value).toBe(5);
+    const later = await metrics.agentMetrics({
+      from: at.from,
+      to: new Date('2027-07-05T12:00:00Z'),
+      bucket: 'day',
+    });
+    // The 30 days before hold the history; r10 is in the current window.
+    expect(later.team).toMatchObject({
+      mergedTasks: 0,
+      medianTimeToDoneSeconds: null,
+      successRate: 1,
+      previousSuccessRate: 0.8,
+    });
+  });
+
   it('gives null, never 0, for an agent with no data and hides archived agents without data', () => {
     const n = metricsOf(nora);
     for (const key of Object.keys(n).filter((k) => !['agentId', 'name', 'daily'].includes(k)))
