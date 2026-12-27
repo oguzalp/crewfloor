@@ -38,12 +38,34 @@ test('create a schedule that a message starts, send one and see its run', async 
   // The run waits for an answer, so no provider is started.
   await create.getByLabel('Ask me before each run').check();
   await choose(create.getByRole('combobox', { name: 'Agent' }), agent.id);
+  // The model comes from the list of the agent's runtime.
+  const model = create.getByRole('combobox', { name: 'Model', exact: true });
+  await expect(model).toHaveText("Agent's model (default)");
+  await model.click();
+  await create.getByPlaceholder('Search all models…').fill('sol');
+  await create.getByRole('option', { name: /gpt-6\.2-sol/ }).click();
+  await expect(create.getByRole('listbox')).toHaveCount(0);
   await choose(create.getByRole('combobox', { name: 'Project', exact: true }), project.id);
   await create.getByLabel('What should the agent do?').fill('Webhook fixture; do not execute');
+  // Filled in by script, as a password manager does, so the browser's own length check stays out.
+  const ownSecret = create.getByLabel('Secret from the other service (optional)');
+  await expect(ownSecret).toHaveAttribute('autocomplete', 'new-password');
+  await ownSecret.evaluate((el: HTMLInputElement) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, 'short');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await create.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(create.getByRole('alert')).toContainText(
+    'Secret from the other service: 16 to 500 characters',
+  );
+  await ownSecret.fill('');
   await create.getByRole('button', { name: 'Save', exact: true }).click();
 
   const dialog = page.getByRole('dialog', { name: `Webhook of ${name}` });
   await expect(dialog).toBeVisible();
+  const state = await (await page.request.get('/api/v1/state')).json();
+  const saved = state.schedules.find((x: { name: string }) => x.name === name);
+  expect(saved.data.launch.model).toBe('gpt-6.2-sol');
   const address = await dialog.getByLabel('Address', { exact: true }).inputValue();
   const secret = await dialog.getByLabel('Secret', { exact: true }).inputValue();
   expect(address).toMatch(/\/api\/v1\/hooks\/schedules\/[0-9a-f-]{36}$/);

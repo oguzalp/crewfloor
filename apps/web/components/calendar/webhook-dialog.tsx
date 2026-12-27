@@ -106,7 +106,8 @@ function Settings({
           >
             <input
               type="password"
-              autoComplete="off"
+              // "off" does not stop browsers from filling in a saved password.
+              autoComplete="new-password"
               minLength={16}
               maxLength={500}
               value={own}

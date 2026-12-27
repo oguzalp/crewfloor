@@ -40,7 +40,8 @@ export function WebhookFields({ draft, onChange, isNew }: Props & { isNew: boole
         >
           <input
             type="password"
-            autoComplete="off"
+            // "off" does not stop browsers from filling in a saved password.
+            autoComplete="new-password"
             minLength={16}
             maxLength={500}
             value={draft.secret}
