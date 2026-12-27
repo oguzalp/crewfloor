@@ -78,7 +78,11 @@ export function BudgetSection({ form, set, errors }: SectionProps) {
             onChange={(e) => set({ budgetMonthlyUsd: e.target.value })}
           />
         </EditorField>
-        <EditorField label="Per-run cap ($)" error={errors.runCapUsd} hint="Empty = no cap">
+        <EditorField
+          label="Per-run cap ($)"
+          error={errors.runCapUsd}
+          hint="Empty = the default per-run cap, set in Budget → Budgets"
+        >
           <input
             type="number"
             min={0}
