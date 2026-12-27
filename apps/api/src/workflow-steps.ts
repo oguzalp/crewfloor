@@ -342,7 +342,7 @@ async function takeBranch(
     FROM workflow_instances i JOIN workflows w ON w.id = i.workflow_id WHERE i.id=${inst.id}`;
   const [task] = await tx`SELECT labels FROM tasks WHERE id=${inst.task_id}`;
   const rows =
-    await tx`SELECT id, name, transition FROM workflow_steps WHERE workflow_id=${step.workflow_id}`;
+    await tx`SELECT id, name, transition FROM workflow_steps WHERE workflow_id=${step.workflow_id} ORDER BY position`;
   const steps = rows.map((x) => ({
     id: x.id as string,
     name: x.name as string,

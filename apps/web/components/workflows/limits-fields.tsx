@@ -1,5 +1,5 @@
 'use client';
-import { handoffsShort } from '@crewfloor/shared';
+import { handoffsNeeded, handoffsShort } from '@crewfloor/shared';
 import { EditorField } from '../agents/editor-field';
 import type { WorkflowForm } from './workflow-form';
 
@@ -13,8 +13,8 @@ export function LimitsFields({
   set: (patch: Partial<WorkflowForm>) => void;
   errors: Record<string, string>;
 }) {
-  // #178: a merge step's way back takes several hand-offs per round.
-  const needed = handoffsShort(form.steps, form.loopLimit, form.maxDepth);
+  const needed = handoffsNeeded(form.steps, form.loopLimit);
+  const short = handoffsShort(form.steps, form.loopLimit, form.maxDepth);
   return (
     <>
       <EditorField label="Loop limit" error={errors.loopLimit} hint="Times a step may go back">
@@ -30,17 +30,18 @@ export function LimitsFields({
         label="Hand-off limit"
         error={errors.maxDepth}
         hint={
-          needed
-            ? `Too low: going back from the merge ${form.loopLimit}× takes up to ${needed} hand-offs`
-            : undefined
+          short
+            ? `Too low: this workflow takes up to ${short} hand-offs`
+            : `Empty = automatic, now ${needed}`
         }
       >
         <input
           type="number"
           min={1}
           max={50}
-          value={form.maxDepth}
-          onChange={(e) => set({ maxDepth: Number(e.target.value) })}
+          placeholder={String(needed)}
+          value={form.maxDepth ?? ''}
+          onChange={(e) => set({ maxDepth: e.target.value ? Number(e.target.value) : null })}
         />
       </EditorField>
     </>

@@ -4580,10 +4580,17 @@
                     "maximum": 10
                   },
                   "maxDepth": {
-                    "default": 8,
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 50
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 50
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "unattended": {
                     "default": false,
@@ -5568,10 +5575,17 @@
                     "maximum": 10
                   },
                   "maxDepth": {
-                    "default": 8,
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 50
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 50
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "unattended": {
                     "default": false,

@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { handoffsNeeded } from '@crewfloor/shared';
 import { ChevronRight, Network } from 'lucide-react';
 import { Switch } from '../ui/switch';
 import { useWorkspace } from '../shell/workspace';
@@ -111,7 +112,8 @@ export function WorkflowCard(props: {
         ))}
       </ol>
       <p className="px-4 pb-3 text-xs text-muted">
-        Loop limit {w.loopLimit} · Hand-off limit {w.maxDepth} ·{' '}
+        Loop limit {w.loopLimit} · Hand-off limit{' '}
+        {w.maxDepth ?? `${handoffsNeeded(w.steps, w.loopLimit)} (automatic)`} ·{' '}
         {w.unattended ? 'Unattended · ' : ''}Isolation: one worktree per task
       </p>
       <InstancesTable

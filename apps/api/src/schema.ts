@@ -836,7 +836,8 @@ export const workflows = pgTable('workflows', {
   trigger: jsonb('trigger'),
   enabled: boolean('enabled').notNull().default(false),
   loopLimit: integer('loop_limit').notNull().default(3),
-  maxDepth: integer('max_depth').notNull().default(8),
+  // #215: NULL = worked out from the steps and the loop limit.
+  maxDepth: integer('max_depth'),
   // Autonomous loops: steps never wait on a person (no questions, `ask` permissions refused).
   unattended: boolean('unattended').notNull().default(false),
   // #109: refused actions an unattended step may have before it stops as `blocked`.

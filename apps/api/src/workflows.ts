@@ -83,7 +83,7 @@ type Finished = {
   loops: Record<string, number>;
   depth: number;
   loopLimit: number;
-  maxDepth: number;
+  maxDepth: number | null;
   status: 'completed' | 'failed' | 'cancelled' | 'interrupted';
   reason: string | null;
   error: string | null;
@@ -113,7 +113,7 @@ const finishedSteps = (tx: TransactionSql) => tx<Finished[]>`
 /** Moves one instance on from its finished step run; failures wait for a human, never a replay. */
 async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) {
   const rows =
-    await tx`SELECT id, name, transition FROM workflow_steps WHERE workflow_id=${f.workflowId}`;
+    await tx`SELECT id, name, transition FROM workflow_steps WHERE workflow_id=${f.workflowId} ORDER BY position`;
   const steps = rows.map((x) => ({
     id: x.id as string,
     name: x.name as string,

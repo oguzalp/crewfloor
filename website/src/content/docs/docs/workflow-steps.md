@@ -32,7 +32,7 @@ Under **When the step ends**, choose one:
 
 **Escalate to me** stops and puts a card in your approvals. **End the workflow** marks the task as done.
 
-The **Loop limit** says how often a task may go back before the workflow stops and asks you. It is 3 at first. The **Hand-off limit** does the same for all steps together and is 8 at first, so raise it for a long workflow.
+The **Loop limit** says how often a task may go back before the workflow stops and asks you. It is 3 at first. The **Hand-off limit** does the same for all steps together. Leave it empty and Crewfloor works it out from the steps and the loop limit. If you set a number that is too low for the workflow, the editor tells you.
 
 ## Checks side by side
 

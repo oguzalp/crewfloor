@@ -158,7 +158,11 @@ describe('the way back of a merge step (#178)', () => {
   });
 
   it('knows when the hand-off limit is too low for the loops', () => {
-    const three = [steps[0]!, { name: 'QA', transition: {} }, steps[1]!] as never;
+    const three = [
+      { name: 'Develop', transition: { on_complete: { step: 'QA' } } },
+      { name: 'QA', transition: { on_complete: { step: 'Merge' } } },
+      steps[1]!,
+    ] as never;
     // Two hand-offs to the merge, then three for each of three rounds.
     expect(handoffsShort(three, 3, 8)).toBe(11);
     expect(handoffsShort(three, 3, 11)).toBeNull();

@@ -25,7 +25,7 @@ describe.skipIf(!enabled)('Workflow branch steps on PostgreSQL (#27)', () => {
     ['Scope', 'role', { on_complete: { step: 'Develop' } }],
     ['Develop', 'role', { on_complete: { end: true } }],
   ];
-  const start = async (labels: string[], flow: Row[] = triage(), maxDepth = 8) => {
+  const start = async (labels: string[], flow: Row[] = triage(), maxDepth: number | null = 8) => {
     const [w] =
       await sql`INSERT INTO workflows(name,project_id,enabled,max_depth) VALUES(${'Branch ' + randomUUID()},${projectId},true,${maxDepth}) RETURNING id`;
     for (const [i, [name, kind, transition]] of flow.entries())
@@ -137,5 +137,12 @@ describe.skipIf(!enabled)('Workflow branch steps on PostgreSQL (#27)', () => {
       status: 'escalated',
       reason: 'max_depth',
     });
+  });
+
+  it('works the hand-off limit out from the steps when none is set (#215)', async () => {
+    const { taskId, instanceId } = await start(['needs-scoping'], triage(), null);
+    await finish((await runsOf(taskId))[0].id);
+    await workflows.workflowTick();
+    expect(await instance(instanceId)).toMatchObject({ status: 'running', depth: 2 });
   });
 });

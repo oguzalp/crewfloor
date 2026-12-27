@@ -198,7 +198,7 @@ export type FinishedGroup = {
   loops: Record<string, number>;
   depth: number;
   loopLimit: number;
-  maxDepth: number;
+  maxDepth: number | null;
   unattended: boolean;
 };
 
@@ -247,7 +247,7 @@ export async function joinGroup(tx: TransactionSql, g: FinishedGroup, killSwitch
   if (worktree)
     await tx`UPDATE workflow_instances SET worktree=${worktree} WHERE id=${g.id} AND worktree IS NULL`;
   const steps = (
-    await tx`SELECT id, name, transition FROM workflow_steps WHERE workflow_id=${g.workflowId}`
+    await tx`SELECT id, name, transition FROM workflow_steps WHERE workflow_id=${g.workflowId} ORDER BY position`
   ).map((x) => ({
     id: x.id as string,
     name: x.name as string,

@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   findCycle,
+  handoffsNeeded,
+  handoffsShort,
   hasLabel,
   nextStep,
   parseDependsOn,
@@ -33,7 +35,7 @@ describe('workflowSchema', () => {
         step('QA', { on_verdict: { pass: { end: true }, fail: { back: 'Develop' } } }),
       ],
     });
-    expect(parsed).toMatchObject({ trigger: null, enabled: false, loopLimit: 3, maxDepth: 8 });
+    expect(parsed).toMatchObject({ trigger: null, enabled: false, loopLimit: 3, maxDepth: null });
     expect(parsed.steps[0].approvalBefore).toBe(false);
   });
 
@@ -425,5 +427,77 @@ describe('findCycle', () => {
     expect(findCycle(edges, 'a', 'c')).toBeNull();
     expect(findCycle(edges, 'c', 'x')).toBeNull();
     expect(findCycle([...edges, ['a', 'c'], ['c', 'd']], 'd', 'x')).toBeNull();
+  });
+});
+
+describe('the automatic hand-off limit (#215)', () => {
+  const flow = [
+    {
+      id: 't',
+      name: 'Triage',
+      transition: {
+        on_label: { label: 'needs-scoping', yes: { step: 'Scope' }, no: { step: 'Develop' } },
+      },
+    },
+    { id: 's', name: 'Scope', transition: { on_complete: { step: 'Develop' } } },
+    { id: 'd', name: 'Develop', transition: { on_complete: { step: 'Review' } } },
+    {
+      id: 'r',
+      name: 'Review',
+      transition: { on_verdict: { pass: { step: 'Merge' }, fail: { back: 'Develop' } } },
+    },
+    { id: 'm', name: 'Merge', transition: { on_complete: { end: true as const } } },
+  ];
+  const at = (currentStepId: string, depth: number, extra: object = {}) => ({
+    currentStepId,
+    loops: {},
+    depth,
+    loopLimit: 1,
+    maxDepth: null,
+    ...extra,
+  });
+  const pass = { status: 'completed' as const, reason: null, verdict: 'pass' as const };
+
+  it('counts the longest way forward and the rounds the loop limit allows', () => {
+    expect(handoffsNeeded(flow, 1)).toBe(6);
+    expect(handoffsNeeded(flow, 3)).toBe(10);
+    expect(handoffsNeeded([flow[4]!], 3)).toBe(0);
+    // A step nothing leads to does not count.
+    expect(
+      handoffsNeeded([flow[4]!, { name: 'X', transition: { on_complete: { back: 'X' } } }], 3),
+    ).toBe(0);
+  });
+
+  it('warns only about a limit set by hand that is too low', () => {
+    expect(handoffsShort(flow, 1, 3)).toBe(6);
+    expect(handoffsShort(flow, 1, 6)).toBeNull();
+    expect(handoffsShort(flow, 1, null)).toBeNull();
+  });
+
+  it('never cuts the way to the end, also after a round a person added', () => {
+    expect(nextStep(at('r', 5, { loops: { Develop: 1 } }), flow, pass)).toMatchObject({
+      kind: 'step',
+      stepId: 'm',
+      depth: 6,
+    });
+    expect(nextStep(at('r', 7, { loops: { Develop: 2 } }), flow, pass)).toMatchObject({
+      kind: 'step',
+      depth: 8,
+    });
+    expect(nextStep(at('r', 3, { maxDepth: 3 }), flow, pass)).toMatchObject({
+      kind: 'escalate',
+      reason: 'max_depth',
+    });
+  });
+
+  it('still ends a circle of plain step routes, which the loop limit does not count', () => {
+    const circle = [
+      { id: 'a', name: 'A', transition: { on_complete: { step: 'B' } } },
+      { id: 'b', name: 'B', transition: { on_complete: { step: 'A' } } },
+    ];
+    expect(handoffsNeeded(circle, 3)).toBe(7);
+    expect(
+      nextStep(at('a', 7, { loopLimit: 3 }), circle, { status: 'completed', reason: null }),
+    ).toMatchObject({ kind: 'escalate', reason: 'max_depth' });
   });
 });
