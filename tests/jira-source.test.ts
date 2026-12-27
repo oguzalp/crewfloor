@@ -140,6 +140,27 @@ describe('Jira list', () => {
     expect(later.tasks.map((x) => x.updateOnly ?? false)).toEqual([true, false]);
   });
 
+  it('#219: marks unmapped in-progress statuses as inferred once the mapping names one', async () => {
+    const page = fixture('search-last');
+    const issue = page.issues[0];
+    page.issues = ['Building', 'Testing'].map((name) => ({
+      ...issue,
+      fields: { ...issue.fields, status: { name, statusCategory: { key: 'indeterminate' } } },
+    }));
+    const inferred = async (statusMap: object) =>
+      (
+        await fake({ [SEARCH]: { body: page } }, { ...config, statusMap }).source.list(null)
+      ).tasks.map((x) => [x.status, x.statusInferred ?? false]);
+    expect(await inferred({ Building: 'in_progress' })).toEqual([
+      ['in_progress', false],
+      ['in_progress', true],
+    ]);
+    expect(await inferred({})).toEqual([
+      ['in_progress', false],
+      ['in_progress', false],
+    ]);
+  });
+
   it('starts a new pass from an unreadable cursor', async () => {
     const { source, calls } = fake({ [SEARCH]: { body: fixture('search-last') } });
     await source.list('{"broken"');

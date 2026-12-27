@@ -44,7 +44,7 @@ Choose this if changes should show as the app and not as you.
 5. Look at the preview and select **Save**.
 
 :::caution
-Every other Linear state that counts as started, such as your own "In Testing", is **In progress** in Crewfloor. If a workflow [starts by itself](../workflows/#start-it-by-itself) on **In progress**, moving an issue to such a state starts it too.
+Pick a state for **In progress** too if a workflow [starts by itself](../workflows/#start-it-by-itself) on it. Then only that state starts the workflow. Other started states, such as your own "In Testing", just show as **In progress**. Without a choice, each of them starts it.
 :::
 
 [Connect a tracker](../trackers/) explains what stays the same on both sides.

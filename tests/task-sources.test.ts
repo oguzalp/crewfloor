@@ -85,6 +85,38 @@ describe('syncTaskSource', () => {
     expect(posts[1].delivered).toBeUndefined();
   });
 
+  it('#218: drops a status that would reopen a closed item, unless a person asked for it', async () => {
+    const run = async (payload: Record<string, unknown>) => {
+      const log: string[] = [];
+      const posts: any[] = [];
+      const closed = {
+        externalId: 'E-1',
+        url: 'https://tracker.test/1',
+        title: 'Closed',
+        description: '',
+        status: 'done' as const,
+      };
+      const change = item('status', payload);
+      await syncTaskSource(
+        command([change]),
+        async (_id, body) => void posts.push(body),
+        noFail,
+        noComments,
+        { fake: () => ({ ...fakeSource(log), get: async () => closed }) },
+      );
+      expect(posts[0].delivered).toEqual([change.id]);
+      return { pushed: log.filter((x) => x.startsWith('status')), tasks: posts[0].tasks };
+    };
+    expect(await run({ status: 'blocked' })).toMatchObject({
+      pushed: [],
+      tasks: [{ externalId: 'E-1', status: 'done', updateOnly: true }],
+    });
+    expect(await run({ status: 'new', reopen: true })).toEqual({
+      pushed: ['status:E-1:new'],
+      tasks: [],
+    });
+  });
+
   it('names the lease on every page and on a failure (#53)', async () => {
     const leaseId = randomUUID();
     const posts: any[] = [];

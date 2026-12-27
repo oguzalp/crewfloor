@@ -5,6 +5,7 @@ import {
   taskSourceSyncCommandSchema,
   githubSourceConfigSchema,
   type CredentialCarrier,
+  type ExternalTask,
   type TaskCommentsSync,
   type OutboxItem,
   type TaskSource,
@@ -40,9 +41,17 @@ type Post = (sourceId: string, body: TaskSourceSyncResult) => Promise<unknown>;
 type Fail = (sourceId: string, error: string, leaseId?: string) => Promise<unknown>;
 type PostComments = (sourceId: string, body: TaskCommentsSync) => Promise<unknown>;
 
-async function push(source: TaskSource, item: OutboxItem) {
+/**
+ * Sends one outbound change. A status that would reopen an item closed in the tracker is dropped
+ * unless a person asked for it (#218); the closed item is returned, so its task follows the tracker.
+ */
+async function push(source: TaskSource, item: OutboxItem): Promise<ExternalTask | void> {
   if (item.op === 'status') {
-    const { status } = outboxPayloadSchemas.status.parse(item.payload);
+    const { status, reopen } = outboxPayloadSchemas.status.parse(item.payload);
+    if (status !== 'done' && !reopen) {
+      const current = await source.get(item.externalId);
+      if (current?.status === 'done') return current;
+    }
     return source.updateStatus(item.externalId, status);
   }
   if (item.op === 'fields')
@@ -180,18 +189,20 @@ export async function syncTaskSource(
     const source = factory(command.config, secret);
     const delivered: string[] = [];
     const failed: { id: string; error: string }[] = [];
+    const closed: ExternalTask[] = [];
     for (const item of command.outbox) {
       try {
-        await push(source, item);
+        const task = await push(source, item);
+        if (task) closed.push({ ...task, updateOnly: true });
         delivered.push(item.id);
       } catch (e) {
         failed.push({ id: item.id, error: message(e) });
       }
     }
-    // An empty page that keeps the cursor: it settles the outbox and nothing else.
+    // A page that keeps the cursor: it settles the outbox and closes the tasks found closed.
     if (command.outbox.length)
       await post(command.sourceId, {
-        tasks: [],
+        tasks: closed,
         cursor: command.cursor,
         done: false,
         delivered,

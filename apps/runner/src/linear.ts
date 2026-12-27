@@ -190,6 +190,12 @@ function statusOf(state: State, names: Partial<Record<TaskStatus, string>>): Tas
   return state.type === 'started' ? 'in_progress' : 'new';
 }
 
+/** #219: a started state other than the one named for in progress, such as "In Testing". */
+const isInferred = (state: State, names: Partial<Record<TaskStatus, string>>) =>
+  !!names.in_progress &&
+  names.in_progress !== state.name &&
+  statusOf(state, names) === 'in_progress';
+
 /** Linear issues of one team's project as a task source; `request` is the seam for fixtures. */
 export function linearTaskSource(
   rawConfig: unknown,
@@ -252,6 +258,7 @@ export function linearTaskSource(
     title: issue.title.trim().slice(0, 200) || issue.identifier,
     description: (issue.description ?? '').slice(0, 30000),
     status: statusOf(issue.state, names),
+    ...(isInferred(issue.state, names) && { statusInferred: true }),
     labels: (issue.labels?.nodes ?? []).map((x) => x.name.slice(0, 100)).slice(0, 100),
     blockedBy: (issue.inverseRelations?.nodes ?? [])
       .filter((x) => x.type === 'blocks')

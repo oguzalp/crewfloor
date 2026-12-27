@@ -313,6 +313,22 @@ describe.skipIf(!enabled)('Workflows core on PostgreSQL (#46b)', () => {
     expect(await runsOf(taskId)).toHaveLength(1);
   });
 
+  it('#219: a trigger does not start on a status inferred from an unmapped tracker state', async () => {
+    const role = 'Dev ' + randomUUID().slice(0, 6);
+    await agent(role);
+    const taskId = await task();
+    await sql`UPDATE tasks SET inferred_status=status WHERE id=${taskId}`;
+    const workflow = await create(definition(role));
+    expect(await workflows.countMatching(workflow.id)).toBe(0);
+    await workflows.workflowTick();
+    expect(await instances(workflow.id)).toHaveLength(0);
+    // The tracker moves it to the mapped state.
+    await sql`UPDATE tasks SET inferred_status=NULL WHERE id=${taskId}`;
+    expect(await workflows.countMatching(workflow.id)).toBe(1);
+    await workflows.workflowTick();
+    expect(await instances(workflow.id)).toHaveLength(1);
+  });
+
   it('a trigger skips a task with a live board run; a manual start waits task_busy behind it', async () => {
     const role = 'Dev ' + randomUUID().slice(0, 6);
     await agent(role);

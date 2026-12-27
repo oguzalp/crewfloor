@@ -65,9 +65,11 @@ export async function setTaskStatus(tx: TransactionSql, taskId: string, status: 
   const changed =
     await tx`UPDATE tasks SET status=${status} WHERE id=${taskId} AND status NOT IN ('done', ${status}) RETURNING id`;
   if (!changed.length) return;
-  await tx`DELETE FROM task_outbox WHERE task_id=${taskId} AND op='status' AND done_at IS NULL`;
+  const replaced = await tx`DELETE FROM task_outbox
+    WHERE task_id=${taskId} AND op='status' AND done_at IS NULL RETURNING payload`;
+  const reopen = replaced.some((x) => x.payload.reopen) && { reopen: true };
   await tx`INSERT INTO task_outbox(task_id,op,payload,key)
-    SELECT t.id, 'status', ${tx.json({ status })}, NULL FROM tasks t
+    SELECT t.id, 'status', ${tx.json({ status, ...reopen })}, NULL FROM tasks t
     JOIN task_sources ts ON ts.id = t.source_id WHERE t.id=${taskId} AND ts.kind <> 'local'`;
 }
 

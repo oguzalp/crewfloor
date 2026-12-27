@@ -54,10 +54,11 @@ async function insertOutbox(
 /**
  * Replaces the task's pending status push with the newest status. Delete-then-insert gives the row
  * a new id, so a late "delivered" for the old row cannot mark the newer status done. Callers hold
- * the task row lock (they just updated it), which serialises concurrent changes.
+ * the task row lock (they just updated it), which serialises concurrent changes. `reopen` (#218): a
+ * person moved a done task back; it stays with the row until a push delivers it.
  */
-export async function enqueueStatus(tx: Tx, taskId: string, status: TaskStatus) {
-  await tx
+export async function enqueueStatus(tx: Tx, taskId: string, status: TaskStatus, reopen = false) {
+  const replaced = await tx
     .delete(s.taskOutbox)
     .where(
       and(
@@ -65,8 +66,10 @@ export async function enqueueStatus(tx: Tx, taskId: string, status: TaskStatus) 
         eq(s.taskOutbox.op, 'status'),
         isNull(s.taskOutbox.doneAt),
       ),
-    );
-  await insertOutbox(tx, taskId, 'status', { status }, null);
+    )
+    .returning({ payload: s.taskOutbox.payload });
+  const keep = reopen || replaced.some((x) => (x.payload as { reopen?: boolean }).reopen);
+  await insertOutbox(tx, taskId, 'status', { status, ...(keep && { reopen: true }) }, null);
 }
 
 type Synced = { title: string; description: string; labels: string[] };
@@ -327,6 +330,7 @@ export async function applySyncResult(sourceId: string, raw: unknown) {
             title: t.title,
             description: t.description,
             status: t.status,
+            inferredStatus: t.statusInferred ? t.status : null,
             labels: t.labels ?? [],
             milestone: t.milestone ?? null,
             synced: { title: t.title, description: t.description, labels: t.labels ?? [] },
@@ -353,6 +357,7 @@ export async function applySyncResult(sourceId: string, raw: unknown) {
             status: dsql`CASE WHEN EXISTS (SELECT 1 FROM task_outbox o WHERE o.task_id = tasks.id
               AND o.op = 'status' AND o.done_at IS NULL AND o.attempts < ${MAX_ATTEMPTS})
               THEN tasks.status ELSE excluded.status END`,
+            inferredStatus: dsql`excluded.inferred_status`,
           },
         });
     // A cyclic edge is skipped and reported, so one bad issue does not fail the page.
@@ -418,13 +423,19 @@ export async function patchTask(id: string, raw: unknown) {
       .for('update', { of: s.tasks });
     if (!task) throw new NotFoundError('Task not found');
     if (patch.goalId) await assertGoal(tx, patch.goalId);
-    const [row] = await tx.update(s.tasks).set(patch).where(eq(s.tasks.id, id)).returning();
+    const [row] = await tx
+      .update(s.tasks)
+      // #219: a status a person sets is no longer the tracker's guess, so it starts a trigger.
+      .set({ ...patch, ...(patch.status && { inferredStatus: null }) })
+      .where(eq(s.tasks.id, id))
+      .returning();
     // #94: brief and label edits of an imported task go back to its tracker.
     const briefEdit =
       patch.title !== undefined || patch.description !== undefined || patch.labels !== undefined;
     if (briefEdit && row.synced) await enqueueFields(tx, row, row.synced);
     // An unchanged status pushes nothing, so repeating the same edit changes nothing.
-    if (patch.status && patch.status !== task.status) await enqueueStatus(tx, id, patch.status);
+    if (patch.status && patch.status !== task.status)
+      await enqueueStatus(tx, id, patch.status, task.status === 'done');
     return row;
   });
 }

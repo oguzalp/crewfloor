@@ -24,6 +24,9 @@ export const externalTaskSchema = z.object({
   // A known task that left the source's filter (say, moved from Todo to In Progress): Crewfloor
   // updates it when it already has it, and never imports it as a new task.
   updateOnly: z.boolean().optional(),
+  // #219: the tracker's mapping names another state for this status, so it shows on the board but
+  // starts no workflow by its trigger.
+  statusInferred: z.boolean().optional(),
 });
 export type ExternalTask = z.infer<typeof externalTaskSchema>;
 
@@ -104,7 +107,8 @@ export type OutboxItem = z.infer<typeof outboxItemSchema>;
 
 /** Payload of each outbound op; the runner validates it before calling the tracker. */
 export const outboxPayloadSchemas = {
-  status: z.object({ status: taskStatusSchema }),
+  // #218: `reopen` = a person moved a done task back; without it a closed item stays closed.
+  status: z.object({ status: taskStatusSchema, reopen: z.boolean().optional() }),
   comment: z.object({ body: z.string().min(1).max(30000) }),
   link: z.object({ url: z.string().url().max(1000), title: z.string().max(200).optional() }),
   // #94: board edits against the tracker's last imported values; labels as a change, not a set.

@@ -104,6 +104,7 @@ function fakeTracker() {
 }
 
 describe.skipIf(!enabled)('Task sources on PostgreSQL', () => {
+  let steps: any;
   let sql: any, db: any, api: any, service: any, migrations: any, server: Server, base: string;
   let previousRunner: any;
   const send = async (method: string, path: string, body?: unknown) => {
@@ -165,6 +166,7 @@ describe.skipIf(!enabled)('Task sources on PostgreSQL', () => {
     await migrations.migrate();
     api = await import('../apps/api/src/task-sources');
     service = await import('../apps/api/src/service');
+    steps = await import('../apps/api/src/workflow-steps');
     [previousRunner] = await sql`SELECT value FROM settings WHERE key='runner'`;
     await sql`INSERT INTO settings(key,value) VALUES('runner',${sql.json({ lastSeen: new Date(Date.now() + 3600000).toISOString() })})
       ON CONFLICT (key) DO UPDATE SET value=excluded.value`;
@@ -394,6 +396,51 @@ describe.skipIf(!enabled)('Task sources on PostgreSQL', () => {
     expect(tracker.calls).toContain('status:ISSUE-2:review');
     expect(tracker.calls).toContain('comment:ISSUE-2');
     expect((await sql`SELECT status FROM tasks WHERE id=${other}`)[0].status).toBe('review');
+  });
+
+  it('#218: an older status never reopens an item closed in the tracker', async () => {
+    const sourceId = await newSource();
+    const tracker = fakeTracker();
+    tracker.task(1);
+    await sync(sourceId, tracker);
+    const id = await taskId(sourceId, 'ISSUE-1');
+    const status = async () => (await sql`SELECT status FROM tasks WHERE id=${id}`)[0].status;
+    // Closed in the tracker, then a workflow sets blocked before the next sync sees it.
+    tracker.task(1, { status: 'done' });
+    await sql.begin((tx: any) => steps.setTaskStatus(tx, id, 'blocked'));
+    await sync(sourceId, tracker);
+    expect(tracker.calls).toEqual([]);
+    expect(tracker.items.get('ISSUE-1')!.task.status).toBe('done');
+    expect(await status()).toBe('done');
+    expect(await pendingOutbox(id)).toHaveLength(0);
+
+    // A person moves it back, and a run changes it again before the sync: it does reopen.
+    await send('PATCH', `/tasks/${id}`, { status: 'new' });
+    await sql.begin((tx: any) => steps.setTaskStatus(tx, id, 'in_progress'));
+    expect(await pendingOutbox(id)).toMatchObject([
+      { op: 'status', payload: { status: 'in_progress', reopen: true } },
+    ]);
+    await sync(sourceId, tracker);
+    expect(tracker.calls).toEqual(['status:ISSUE-1:in_progress']);
+    expect(await status()).toBe('in_progress');
+  });
+
+  it('#219: keeps that a status was only inferred until a person or the tracker sets it', async () => {
+    const sourceId = await newSource();
+    const tracker = fakeTracker();
+    const inferred = async (id: string) =>
+      (await sql`SELECT inferred_status FROM tasks WHERE id=${id}`)[0].inferred_status;
+    tracker.task(1, { status: 'in_progress', statusInferred: true });
+    await sync(sourceId, tracker);
+    const id = await taskId(sourceId, 'ISSUE-1');
+    expect(await inferred(id)).toBe('in_progress');
+    tracker.task(1, { status: 'in_progress' });
+    await sync(sourceId, tracker);
+    expect(await inferred(id)).toBeNull();
+    tracker.task(1, { status: 'in_progress', statusInferred: true });
+    await sync(sourceId, tracker);
+    await send('PATCH', `/tasks/${id}`, { status: 'in_progress' });
+    expect(await inferred(id)).toBeNull();
   });
 
   it('sends a keyed comment once and gives up on a failing push after five attempts', async () => {
