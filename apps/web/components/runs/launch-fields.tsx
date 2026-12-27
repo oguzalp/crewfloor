@@ -7,6 +7,7 @@ import type { Snapshot } from '../shell/workspace';
 import { SkillChoices } from '../skills/skill-choices';
 import { MarkdownEditor } from '../ui/markdown-editor';
 import { SelectField } from '../ui/select-field';
+import { LaunchModel } from './launch-model';
 
 /** Launch form fields shared by the Launch and schedule dialogs; read with `launchFromForm`. */
 export function LaunchFields({
@@ -29,6 +30,7 @@ export function LaunchFields({
     agentId || (forTask ? (agents.find((a) => a.role !== 'ceo') ?? agents[0])?.id || '' : ''),
   );
   const agent = agents.find((a) => a.id === chosenId);
+  const [provider, setProvider] = useState<'codex' | 'claude'>('codex');
   return (
     <div>
       {agents.length > 0 && (
@@ -64,25 +66,17 @@ export function LaunchFields({
       <div className="form-row">
         {!agent && (
           <Field label="Provider">
-            <SelectField name="provider" defaultValue="codex">
+            <SelectField
+              name="provider"
+              value={provider}
+              onChange={(e) => setProvider(e.target.value as typeof provider)}
+            >
               <option value="codex">Codex</option>
               <option value="claude">Claude</option>
             </SelectField>
           </Field>
         )}
-        <Field
-          label="Model"
-          hint={
-            agent
-              ? "Leave empty to use the agent's model."
-              : 'Leave empty to use the provider default.'
-          }
-        >
-          <input
-            name="model"
-            placeholder={agent ? agent.model || 'Agent default' : 'Provider default'}
-          />
-        </Field>
+        <LaunchModel key={agent?.id ?? provider} agent={agent} provider={provider} />
       </div>
       <Field label="What should the agent do?">
         <MarkdownEditor

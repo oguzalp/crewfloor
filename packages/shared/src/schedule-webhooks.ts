@@ -45,7 +45,14 @@ export const scheduleWebhookSchema = z
   .strict();
 export type ScheduleWebhook = z.infer<typeof scheduleWebhookSchema>;
 /** A secret the sender gave; without one Crewfloor makes it. */
-export const webhookSecretInput = z.string().trim().min(16).max(500).optional();
+const secretLength =
+  'Secret from the other service: 16 to 500 characters, or leave it empty and Crewfloor makes one';
+export const webhookSecretInput = z
+  .string()
+  .trim()
+  .min(16, secretLength)
+  .max(500, secretLength)
+  .optional();
 export const scheduleWebhookInputSchema = scheduleWebhookSchema.extend({
   secret: webhookSecretInput,
 });
