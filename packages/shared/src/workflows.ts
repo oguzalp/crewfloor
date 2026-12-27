@@ -207,7 +207,8 @@ export const workflowSchema = z
     trigger: workflowTriggerSchema.nullable().default(null),
     enabled: z.boolean().default(false),
     loopLimit: z.number().int().min(1).max(10).default(3),
-    maxDepth: z.number().int().min(1).max(50).default(8),
+    // #215: null = worked out from the steps and the loop limit (handoffsNeeded).
+    maxDepth: z.number().int().min(1).max(50).nullable().default(null),
     // An autonomous loop: steps decide instead of asking, and `ask` permissions are refused.
     unattended: z.boolean().default(false),
     // #109: an unattended step that has this many actions refused stops as `blocked`.
@@ -549,7 +550,8 @@ export type FlowState = {
   loops: Record<string, number>;
   depth: number;
   loopLimit: number;
-  maxDepth: number;
+  // #215: null = handoffsNeeded().
+  maxDepth: number | null;
 };
 export type StepOutcome = {
   status: 'completed' | 'failed' | 'cancelled' | 'interrupted';
@@ -589,7 +591,7 @@ export type NextStep =
 /**
  * Where an instance goes after its step run ended. Pure: the caller loads, locks and writes.
  * Failed and interrupted runs wait for a human (never replayed); a `back` above the loop limit
- * or a hand-off above the max depth escalates. An escalation names the step "Try again" runs.
+ * or a hand-off above the max depth escalates. `steps` come in workflow order. An escalation names the step "Try again" runs.
  */
 export function nextStep(state: FlowState, steps: FlowStep[], outcome: StepOutcome): NextStep {
   if (outcome.status === 'interrupted') return { kind: 'wait', reason: 'interrupted' };
@@ -695,27 +697,53 @@ export function nextStep(state: FlowState, steps: FlowStep[], outcome: StepOutco
   const error = work ? { error: `The last pull request check: ${outcome.needsWork}` } : {};
   if (back && loops[name] > state.loopLimit && !outcome.sentBack)
     return { kind: 'escalate', reason: 'loop_limit', ...error, ...counters };
-  if (depth > state.maxDepth && !outcome.sentBack)
+  const maxDepth = state.maxDepth ?? handoffsNeeded(steps, state.loopLimit, loops);
+  if (depth > maxDepth && !outcome.sentBack)
     return { kind: 'escalate', reason: 'max_depth', ...error, ...counters };
   return { kind: 'step', back, ...counters };
 }
 
 /**
- * #178: the hand-offs a merge step's way back needs when it is taken as often as the loop limit
- * allows, counted along the step order; null when no merge step has one or the limit is enough.
+ * #215: the most hand-offs a task can take when every step is gone back to as often as the loop
+ * limit allows: the longest way forward, plus for each such step the longest round back to it.
+ * `loops` = the rounds a task already took; a person may have sent it back above the limit.
  */
+export function handoffsNeeded(
+  steps: readonly Pick<WorkflowStep, 'name' | 'transition'>[],
+  loopLimit: number,
+  loops: Record<string, number> = {},
+) {
+  const index = new Map(steps.map((s, i) => [s.name, i]));
+  const routes = steps.map((s) =>
+    targetNames(s.transition).flatMap((name) => index.get(name) ?? []),
+  );
+  const reached = new Set([0]);
+  for (const i of reached) routes[i]?.forEach((to) => reached.add(to));
+  // How many hand-offs it takes at most to come this far without going back.
+  const level = steps.map(() => 0);
+  const rounds = new Map<number, number>();
+  steps.forEach((_, i) => {
+    if (!reached.has(i)) return;
+    for (const to of routes[i]!) if (to > i) level[to] = Math.max(level[to]!, level[i]! + 1);
+  });
+  // A route to this or an earlier step is a round, also one that does not count for the loop limit.
+  for (const i of reached)
+    for (const to of routes[i] ?? [])
+      if (to <= i) rounds.set(to, Math.max(rounds.get(to) ?? 0, level[i]! - level[to]! + 1));
+  return [...rounds].reduce(
+    (sum, [to, size]) => sum + size * Math.max(loopLimit, loops[steps[to]!.name] ?? 0),
+    Math.max(0, ...level),
+  );
+}
+
+/** The hand-offs the workflow needs when a limit set by hand is lower; else null. */
 export function handoffsShort(
   steps: readonly Pick<WorkflowStep, 'name' | 'transition'>[],
   loopLimit: number,
-  maxDepth: number,
+  maxDepth: number | null,
 ) {
-  const needed = steps.map((s, i) => {
-    const to = s.transition.on_needs_work;
-    const start = to ? steps.findIndex((x) => x.name === targetName(to)) : -1;
-    return start < 0 || start > i ? 0 : i + loopLimit * (i - start + 1);
-  });
-  const most = Math.max(0, ...needed);
-  return most > maxDepth ? most : null;
+  const needed = handoffsNeeded(steps, loopLimit);
+  return maxDepth !== null && needed > maxDepth ? needed : null;
 }
 
 /** The inbox item of a workflow: confirm a step (`approval_before`) or decide after a stop. */

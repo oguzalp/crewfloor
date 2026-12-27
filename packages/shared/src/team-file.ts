@@ -46,7 +46,7 @@ export const teamWorkflowSchema = z
     name: label,
     trigger: workflowTriggerSchema.omit({ sourceId: true }).nullable().default(null),
     loopLimit: z.number().int().min(1).max(10).default(3),
-    maxDepth: z.number().int().min(1).max(50).default(8),
+    maxDepth: z.number().int().min(1).max(50).nullable().default(null),
     unattended: z.boolean().default(false),
     maxDenials: z.number().int().min(1).max(50).default(5),
     steps: z

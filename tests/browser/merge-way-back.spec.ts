@@ -16,7 +16,7 @@ test('sends a pull request back from the merge step', async ({ page }) => {
   await signIn(page);
   try {
     await sql`INSERT INTO projects(id,name,path) VALUES(${project},${name},${'/e2e/b' + suffix})`;
-    await sql`INSERT INTO workflows(id,name,project_id) VALUES(${workflow},${name},${project})`;
+    await sql`INSERT INTO workflows(id,name,project_id,max_depth) VALUES(${workflow},${name},${project},8)`;
     await sql`INSERT INTO workflow_steps(workflow_id,position,name,target_kind,target,prompt_template,transition) VALUES
       (${workflow},0,'Develop','role','Dev','Work',${sql.json({ on_complete: { step: 'QA' } })}),
       (${workflow},1,'QA','role','QA','Check',${sql.json({ on_complete: { step: 'Merge' } })}),
@@ -32,6 +32,8 @@ test('sends a pull request back from the merge step', async ({ page }) => {
     await expect(drawer.getByText('takes up to 11 hand-offs')).toBeVisible();
     await drawer.getByLabel('Hand-off limit').fill('11');
     await expect(drawer.getByText('takes up to 11 hand-offs')).toHaveCount(0);
+    await drawer.getByLabel('Hand-off limit').fill('');
+    await expect(drawer.getByText('Empty = automatic, now 11')).toBeVisible();
     if (process.env.SHOT_DIR) {
       await merge.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${process.env.SHOT_DIR}/way-back-editor.png` });

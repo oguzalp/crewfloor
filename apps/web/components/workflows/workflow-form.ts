@@ -18,7 +18,7 @@ export type WorkflowRow = {
   trigger: { status: TaskStatus; sourceId?: string } | null;
   enabled: boolean;
   loopLimit: number;
-  maxDepth: number;
+  maxDepth: number | null;
   unattended?: boolean;
   maxDenials?: number;
   permissionReview?: 'deny' | 'auto';
@@ -34,7 +34,7 @@ export type WorkflowForm = {
   sourceId: string;
   enabled: boolean;
   loopLimit: number;
-  maxDepth: number;
+  maxDepth: number | null;
   unattended: boolean;
   maxDenials: number;
   permissionReview: 'deny' | 'auto';
@@ -66,7 +66,7 @@ export function workflowToForm(w: WorkflowRow | null, projectId: string): Workfl
       sourceId: '',
       enabled: false,
       loopLimit: 3,
-      maxDepth: 8,
+      maxDepth: null,
       unattended: false,
       maxDenials: 5,
       permissionReview: 'deny',
