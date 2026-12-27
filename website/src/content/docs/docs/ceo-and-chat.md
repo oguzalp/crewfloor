@@ -22,6 +22,8 @@ The CEO also understands requests like these:
 | "Work on the next task"           | It picks an open task that waits on nothing else. |
 | "Finish the goal Launch the beta" | It offers to run all open tasks of that goal.     |
 
+For "the next task", the CEO picks the one that holds up the most other tasks, then the lowest milestone, then the oldest. It picks one task each time you ask. To work through many, use [**Run backlog**](../workflow-steps/#run-many-tasks).
+
 :::note
 The CEO uses OpenRouter at first. If it can't plan, open **Agents**, select the CEO and check its connection, or pick another runtime.
 :::

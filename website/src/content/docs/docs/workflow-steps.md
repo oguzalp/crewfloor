@@ -91,4 +91,18 @@ Open a task and add another one under **Depends on**. Its workflow starts when t
 
 With **Keep picking up new tasks that match**, it stays open and takes new tasks as they arrive. Put a label on an issue, and it gets done. Only **Cancel batch** ends it.
 
+### Which task comes next
+
+1. A task that depends on another one waits until that one is done.
+2. Tasks from GitHub, Jira and Asana go by their number in the tracker, lowest first. That is usually the oldest.
+3. Tasks from Linear and Notion, and those you made in Crewfloor, follow in the order they came in.
+
+The priority you set in a tracker, such as "Urgent" in Linear, doesn't count. To put work first, give it a label and run only that label.
+
+Crewfloor doesn't rewrite or sort your tasks before it starts. If some need more detail first, add a step that writes it and [choose the way by a label](#a-different-way-for-some-tasks).
+
+Tasks that are done, or already went through this workflow, are skipped. The preview shows them with the reason.
+
+### When it stops
+
 It pauses by itself and asks you when two tasks got stuck or a budget is used up.

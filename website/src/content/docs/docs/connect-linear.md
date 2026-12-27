@@ -43,6 +43,10 @@ Choose this if changes should show as the app and not as you.
 4. Under status mapping, pick a Linear state for **Review** and **Blocked**. Linear has no such type of its own, so without a choice these tasks go back to **In progress** at the next sync.
 5. Look at the preview and select **Save**.
 
+:::caution
+Every other Linear state that counts as started, such as your own "In Testing", is **In progress** in Crewfloor. If a workflow [starts by itself](../workflows/#start-it-by-itself) on **In progress**, moving an issue to such a state starts it too.
+:::
+
 [Connect a tracker](../trackers/) explains what stays the same on both sides.
 
 ## End the access
