@@ -246,6 +246,11 @@ export function jiraTaskSource(
 
   const statusOf = (status: Status): TaskStatus =>
     map[status.name] ?? CATEGORY_STATUS[status.statusCategory.key] ?? 'new';
+  // #219: in progress by its category only, while the mapping names other statuses for it.
+  const isInferred = (status: Status) =>
+    !map[status.name] &&
+    statusOf(status) === 'in_progress' &&
+    Object.values(map).includes('in_progress');
 
   const toTask = (issue: Issue): ExternalTask => ({
     externalId: issue.id,
@@ -256,6 +261,7 @@ export function jiraTaskSource(
       ? adfToText(issue.fields.description).slice(0, 30000)
       : '',
     status: statusOf(issue.fields.status),
+    ...(isInferred(issue.fields.status) && { statusInferred: true }),
     // In a "Blocks" link, `inwardIssue` is the one that blocks this issue.
     blockedBy: (issue.fields.issuelinks ?? [])
       .flatMap((x) => (x.type.name === 'Blocks' && x.inwardIssue ? [x.inwardIssue.id] : []))

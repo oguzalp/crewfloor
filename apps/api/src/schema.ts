@@ -115,6 +115,8 @@ export const tasks = pgTable(
     milestone: integer('milestone'),
     // #93: the tracker's last imported title, description and labels; null for local tasks.
     synced: jsonb('synced').$type<{ title: string; description: string; labels: string[] }>(),
+    // #219: the status a tracker state without a mapping was counted as; no trigger starts on it.
+    inferredStatus: text('inferred_status'),
     parentId: uuid('parent_id').references((): AnyPgColumn => tasks.id, { onDelete: 'set null' }),
     // Archived by the user: off the board, triggers and batches; runs and history stay (0055).
     archivedAt: timestamp('archived_at', { withTimezone: true }),

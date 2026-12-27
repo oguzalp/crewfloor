@@ -38,9 +38,11 @@ import { finishedGroups, groupRunIds, joinGroup } from './workflow-parallel.js';
  * Tasks a workflow's trigger would start: in its status (and source), never run by it, no open
  * workflow, and no live run of its own (#136): a run sets its task in_progress, and a task someone
  * already started directly must not get a second workflow for that, nor one whose plan waits (#188).
+ * A status only guessed from an unmapped tracker state ("In Testing") starts nothing (#219).
  */
 const triggerMatch = (q: Sql | TransactionSql) => q`
   w.trigger IS NOT NULL AND t.status = w.trigger->>'status' AND t.archived_at IS NULL
+  AND t.status IS DISTINCT FROM t.inferred_status
   AND (w.trigger->>'sourceId' IS NULL OR t.source_id = (w.trigger->>'sourceId')::uuid)
   AND NOT EXISTS (SELECT 1 FROM workflow_instances i WHERE i.workflow_id = w.id AND i.task_id = t.id)
   AND NOT EXISTS (SELECT 1 FROM workflow_instances i WHERE i.task_id = t.id

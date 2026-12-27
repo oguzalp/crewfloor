@@ -108,6 +108,27 @@ describe('Linear list', () => {
     expect(JSON.parse(result.cursor!)).toEqual({ since, after: null, passStart: null });
   });
 
+  it('#219: marks other started states as inferred once in progress has a chosen state', async () => {
+    const page = fixture('list-first');
+    const started = page.data.issues.nodes[1];
+    page.data.issues.nodes = ['In Progress', 'In Testing'].map((name) => ({
+      ...started,
+      state: { ...started.state, name, type: 'started' },
+    }));
+    const statuses = async (statusStates: object) =>
+      (
+        await fake({ ListIssues: { body: page } }, { ...config, statusStates }).source.list(null)
+      ).tasks.map((x) => [x.status, x.statusInferred ?? false]);
+    expect(await statuses({ in_progress: 'In Progress' })).toEqual([
+      ['in_progress', false],
+      ['in_progress', true],
+    ]);
+    expect(await statuses({})).toEqual([
+      ['in_progress', false],
+      ['in_progress', false],
+    ]);
+  });
+
   it('maps incoming blocks relations to blockedBy and ignores other relation types', async () => {
     const page = fixture('list-first');
     const blocker = '1e5e0000-0000-4000-8000-000000000009';
