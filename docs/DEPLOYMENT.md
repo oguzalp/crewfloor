@@ -64,12 +64,21 @@ tunnel: <tunnel id>
 credentials-file: /path/to/<tunnel id>.json
 ingress:
   - hostname: hooks.example.com
-    path: ^/api/v1/hooks/
+    path: ^/api/v1/hooks/[A-Za-z0-9/_-]+$
     service: http://127.0.0.1:4311
   - service: http_status:404
 ```
 
-Check it before you use it: `cloudflared tunnel ingress validate`, then open `https://hooks.example.com/` in a browser, which must answer 404 and not show Crewfloor. Never publish the whole address: a quick tunnel (`cloudflared tunnel --url`) does that.
+Keep the end of the `path` rule as it is. A rule that only checks the start (`^/api/v1/hooks/`) also lets `/api/v1/hooks/../../../` through, which opens the rest of Crewfloor to the internet.
+
+Check it before you use it: `cloudflared tunnel ingress validate`, then start the tunnel. Both of these must print 404:
+
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' https://hooks.example.com/
+curl -s -o /dev/null -w '%{http_code}\n' --path-as-is https://hooks.example.com/api/v1/hooks/../health
+```
+
+Never publish the whole address: a quick tunnel (`cloudflared tunnel --url`) does that.
 
 Then open **Webhook** on a schedule, **Messages from the internet**, and enter `https://hooks.example.com`. Every schedule's dialog then shows that address. The computer and Crewfloor must be running when a message comes; most services do not send it again later.
 
