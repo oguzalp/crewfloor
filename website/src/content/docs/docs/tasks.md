@@ -50,7 +50,7 @@ The goal's card shows how many of its tasks are done. **Run goal** sends all its
 
 ## Run many tasks in one go
 
-**Run backlog** takes the tasks you filter, such as everything with one label, and sends them through a workflow. Check the preview first: it lists what will run, in which order, and what is skipped. You can pause or cancel at any time from the strip above the board.
+**Run backlog** takes the tasks you filter, such as everything with one label, and sends them through a workflow. Check the preview first: it lists what will run, in which order, and what is skipped. You can pause or cancel at any time from the strip above the board. When a task is done, the next one starts by itself. [Which task comes next](../workflow-steps/#which-task-comes-next) explains the order.
 
 ## Change or put away a task
 

@@ -23,8 +23,25 @@ If you would rather draw it, open **Diagram**, then **Edit on canvas**.
 ## Start it
 
 - **By hand:** open a task and choose the workflow under **Start workflow**.
-- **By itself:** give the workflow a trigger, such as "when a task is in review". Crewfloor tells you how many tasks match before you turn it on.
-- **For many tasks:** use **Run backlog** or **Run goal** on the Tasks screen.
+- **By itself:** give the workflow a trigger, such as "when a task is in progress". See below.
+- **For many tasks:** use [**Run backlog**](../workflow-steps/#run-many-tasks) or [**Run goal**](../tasks/#group-tasks-under-a-goal) on the Tasks screen.
+
+## Start it by itself
+
+In the workflow, choose a status under **Trigger: task status**. Every task that gets this status then starts the workflow, as long as the workflow is on.
+
+- **On the board**, it starts a few seconds after you move the task.
+- **In your tracker**, it starts after the next check, which is every 5 minutes unless you changed it.
+- **Trigger: task source** limits it to the tasks of one tracker.
+
+Good to know before you turn it on:
+
+- Tasks that already have the status start too. Crewfloor tells you how many match.
+- It starts only once for each task. To repeat it, select **Run again** on the workflow's card.
+- It skips a task that an agent is already working on.
+- The agents always work in the workflow's own project. If your board has tasks for several projects, choose a task source, or a task may end up in the wrong one.
+- When a task is done, the workflow does not look for the next one. For that, use [**Run backlog**](../workflow-steps/#run-many-tasks).
+- If the last step merges and the project's **Merge policy** is **Merge after a passing review**, the work is merged without asking you. Choose [**Ask me before merging**](../pull-requests/#let-crewfloor-merge) to decide yourself.
 
 ## When it needs you
 
