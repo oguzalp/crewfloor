@@ -66,6 +66,9 @@ import {
   runnerCreateSchema,
   saveTemplateSchema,
   scheduleSchema,
+  scheduleWebhookInputSchema,
+  webhookAddressSchema,
+  webhookSecretSchema,
   setupSchema,
   startConversationSchema,
   taskLinkImportSchema,
@@ -570,6 +573,20 @@ const sections: Section[] = [
         body: obj({ enabled: z.boolean() }),
       },
       'DELETE /schedules/{id}': { summary: 'Delete a schedule' },
+      'PUT /schedules/{id}/webhook': {
+        summary: 'Give a schedule a webhook address, or change it; a new secret is shown once',
+        body: scheduleWebhookInputSchema,
+      },
+      'POST /schedules/{id}/webhook/secret': {
+        summary: 'Replace the secret; one made by Crewfloor is shown once',
+        body: webhookSecretSchema,
+      },
+      'DELETE /schedules/{id}/webhook': { summary: 'Remove the webhook address' },
+      'GET /schedules/{id}/deliveries': { summary: 'The last 20 messages and what came of them' },
+      'PUT /settings/webhooks': {
+        summary: 'The address the internet reaches this install at',
+        body: webhookAddressSchema,
+      },
       'POST /settings/retention': {
         summary: 'Event retention in days',
         body: obj({ days: z.number().int().min(7).max(3650) }),
@@ -675,6 +692,10 @@ const sections: Section[] = [
       },
       'POST /hooks/{sourceId}': {
         summary: 'Tracker webhook (signed raw body; not for API clients)',
+        public: true,
+      },
+      'POST /hooks/schedules/{id}': {
+        summary: "Start a schedule from outside, with the schedule's own secret or signature",
         public: true,
       },
     },

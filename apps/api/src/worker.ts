@@ -2,7 +2,9 @@ import { PgBoss } from 'pg-boss';
 import { z } from 'zod';
 import { config, assertSecrets } from './config.js';
 import { migrate } from './migrate.js';
-import { dispatch, scheduleTick } from './service.js';
+import { dispatch } from './service.js';
+import { scheduleMessageTick, scheduleTick } from './schedules.js';
+import { pruneScheduleDeliveries } from './schedule-webhooks.js';
 import { sql, closeDatabase } from './db.js';
 import { taskSourceTick } from './task-sources.js';
 import { workflowTick } from './workflows.js';
@@ -49,6 +51,7 @@ let lastBatchCatchUp = 0;
 let lastRevertCheck = 0;
 await boss.work('manager-tick', async () => {
   await scheduleTick();
+  await scheduleMessageTick();
   // Before dispatch so a step run queued this tick can launch in the same tick.
   await workflowTick();
   // Right after instances moved, so a finished item frees its slot within the same tick.
@@ -76,6 +79,7 @@ await boss.work('manager-tick', async () => {
     await pruneSessionContent(days);
     await deleteExpiredSessions();
     await pruneDeliveries();
+    await pruneScheduleDeliveries();
     await pruneNotifications();
     lastRetention = Date.now();
   }

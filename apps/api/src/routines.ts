@@ -23,6 +23,8 @@ export async function askToRun(
   runId: string,
   occurrence: Date,
   expiresAt: Date | null,
+  // #192: asked by a message, not by the clock.
+  byMessage = false,
 ) {
   const request = {
     kind: 'routine',
@@ -30,17 +32,29 @@ export async function askToRun(
     scheduleId: row.id,
     occurrence: occurrence.toISOString(),
     expiresAt: expiresAt?.toISOString() ?? null,
+    ...(byMessage ? { byMessage } : {}),
   };
   await tx`INSERT INTO approvals(id,run_id,request) VALUES(${randomUUID()},${runId},${tx.json(request)})`;
 }
 
 /**
  * An unanswered confirmation expires when the next occurrence comes due, or when its schedule is
- * paused or deleted: its run is cancelled and the task filed for it removed.
+ * paused or deleted: its run is cancelled and the task filed for it removed. One that a webhook
+ * message asked for (#192) outlives the clock and expires after a day (`overdue`).
  */
-export async function expireConfirmations(tx: TransactionSql, scheduleId: string) {
+export async function expireConfirmations(
+  tx: TransactionSql,
+  scheduleId: string,
+  which: 'all' | 'clock' | 'overdue' = 'all',
+) {
+  const byMessage = tx`EXISTS (SELECT 1 FROM schedule_deliveries d WHERE d.run_id=runs.id)`;
+  const only = {
+    all: tx``,
+    clock: tx`AND NOT ${byMessage}`,
+    overdue: tx`AND ${byMessage} AND created_at < now() - interval '24 hours'`,
+  }[which];
   const runs =
-    await tx`UPDATE runs SET status='cancelled', reason=NULL, task_id=NULL, updated_at=now() FROM (SELECT id, task_id FROM runs WHERE schedule_id=${scheduleId} AND status='queued' AND reason='confirm' FOR UPDATE) old WHERE runs.id=old.id RETURNING runs.id, old.task_id`;
+    await tx`UPDATE runs SET status='cancelled', reason=NULL, task_id=NULL, updated_at=now() FROM (SELECT id, task_id FROM runs WHERE schedule_id=${scheduleId} AND status='queued' AND reason='confirm' ${only} FOR UPDATE) old WHERE runs.id=old.id RETURNING runs.id, old.task_id`;
   if (!runs.length) return;
   const ids = runs.map((r) => r.id as string);
   await tx`UPDATE approvals SET decision='expired', resolved_at=now() WHERE run_id IN ${tx(ids)} AND decision IS NULL`;

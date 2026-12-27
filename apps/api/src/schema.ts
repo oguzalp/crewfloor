@@ -23,17 +23,21 @@ import {
   LOCAL_TASK_SOURCE_ID,
   type AgentNoteState,
   type DeliverableState,
+  type DeliveryState,
   type ExternalSessionEvent,
   type HeldPrice,
   type McpAppOptions,
+  type MessageValue,
   type ModelProvider,
   type NotificationEvent,
   type NotificationFormat,
+  type ScheduleWebhook,
   type WorkflowBranch,
 } from '@crewfloor/shared';
 const id = () => uuid('id').primaryKey().defaultRandom();
 const created = (name = 'created_at') =>
   timestamp(name, { withTimezone: true }).defaultNow().notNull();
+const bytes = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
 export const projects = pgTable('projects', {
   id: id(),
   name: text('name').notNull(),
@@ -291,14 +295,37 @@ export const schedules = pgTable('schedules', {
   name: text('name').notNull(),
   enabled: boolean('enabled').notNull().default(true),
   data: jsonb('data').notNull(),
-  nextAt: timestamp('next_at', { withTimezone: true }).notNull(),
+  // NULL: no time pattern, only its webhook address starts it (#192).
+  nextAt: timestamp('next_at', { withTimezone: true }),
   createdAt: created(),
   agentId: uuid('agent_id').references((): AnyPgColumn => agents.id),
   // Routines only: each occurrence waits for an approval that expires at the next one.
   confirm: boolean('confirm').notNull().default(false),
   // #15: set when Crewfloor turns the schedule off (failed launch, archived project).
   disabledReason: text('disabled_reason'),
+  // #192: the address's settings, its sealed secret (never returned) and the last refused message.
+  webhook: jsonb('webhook').$type<ScheduleWebhook>(),
+  webhookSecret: bytes('webhook_secret'),
+  webhookRefused: text('webhook_refused').$type<'bad_signature' | 'stale' | 'no_secret'>(),
+  webhookRefusedAt: timestamp('webhook_refused_at', { withTimezone: true }),
 });
+// #192: verified messages; `field_values` holds the chosen fields only while the message waits.
+export const scheduleDeliveries = pgTable(
+  'schedule_deliveries',
+  {
+    id: id(),
+    scheduleId: uuid('schedule_id')
+      .notNull()
+      .references(() => schedules.id, { onDelete: 'cascade' }),
+    dedupKey: text('dedup_key').notNull(),
+    state: text('state').$type<DeliveryState>().notNull(),
+    fieldValues: jsonb('field_values').$type<MessageValue[]>(),
+    repeats: integer('repeats').notNull().default(0),
+    runId: uuid('run_id').references(() => runs.id, { onDelete: 'set null' }),
+    receivedAt: created('received_at'),
+  },
+  (t) => [index('schedule_deliveries_schedule').on(t.scheduleId, t.receivedAt)],
+);
 // Saved templates (#52); `data` is templateDataSchema: agent fields without the name.
 export const agentTemplates = pgTable('agent_templates', {
   id: id(),
@@ -323,7 +350,6 @@ const sealedBytes = customType<{ data: string; driverData: Buffer }>({
   toDriver: (value) => Buffer.from(value, 'base64'),
   fromDriver: (value) => Buffer.from(value).toString('base64'),
 });
-const bytes = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
 // #159: one row per version of a file an agent handed over. Lists never select `content`.
 export const deliverables = pgTable('deliverables', {
   id: id(),
