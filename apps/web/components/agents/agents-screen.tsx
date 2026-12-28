@@ -72,7 +72,7 @@ export function AgentsScreen() {
       {team === 'export' && <ExportTeamDialog onClose={() => setTeam(null)} />}
       {team === 'import' && <ImportTeamDialog onClose={() => setTeam(null)} />}
       {managing && <DepartmentsDialog onClose={() => setManaging(false)} />}
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-x-4">
         <SearchBox
           value={query}
           onChange={setQuery}

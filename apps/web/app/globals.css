@@ -439,9 +439,8 @@ svg {
   position: sticky;
   top: 0;
   z-index: 1;
+  flex-wrap: wrap;
   width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 .run-pane .tabs-trigger {
   flex-shrink: 0;
@@ -615,6 +614,8 @@ svg {
   font-size: var(--text-sm);
 }
 .table-scroll {
+  /* Holds the hidden labels inside, which are absolute and would widen the page (#228). */
+  position: relative;
   overflow: auto;
 }
 .nowrap {
@@ -1324,6 +1325,7 @@ a.task-code {
 }
 .provider-setting {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-5);
@@ -1333,7 +1335,7 @@ a.task-code {
   border-bottom: 0;
 }
 .provider-setting > div {
-  flex: 1;
+  flex: 1 1 180px;
   min-width: 0;
 }
 .provider-setting code {

@@ -75,7 +75,7 @@ export function ExternalSessionsScreen() {
   return (
     <div className="flex flex-col gap-4 p-6">
       <h1 className="text-xl font-medium">External sessions</h1>
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <SearchBox value={query} onChange={setQuery} placeholder="Search local agents…" />
         <label className="flex shrink-0 items-center gap-2 text-sm whitespace-nowrap">
           <input
@@ -101,7 +101,7 @@ export function ExternalSessionsScreen() {
           title="Local agents"
           count={local.length}
           right={
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <SelectField
                 aria-label="Show sessions with status"
                 value={shown}

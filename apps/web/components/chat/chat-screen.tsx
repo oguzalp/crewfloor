@@ -6,7 +6,7 @@ import { ConversationList, type ListRow } from './conversation-list';
 import { NewChat } from './new-chat';
 import { Thread } from './thread';
 
-/** DESIGN#chat: conversations on the left, the open thread (or a new chat) on the right. */
+/** DESIGN#chat: conversations on the left, the open thread (or a new chat) on the right; below 720px on top. */
 export function ChatScreen({ id }: { id?: string }) {
   const { request, setError, activity } = useWorkspace();
   const agentId = useSearchParams().get('agent') ?? undefined;
@@ -29,13 +29,15 @@ export function ChatScreen({ id }: { id?: string }) {
   const reload = () => void load().catch((e: Error) => setError(e.message));
 
   return (
-    <div className="flex h-full min-h-0">
-      <ConversationList open={lists.open} archived={lists.archived} selectedId={id} />
-      {id ? (
-        <Thread key={id} id={id} onChange={reload} />
-      ) : (
-        <NewChat key={agentId ?? ''} agentId={agentId} onCreated={reload} />
-      )}
+    <div className="@container h-full">
+      <div className="flex h-full min-h-0 flex-col @min-[720px]:flex-row">
+        <ConversationList open={lists.open} archived={lists.archived} selectedId={id} />
+        {id ? (
+          <Thread key={id} id={id} onChange={reload} />
+        ) : (
+          <NewChat key={agentId ?? ''} agentId={agentId} onCreated={reload} />
+        )}
+      </div>
     </div>
   );
 }

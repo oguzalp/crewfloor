@@ -54,8 +54,8 @@ export function WorkflowCard(props: {
 
   return (
     <article aria-label={`Workflow ${w.name}`} className="panel">
-      <div className="flex items-center gap-3 px-4 pt-3">
-        <button className="text-md font-medium hover:underline" onClick={props.onEdit}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3">
+        <button className="text-left text-md font-medium hover:underline" onClick={props.onEdit}>
           {w.name}
         </button>
         <span className="text-sm text-muted">{triggerSummary(w, props.sources)}</span>

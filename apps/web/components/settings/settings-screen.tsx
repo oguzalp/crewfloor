@@ -1,6 +1,8 @@
 'use client';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
+import { SelectField } from '../ui/select-field';
 import { cn } from '../ui/utils';
 import { AccountPanel } from './account-panel';
 import { ApiTokensPanel } from './api-tokens-panel';
@@ -48,9 +50,11 @@ const panels: Record<string, () => ReactNode> = {
 /**
  * Settings (#189): a section list on the left and one section at a time, each
  * at its own URL. Measured on the page, not the window (the side panel takes
- * room): below 1000px the list becomes a scrolling row of tabs on top.
+ * room): below 1000px the list becomes tabs on top that wrap, so all of them
+ * show (#228), and below 600px one select.
  */
 export function SettingsScreen({ section }: { section: string }) {
+  const router = useRouter();
   const current = settingsSection(section) ?? settingsSections[0];
   const sections = visibleSections(useAuthUser()?.role);
   return (
@@ -58,9 +62,22 @@ export function SettingsScreen({ section }: { section: string }) {
       {/* The panel carries the section name as its heading. */}
       <h1 className="text-title font-semibold">Settings</h1>
       <div className="flex flex-col gap-6 @min-[1000px]:flex-row @min-[1000px]:items-start">
+        <div className="flex flex-col @min-[600px]:hidden">
+          <SelectField
+            aria-label="Settings section"
+            value={current.id}
+            onChange={(e) => router.push(`/settings/${e.target.value}`)}
+          >
+            {sections.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </SelectField>
+        </div>
         <nav
           aria-label="Settings sections"
-          className="flex shrink-0 gap-1 overflow-x-auto border-b border-line pb-2 @min-[1000px]:sticky @min-[1000px]:top-0 @min-[1000px]:w-52 @min-[1000px]:flex-col @min-[1000px]:border-b-0 @min-[1000px]:pb-0"
+          className="hidden shrink-0 flex-wrap gap-1 border-b border-line pb-2 @min-[600px]:flex @min-[1000px]:sticky @min-[1000px]:top-0 @min-[1000px]:w-52 @min-[1000px]:flex-col @min-[1000px]:flex-nowrap @min-[1000px]:border-b-0 @min-[1000px]:pb-0"
         >
           {sections.map((s) => (
             <Link
