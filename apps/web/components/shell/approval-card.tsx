@@ -15,6 +15,7 @@ import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
 import { categoryNames, permissionLabels, short } from './lib/format';
 import { RequestPreviewView } from './request-preview-view';
+import { TaskLink } from '../tasks/task-link';
 import { useWorkspace } from './workspace';
 
 export type Card = {
@@ -24,9 +25,19 @@ export type Card = {
 };
 
 export function RunLine({ runId }: { runId: string }) {
+  const { snapshot } = useWorkspace();
+  const taskId = snapshot.runs.find((r) => r.id === runId)?.taskId;
+  const task = snapshot.tasks.find((t) => t.id === taskId);
   return (
     <div className="flex items-center justify-between py-1">
-      <small className="text-xs text-faint">Run {short(runId)}</small>
+      <small className="text-xs text-faint">
+        {task && (
+          <>
+            <TaskLink task={task} /> ·{' '}
+          </>
+        )}
+        Run {short(runId)}
+      </small>
       <Link href={`/runs/${runId}`} className="flex items-center gap-1 text-xs text-accent">
         Open run <ArrowUpRight size={12} />
       </Link>

@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import { choose } from './select';
 import { signIn } from './sign-in';
+import { tasksMenu } from './tasks-page';
 
 const env = fs.existsSync('.env') ? fs.readFileSync('.env', 'utf8') : '';
 const runnerToken = process.env.RUNNER_TOKEN || /^RUNNER_TOKEN=(.*)$/m.exec(env)?.[1] || '';
@@ -83,7 +84,7 @@ test('Run backlog previews the order and skips, starts a batch, and the strip pa
   const { project, source, workflow } = await fixtures(page, suffix);
   await page.reload();
 
-  await page.getByRole('button', { name: 'Run backlog' }).click();
+  await tasksMenu(page, 'Run backlog');
   const dialog = page.getByRole('dialog', { name: 'Run backlog' });
   await choose(dialog.getByLabel('Task source', { exact: true }), { label: source.name });
   await dialog.getByLabel('Milestone number').fill('4');
@@ -103,6 +104,8 @@ test('Run backlog previews the order and skips, starts a batch, and the strip pa
   await dialog.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(dialog).toBeHidden();
 
+  // #226: above the board it is one line; the Goals view has the rest.
+  await page.getByRole('group', { name: 'Goal and backlog runs' }).getByRole('button').click();
   const strip = page.getByRole('article', { name: `Batch ${source.name} · milestone 4` });
   await expect(strip.getByRole('button', { name: 'Pause' })).toBeVisible();
   await expect(strip).toContainText('0/2 done');
@@ -134,7 +137,7 @@ test('#65: a rolling batch says so in the preview and on the strip', async ({ pa
   const { project, source, workflow } = await fixtures(page, suffix);
   await page.reload();
 
-  await page.getByRole('button', { name: 'Run backlog' }).click();
+  await tasksMenu(page, 'Run backlog');
   const dialog = page.getByRole('dialog', { name: 'Run backlog' });
   await choose(dialog.getByLabel('Task source', { exact: true }), { label: source.name });
   await dialog.getByLabel('Milestone number').fill('4');
@@ -146,6 +149,8 @@ test('#65: a rolling batch says so in the preview and on the strip', async ({ pa
   await dialog.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(dialog).toBeHidden();
 
+  // #226: above the board it is one line; the Goals view has the rest.
+  await page.getByRole('group', { name: 'Goal and backlog runs' }).getByRole('button').click();
   const strip = page.getByRole('article', { name: `Batch ${source.name} · milestone 4` });
   await expect(strip).toContainText('Rolling');
   await strip.getByRole('button', { name: 'Cancel batch' }).click();
@@ -165,7 +170,7 @@ test('#70: a local task with a label runs through Run backlog over the local sou
   await post(page, '/tasks', { title: `Local plain ${suffix}` });
   await page.reload();
 
-  await page.getByRole('button', { name: 'Run backlog' }).click();
+  await tasksMenu(page, 'Run backlog');
   const dialog = page.getByRole('dialog', { name: 'Run backlog' });
   await choose(dialog.getByLabel('Task source', { exact: true }), { label: 'Local' });
   await expect(dialog.getByLabel('Milestone number')).toHaveCount(0);
@@ -203,7 +208,7 @@ test('#93: an all-tasks batch mixes local and tracker tasks and stops after N', 
   await expect(drawer.getByRole('note')).toContainText('Edited here: labels');
   await page.keyboard.press('Escape');
 
-  await page.getByRole('button', { name: 'Run backlog' }).click();
+  await tasksMenu(page, 'Run backlog');
   const dialog = page.getByRole('dialog', { name: 'Run backlog' });
   await expect(dialog.getByLabel('Task source', { exact: true })).toContainText('All tasks');
   await dialog.getByLabel('Label', { exact: true }).fill(label);

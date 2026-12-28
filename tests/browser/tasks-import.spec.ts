@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { signIn } from './sign-in';
+import { tasksMenu } from './tasks-page';
 import { choose } from './select';
 
 // Search and link lookup need a runner and a real tracker, so only those two replies are canned.
@@ -49,7 +50,7 @@ test('search a tracker, import what is ticked, and paste a link', async ({ page 
   });
 
   await page.reload();
-  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await tasksMenu(page, 'Import tasks');
   const drawer = page.getByRole('dialog');
   await choose(drawer.getByLabel('Tracker'), { label: `Picked ${suffix}` });
   await drawer.getByRole('button', { name: 'Search' }).click();

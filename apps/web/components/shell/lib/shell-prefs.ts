@@ -13,6 +13,8 @@ export type ShellPrefs = {
   /** Chat keeps its own choice and starts with the panel hidden: the thread needs the width. */
   chatPanelOpen: boolean;
   orgView: 'tree' | 'departments';
+  /** #226: how the Tasks page shows its tasks. */
+  tasksView: 'board' | 'list' | 'goals';
   /** Widths in px the user dragged drawers and the side panel to (#130), by resize key. */
   widths: Record<string, number>;
 };
@@ -22,6 +24,7 @@ const DEFAULTS: ShellPrefs = {
   panelOpen: true,
   chatPanelOpen: false,
   orgView: 'tree',
+  tasksView: 'board',
   widths: {},
 };
 

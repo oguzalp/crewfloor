@@ -5,6 +5,7 @@ import { Button } from '../ui/button';
 import { SelectField } from '../ui/select-field';
 import { Field } from './common';
 import { parallelLimit, type CeoPlan, type GoalPlan } from './lib/ceo';
+import { TaskLink } from '../tasks/task-link';
 import { useWorkspace } from './workspace';
 
 type Row = Record<string, any>;
@@ -122,7 +123,9 @@ function GoalTasks({ preview }: { preview: Preview }) {
       </p>
       <ol aria-label="Start order" className="flex list-decimal flex-col gap-1 pl-5">
         {preview.tasks.map((t) => (
-          <li key={t.id}>{t.title}</li>
+          <li key={t.id}>
+            <TaskLink task={{ id: t.id }}>{t.title}</TaskLink>
+          </li>
         ))}
       </ol>
       {preview.skipped.length > 0 && (

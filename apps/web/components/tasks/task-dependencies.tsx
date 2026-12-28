@@ -5,6 +5,7 @@ import { Button } from '../ui/button';
 import { SelectField } from '../ui/select-field';
 import { label } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
+import { TaskLink } from './task-link';
 
 type Row = Record<string, any>;
 type Dependency = {
@@ -48,7 +49,11 @@ export function TaskDependencies({ task }: { task: Row }) {
       {deps.map((d) => (
         <div key={d.ref} className="flex items-center justify-between gap-2 text-sm">
           <span className="min-w-0 truncate">
-            {d.title ?? `${d.ref} (not imported yet)`}
+            {d.taskId ? (
+              <TaskLink task={{ id: d.taskId }}>{d.title}</TaskLink>
+            ) : (
+              `${d.ref} (not imported yet)`
+            )}
             {d.status && <small className="subtle ml-2">{label(d.status)}</small>}
           </span>
           {local && d.taskId && (

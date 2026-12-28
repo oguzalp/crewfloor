@@ -48,7 +48,7 @@ test('launches with a plan first, asks for changes and approves', async ({ page 
     expect(agent.ok()).toBe(true);
 
     await page.goto('/tasks');
-    await page.getByRole('button', { name: `Open task ${title}` }).click();
+    await page.getByRole('link', { name: `Open task ${title}` }).click();
     await page.getByRole('button', { name: 'Start linked run' }).click();
     const dialog = page.getByRole('dialog');
     await choose(dialog.getByRole('combobox', { name: 'Agent' }), { label: `Pia ${suffix}` });

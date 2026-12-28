@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { signIn } from './sign-in';
+import { showView } from './tasks-page';
 
 const env = readFileSync('.env', 'utf8');
 const runnerToken = process.env.RUNNER_TOKEN || /^RUNNER_TOKEN=(.*)$/m.exec(env)?.[1] || '';
@@ -66,6 +67,7 @@ test('start a project from a name, see a failure, retry and get its folder (#158
   await expect(worktrees).toBeChecked();
 
   await page.goto('/tasks');
+  await showView(page, 'Goals');
   await expect(page.getByText(`Reach 100 readers ${suffix}`).first()).toBeVisible({
     timeout: 30000,
   });

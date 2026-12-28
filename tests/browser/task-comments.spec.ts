@@ -49,7 +49,7 @@ test('the task drawer shows the tracker thread', async ({ page }) => {
 
     await page.goto('/tasks');
     await signIn(page);
-    await page.getByRole('button', { name: `Open task ${title}` }).click();
+    await page.getByRole('link', { name: `Open task ${title}` }).click();
     const thread = page.getByRole('region', { name: 'Comments' });
     await expect(thread.getByText('the edge case')).toBeVisible();
     await expect(thread.locator('strong', { hasText: 'the edge case' })).toBeVisible();
@@ -99,7 +99,7 @@ test('a failed push is visible and retryable', async ({ page }) => {
     await sql`DELETE FROM task_outbox WHERE task_id=${task.id}`;
     await fail();
     await page.goto('/tasks');
-    await page.getByRole('button', { name: `Open task ${title}` }).click();
+    await page.getByRole('link', { name: `Open task ${title}` }).click();
     const unsent = page.getByRole('region', { name: 'Not sent' });
     await expect(unsent.getByText('Status change to review: tracker said no')).toBeVisible();
     await unsent.getByRole('button', { name: 'Retry' }).click();
@@ -122,7 +122,7 @@ test('a local task keeps its own comments', async ({ page }) => {
   const created = await page.request.post('/api/v1/tasks', { data: { title } });
   expect(created.ok()).toBeTruthy();
   await page.reload();
-  await page.getByRole('button', { name: `Open task ${title}` }).click();
+  await page.getByRole('link', { name: `Open task ${title}` }).click();
   const thread = page.getByRole('region', { name: 'Comments' });
   await expect(thread.getByText('No comments yet.')).toBeVisible();
   await thread.getByRole('textbox', { name: 'Add a comment' }).fill('Note to self');

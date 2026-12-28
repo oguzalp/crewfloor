@@ -1,10 +1,12 @@
 'use client';
+import { Suspense } from 'react';
 import { Check, X } from 'lucide-react';
 import { Drawer } from '../ui/drawer';
 import { ResizeHandle, useSavedWidth } from '../ui/resize-handle';
 import { sidePanelBounds } from '../ui/resize-width';
 import { AgentEditor, type AgentRow } from '../agents/agent-editor';
 import { LaunchDialog } from '../runs/launch-dialog';
+import { TaskHost } from '../tasks/task-host';
 import { CommandPalette } from './command-palette';
 import { DemoBanner } from './demo-banner';
 import { Boot, Login } from './login';
@@ -76,6 +78,10 @@ export function ShellFrame({ children }: { children: React.ReactNode }) {
       </Drawer>
       <Notifier />
       <CommandPalette />
+      {/* It reads the address, which needs a Suspense boundary. */}
+      <Suspense>
+        <TaskHost />
+      </Suspense>
       <LaunchDialog />
       {agentEditor && (
         <AgentEditor

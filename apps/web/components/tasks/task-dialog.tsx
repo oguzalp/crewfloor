@@ -2,6 +2,7 @@
 import { Field } from '../shell/common';
 import { FormDialog } from '../shell/form-dialog';
 import { useWorkspace } from '../shell/workspace';
+import { SelectField } from '../ui/select-field';
 import { MarkdownEditor } from '../ui/markdown-editor';
 
 type Row = Record<string, any>;
@@ -11,12 +12,15 @@ export function TaskDialog({
   open,
   onClose,
   task,
+  goalId = '',
 }: {
   open: boolean;
   onClose: () => void;
   task?: Row | null;
+  /** The goal a new task starts in; an existing task's goal is changed in its drawer. */
+  goalId?: string;
 }) {
-  const { request } = useWorkspace();
+  const { request, snapshot } = useWorkspace();
   return (
     <FormDialog
       // Remount per task so the fields start from its current brief.
@@ -30,7 +34,9 @@ export function TaskDialog({
           .map((x) => x.trim())
           .filter(Boolean);
         const body = { title: form.get('title'), description: form.get('description'), labels };
-        return task ? request(`/tasks/${task.id}`, body, 'PATCH') : request('/tasks', body);
+        return task
+          ? request(`/tasks/${task.id}`, body, 'PATCH')
+          : request('/tasks', { ...body, goalId: form.get('goalId') || undefined });
       }}
     >
       <Field label="Task title">
@@ -50,6 +56,18 @@ export function TaskDialog({
           placeholder="Describe the outcome you’re looking for. Markdown works: lists, checkboxes, code."
         />
       </Field>
+      {!task && snapshot.goals.length > 0 && (
+        <Field label="Goal">
+          <SelectField name="goalId" aria-label="Goal" defaultValue={goalId}>
+            <option value="">No goal</option>
+            {snapshot.goals.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.title}
+              </option>
+            ))}
+          </SelectField>
+        </Field>
+      )}
       <Field label="Labels">
         <input
           name="labels"

@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { and, eq, inArray, isNotNull, sql as dsql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne, or, sql as dsql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { findCycle, parseDependsOn, type ExternalTask } from '@crewfloor/shared';
 import { db, type Tx } from './db.js';
 import * as s from './schema.js';
@@ -144,4 +145,35 @@ export async function listDependencies(taskId: string) {
     .leftJoin(s.tasks, eq(s.tasks.id, s.taskDependencies.dependsOnTaskId))
     .where(eq(s.taskDependencies.taskId, taskId))
     .orderBy(s.taskDependencies.dependsOnRef);
+}
+
+/**
+ * #226: every open task's dependencies that are not done, by task id, for the task list (one query,
+ * not one per task). A ref not imported yet has no task and counts as open, as a workflow sees it.
+ */
+export async function listOpenDependencies() {
+  const owner = alias(s.tasks, 'owner');
+  const rows = await db
+    .select({
+      owner: s.taskDependencies.taskId,
+      ref: s.taskDependencies.dependsOnRef,
+      taskId: s.taskDependencies.dependsOnTaskId,
+      title: s.tasks.title,
+      externalUrl: s.tasks.externalUrl,
+    })
+    .from(s.taskDependencies)
+    .innerJoin(owner, eq(owner.id, s.taskDependencies.taskId))
+    .leftJoin(s.tasks, eq(s.tasks.id, s.taskDependencies.dependsOnTaskId))
+    .where(
+      and(
+        isNull(owner.archivedAt),
+        ne(owner.status, 'done'),
+        or(isNull(s.tasks.id), ne(s.tasks.status, 'done')),
+      ),
+    )
+    .orderBy(s.taskDependencies.dependsOnRef);
+  const byTask = new Map<string, Omit<(typeof rows)[number], 'owner'>[]>();
+  for (const { owner: id, ...dependency } of rows)
+    byTask.set(id, [...(byTask.get(id) ?? []), dependency]);
+  return byTask;
 }

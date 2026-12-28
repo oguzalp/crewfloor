@@ -21,7 +21,7 @@ test('Start linked run prefills the brief and picks an agent', async ({ page }) 
     expect(agent.ok()).toBe(true);
 
     await page.goto('/tasks');
-    await page.getByRole('button', { name: `Open task ${title}` }).click();
+    await page.getByRole('link', { name: `Open task ${title}` }).click();
     await page.getByRole('button', { name: 'Start linked run' }).click();
     const dialog = page.getByRole('dialog');
     const prompt = dialog.getByLabel('What should the agent do?');

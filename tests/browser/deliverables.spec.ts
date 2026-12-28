@@ -47,7 +47,7 @@ test('opens, sends back and approves a deliverable on its task', async ({ page }
     await sql`UPDATE runs SET status='completed' WHERE id=${runId}`;
 
     await page.goto('/tasks');
-    await page.getByRole('button', { name: title }).first().click();
+    await page.getByRole('link', { name: `Open task ${title}` }).click();
     const files = page.getByRole('region', { name: 'Deliverables' });
     await expect(files).toContainText('Market report');
     await expect(files.getByText('Waiting')).toHaveCount(2);
