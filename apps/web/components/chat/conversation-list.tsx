@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
-import { Plus } from 'lucide-react';
+import { ChevronDown, Plus } from 'lucide-react';
 import { Avatar } from '../agents/org-chart';
 import { stateStyle } from '../office/state';
 import { departmentColor, relative } from '../shell/lib/format';
@@ -23,7 +23,10 @@ const chip = (active: boolean) =>
     active && 'border-accent text-text',
   );
 
-/** New chat, filter chips (All, one per agent, Archived) and one row per conversation. */
+/**
+ * New chat, filter chips (All, one per agent, Archived) and one row per conversation. In a narrow
+ * page (#228) only the first line shows until **Conversations** opens the rest.
+ */
 export function ConversationList({
   open,
   archived,
@@ -35,6 +38,8 @@ export function ConversationList({
 }) {
   const { snapshot } = useWorkspace();
   const [filter, setFilter] = useState('all');
+  const [shown, setShown] = useState(false);
+  const narrow = shown ? 'flex' : 'hidden @min-[720px]:flex';
   const agentIds = [...new Set(open.map((c) => c.agentId))];
   const agentOf = (id: string) => snapshot.agents.find((a) => a.id === id);
   const department = (id?: string) => snapshot.departments.find((d) => d.id === id)?.name;
@@ -45,14 +50,33 @@ export function ConversationList({
         ? open
         : open.filter((c) => c.agentId === filter);
   return (
-    <nav aria-label="Conversations" className="flex w-72 shrink-0 flex-col border-r border-line">
-      <div className="flex items-center justify-between px-3 py-3">
+    <nav
+      aria-label="Conversations"
+      className="flex shrink-0 flex-col border-b border-line @min-[720px]:w-72 @min-[720px]:border-r @min-[720px]:border-b-0"
+    >
+      <div className="flex items-center justify-between gap-3 px-3 py-3">
         <h1 className="text-lg font-medium">Chat</h1>
-        <Link href="/chat" className="flex items-center gap-1 text-sm text-accent">
+        <button
+          type="button"
+          className="ml-auto flex items-center gap-1 text-sm text-muted @min-[720px]:hidden"
+          aria-expanded={shown}
+          onClick={() => setShown(!shown)}
+        >
+          Conversations <ChevronDown size={14} className={cn(shown && 'rotate-180')} />
+        </button>
+        <Link
+          href="/chat"
+          onClick={() => setShown(false)}
+          className="flex items-center gap-1 text-sm text-accent"
+        >
           <Plus size={14} /> New chat
         </Link>
       </div>
-      <div className="flex flex-wrap gap-1 px-3 pb-2" role="group" aria-label="Chat filters">
+      <div
+        className={cn('flex-wrap gap-1 px-3 pb-2', narrow)}
+        role="group"
+        aria-label="Chat filters"
+      >
         {[{ id: 'all', name: 'All' }]
           .concat(agentIds.map((id) => ({ id, name: agentOf(id)?.name ?? 'Unknown agent' })))
           .concat({ id: 'archived', name: 'Archived' })
@@ -68,7 +92,12 @@ export function ConversationList({
             </button>
           ))}
       </div>
-      <ul className="flex flex-1 flex-col overflow-y-auto">
+      <ul
+        className={cn(
+          'max-h-[40vh] flex-1 flex-col overflow-y-auto @min-[720px]:max-h-none',
+          narrow,
+        )}
+      >
         {!rows.length && <li className="px-3 py-4 text-sm text-muted">No conversations yet.</li>}
         {rows.map((c) => {
           const agent = agentOf(c.agentId);
@@ -77,6 +106,7 @@ export function ConversationList({
             <li key={c.id}>
               <Link
                 href={`/chat/${c.id}`}
+                onClick={() => setShown(false)}
                 aria-current={c.id === selectedId ? 'page' : undefined}
                 className="flex items-center gap-2 px-3 py-2 hover:bg-panel-2 aria-[current=page]:bg-panel-2"
               >

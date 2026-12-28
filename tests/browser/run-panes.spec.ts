@@ -123,3 +123,50 @@ test('run page keeps changes and approvals in reach at every width', async ({ pa
     await sql.end();
   }
 });
+
+test('the run list drags wider, remembers its width and resets on double-click', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 1300, height: 900 });
+  await page.goto('/runs');
+  const list = page.getByRole('region', { name: 'Run list' });
+  const width = () => list.evaluate((el) => Math.round(el.getBoundingClientRect().width));
+  const handle = list.getByRole('separator', { name: 'Resize run list' });
+  await expect(list).toBeVisible();
+  expect(await width()).toBe(288);
+
+  const drag = async (by: number) => {
+    const box = (await handle.boundingBox())!;
+    await page.mouse.move(box.x + 3, box.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 3 + by, box.y + 300, { steps: 5 });
+    await page.mouse.up();
+  };
+  await drag(100);
+  expect(Math.abs((await width()) - 388)).toBeLessThanOrEqual(4);
+  const dragged = await width();
+  await page.reload();
+  await expect.poll(width).toBe(dragged);
+
+  await handle.focus();
+  await page.keyboard.press('ArrowRight');
+  expect(await width()).toBe(dragged + 32);
+  await drag(600);
+  expect(await width()).toBe(480);
+  await drag(-600);
+  expect(await width()).toBe(264);
+  // The narrowest list still holds its buttons.
+  expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await handle.dblclick();
+  expect(await width()).toBe(288);
+
+  // On a phone the list is the page, whatever width was saved.
+  await drag(100);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(handle).toBeHidden();
+  // Polled: the rail takes a moment to narrow.
+  await expect
+    .poll(() => list.evaluate((el) => el.parentElement!.clientWidth - el.offsetWidth))
+    .toBe(0);
+});

@@ -251,7 +251,7 @@ Change a goal's status (active, done, dropped) on its card. Deleting a goal keep
 
 ## Follow a run and handle approvals
 
-**Runs** lists the runs by what they need: **Needs you**, **Working**, **Queued** and **Finished**. Opening one shows it at `/runs/<id>` in three panes (#223): the list on the left, the conversation in the middle, and the side panel on the right with the run's **Changes** and **Details** beside **Approvals**, **Activity**, **Agent** and **CEO**.
+**Runs** lists the runs by what they need: **Needs you**, **Working**, **Queued** and **Finished**. Opening one shows it at `/runs/<id>` in three panes (#223): the list on the left, the conversation in the middle, and the side panel on the right with the run's **Changes** and **Details** beside **Approvals**, **Activity**, **Agent** and **CEO**. Drag the edge of the list or of the side panel to change its width; double-click the edge to reset it.
 
 - Drag the left edge of the side panel to change its width, or hide it with the panel button in the top bar. This browser remembers both.
 - In a smaller window the list folds away; the list button next to the run's title shows it. On a phone you see one pane at a time and switch with **Conversation** and **Changes**.

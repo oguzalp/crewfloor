@@ -104,9 +104,11 @@ export function ApiTokensPanel() {
         </div>
       )}
       <div className="panel-footer">
-        Send a token as <code>Authorization: Bearer …</code> to the REST API (<code>/api/v1</code>,
-        see docs/API.md) or to <code>/mcp</code>. Tokens cannot manage tokens, members, sign-in or
-        backups.
+        <p>
+          Send a token as <code>Authorization: Bearer …</code> to the REST API (<code>/api/v1</code>
+          , see docs/API.md) or to <code>/mcp</code>. Tokens cannot manage tokens, members, sign-in
+          or backups.
+        </p>
       </div>
       <CreateTokenDialog
         open={creating}

@@ -4,6 +4,7 @@ import { Plug, Plus, Search } from 'lucide-react';
 import type { SealKey } from '@crewfloor/shared';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
+import { PageHeader } from '../ui/page-header';
 import { Switch } from '../ui/switch';
 import { Empty } from '../shell/common';
 import { useWorkspace } from '../shell/workspace';
@@ -51,26 +52,23 @@ export function McpScreen() {
 
   return (
     <div className="flex flex-col gap-4 p-6">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-medium">Apps (MCP)</h1>
-          <p className="text-sm text-muted">
-            Apps and MCP servers your agents can use, and which departments or agents may use each
-            one.
-          </p>
-        </div>
-        <div className="flex flex-wrap justify-end gap-2 lg:shrink-0 lg:flex-nowrap">
-          <Button variant="outline" onClick={discover} disabled={loading}>
-            <Search size={14} /> Discover from this machine
-          </Button>
-          <Button variant="outline" onClick={() => setEditing(null)}>
-            <Plus size={14} /> MCP server
-          </Button>
-          <Button onClick={() => setAdding(true)}>
-            <Plus size={14} /> Add app
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Apps (MCP)"
+        description="Apps and MCP servers your agents can use, and which departments or agents may use each one."
+        actions={
+          <>
+            <Button variant="outline" onClick={discover} disabled={loading}>
+              <Search size={14} /> Discover from this machine
+            </Button>
+            <Button variant="outline" onClick={() => setEditing(null)}>
+              <Plus size={14} /> MCP server
+            </Button>
+            <Button onClick={() => setAdding(true)}>
+              <Plus size={14} /> Add app
+            </Button>
+          </>
+        }
+      />
       <OauthStatus />
       <section className="panel">
         {servers.length ? (
@@ -83,7 +81,7 @@ export function McpScreen() {
               <div
                 key={s.id}
                 data-testid="mcp-row"
-                className="flex items-center gap-4 border-b border-line px-4 py-3 last:border-b-0"
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-3 last:border-b-0"
               >
                 <span
                   role="img"
@@ -92,8 +90,8 @@ export function McpScreen() {
                   className={`size-2 shrink-0 rounded-full ${healthDot[s.health]}`}
                 />
                 {s.app && <AppLogo app={s.app} />}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1 basis-40">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       className="font-mono text-sm font-medium hover:underline"
                       onClick={() => setEditing(s)}

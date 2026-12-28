@@ -311,6 +311,7 @@ svg {
   height: 100%;
 }
 .runs-list {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -439,9 +440,8 @@ svg {
   position: sticky;
   top: 0;
   z-index: 1;
+  flex-wrap: wrap;
   width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 .run-pane .tabs-trigger {
   flex-shrink: 0;
@@ -519,8 +519,11 @@ svg {
 }
 @container runs (max-width: 720px) {
   .runs-page:not([data-run]) .runs-list {
-    width: 100%;
+    width: 100% !important;
     border-right: 0;
+  }
+  .runs-page:not([data-run]) .runs-list .resize-handle {
+    display: none;
   }
   .runs-page:not([data-run]) .runs-open {
     display: none;
@@ -615,6 +618,8 @@ svg {
   font-size: var(--text-sm);
 }
 .table-scroll {
+  /* Holds the hidden labels inside, which are absolute and would widen the page (#228). */
+  position: relative;
   overflow: auto;
 }
 .nowrap {
@@ -1324,6 +1329,7 @@ a.task-code {
 }
 .provider-setting {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-5);
@@ -1333,7 +1339,7 @@ a.task-code {
   border-bottom: 0;
 }
 .provider-setting > div {
-  flex: 1;
+  flex: 1 1 180px;
   min-width: 0;
 }
 .provider-setting code {
@@ -1777,6 +1783,10 @@ a.task-code {
   width: 2px;
   background: transparent;
   transition: background var(--duration-fast) var(--ease-out);
+}
+.resize-handle[data-edge='right'],
+.resize-handle[data-edge='right']::after {
+  inset: 0 0 0 auto;
 }
 .resize-handle:hover::after,
 .resize-handle:focus-visible::after,

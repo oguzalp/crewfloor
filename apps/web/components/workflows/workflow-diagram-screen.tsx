@@ -103,7 +103,7 @@ export function WorkflowDiagramScreen({ id }: { id: string }) {
           </p>
         </div>
         {!onCanvas && (
-          <span className="ml-auto flex items-center gap-2">
+          <span className="ml-auto flex flex-wrap items-center gap-2">
             <InstancePicker
               instances={instances}
               tasks={snapshot.tasks}

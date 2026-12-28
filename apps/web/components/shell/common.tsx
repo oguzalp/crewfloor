@@ -15,7 +15,7 @@ export function PanelHeading({
   right?: ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between px-3 py-2">
+    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
       <div className="flex items-center gap-2">
         <h3 className="text-sm font-medium">{title}</h3>
         {count !== undefined && <span className="text-xs text-faint">{count}</span>}
