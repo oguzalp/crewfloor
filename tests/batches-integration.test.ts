@@ -153,6 +153,36 @@ describe.skipIf(!enabled)('Backlog batches on PostgreSQL (#133)', () => {
     await expect(create(sourceId)).resolves.toMatchObject({ status: 'draft' });
   });
 
+  it('#227: starts higher priorities first, dependencies before all, and follows a later change', async () => {
+    const sourceId = await source([
+      { n: 1 },
+      { n: 2, body: 'Depends on #4' },
+      { n: 3 },
+      { n: 4 },
+      { n: 5 },
+    ]);
+    const rank = (n: number, priority: string) =>
+      sql`UPDATE tasks SET priority=${priority} WHERE source_id=${sourceId} AND external_id=${String(n)}`;
+    await rank(2, 'urgent');
+    await rank(3, 'high');
+    const { id, items: preview } = await create(sourceId, { maxParallel: 1 });
+    expect(preview.map((x: any) => [x.externalId, x.priority])).toEqual([
+      ['3', 'high'],
+      ['1', 'none'],
+      ['4', 'none'],
+      ['2', 'urgent'],
+      ['5', 'none'],
+    ]);
+    await batches.moveBatch(id, 'start');
+    expect(await byStatus(id, 'running')).toEqual(['3']);
+    await rank(4, 'medium');
+    await finish(id, '3');
+    expect(await byStatus(id, 'running')).toEqual(['4']);
+    await finish(id, '4');
+    expect(await byStatus(id, 'running')).toEqual(['2']);
+    await batches.moveBatch(id, 'cancel');
+  });
+
   it('takes hold labels from the setting unless the batch names its own (#106)', async () => {
     const sourceId = await source([
       { n: 1, labels: ['manual'] },

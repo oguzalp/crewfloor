@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CronExpressionParser } from 'cron-parser';
 import { parse } from 'yaml';
+import { taskPrioritySchema } from './task-priority';
 import { taskStatusSchema } from './task-sources';
 import { reviewBotsSchema } from './merge-feedback';
 import {
@@ -41,6 +42,7 @@ export * from './usage-series';
 export * from './my-models';
 export * from './metrics';
 export * from './maintenance';
+export * from './task-priority';
 export * from './task-sources';
 export * from './tracker-query';
 export * from './tracker-link';
@@ -95,6 +97,7 @@ export const taskSchema = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().max(30000).default(''),
   status: taskStatusSchema.default('new'),
+  priority: taskPrioritySchema.default('none'),
   goalId: z.guid().nullable().optional(),
   // #70: a local task's own labels (a tracker sets its tasks' labels); first spelling kept.
   labels: z

@@ -30,9 +30,12 @@ const TARGET_TYPES: Record<TaskStatus, string[]> = {
   blocked: ['started'],
 };
 
+// Linear's `priority` is a number; 0 is No priority.
+const PRIORITIES = ['none', 'urgent', 'high', 'medium', 'low'] as const;
+
 const STATE = 'id name type position';
 // An incoming `blocks` relation names a blocker in `issue` (relation types: blocks, duplicate, related, similar).
-const ISSUE = `id identifier title description url updatedAt state { ${STATE} } labels(first: 50) { nodes { name } }
+const ISSUE = `id identifier title description url updatedAt priority state { ${STATE} } labels(first: 50) { nodes { name } }
   inverseRelations(first: 50) { nodes { type issue { id } } }`;
 const LIST_ISSUES = `query ListIssues($teamKey: String!, $projectId: String!, $filter: IssueFilter!, $after: String) {
   teams(filter: { key: { eq: $teamKey } }) { nodes { id } }
@@ -87,6 +90,7 @@ const issueSchema = z
     description: z.string().nullable(),
     url: z.string().url(),
     updatedAt: z.string(),
+    priority: z.number().optional(),
     state: stateSchema,
     labels: nodes(z.object({ name: z.string() }).passthrough()).optional(),
     inverseRelations: nodes(
@@ -162,6 +166,9 @@ const cursorSchema = z.object({
   since: z.string().datetime().nullable(),
   after: z.string().nullable(),
   passStart: z.string().datetime().nullable(),
+  // #227: set once a whole pass has read priorities. A cursor from before that lacks it, and its
+  // next pass also re-reads the open issues, for their priority only.
+  priorities: z.literal(true).optional(),
 });
 type Cursor = z.infer<typeof cursorSchema>;
 const firstPass: Cursor = { since: null, after: null, passStart: null };
@@ -260,6 +267,7 @@ export function linearTaskSource(
     status: statusOf(issue.state, names),
     ...(isInferred(issue.state, names) && { statusInferred: true }),
     labels: (issue.labels?.nodes ?? []).map((x) => x.name.slice(0, 100)).slice(0, 100),
+    ...(issue.priority !== undefined && { priority: PRIORITIES[issue.priority] ?? 'none' }),
     blockedBy: (issue.inverseRelations?.nodes ?? [])
       .filter((x) => x.type === 'blocks')
       .map((x) => x.issue.id),
@@ -394,12 +402,16 @@ export function linearTaskSource(
               ],
             }
           : {};
+      const open = { state: { type: { nin: CLOSED_TYPES } } };
+      const updated = { updatedAt: { gte: cursor.since } };
       const filter = {
         team: { key: { eq: config.teamKey } },
         project: { id: { eq: config.projectId } },
-        ...(cursor.since
-          ? { updatedAt: { gte: cursor.since } }
-          : { ...narrow, state: { type: { nin: CLOSED_TYPES } } }),
+        ...(!cursor.since
+          ? { ...narrow, ...open }
+          : cursor.priorities
+            ? updated
+            : { or: [updated, open] }),
       };
       const { data, response } = await gql(
         'ListIssues',
@@ -413,9 +425,15 @@ export function linearTaskSource(
         cursor.after === null
           ? (Number.isNaN(date.getTime()) ? new Date() : date).toISOString()
           : cursor.passStart;
-      const tasks = data.issues.nodes.map((issue) =>
-        matches(issue) ? toTask(issue) : { ...toTask(issue), updateOnly: true },
-      );
+      const unchanged = (issue: Issue) =>
+        !!cursor.since &&
+        !cursor.priorities &&
+        Date.parse(issue.updatedAt) < Date.parse(cursor.since);
+      const tasks = data.issues.nodes.map((issue) => ({
+        ...toTask(issue),
+        ...(!matches(issue) && { updateOnly: true }),
+        ...(unchanged(issue) && { updateOnly: true, priorityOnly: true }),
+      }));
       const { hasNextPage, endCursor } = data.issues.pageInfo;
       // Pages follow `createdAt`, which never changes; the next pass re-reads anything updated
       // since this one started, so an issue edited mid-pass is not lost.
@@ -426,7 +444,12 @@ export function linearTaskSource(
           done: false,
         };
       const since = new Date(Date.parse(passStart ?? new Date().toISOString()) - SINCE_OVERLAP_MS);
-      const next: Cursor = { since: since.toISOString(), after: null, passStart: null };
+      const next: Cursor = {
+        since: since.toISOString(),
+        after: null,
+        passStart: null,
+        priorities: true,
+      };
       return { tasks, cursor: JSON.stringify(next), done: true };
     },
     // A filter instead of `issue(id:)`: an empty list needs no guessing at the not-found error code.

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { taskCode } from '../apps/web/components/tasks/task-key.js';
 import {
   groupByGoal,
+  inColumn,
   inGoal,
   NO_GOAL,
   sortTasks,
@@ -11,6 +12,7 @@ const task = (n: number, status: string, goalId: string | null = null) => ({
   id: `id-${n}`,
   title: `Task ${n}`,
   status,
+  priority: 'none',
   goalId,
   externalUrl: `https://linear.app/x/issue/WEB-${n}/t`,
 });
@@ -63,6 +65,20 @@ describe('task views (#226)', () => {
       '30',
       '2',
     ]);
+  });
+  it('#227: sorts by priority, and puts higher ones first in a column and a goal', () => {
+    const ranked = [
+      task(1, 'new', 'beta'),
+      { ...task(2, 'new', 'beta'), priority: 'low' },
+      { ...task(3, 'new', 'beta'), priority: 'urgent' },
+      { ...task(4, 'done', 'beta'), priority: 'high' },
+    ];
+    const byPriority = (desc: boolean) =>
+      codes(sortTasks(ranked, goals, { key: 'priority', desc }));
+    expect(byPriority(false)).toEqual(['3', '4', '2', '1']);
+    expect(byPriority(true)).toEqual(['1', '2', '4', '3']);
+    expect(codes(inColumn(ranked, 'new'))).toEqual(['3', '2', '1']);
+    expect(codes(groupByGoal(ranked, goals)[0].tasks)).toEqual(['3', '2', '1', '4']);
   });
   it('groups every task under its goal: active goals first, no goal last', () => {
     const groups = groupByGoal(tasks, goals);

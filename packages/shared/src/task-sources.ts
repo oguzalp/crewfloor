@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { credentialCarrierSchema } from './sealed';
+import { taskPrioritySchema } from './task-priority';
 
 export const taskStatusSchema = z.enum(['new', 'in_progress', 'blocked', 'review', 'done']);
 export type TaskStatus = z.infer<typeof taskStatusSchema>;
@@ -21,6 +22,10 @@ export const externalTaskSchema = z.object({
   // GitHub and Linear (#24); a batch filters and excludes by them (#133).
   labels: z.array(z.string().max(100)).max(100).optional(),
   milestone: z.number().int().positive().nullable().optional(),
+  // #227: absent = this tracker gives none (only Linear does), so the board's stays.
+  priority: taskPrioritySchema.optional(),
+  // #227: an issue read again only for its priority; nothing else of a known task changes.
+  priorityOnly: z.boolean().optional(),
   // A known task that left the source's filter (say, moved from Todo to In Progress): Crewfloor
   // updates it when it already has it, and never imports it as a new task.
   updateOnly: z.boolean().optional(),

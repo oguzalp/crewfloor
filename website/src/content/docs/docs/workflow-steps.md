@@ -94,12 +94,13 @@ With **Keep picking up new tasks that match**, it stays open and takes new tasks
 ### Which task comes next
 
 1. A task that depends on another one waits until that one is done.
-2. Tasks from GitHub, Jira and Asana go by their number in the tracker, lowest first. That is usually the oldest.
-3. Tasks from Linear and Notion, and those you made in Crewfloor, follow in the order they came in.
+2. A higher priority goes first: Urgent, High, Medium, Low, then No priority. You can change it while the tasks run, and the next free slot follows it.
+3. With the same priority, tasks from GitHub, Jira and Asana go by their number in the tracker, lowest first. That is usually the oldest.
+4. Tasks from Linear and Notion, and those you made in Crewfloor, follow in the order they came in.
 
-The priority you set in a tracker, such as "Urgent" in Linear, doesn't count. To put work first, give it a label and run only that label.
+Linear's priority comes in with the issue. For other trackers, [set it in Crewfloor](../tasks/#set-a-priority).
 
-Crewfloor doesn't rewrite or sort your tasks before it starts. If some need more detail first, add a step that writes it and [choose the way by a label](#a-different-way-for-some-tasks).
+Crewfloor doesn't rewrite your tasks before it starts. If some need more detail first, add a step that writes it and [choose the way by a label](#a-different-way-for-some-tasks).
 
 Tasks that are done, or already went through this workflow, are skipped. The preview shows them with the reason.
 

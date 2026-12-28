@@ -6,6 +6,7 @@ import { SelectField } from '../ui/select-field';
 import { label } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
 import { TaskLink } from './task-link';
+import { PrioritySelect } from './task-priority';
 import { TaskRun } from './task-run';
 import { TaskWaits } from './task-waits';
 import { sortTasks, taskStatuses, type Sort, type SortKey } from './task-views';
@@ -14,6 +15,7 @@ type Row = Record<string, any>;
 const columns: [SortKey, string][] = [
   ['code', 'Number'],
   ['title', 'Task'],
+  ['priority', 'Priority'],
   ['status', 'Status'],
   ['goal', 'Goal'],
 ];
@@ -67,6 +69,9 @@ export function TaskList({
                     {task.title}
                   </TaskLink>
                 </th>
+                <td>
+                  <PrioritySelect task={task} />
+                </td>
                 <td>
                   <SelectField
                     aria-label={`Status of ${task.title}`}

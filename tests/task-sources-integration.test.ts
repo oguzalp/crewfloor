@@ -262,6 +262,54 @@ describe.skipIf(!enabled)('Task sources on PostgreSQL', () => {
     });
   });
 
+  it('#227: takes the tracker’s priority until the board sets its own, and never pushes it', async () => {
+    const sourceId = await newSource();
+    const tracker = fakeTracker();
+    tracker.task(1, { priority: 'low' });
+    tracker.task(2);
+    await sync(sourceId, tracker);
+    const [one, two] = [await taskId(sourceId, 'ISSUE-1'), await taskId(sourceId, 'ISSUE-2')];
+    const priority = async (id: string) =>
+      (await sql`SELECT priority FROM tasks WHERE id=${id}`)[0].priority;
+    expect([await priority(one), await priority(two)]).toEqual(['low', 'none']);
+    tracker.task(1, { priority: 'urgent' });
+    await sync(sourceId, tracker);
+    expect(await priority(one)).toBe('urgent');
+
+    for (const id of [one, two])
+      expect((await send('PATCH', `/tasks/${id}`, { priority: 'medium' })).status).toBe(200);
+    expect((await send('PATCH', `/tasks/${one}`, { priority: 'soon' })).status).toBe(400);
+    expect(await pendingOutbox(one)).toHaveLength(0);
+    tracker.task(1, { priority: 'high' });
+    tracker.task(2, { title: 'This tracker has no priorities' });
+    await sync(sourceId, tracker);
+    expect([await priority(one), await priority(two)]).toEqual(['medium', 'medium']);
+    // Back to the tracker's version: it follows the tracker again.
+    await send('PATCH', `/tasks/${one}`, { priority: 'high' });
+    tracker.task(1, { priority: 'none' });
+    await sync(sourceId, tracker);
+    expect(await priority(one)).toBe('none');
+  });
+
+  it('#227: an issue re-read for its priority changes nothing else and imports nothing', async () => {
+    const sourceId = await newSource();
+    const tracker = fakeTracker();
+    for (const n of [1, 2]) tracker.task(n);
+    await sync(sourceId, tracker);
+    const [one, two] = [await taskId(sourceId, 'ISSUE-1'), await taskId(sourceId, 'ISSUE-2')];
+    await sql`UPDATE tasks SET status='review' WHERE id=${one}`;
+    await sql`UPDATE tasks SET priority='low' WHERE id=${two}`;
+    const reread = { status: 'in_progress', updateOnly: true, priorityOnly: true } as const;
+    for (const n of [1, 2, 3]) tracker.task(n, { ...reread, title: 'Other', priority: 'high' });
+    await sync(sourceId, tracker);
+    const rows = await sql`SELECT title, status, priority, synced->>'priority' AS given FROM tasks
+      WHERE source_id=${sourceId} ORDER BY external_id`;
+    expect([...rows]).toEqual([
+      { title: 'Issue 1', status: 'review', priority: 'high', given: 'high' },
+      { title: 'Issue 2', status: 'new', priority: 'low', given: 'high' },
+    ]);
+  });
+
   it('updates a known task that left the filter, and never imports an unknown one', async () => {
     const sourceId = await newSource();
     const tracker = fakeTracker();
@@ -1521,6 +1569,19 @@ describe.skipIf(!enabled)('Task sources on PostgreSQL', () => {
     expect(await sql`SELECT 1 FROM task_sources WHERE id=${unused}`).toHaveLength(0);
     await expect(archive.setTrackerArchived(LOCAL, true)).rejects.toThrow(/local/);
     await expect(archive.deleteTracker(randomUUID())).rejects.toThrow(/not found/);
+  });
+
+  it('#227: adds and removes the priority, keeping the tasks', async () => {
+    const [task] = await sql`INSERT INTO tasks(title,priority,synced)
+      VALUES('Keeps its row','high',${sql.json({ title: 'x', priority: 'high' })}) RETURNING id`;
+    await migrations.rollback(100);
+    expect((await sql`SELECT * FROM tasks WHERE id=${task.id}`)[0]).not.toHaveProperty('priority');
+    await migrations.migrate();
+    expect((await sql`SELECT priority, synced FROM tasks WHERE id=${task.id}`)[0]).toEqual({
+      priority: 'none',
+      synced: { title: 'x' },
+    });
+    await expect(sql`UPDATE tasks SET priority='soon' WHERE id=${task.id}`).rejects.toThrow();
   });
 
   it('rolls back to 4 keeping tasks and re-applies to the same schema', async () => {

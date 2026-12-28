@@ -65,6 +65,17 @@ test('#226: board, list and goals show the same tasks, and a task has an address
   await choose(page.getByLabel(`Status of B first ${suffix}`), 'done');
   await expect(page.getByRole('table', { name: 'Tasks' })).not.toContainText('Waits for');
 
+  // #227: a priority changes in the list and on the card, and sorts both.
+  await choose(page.getByLabel(`Priority of A second ${suffix}`), 'urgent');
+  await page.getByRole('button', { name: 'Priority', exact: true }).click();
+  await expect(titles).toHaveText([`A second ${suffix}`, `B first ${suffix}`]);
+  await showView(page, 'Board');
+  const cards = page.getByRole('region', { name: 'New', exact: true }).getByRole('article');
+  await expect(cards.first()).toContainText(`A second ${suffix}`);
+  await choose(page.getByLabel(`Priority of A second ${suffix}: Urgent`), 'low');
+  await expect(page.getByLabel(`Priority of A second ${suffix}: Low`)).toBeVisible();
+  await expect(drawer).toBeHidden();
+
   // The view is kept over a reload; the goal lists its tasks and takes a new one.
   await showView(page, 'Goals');
   await page.reload();
@@ -74,7 +85,9 @@ test('#226: board, list and goals show the same tasks, and a task has an address
   if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
   await section.getByRole('button', { name: 'Add task' }).click();
   await page.getByLabel('Task title').fill(`Third ${suffix}`);
+  await choose(page.getByRole('dialog').getByLabel('Priority', { exact: true }), 'high');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(section).toContainText('1/3 done');
   await expect(section.getByRole('listitem')).toHaveCount(3);
+  await expect(section.getByRole('listitem').first()).toContainText(`Third ${suffix}`);
 });

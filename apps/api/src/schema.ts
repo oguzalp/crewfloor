@@ -22,6 +22,7 @@ import { getTableColumns, sql } from 'drizzle-orm';
 import {
   LOCAL_TASK_SOURCE_ID,
   type AgentNoteState,
+  type TaskPriority,
   type DeliverableState,
   type DeliveryState,
   type ExternalSessionEvent,
@@ -100,6 +101,7 @@ export const tasks = pgTable(
     title: text('title').notNull(),
     description: text('description').notNull().default(''),
     status: text('status').notNull().default('new'),
+    priority: text('priority').$type<TaskPriority>().notNull().default('none'),
     createdAt: created(),
     sourceId: uuid('source_id')
       .notNull()
@@ -113,8 +115,14 @@ export const tasks = pgTable(
     goalId: uuid('goal_id').references((): AnyPgColumn => goals.id, { onDelete: 'set null' }),
     labels: text('labels').array().notNull().default([]),
     milestone: integer('milestone'),
-    // #93: the tracker's last imported title, description and labels; null for local tasks.
-    synced: jsonb('synced').$type<{ title: string; description: string; labels: string[] }>(),
+    // #93: the tracker's last imported title, description and labels, and its priority when it
+    // gives one (#227); null for local tasks.
+    synced: jsonb('synced').$type<{
+      title: string;
+      description: string;
+      labels: string[];
+      priority?: TaskPriority;
+    }>(),
     // #219: the status a tracker state without a mapping was counted as; no trigger starts on it.
     inferredStatus: text('inferred_status'),
     parentId: uuid('parent_id').references((): AnyPgColumn => tasks.id, { onDelete: 'set null' }),
