@@ -13,3 +13,7 @@ export function taskKey(task: { externalUrl?: string | null }): string | null {
   if (jira) return jira[1];
   return null;
 }
+
+/** #226: the number a task shows everywhere: the tracker's own, else the start of its id. */
+export const taskCode = (task: Record<string, any>) =>
+  taskKey(task) ?? `TASK · ${task.id.slice(0, 8)}`;

@@ -8,7 +8,7 @@ import { Markdown } from '../ui/markdown';
 import { SelectField } from '../ui/select-field';
 import { ended, label, short } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
-import { taskStatuses } from './task-card';
+import { taskStatuses } from './task-views';
 import { TaskDeliverables } from './task-deliverables';
 import { TaskComments } from './task-comments';
 import { TaskPushes } from './task-pushes';
@@ -17,7 +17,7 @@ import { TaskActions } from './task-actions';
 import { TaskDependencies } from './task-dependencies';
 import { TaskWorkflow } from './task-workflow';
 import { EditedHere } from './edited-here';
-import { taskKey } from './task-key';
+import { taskCode } from './task-key';
 
 type Row = Record<string, any>;
 
@@ -56,7 +56,7 @@ export function TaskDrawer({ task, onClose }: { task: Row | null; onClose: () =>
       title={task?.title ?? 'Task'}
       size="lg"
       resizeKey="task"
-      description={task ? (taskKey(task) ?? `TASK · ${short(task.id)}`) : undefined}
+      description={task ? taskCode(task) : undefined}
     >
       {task && (
         <div className="flex flex-col gap-6 p-6">

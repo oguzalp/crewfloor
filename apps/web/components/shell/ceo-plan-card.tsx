@@ -6,6 +6,7 @@ import { Answers, BlockedStart, CeoQuestions } from './ceo-questions';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { assignee, existingLabel, startedTitles, templateLabel, type CeoPlan } from './lib/ceo';
+import { TaskLink } from '../tasks/task-link';
 import { useWorkspace } from './workspace';
 
 type Props = { plan: CeoPlan; onChange: () => Promise<void> };
@@ -40,7 +41,7 @@ export function CeoPlanCard({ plan, onChange }: Props) {
         <>
           <StatusLine plan={plan} />
           {plan.goal ? (
-            <p className="text-xs">Goal {plan.goal.title} · follow its batch on Tasks</p>
+            <p className="text-xs">Goal {plan.goal.title} · follow it on Tasks, under Goals</p>
           ) : (
             <TaskTitles plan={plan} />
           )}
@@ -109,9 +110,10 @@ function TaskTitles({ plan }: { plan: CeoPlan }) {
         ))}
       {plan.tasks.map((t, i) => {
         const skipped = plan.created?.[i]?.skipped;
+        const taskId = plan.status === 'confirmed' ? plan.created?.[i]?.taskId : t.taskId;
         return (
           <li key={i}>
-            {t.title}{' '}
+            {taskId ? <TaskLink task={{ id: taskId }}>{t.title}</TaskLink> : t.title}{' '}
             <span className="text-faint">· {assignee(t, snapshot.agents, plan.hires)}</span>
             {existingLabel(t) && <span className="text-faint"> · {existingLabel(t)}</span>}
             {skipped && <span className="text-muted"> · left as it was: {skipped}</span>}

@@ -3,9 +3,9 @@ title: Tasks and goals
 description: Write tasks agents understand, start them, and group them under goals.
 ---
 
-Everything you want done is a task on the **Tasks** board. A task moves from **New** to **In progress**, then to **Ready for review**, and you move it to **Done**.
+Everything you want done is a task on the **Tasks** page. See the tasks as a **Board**, as a **List** you can sort, or by **Goals**; your choice is kept. Click a task's number anywhere to open it. A task moves from **New** to **In progress**, then to **Ready for review**, and you move it to **Done**.
 
-![The task board with goals at the top and tasks in columns](../../../../../docs/images/tasks.webp)
+![The task board with tasks in columns](../../../../../docs/images/tasks.webp)
 
 ## Write a good task
 
@@ -43,17 +43,17 @@ If your tasks live in GitHub, Linear, Jira, Asana or Notion, you don't have to c
 
 A goal says why the work matters, and agents see it when they work on its tasks.
 
-1. Select **New goal** above the board. Give it a title and choose a project.
-2. Open each task that belongs to it and pick the goal.
+1. Open **Goals** and select **New goal**. Give it a title and choose a project.
+2. Select **Add task** in the goal, or open a task and pick the goal.
 
-The goal's card shows how many of its tasks are done. **Run goal** sends all its open tasks through a [workflow](../workflows/). If the project has no workflow, you choose one agent instead. It does the tasks one by one, and each finished task waits in **Ready for review** until you move it to **Done**.
+The goal lists its tasks and shows how many of its tasks are done. **Run goal** sends all its open tasks through a [workflow](../workflows/). If the project has no workflow, you choose one agent instead. It does the tasks one by one, and each finished task waits in **Ready for review** until you move it to **Done**.
 
 ## Run many tasks in one go
 
-**Run backlog** takes the tasks you filter, such as everything with one label, and sends them through a workflow. Check the preview first: it lists what will run, in which order, and what is skipped. You can pause or cancel at any time from the strip above the board. When a task is done, the next one starts by itself. [Which task comes next](../workflow-steps/#which-task-comes-next) explains the order.
+**Run backlog**, under **More actions** (…), takes the tasks you filter, such as everything with one label, and sends them through a workflow. Check the preview first: it lists what will run, in which order, and what is skipped. You can pause or cancel at any time from **Goals**. When a task is done, the next one starts by itself. [Which task comes next](../workflow-steps/#which-task-comes-next) explains the order.
 
 ## Change or put away a task
 
 Open a task to edit its title, text and labels. **Depends on** makes it wait for another task when it runs through a workflow.
 
-**Archive** takes a task off the board and keeps its history. The archive button on the **Done** column does this for all finished tasks. **Archived** at the top lists them, and **Restore** brings one back.
+**Archive** takes a task off the board and keeps its history. The archive button on the **Done** column does this for all finished tasks. **Archived tasks** under **More actions** lists them, and **Restore** brings one back.

@@ -1,4 +1,6 @@
 'use client';
+import { taskKey } from './task-key';
+import { TaskLink } from './task-link';
 
 type Row = Record<string, any>;
 
@@ -12,7 +14,16 @@ export const skipReasons: Record<string, string> = {
   stopped: 'workflow stopped',
 };
 
-const itemName = (item: Row) => (item.externalId ? `#${item.externalId} ` : '') + item.title;
+/** #226: opens the task over the dialog; its number leads when its tracker has one. */
+const itemName = (item: Row) => {
+  const task = { id: item.taskId, externalUrl: item.url };
+  if (!taskKey(task)) return <TaskLink task={task}>{item.title}</TaskLink>;
+  return (
+    <>
+      <TaskLink task={task} /> {item.title}
+    </>
+  );
+};
 
 /** The draft batch: the start order (dependencies first) and the skipped tasks with the reason. */
 export function BatchPreview({ batch }: { batch: Row }) {

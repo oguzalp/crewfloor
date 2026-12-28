@@ -1,137 +1,113 @@
 'use client';
 import { useState } from 'react';
-import { Archive, Download, ListOrdered, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { Button } from '../ui/button';
-import { PageHeader } from '../ui/page-header';
-import { cn } from '../ui/utils';
+import { Segmented } from '../ui/segmented';
+import { SelectField } from '../ui/select-field';
 import { SearchBox, matching } from '../shell/common';
-import { label, localTaskStatus } from '../shell/lib/format';
+import { label } from '../shell/lib/format';
+import { setShellPref, useShellPrefs } from '../shell/lib/shell-prefs';
 import { useWorkspace } from '../shell/workspace';
-import { LocalTaskCard } from './local-task-card';
-import { TASK_DRAG, TaskCard, taskStatuses } from './task-card';
-import { TaskDrawer } from './task-drawer';
-import { TaskDialog } from './task-dialog';
-import { GoalsStrip } from './goals-strip';
-import { BatchStrip } from './batch-strip';
-import { RunBacklogDialog } from './run-backlog-dialog';
-import { ImportDrawer } from './import-drawer';
 import { ArchivedTasks } from './archived-tasks';
+import { GoalBar, RunsBar } from './board-bars';
+import { GoalsView } from './goals-view';
+import { ImportDrawer } from './import-drawer';
+import { RunBacklogDialog } from './run-backlog-dialog';
+import { TaskBoard } from './task-board';
+import { TaskDialog } from './task-dialog';
+import { TaskList } from './task-list';
+import { inGoal, NO_GOAL, type TaskView } from './task-views';
+import { TasksMenu, type TasksAction } from './tasks-menu';
+import { useBatches } from './use-batches';
 
-// Task board (#189): product tasks plus recently active local agents. Drag a card
-// to another column to change its status; click it for the detail drawer.
+const views: { value: TaskView; label: string }[] = [
+  { value: 'board', label: 'Board' },
+  { value: 'list', label: 'List' },
+  { value: 'goals', label: 'Goals' },
+];
+
+/** #226: one set of tasks as a board, a list or by goal; search and the goal filter fit all three. */
 export function TasksScreen() {
-  const { snapshot, now, act, request } = useWorkspace();
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [dropOn, setDropOn] = useState<string | null>(null);
+  const { snapshot, act, request } = useWorkspace();
+  const { tasksView: view } = useShellPrefs();
+  const batches = useBatches();
+  const [query, setQuery] = useState('');
+  const [picked, setGoalId] = useState('');
+  const [action, setAction] = useState<TasksAction | null>(null);
+  // The goal a new task starts in; null while the dialog is closed.
+  const [newIn, setNewIn] = useState<string | null>(null);
+  const show = (next: TaskView) => setShellPref({ tasksView: next });
+  const goal = snapshot.goals.find((g) => g.id === picked);
+  // A goal deleted meanwhile filters nothing.
+  const goalId = goal || picked === NO_GOAL ? picked : '';
   const move = (id: string, status: string) => {
     const task = snapshot.tasks.find((t) => t.id === id);
     if (task && task.status !== status)
       void act(() => request(`/tasks/${id}`, { status }, 'PATCH'), `Moved to ${label(status)}`);
   };
-  const [query, setQuery] = useState('');
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [backlogOpen, setBacklogOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
-  const [archivedOpen, setArchivedOpen] = useState(false);
-  const archiveDone = () =>
-    void act(
-      () => request('/tasks/archive-done', {}),
-      (r) => `${r.archived} done task${r.archived === 1 ? '' : 's'} archived`,
-    );
-  const localSessions = snapshot.sessions.filter(
-    (s) =>
-      !s.managed &&
-      s.evidence === 'hook' &&
-      now - new Date(s.lastSeen).getTime() < 60000 &&
-      s.status !== 'unknown',
-  );
+  const tasks = matching(snapshot.tasks, query).filter((t) => inGoal(t, goalId));
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <PageHeader
-        title="Tasks"
-        actions={
-          <>
-            <Button variant="ghost" onClick={() => setArchivedOpen(true)}>
-              <Archive size={14} /> Archived
-            </Button>
-            <Button variant="outline" onClick={() => setImportOpen(true)}>
-              <Download size={14} /> Import
-            </Button>
-            <Button variant="outline" onClick={() => setBacklogOpen(true)}>
-              <ListOrdered size={14} /> Run backlog
-            </Button>
-            <Button onClick={() => setDialogOpen(true)}>
-              <Plus size={14} /> New task
-            </Button>
-          </>
-        }
-      />
-      <GoalsStrip />
-      <BatchStrip />
-      <SearchBox value={query} onChange={setQuery} placeholder="Find a task…" />
-      <div className="task-board">
-        {taskStatuses.map((status) => {
-          const tasks = snapshot.tasks.filter((t) => t.status === status);
-          const locals = localSessions.filter((s) => localTaskStatus(s.status) === status);
-          return (
-            <section
-              className="task-column"
-              key={status}
-              aria-label={label(status)}
-              data-drop-target={dropOn === status || undefined}
-              onDragOver={(e) => {
-                if (!e.dataTransfer.types.includes(TASK_DRAG)) return;
-                e.preventDefault();
-                setDropOn(status);
-              }}
-              onDragLeave={(e) => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropOn(null);
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDropOn(null);
-                move(e.dataTransfer.getData(TASK_DRAG), status);
-              }}
-            >
-              <div className="column-title">
-                <span className={cn('status-dot', status === 'done' && 'online')} />
-                <h3>{label(status)}</h3>
-                <b>{tasks.length + locals.length}</b>
-                {status === 'done' && tasks.length > 0 && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="ml-auto"
-                    aria-label="Archive done tasks"
-                    title="Archive every done task"
-                    onClick={archiveDone}
-                  >
-                    <Archive size={12} />
-                  </Button>
-                )}
-              </div>
-              {matching(locals, query).map((session) => (
-                <LocalTaskCard key={session.id} session={session} />
-              ))}
-              {matching(tasks, query).map((task) => (
-                <TaskCard key={task.id} task={task} onOpen={() => setOpenId(task.id)} />
-              ))}
-              {!tasks.length && !locals.length && (
-                <div className="column-empty">Nothing here yet</div>
-              )}
-            </section>
-          );
-        })}
+    <div className="flex flex-col gap-3 p-6">
+      <div className="tasks-header">
+        <h1 className="text-xl font-medium">Tasks</h1>
+        <Segmented label="View" options={views} value={view} onChange={show} />
+        <SearchBox value={query} onChange={setQuery} placeholder="Find a task…" />
+        {snapshot.goals.length > 0 && (
+          <SelectField
+            aria-label="Show goal"
+            className="tasks-goal"
+            value={goalId}
+            onChange={(e) => setGoalId(e.target.value)}
+          >
+            <option value="">All goals</option>
+            {snapshot.goals.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.title}
+              </option>
+            ))}
+            <option value={NO_GOAL}>No goal</option>
+          </SelectField>
+        )}
+        <div className="ml-auto flex gap-2">
+          <TasksMenu onPick={setAction} />
+          <Button onClick={() => setNewIn(goal?.id ?? '')}>
+            <Plus size={14} /> New task
+          </Button>
+        </div>
       </div>
-      <TaskDrawer
-        task={snapshot.tasks.find((t) => t.id === openId) ?? null}
-        onClose={() => setOpenId(null)}
+      {view !== 'goals' && (
+        <>
+          {goal && <GoalBar goal={goal} onOpen={() => show('goals')} />}
+          <RunsBar batches={batches.batches} onOpen={() => show('goals')} />
+        </>
+      )}
+      {view === 'board' && (
+        <TaskBoard tasks={tasks} query={query} withLocal={!goalId} onMove={move} />
+      )}
+      {view === 'list' && <TaskList tasks={tasks} onMove={move} />}
+      {view === 'goals' && (
+        <GoalsView
+          tasks={tasks}
+          goalId={goalId}
+          searching={!!query}
+          batches={batches}
+          onAddTask={setNewIn}
+          onBoard={(id) => {
+            setGoalId(id);
+            show('board');
+          }}
+        />
+      )}
+      <TaskDialog
+        key={newIn}
+        open={newIn !== null}
+        goalId={newIn ?? ''}
+        onClose={() => setNewIn(null)}
       />
-      <TaskDialog open={dialogOpen} onClose={() => setDialogOpen(false)} />
-      <RunBacklogDialog open={backlogOpen} onClose={() => setBacklogOpen(false)} />
-      <ImportDrawer open={importOpen} onClose={() => setImportOpen(false)} />
-      <ArchivedTasks open={archivedOpen} onClose={() => setArchivedOpen(false)} />
+      <RunBacklogDialog open={action === 'backlog'} onClose={() => setAction(null)} />
+      <ImportDrawer open={action === 'import'} onClose={() => setAction(null)} />
+      <ArchivedTasks open={action === 'archived'} onClose={() => setAction(null)} />
     </div>
   );
 }

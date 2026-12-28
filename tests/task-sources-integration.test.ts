@@ -1228,6 +1228,26 @@ describe.skipIf(!enabled)('Task sources on PostgreSQL', () => {
       expect(await sql`SELECT 1 FROM task_dependencies WHERE task_id=${b}`).toHaveLength(0);
     });
 
+    it('lists what each open task still waits for in the task list (#226)', async () => {
+      const { listOpenDependencies } = await import('../apps/api/src/task-dependencies');
+      const waitsOf = async (id: string) =>
+        ((await listOpenDependencies()).get(id) ?? []).map((w) => [w.taskId, w.title]);
+      const a = await localTask('Design first');
+      const done = await localTask('Finished one', 'done');
+      const b = await localTask('Build second');
+      await putDeps(b, [a, done]);
+      expect(await waitsOf(b)).toEqual([[a, 'Design first']]);
+      expect(await waitsOf(a)).toEqual([]);
+      // Archived without being done still holds the task, as it holds a workflow.
+      await sql`UPDATE tasks SET archived_at=now() WHERE id=${a}`;
+      expect(await waitsOf(b)).toEqual([[a, 'Design first']]);
+      await sql`UPDATE tasks SET status='done' WHERE id=${a}`;
+      expect(await waitsOf(b)).toEqual([]);
+      const sourceId = await newSource();
+      await post(sourceId, page([ext('1', 'Depends on #9')]));
+      expect(await waitsOf(await taskId(sourceId, '1'))).toEqual([[null, null]]);
+    });
+
     it('holds a workflow start until every dependency is done, naming refs not imported', async () => {
       const workflows = await import('../apps/api/src/workflows');
       const [project] =

@@ -1,48 +1,44 @@
 'use client';
-import { GitBranch, Target } from 'lucide-react';
-import { taskKey } from './task-key';
-import { label, short } from '../shell/lib/format';
+import { Target } from 'lucide-react';
 import { useWorkspace } from '../shell/workspace';
+import { taskCode } from './task-key';
+import { TaskLink } from './task-link';
+import { TaskRun } from './task-run';
+import { TaskWaits } from './task-waits';
 
 type Row = Record<string, any>;
-export const taskStatuses = ['new', 'in_progress', 'blocked', 'review', 'done'];
 /** dataTransfer type for dragging a task between columns. */
 export const TASK_DRAG = 'application/x-crewfloor-task';
 
 /**
- * Compact board card (#189): code, title, goal and run count. Clicking opens
- * the task drawer; dragging it onto another column changes its status.
+ * Compact board card (#189): number, title, goal, what it waits for and its newest run. The title's
+ * link covers the card, so a click anywhere opens the task; dragging it to a column changes its status.
  */
-export function TaskCard({ task, onOpen }: { task: Row; onOpen: () => void }) {
+export function TaskCard({ task }: { task: Row }) {
   const { snapshot } = useWorkspace();
-  const runs = snapshot.runs.filter((r) => r.taskId === task.id);
   const goal = task.goalId && snapshot.goals.find((g) => g.id === task.goalId);
-  const latest = runs[0];
   return (
-    <button
-      type="button"
+    <article
       draggable
       onDragStart={(e) => {
         e.dataTransfer.setData(TASK_DRAG, task.id);
         e.dataTransfer.effectAllowed = 'move';
       }}
-      onClick={onOpen}
-      aria-label={`Open task ${task.title}`}
-      className="task-card"
+      className="task-card task-card-open"
     >
-      <span className="task-code">{taskKey(task) ?? `TASK · ${short(task.id)}`}</span>
-      <h3>{task.title}</h3>
+      <span className="task-code">{taskCode(task)}</span>
+      <h3>
+        <TaskLink task={task} label={`Open task ${task.title}`}>
+          {task.title}
+        </TaskLink>
+      </h3>
       {goal && (
         <span className="task-chip">
-          <Target size={12} /> {goal.title}
+          <Target size={12} className="shrink-0" /> <span className="truncate">{goal.title}</span>
         </span>
       )}
-      {runs.length > 0 && (
-        <span className="task-meta">
-          <GitBranch size={12} /> {runs.length} {runs.length === 1 ? 'run' : 'runs'}
-          {latest && <span className={`badge ${latest.status}`}>{label(latest.status)}</span>}
-        </span>
-      )}
-    </button>
+      <TaskWaits task={task} />
+      <TaskRun taskId={task.id} />
+    </article>
   );
 }

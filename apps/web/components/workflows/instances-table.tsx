@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { Button } from '../ui/button';
 import { StatusBadge } from '../shell/common';
+import { TaskLink } from '../tasks/task-link';
 import { useWorkspace } from '../shell/workspace';
 import type { StepRow } from './workflow-form';
 
@@ -62,11 +63,14 @@ export function InstancesTable(props: {
       </thead>
       <tbody>
         {[...props.instances].reverse().map((i) => {
-          const title = snapshot.tasks.find((t) => t.id === i.taskId)?.title ?? 'Unknown task';
+          const task = snapshot.tasks.find((t) => t.id === i.taskId);
+          const title = task?.title ?? 'Unknown task';
           const loops = Object.values(i.loops).reduce((a, b) => a + b, 0);
           return (
             <tr key={i.id} className="border-t border-line">
-              <td className="px-4 py-2">{title}</td>
+              <td className="px-4 py-2">
+                {task ? <TaskLink task={{ id: i.taskId }}>{title}</TaskLink> : title}
+              </td>
               <td>{props.steps.find((s) => s.id === i.currentStepId)?.name ?? '—'}</td>
               <td className="font-mono">{loops}</td>
               <td>

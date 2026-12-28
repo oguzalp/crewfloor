@@ -18,9 +18,9 @@ test('create a task and change its status', async ({ page }) => {
     .getByLabel('Context and acceptance criteria')
     .fill('Created by the automated browser acceptance test.');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  const card = page.getByRole('button', { name: `Open task ${title}` });
+  const card = page.getByRole('link', { name: `Open task ${title}` });
   await expect(
-    page.getByRole('region', { name: 'New' }).getByRole('button', { name: `Open task ${title}` }),
+    page.getByRole('region', { name: 'New' }).getByRole('link', { name: `Open task ${title}` }),
   ).toBeVisible();
 
   // Dragging a card onto another column changes its status (#189).
@@ -28,7 +28,7 @@ test('create a task and change its status', async ({ page }) => {
   await expect(
     page
       .getByRole('region', { name: 'In progress' })
-      .getByRole('button', { name: `Open task ${title}` }),
+      .getByRole('link', { name: `Open task ${title}` }),
   ).toBeVisible();
 
   // The drawer's status field does the same without a pointer.
@@ -37,9 +37,11 @@ test('create a task and change its status', async ({ page }) => {
   await expect(status).toHaveAttribute('data-value', 'in_progress');
   await choose(status, 'done');
   await expect(status).toHaveAttribute('data-value', 'done');
+  // The address names the task (#226), so it is still open after a reload.
   await page.reload();
+  await page.getByRole('button', { name: 'Close drawer' }).click();
   await expect(
-    page.getByRole('region', { name: 'Done' }).getByRole('button', { name: `Open task ${title}` }),
+    page.getByRole('region', { name: 'Done' }).getByRole('link', { name: `Open task ${title}` }),
   ).toBeVisible();
 });
 
@@ -58,7 +60,7 @@ test('a task description is written and previewed as Markdown (#189)', async ({ 
   await expect(dialog.locator('.md-preview strong')).toHaveText('Ship it');
   await expect(dialog.locator('.md-preview input[type="checkbox"]')).toHaveCount(1);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await page.getByRole('button', { name: `Open task ${title}` }).click();
+  await page.getByRole('link', { name: `Open task ${title}` }).click();
   await expect(page.getByRole('dialog', { name: title }).locator('strong')).toHaveText('Ship it');
 });
 
@@ -91,8 +93,8 @@ test('a task starts a linked run in Launch and opens its run at /runs/<id>', asy
     })
   ).json();
   await page.reload();
-  const card = page.getByRole('button', { name: `Open task ${title}` });
-  await expect(card).toContainText('1 run');
+  const card = page.getByRole('link', { name: `Open task ${title}` });
+  await expect(page.getByRole('article').filter({ has: card })).toContainText(/codex: \w+/);
 
   await card.click();
   await page

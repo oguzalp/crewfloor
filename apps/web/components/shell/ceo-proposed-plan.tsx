@@ -11,6 +11,7 @@ import {
   templateLabel,
   type CeoPlan,
 } from './lib/ceo';
+import { TaskLink } from '../tasks/task-link';
 import { useWorkspace } from './workspace';
 
 export type Post = (action: string, body?: object, message?: string) => Promise<void>;
@@ -64,7 +65,10 @@ export function ProposedPlan({ plan, disabled, post }: Props) {
           <li key={i} className="flex flex-col gap-1 rounded-control border border-line p-2">
             {t.taskId ? (
               <p className="text-sm">
-                {t.title} <span className="text-xs text-faint">· {existingLabel(t)}</span>
+                {t.title}{' '}
+                <span className="text-xs text-faint">
+                  · <TaskLink task={{ id: t.taskId }}>{existingLabel(t)}</TaskLink>
+                </span>
               </p>
             ) : (
               <input

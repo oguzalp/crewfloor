@@ -40,6 +40,7 @@ import { runEvents, runEventsRoutes } from './run-events.js';
 import { retryRun } from './run-retry.js';
 import { assertProjectActive, projectArchiveRoutes } from './project-archive.js';
 import { taskArchiveRoutes } from './task-archive.js';
+import { listOpenDependencies } from './task-dependencies.js';
 import { conversationRoutes } from './conversation-routes.js';
 import { continueRun } from './continue-run.js';
 import { newestOfSession, sendReview } from './run-review.js';
@@ -169,6 +170,7 @@ app.get('/api/v1/state', async (_req, res) => {
     hostPlugins,
     providerLimits,
     noteSuggestions,
+    openDependencies,
   ] = await Promise.all([
     db.select().from(s.projects),
     db.select().from(s.tasks).where(isNull(s.tasks.archivedAt)).orderBy(desc(s.tasks.createdAt)),
@@ -197,12 +199,14 @@ app.get('/api/v1/state', async (_req, res) => {
     listHostPlugins(),
     listProviderLimits(),
     listNoteSuggestions(),
+    listOpenDependencies(),
   ]);
   res.json({
     // Pickers read `projects`; archived ones are only for names and the Settings list.
     projects: projects.filter((p) => !p.archivedAt),
     archivedProjects: projects.filter((p) => p.archivedAt),
-    tasks,
+    // #226: what each task still waits for, so a card can name it.
+    tasks: tasks.map((t) => ({ ...t, waitsFor: openDependencies.get(t.id) ?? [] })),
     runs,
     sessions,
     skills,

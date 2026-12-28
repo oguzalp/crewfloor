@@ -8,6 +8,7 @@ import { ended, short } from '../shell/lib/format';
 import { findProject } from '../shell/lib/snapshot';
 import { useOpenApprovals } from '../shell/side-panel';
 import { useWorkspace } from '../shell/workspace';
+import { TaskLink } from '../tasks/task-link';
 import { useRunList } from './run-list-context';
 
 type Row = Record<string, any>;
@@ -35,6 +36,7 @@ export function RunHeader({ run }: { run: Row }) {
         <h2 title={title}>{title}</h2>
         <small>
           <StatusBadge status={run.status} />
+          {task && <TaskLink task={task} className="shrink-0" />}
           <span className="truncate">
             {[
               agent?.name ?? run.provider,
