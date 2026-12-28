@@ -231,6 +231,18 @@ Until you answer, the task stays **In progress** and no workflow picks it up. If
 
 Through the API: `POST /api/v1/batches` with `{"projectId", "workflowId", "filter": {"goalId": "…"}, "start": true}`.
 
+##### Without a workflow
+
+In a project with no enabled workflow, **Run goal** (and **Run backlog**) asks for an **Agent** instead (#222). That agent takes the tasks one by one.
+
+- There is no review or merge step: each finished task waits in **Ready for review** for you. Look at its run, then move it to **Done**.
+- A task that depends on one in review waits too. The strip then says **Waiting for your review** and goes on within about a minute after you move the task to **Done**.
+- The batch can end while tasks are still in review. The goal then stays **active**; set it to **done** yourself after your review.
+- Behind it is a one-step workflow named after the agent and the project, such as "Ada alone (Website)". It is listed on **Workflows** and used again next time, also if you turned it off or archived it. If you edit it, it becomes an ordinary workflow of the project, and Run goal offers it as one.
+- To check it works: in a project without a workflow, run a goal with one task and see the task end in **Ready for review**.
+
+Through the API: send `agentId` instead of `workflowId`.
+
 Change a goal's status (active, done, dropped) on its card. Deleting a goal keeps its tasks; they only lose the link.
 
 ## Follow a run and handle approvals

@@ -846,6 +846,8 @@ export const workflows = pgTable('workflows', {
   maxDenials: integer('max_denials').notNull().default(5),
   // #111: 'auto' lets Claude's auto mode decide what an unattended step would ask about.
   permissionReview: text('permission_review').notNull().default('deny'),
+  // #222: set on the workflow Run goal makes for one agent; NULL = made or edited by a person.
+  singleAgentId: uuid('single_agent_id').references(() => agents.id),
   createdAt: created(),
   updatedAt: created('updated_at'),
   // #285: archived = disabled and listed apart; instances stay as history.

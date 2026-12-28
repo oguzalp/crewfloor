@@ -84,6 +84,16 @@ async function openDependencies(tx: TransactionSql, batchId: string) {
   return Object.fromEntries(rows.map((r) => [r.taskId, r.n]));
 }
 
+/** #222: whether a pending item waits for a task this batch finished and a person has yet to review. */
+const waitsForReview = async (tx: TransactionSql, batchId: string) =>
+  (
+    await tx`SELECT 1 FROM batch_items bi JOIN task_dependencies d ON d.task_id = bi.task_id
+      JOIN tasks t ON t.id = d.depends_on_task_id AND t.status = 'review'
+      JOIN batch_items done ON done.task_id = t.id AND done.batch_id = bi.batch_id
+        AND done.status = 'done'
+      WHERE bi.batch_id=${batchId} AND bi.status='pending' LIMIT 1`
+  ).length > 0;
+
 const budgetStopped = async (tx: TransactionSql, batchId: string) =>
   (
     await tx`SELECT 1 FROM batch_items bi JOIN workflow_instances i ON i.id = bi.instance_id
@@ -192,6 +202,7 @@ export async function advanceBatch(batchId: string) {
       maxEscalations: batch.max_escalations,
       escalations,
       hold,
+      inReview: await waitsForReview(tx, batchId),
     };
     const next = nextItems(state, items, await openDependencies(tx, batchId));
     // #65: an empty rolling batch stays running and waits for matching tasks.

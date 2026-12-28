@@ -5,8 +5,9 @@ type Row = Record<string, any>;
 export const skipReasons: Record<string, string> = {
   done: 'already done',
   excluded: 'has a hold label',
+  in_review: 'waiting for your review',
   in_batch: 'in another batch',
-  already_ran: 'already ran this workflow',
+  already_ran: 'already ran this way',
   cancelled: 'batch cancelled',
   stopped: 'workflow stopped',
 };

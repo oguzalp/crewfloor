@@ -32,7 +32,10 @@ export function ProposedGoal({
 
   useEffect(() => {
     request('/workflows').then(
-      (all: Row[]) => setWorkflows(all.filter((w) => w.enabled && w.projectId === plan.projectId)),
+      (all: Row[]) =>
+        setWorkflows(
+          all.filter((w) => w.enabled && !w.singleAgentId && w.projectId === plan.projectId),
+        ),
       (e: Error) => setError(e.message),
     );
   }, [request, setError, plan.projectId]);

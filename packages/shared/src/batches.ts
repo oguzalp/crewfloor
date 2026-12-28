@@ -22,23 +22,27 @@ export const batchFilterSchema = z
   .strict();
 export type BatchFilter = z.infer<typeof batchFilterSchema>;
 
-export const batchCreateSchema = z.object({
-  name: z.string().trim().min(1).max(100).default('Backlog'),
-  // #93: omitted or null = every task on the board, from every source.
-  sourceId: z.guid().nullable().default(null),
-  filter: batchFilterSchema.default({}),
-  projectId: z.guid(),
-  workflowId: z.guid(),
-  maxParallel: z.number().int().min(1).max(10).default(2),
-  maxEscalations: z.number().int().min(1).max(20).default(2),
-  // #106: omitted = the hold labels setting.
-  excludeLabels: holdLabelsSchema.optional(),
-  // #65: stay open and append tasks that match later; ends only by Cancel.
-  rolling: z.boolean().default(false),
-  // #93: take at most this many tasks (skipped ones do not count); null = no limit.
-  maxTasks: z.number().int().min(1).max(500).nullable().default(null),
-  start: z.boolean().default(false),
-});
+export const batchCreateSchema = z
+  .object({
+    name: z.string().trim().min(1).max(100).default('Backlog'),
+    // #93: omitted or null = every task on the board, from every source.
+    sourceId: z.guid().nullable().default(null),
+    filter: batchFilterSchema.default({}),
+    projectId: z.guid(),
+    workflowId: z.guid().optional(),
+    // #222: instead of a workflow, one agent that does every task; finished tasks wait in review.
+    agentId: z.guid().optional(),
+    maxParallel: z.number().int().min(1).max(10).default(2),
+    maxEscalations: z.number().int().min(1).max(20).default(2),
+    // #106: omitted = the hold labels setting.
+    excludeLabels: holdLabelsSchema.optional(),
+    // #65: stay open and append tasks that match later; ends only by Cancel.
+    rolling: z.boolean().default(false),
+    // #93: take at most this many tasks (skipped ones do not count); null = no limit.
+    maxTasks: z.number().int().min(1).max(500).nullable().default(null),
+    start: z.boolean().default(false),
+  })
+  .refine((b) => !b.workflowId !== !b.agentId, 'Choose a workflow or an agent');
 export type BatchCreate = z.input<typeof batchCreateSchema>;
 
 export type BatchStatus = 'draft' | 'running' | 'paused' | 'done' | 'cancelled';
@@ -103,6 +107,8 @@ export type BatchState = {
   escalations: number;
   /** A pause the caller found outside the items (kill switch, budget stop). */
   hold: 'kill_switch' | 'budget' | null;
+  /** #222: a pending item waits for a task of this batch that a person still has to review. */
+  inReview?: boolean;
 };
 export type BatchItemState = { taskId: string; position: number; status: BatchItemStatus };
 
@@ -126,6 +132,7 @@ export function nextItems(
   if (batch.hold) return { ...idle, pause: batch.hold };
   const ready = pending.filter((x) => !openDeps[x.taskId]).map((x) => x.taskId);
   const start = ready.slice(0, Math.max(0, batch.maxParallel - active));
+  if (!active && !start.length && batch.inReview) return idle;
   if (!active && !start.length) return { ...idle, pause: 'blocked' };
   return { ...idle, start };
 }

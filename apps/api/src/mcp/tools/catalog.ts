@@ -51,7 +51,7 @@ export async function listAgents({ role, department }: ExternalToolArgs<'list_ag
 }
 
 export const listWorkflows = () =>
-  sql`SELECT id, name, project_id, trigger FROM workflows WHERE enabled ORDER BY name`;
+  sql`SELECT id, name, project_id, trigger FROM workflows WHERE enabled AND single_agent_id IS NULL ORDER BY name`;
 
 export async function listActiveGoals() {
   const goals = await listGoals();

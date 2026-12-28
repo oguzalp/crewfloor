@@ -64,7 +64,7 @@ export async function ceoContext(message = '') {
   const [departments, agents, workflows, projects, tasks, goals] = await Promise.all([
     sql`SELECT name FROM departments ORDER BY name`,
     sql`SELECT id, name, role, runtime FROM agents WHERE archived_at IS NULL AND role <> 'ceo' ORDER BY name`,
-    sql`SELECT id, name, trigger->>'status' AS status FROM workflows WHERE enabled ORDER BY name`,
+    sql`SELECT id, name, trigger->>'status' AS status FROM workflows WHERE enabled AND single_agent_id IS NULL ORDER BY name`,
     sql`SELECT id, name FROM projects ORDER BY name`,
     openTasks(),
     goalContext(),

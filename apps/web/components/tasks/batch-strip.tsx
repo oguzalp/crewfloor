@@ -5,6 +5,7 @@ import { ChevronRight, Trash2 } from 'lucide-react';
 import { batchPauseTitles, type BatchPauseReason } from '@crewfloor/shared';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
+import { summary, waitsForReview } from './batch-summary';
 import { useWorkspace } from '../shell/workspace';
 
 type Row = Record<string, any>;
@@ -86,13 +87,6 @@ export function BatchStrip() {
   );
 }
 
-/** Only the counts that say something: done/total always, the rest when not zero. */
-function summary(count: (status: string) => number, total: number) {
-  const parts = [`${count('done')}/${total} done`];
-  for (const s of ['running', 'waiting', 'escalated']) if (count(s)) parts.push(`${count(s)} ${s}`);
-  return parts.join(' · ');
-}
-
 function BatchRow({
   batch,
   onChange,
@@ -148,6 +142,11 @@ function BatchRow({
             !count('waiting') &&
             !count('pending') &&
             ' · waiting for new tasks'}
+        </span>
+      )}
+      {waitsForReview(batch) && (
+        <span className="text-status-paused">
+          Waiting for your review: move the finished tasks to Done to go on
         </span>
       )}
       {limitedUntil && (

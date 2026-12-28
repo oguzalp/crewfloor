@@ -172,7 +172,8 @@ export async function updateWorkflow(id: string, raw: unknown) {
     await assertReferences(tx, { ...fields, steps });
     await tx
       .update(s.workflows)
-      .set({ ...fields, updatedAt: new Date() })
+      // #222: once a person edits it, it is an ordinary workflow of the project.
+      .set({ ...fields, singleAgentId: null, updatedAt: new Date() })
       .where(eq(s.workflows.id, id));
     await saveSteps(tx, id, steps);
   });

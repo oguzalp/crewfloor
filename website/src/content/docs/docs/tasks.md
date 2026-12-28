@@ -46,7 +46,7 @@ A goal says why the work matters, and agents see it when they work on its tasks.
 1. Select **New goal** above the board. Give it a title and choose a project.
 2. Open each task that belongs to it and pick the goal.
 
-The goal's card shows how many of its tasks are done. **Run goal** sends all its open tasks through a [workflow](../workflows/).
+The goal's card shows how many of its tasks are done. **Run goal** sends all its open tasks through a [workflow](../workflows/). If the project has no workflow, you choose one agent instead. It does the tasks one by one, and each finished task waits in **Ready for review** until you move it to **Done**.
 
 ## Run many tasks in one go
 

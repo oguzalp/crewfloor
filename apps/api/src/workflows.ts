@@ -92,6 +92,7 @@ type Finished = {
   worktree: string | null;
   limitedUntil: Date | null;
   unattended: boolean;
+  singleAgent: boolean;
 };
 
 /**
@@ -102,7 +103,8 @@ const finishedSteps = (tx: TransactionSql) => tx<Finished[]>`
   SELECT i.id, i.workflow_id AS "workflowId", i.task_id AS "taskId",
     i.current_step_id AS "currentStepId", r.id AS "runId", i.loops, i.depth,
     w.loop_limit AS "loopLimit", w.max_depth AS "maxDepth", r.status, r.reason, r.error, r.worktree,
-    r.limited_until AS "limitedUntil", w.unattended
+    r.limited_until AS "limitedUntil", w.unattended,
+    w.single_agent_id IS NOT NULL AS "singleAgent"
   FROM workflow_instances i JOIN workflows w ON w.id = i.workflow_id
   JOIN runs r ON r.id = i.current_run_id
   JOIN workflow_steps s ON s.id = i.current_step_id
@@ -187,7 +189,8 @@ async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) 
     case 'end':
       await tx`INSERT INTO handoffs(instance_id,from_run_id,reason) VALUES(${f.id},${f.runId},'end')`;
       await tx`UPDATE workflow_instances SET status='done', reason=NULL, updated_at=now() WHERE id=${f.id}`;
-      return setTaskStatus(tx, f.taskId, 'done');
+      // #222: without a review step, a person looks at the work before it counts as done.
+      return setTaskStatus(tx, f.taskId, f.singleAgent ? 'review' : 'done');
   }
 }
 

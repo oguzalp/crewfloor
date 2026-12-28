@@ -4350,6 +4350,11 @@
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                   },
+                  "agentId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                  },
                   "maxParallel": {
                     "default": 2,
                     "type": "integer",
@@ -4394,8 +4399,7 @@
                   }
                 },
                 "required": [
-                  "projectId",
-                  "workflowId"
+                  "projectId"
                 ]
               }
             }

@@ -97,3 +97,51 @@ test('#154: Run goal previews the goal’s tasks without labels and starts them 
   await expect(strip).toContainText('0/1 done');
   await strip.getByRole('button', { name: 'Cancel batch' }).click();
 });
+
+test('#222: Run goal asks for an agent in a project without a workflow', async ({ page }) => {
+  const suffix = Date.now().toString(36);
+  await page.goto('/tasks');
+  await signIn(page);
+  await expect(page.getByRole('heading', { name: 'Tasks', exact: true })).toBeVisible();
+  const post = async (url: string, data: object) => {
+    const response = await page.request.post(`/api/v1${url}`, { data });
+    expect(response.ok(), `${url}: ${await response.text()}`).toBeTruthy();
+    return response.json();
+  };
+  const project = await post('/projects', {
+    name: `No workflow ${suffix}`,
+    path: `${process.cwd()}/test-results/alone-${suffix}`,
+  });
+  const agent = await post('/agents', {
+    name: `Solo ${suffix}`,
+    role: 'developer',
+    runtime: 'claude',
+  });
+  const goal = await post('/goals', { title: `Alone ${suffix}`, projectId: project.id });
+  await post('/tasks', { title: `Solo task ${suffix}`, description: '', goalId: goal.id });
+  await page.reload();
+
+  // Previewed twice and never started: no run, and still one workflow behind it.
+  for (const _ of [1, 2]) {
+    await page.getByRole('button', { name: `Run goal Alone ${suffix}` }).click();
+    const dialog = page.getByRole('dialog', { name: 'Run goal' });
+    await expect(dialog).toContainText('This project has no workflow yet');
+    await expect(dialog.getByLabel('Workflow', { exact: true })).toBeHidden();
+    await expect(dialog.getByLabel('Parallel limit')).toBeHidden();
+    await dialog.getByRole('button', { name: 'Preview' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText('Choose an agent');
+    await dialog.getByLabel('Agent', { exact: true }).click();
+    await page.getByRole('option', { name: agent.name }).click();
+    await dialog.getByRole('button', { name: 'Preview' }).click();
+    await expect(
+      dialog.getByRole('list', { name: 'Start order' }).getByRole('listitem'),
+    ).toHaveText([`Solo task ${suffix}`]);
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  }
+  const workflows = await (await page.request.get('/api/v1/workflows')).json();
+  expect(workflows.filter((w: { projectId: string }) => w.projectId === project.id)).toMatchObject([
+    { singleAgentId: agent.id },
+  ]);
+});

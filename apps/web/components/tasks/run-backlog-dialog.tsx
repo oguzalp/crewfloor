@@ -8,12 +8,13 @@ import { useWorkspace } from '../shell/workspace';
 import { BacklogFilterFields } from './backlog-filter-fields';
 import { BatchPreview } from './batch-preview';
 import { SelectField } from '../ui/select-field';
+import { WhoRuns } from './who-runs';
 import { batchBody } from './run-backlog-body';
 
 type Row = Record<string, any>;
 
 /**
- * Run backlog: pick the tasks and a workflow, check the preview (a draft batch), then start it.
+ * Run backlog: pick the tasks and a workflow (or, in a project without one, an agent), check the preview (a draft batch), then start it.
  * With `goal` (#154) the tasks are the goal's, in the goal's project.
  */
 export function RunBacklogDialog({
@@ -27,7 +28,7 @@ export function RunBacklogDialog({
 }) {
   const { act, error, setError, loading, request, snapshot, selectedProject } = useWorkspace();
   const [sources, setSources] = useState<Row[]>([]);
-  const [workflows, setWorkflows] = useState<Row[]>([]);
+  const [workflows, setWorkflows] = useState<Row[] | null>(null);
   const [projectId, setProjectId] = useState('');
   const [preview, setPreview] = useState<Row | null>(null);
 
@@ -37,13 +38,16 @@ export function RunBacklogDialog({
       .then(([s, w]: Row[][]) => {
         // #70: local tasks can carry labels, so the local source runs a backlog too.
         setSources(s.filter((x) => !x.archivedAt));
-        setWorkflows(w.filter((x) => x.enabled));
+        setWorkflows(w.filter((x) => x.enabled && !x.singleAgentId));
       })
       .catch((e: Error) => setError(e.message));
   }, [open, request, setError]);
 
   const project = goal?.projectId || projectId || selectedProject || snapshot.projects[0]?.id || '';
-  const projectWorkflows = workflows.filter((w) => w.projectId === project);
+  const projectWorkflows = (workflows ?? []).filter((w) => w.projectId === project);
+
+  const oneAgent = !!workflows && !projectWorkflows.length;
+  const through = oneAgent ? 'with one agent' : 'through a workflow';
 
   // A draft holds no task, but cancelling it keeps the batch list to batches the user started.
   const discard = () => {
@@ -68,8 +72,8 @@ export function RunBacklogDialog({
       title={goal ? 'Run goal' : 'Run backlog'}
       description={
         goal
-          ? `Run the open tasks of “${goal.title}” through a workflow. Tasks linked later join while it runs; when all are done, the goal is done.`
-          : 'Run open tasks through a workflow, one source or all of them. Check the preview, then start.'
+          ? `Run the open tasks of “${goal.title}” ${through}. Tasks linked later join while it runs${oneAgent ? '.' : '; when all are done, the goal is done.'}`
+          : `Run open tasks ${through}, from one source or all of them. Check the preview, then start.`
       }
     >
       {error && (
@@ -94,8 +98,10 @@ export function RunBacklogDialog({
           className="dialog-form"
           onSubmit={(e) => {
             e.preventDefault();
-            const body = batchBody(new FormData(e.currentTarget), sources, project, goal);
-            void act(async () => setPreview(await request('/batches', body)));
+            const form = new FormData(e.currentTarget);
+            void act(async () =>
+              setPreview(await request('/batches', batchBody(form, sources, project, goal))),
+            );
           }}
         >
           {!goal && <BacklogFilterFields sources={sources} />}
@@ -114,29 +120,8 @@ export function RunBacklogDialog({
               ))}
             </SelectField>
           </Field>
-          <div className="form-row">
-            <Field
-              label="Workflow"
-              hint={projectWorkflows.length ? undefined : 'No enabled workflow in this project.'}
-            >
-              <SelectField
-                // Remount when the list loads or the project changes, so its first workflow is picked.
-                key={projectWorkflows.map((w) => w.id).join()}
-                name="workflowId"
-                aria-label="Workflow"
-                required
-              >
-                {projectWorkflows.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </SelectField>
-            </Field>
-            <Field label="Parallel limit">
-              <input name="maxParallel" type="number" min={1} max={10} defaultValue={2} required />
-            </Field>
-          </div>
+          {/* Not while the list loads: a project with a workflow would flash the agent choice. */}
+          {workflows && <WhoRuns workflows={projectWorkflows} />}
           <Field
             label="Hold labels"
             hint="Tasks with any of these labels are skipped. Comma separated; empty holds nothing back."
@@ -161,7 +146,7 @@ export function RunBacklogDialog({
             <Button type="button" variant="ghost" onClick={close}>
               Cancel
             </Button>
-            <Button disabled={loading}>
+            <Button disabled={loading || !workflows}>
               {loading ? <Loader2 size={15} className="spin" /> : 'Preview'}
             </Button>
           </div>
