@@ -337,6 +337,15 @@ The continuation form is available for a finished run with a recorded provider s
 | **Retry in a new worktree**   | Start a fresh attempt with the original launch request. Git projects receive a new worktree; non-Git projects still use the original folder. A chat run shows **Send again in the chat** instead: the prompt is sent again as a message in its conversation. A workflow step run has no retry here; retry it from its inbox item or with **Run again** on the workflow. |
 | **Start linked run**          | Make a new request associated with the same task, choosing its configuration again.                                                                                                                                                                                                                                                                                     |
 
+#### Write while the agent works
+
+You don't have to wait for a run to end (#224). Write under **Message the agent** and select **Send when this run ends**. The agent is not interrupted: the message waits above the box and goes out as the follow-up a few seconds after the run completes, also when you closed the browser. The page then moves on to the new run.
+
+- **Edit** takes the text back into the box, **Remove** drops it. A second message joins the one that waits.
+- When the run is stopped, fails or is interrupted, nothing is sent. The message stays, and you can select **Send now**, **Edit** or **Remove**. It also stays, with the reason, when the session is busy with another run.
+- In a workflow, the agent answers your message before the workflow goes to the next step.
+- A merge step, an agent in a parallel step and an OpenRouter agent outside a chat take no messages; the page says so.
+
 **Runs** and a task's run list start with the newest runs; **Load older runs** at the bottom loads earlier ones page by page, also for one project, one conversation or the **Archived** list.
 
 To tidy the list, open a finished run and select **Archive run**, or choose **Select** above the list, mark several finished runs and select **Archive runs** (#223). **Archive every finished run…** takes all of them, also those not loaded yet. Archived runs move to **Archived**, where you can restore them. They still count in usage and budgets.
@@ -830,7 +839,7 @@ The **CEO** tab keeps every plan, grouped by day. To check it works: send `@Name
 Open **Chat** in the rail (or **Chat** in an agent's panel) to talk to one agent in a thread. Pick the agent and the project, type a message and press **Send** (⌘↵). Each message is an ordinary run: it waits for one of the two run slots, reserves its budget, asks for approvals and shows on **Runs**. Claude and Codex agents keep working in the same session and worktree; OpenRouter agents get the earlier replies as context (no files, shell or worktree).
 
 - **Model** and **Think** (Default, Low, Medium, High) apply to the next message and stay until you change them. Default uses the agent's own level. Each reply's footer shows what the provider actually got, for example "Think High → Medium (model maximum)" or "Think not supported".
-- While a reply is under way, Send is off; **Stop** cancels the run. An approval appears in the thread and in **Approvals**; decide in either place.
+- While a reply is under way, **Send after this reply** keeps your message and sends it when the reply is done (#224), with the Model and Think you picked. Until then you can edit or remove it. **Stop** cancels the run; the message then stays unsent. An approval appears in the thread and in **Approvals**; decide in either place.
 - If the runner stopped during a reply, the thread shows an interrupted box and Send stays off: nothing is replayed. Open the run to inspect the worktree, then continue or retry there.
 - **Runs** in the thread header lists the conversation's runs. **Archive** hides a conversation under the **Archived** filter; **Unarchive** to continue it.
 - Replies stay readable after event retention removes the run's events; tool chips then disappear.

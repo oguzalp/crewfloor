@@ -34,6 +34,7 @@ import { listHostPlugins, pluginRoutes } from './plugin-routes.js';
 import { maintenanceRoutes } from './maintenance-routes.js';
 import { ceoRoutes, ensureCeo } from './ceo.js';
 import { ceoStartRoutes } from './ceo-start.js';
+import { queuedMessageRoutes, runMessages } from './queued-messages.js';
 import { runArchiveRoutes } from './run-archive.js';
 import { runEvents, runEventsRoutes } from './run-events.js';
 import { retryRun } from './run-retry.js';
@@ -244,6 +245,7 @@ app.use('/api/v1', trackerQueryRoutes);
 app.use('/api/v1', goalRoutes);
 app.use('/api/v1', workflowRoutes);
 app.use('/api/v1', teamRoutes);
+app.use('/api/v1', queuedMessageRoutes);
 app.use('/api/v1', runArchiveRoutes);
 app.use('/api/v1', runEventsRoutes);
 app.use('/api/v1', batchRoutes);
@@ -290,6 +292,7 @@ app.get('/api/v1/runs/:id', async (req, res) => {
   res.json({
     run,
     ...(await runEvents(id)),
+    ...(await runMessages(id)),
     usage: await runUsageSummary(id),
     approvals: await decidedApprovals(id),
     tests: await runTests(id),

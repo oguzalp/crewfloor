@@ -20,6 +20,7 @@ export function NewChat({ agentId, onCreated }: { agentId?: string; onCreated: (
   const agents = snapshot.agents.filter((a) => !a.archivedAt);
   const [picked, setPicked] = useState(agentId ?? '');
   const [projectPick, setProjectPick] = useState('');
+  const [text, setText] = useState('');
   const [choice, setChoice] = useState<Choice>({ model: '', think: '' });
   const agent = agents.find((a) => a.id === picked) ?? agents[0];
   const projectId = projectPick || selectedProject || snapshot.projects[0]?.id || '';
@@ -62,6 +63,8 @@ export function NewChat({ agentId, onCreated }: { agentId?: string; onCreated: (
       )}
       {!agents.length && <p className="text-sm text-muted">Create an agent first on Agents.</p>}
       <Composer
+        text={text}
+        onText={setText}
         agent={
           <>
             <SelectField

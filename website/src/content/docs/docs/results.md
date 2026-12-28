@@ -30,6 +30,8 @@ To point at exact places, select a line number in the **Changes** tab, write a n
 
 For anything else, write what should be different under **Continue this session** and select **Continue in this worktree**. The agent goes on where it stopped.
 
+You can also write while the agent still works: select **Send when this run ends**. The agent gets the message when it is done. If the run fails or you stop it, the message stays with you.
+
 To start over, select **Retry in a new worktree**.
 
 ## Files an agent hands you

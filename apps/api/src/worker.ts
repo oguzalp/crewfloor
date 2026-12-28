@@ -14,6 +14,7 @@ import { deleteExpiredSessions } from './auth.js';
 import { pruneSessionContent } from './external-session-events.js';
 import { pruneDeliveries } from './webhooks.js';
 import { priceTick } from './model-prices.js';
+import { queuedMessageTick } from './queued-messages.js';
 import { quietTick } from './quiet-runs.js';
 import {
   deliverNotifications,
@@ -54,6 +55,7 @@ await boss.work('manager-tick', async () => {
   await scheduleMessageTick();
   // Before dispatch so a step run queued this tick can launch in the same tick.
   await workflowTick();
+  await queuedMessageTick();
   // Right after instances moved, so a finished item frees its slot within the same tick.
   const catchUp = Date.now() - lastBatchCatchUp > 60000;
   for (const batchId of await batchesToAdvance(catchUp))

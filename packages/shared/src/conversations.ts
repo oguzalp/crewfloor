@@ -24,6 +24,14 @@ export const conversationListQuerySchema = z.object({
     .default('false')
     .transform((x) => x === 'true'),
 });
+/** #224: a message kept on a run until it ends; `id` becomes the follow-up run's id. */
+export type QueuedMessage = {
+  runId: string;
+  id: string;
+  prompt: string;
+  /** Why it was not sent when the run completed. */
+  error: string | null;
+};
 export type ConversationMessage = z.infer<typeof conversationMessageSchema>;
 
 /** One earlier exchange as the OpenRouter loop replays it; tool calls are never replayed. */
