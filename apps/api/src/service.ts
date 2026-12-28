@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, inArray, isNull, ne, not, sql as dsql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, ne, not, sql as dsql, type SQL } from 'drizzle-orm';
 import { db, sql, type Tx } from './db.js';
 import { assertProjectActive } from './project-archive.js';
 import { resolveLaunch } from './launch-agent.js';
@@ -137,6 +137,28 @@ async function refuseMissingCredential(
 
 const isPlanRun = (input: unknown) => (input as { planFirst?: boolean } | null)?.planFirst === true;
 
+/**
+ * #225: a working run reports its changes again and again, each time whole. Only the newest stays;
+ * a live diff that arrives after a newer one (a batch sent twice) goes at once.
+ */
+async function keepNewestDiff(tx: Tx, runId: string, e: { id: string; at: string }) {
+  const at = new Date(e.at);
+  const diffs = and(
+    eq(s.events.runId, runId),
+    eq(s.events.type, 'artifact'),
+    dsql`${s.events.data}->>'kind' = 'diff'`,
+  );
+  const live = dsql`${s.events.data}->>'live' = 'true'`;
+  const [newer] = await tx
+    .select({ id: s.events.id })
+    .from(s.events)
+    .where(and(diffs, gt(s.events.at, at)))
+    .limit(1);
+  await tx
+    .delete(s.events)
+    .where(and(diffs, live, newer ? eq(s.events.id, e.id) : ne(s.events.id, e.id)));
+}
+
 /** `runnerId`: the runner that posted it (#67), which must own the run's project. */
 export async function ingest(raw: unknown, runnerId?: string) {
   const e = eventSchema.parse(raw);
@@ -261,6 +283,7 @@ export async function ingest(raw: unknown, runnerId?: string) {
             );
         }
       }
+      if (e.type === 'artifact' && e.data.kind === 'diff') await keepNewestDiff(tx, e.runId, e);
       if (e.type === 'rate_limit') await recordRateLimit(tx, e.runId, e.data);
       if (e.type === 'approval' && !terminal(run.status)) {
         const approvalId = String(e.data.approvalId);

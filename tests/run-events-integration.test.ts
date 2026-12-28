@@ -59,4 +59,31 @@ describe.skipIf(!enabled)('run events and session (#221)', () => {
     expect(await api.sessionRuns(alone)).toEqual([]);
     await expect(api.sessionRuns(randomUUID())).rejects.toThrow('Run not found');
   });
+
+  it('keeps only the newest diff of a working run, and the final one (#225)', async () => {
+    const { ingest } = await import('../apps/api/src/service');
+    const id = await run({}, null, '2026-12-28T10:00:00Z');
+    await sql`UPDATE runs SET status='running' WHERE id=${id}`;
+    const diff = (n: number, text: string, live = true) => ({
+      id: randomUUID(),
+      runId: id,
+      sourceId: 'diff-' + id,
+      sequence: n,
+      type: 'artifact',
+      data: { kind: 'diff', text, ...(live ? { live } : {}) },
+      at: new Date(Date.UTC(2026, 11, 28, 10, 0, n)).toISOString(),
+    });
+    const texts = async () => (await api.runEvents(id)).events.map((e: any) => e.data.text);
+    const [first, second, final] = [diff(1, 'a'), diff(2, 'b'), diff(3, 'c', false)];
+    await ingest(first);
+    await ingest(second);
+    expect(await texts()).toEqual(['b']);
+    // The runner sends a batch again when its request failed half way.
+    await ingest(first);
+    await ingest(second);
+    expect(await texts()).toEqual(['b']);
+    await ingest(final);
+    await ingest(second);
+    expect(await texts()).toEqual(['c']);
+  });
 });

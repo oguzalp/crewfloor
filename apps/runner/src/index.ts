@@ -6,6 +6,7 @@ import { runnerKey } from './runner-key.js';
 import { startRunCodeHost } from './run-code-host.js';
 import { checkMcpApp, openMcpApps } from './mcp-relay.js';
 import { startRunGithub, type RunGithub } from './run-github.js';
+import { liveDiff } from './live-diff.js';
 import { ApiError, flushOutbox } from './outbox.js';
 import { backup, listBackups, recordMaintenance, restore } from './maintenance.js';
 import { withPermissions } from './permissions.js';
@@ -173,11 +174,14 @@ async function emit(
     at: new Date().toISOString(),
   });
 }
+type RunWorkspace = Awaited<ReturnType<typeof prepareWorkspace>>;
+/** #225: the changes so far. The API keeps only the newest one of a run. */
+const emitLiveDiff = (runId: string, cwd: string) => (diff: { text: string }) => {
+  const data = { kind: 'diff', live: true, ...diff, path: cwd };
+  return emit(runId, 'artifact', data, boundDiffData(data));
+};
 /** The run's final diff. It never fails the run: the agent's work is done either way (#177). */
-async function emitDiff(
-  runId: string,
-  workspace: { cwd: string; diff: () => Promise<{ text: string }> },
-) {
+async function emitDiff(runId: string, workspace: RunWorkspace) {
   const diff = await workspace.diff().catch(() => ({ text: 'Diff unavailable' }));
   const data = { kind: 'diff', ...diff, path: workspace.cwd };
   await emit(runId, 'artifact', data, boundDiffData(data));
@@ -259,7 +263,8 @@ async function execute(command: any) {
     if (command.type === 'launch') {
       const input = command.payload as RunInput;
       const controller = runs.start(input.id);
-      let workspace: Awaited<ReturnType<typeof prepareWorkspace>> | undefined;
+      let workspace: RunWorkspace | undefined;
+      let live: Awaited<ReturnType<typeof liveDiff>> | undefined;
       let codeHost: RunGithub | undefined;
       let apps: Awaited<ReturnType<typeof openMcpApps>> | undefined;
       try {
@@ -350,7 +355,12 @@ async function execute(command: any) {
             signal: AbortSignal.any([controller.signal, denials.signal]),
             unattended: input.unattended === true,
             onDenied: denials.add,
-            emit: (type, data) => emit(input.id, type, data),
+            emit: async (type, data) => {
+              // Codex reports a diff of its own turn; the folder's diff has the whole run.
+              const own = type === 'artifact' && data.kind === 'diff';
+              if (!own || !live) await emit(input.id, type, data);
+              if (own || (type === 'tool' && data.phase === 'completed')) live?.touch();
+            },
             approve: async (request) => (await ask(request)).yes,
             answer: async (request) => {
               const { yes, answers } = await ask(request);
@@ -371,6 +381,8 @@ async function execute(command: any) {
         // #174: the agent reaches its apps through this runner, which alone holds their tokens.
         apps = input.mcpServers && (await openMcpApps(input.mcpServers));
         const stoppedByDenials = () => denials.stopped && !controller.signal.aborted;
+        if (workspace?.comparable)
+          live = await liveDiff(workspace.diff, emitLiveDiff(input.id, workspace.cwd));
         try {
           await adapter.run(
             {
@@ -390,11 +402,13 @@ async function execute(command: any) {
           const report = deniedReport(denials.denied);
           await emit(input.id, 'message', { kind: 'report', text: report.summary, report });
         }
+        await live?.stop();
         if (workspace) await emitDiff(input.id, workspace);
         await emit(input.id, 'status', {
           status: controller.signal.aborted ? 'cancelled' : 'completed',
         });
       } catch (e: any) {
+        await live?.stop();
         if (workspace) await emitDiff(input.id, workspace);
         // #100: a used-up plan limit holds the work until the reset; it is not a failure of the work.
         const limit = controller.signal.aborted ? null : providerLimitFrom(e);

@@ -15,7 +15,7 @@ Open the task and select its run.
 | ---------------- | --------------------------------------------------------- |
 | **Conversation** | The task, what the agent wrote and what it did, in order. |
 | **Result**       | At the end: files changed, tests, time and cost.          |
-| **Changes**      | The files it changed, line by line.                       |
+| **Changes**      | The files it changed, line by line, also while it works.  |
 | **Details**      | How much it used and what it cost.                        |
 
 The conversation is in the middle. **Changes** and **Details** are tabs beside it, together with **Approvals**. On a phone, switch between **Conversation** and **Changes** at the top.

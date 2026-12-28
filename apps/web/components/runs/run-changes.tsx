@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { parseDiff, REVIEW_NOTES_MAX, type DiffFile } from '@crewfloor/shared';
 import { useAuthUser } from '../settings/use-auth-user';
-import { ended } from '../shell/lib/format';
+import { ended, relative } from '../shell/lib/format';
 import { DiffFileView, type NoteActions } from './diff-file';
 import { emptyDraft, readDraft, saveDraft } from './review-draft';
 import { SendNotes } from './send-notes';
@@ -15,11 +15,12 @@ type Row = Record<string, any>;
 const OPEN_LINES = 1500;
 function openAtFirst(files: DiffFile[]) {
   let left = OPEN_LINES;
-  return files.map((f) => {
-    const lines = f.hunks.reduce((n, h) => n + h.lines.length, 0);
-    left -= lines;
-    return left >= 0;
-  });
+  return new Map(
+    files.map((f) => {
+      left -= f.hunks.reduce((n, h) => n + h.lines.length, 0);
+      return [f.path, left >= 0];
+    }),
+  );
 }
 
 /** #177: what the run changed, per file, with notes that go to the agent in one go. */
@@ -37,25 +38,26 @@ export function RunChanges({
   focus: string | null;
   onFocused: () => void;
 }) {
-  const data = events.filter((e) => e.type === 'artifact').at(-1)?.data;
-  const text: string | null = data ? data.text || 'No diff reported.' : null;
-  const files = useMemo(() => (text ? parseDiff(text) : null), [text]);
+  const last = events.filter((e) => e.type === 'artifact').at(-1);
+  const data = last?.data;
+  const working = !ended(run.status);
+  const diff: string = data?.text ?? '';
+  const files = useMemo(() => (diff ? parseDiff(diff) : null), [diff]);
+  // While the agent works an empty diff means that it took its changes back.
+  const text = diff || (data && !working ? 'No diff reported.' : null);
   const user = useAuthUser();
   const canNote =
-    ended(run.status) &&
-    !newerRunId &&
-    !!(run.sessionId || run.taskId) &&
-    !!user &&
-    user.role !== 'viewer';
+    !working && !newerRunId && !!(run.sessionId || run.taskId) && !!user && user.role !== 'viewer';
   return (
     <>
       {!text && (
         <p className="no-results">
-          {ended(run.status)
-            ? 'This run reported no changes.'
-            : 'Changed files show here when the run ends.'}
+          {working
+            ? 'No changed files yet. They show here while the agent works.'
+            : 'This run reported no changes.'}
         </p>
       )}
+      {text && working && <Updated at={last?.at} />}
       {text && !files && <pre className="diff-block">{text}</pre>}
       {files && newerRunId && (
         <p className="alert">
@@ -76,6 +78,15 @@ export function RunChanges({
   );
 }
 
+/** How fresh the changes of a working run are (#225). */
+function Updated({ at }: { at: string }) {
+  return (
+    <p className="subtle text-sm">
+      The agent is still working. Updated {relative(at).toLowerCase()}.
+    </p>
+  );
+}
+
 function Review({
   run,
   files,
@@ -89,7 +100,9 @@ function Review({
   focus: string | null;
   onFocused: () => void;
 }) {
-  const [open, setOpen] = useState(() => openAtFirst(files));
+  // By path: files join and leave the list while the agent works (#225).
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const first = useMemo(() => openAtFirst(files), [files]);
   const [draft, setDraft] = useState(() => readDraft(run.id));
   // Whether notes are possible is known a moment later; showing them then keeps the scroll.
   const notes = canNote ? draft.notes : [];
@@ -111,7 +124,7 @@ function Review({
       }
     : null;
   const toggle = (i: number, value: boolean) =>
-    setOpen((now) => files.map((_, n) => (n === i ? value : (now[n] ?? true))));
+    setToggled((now) => ({ ...now, [files[i].path]: value }));
   const id = (i: number) => `diff-${run.id}-${i}`;
   const show = (i: number) => {
     // Opened first, so the scroll counts its lines.
@@ -133,7 +146,7 @@ function Review({
       {files.length > 1 && (
         <ul className="diff-files" aria-label="Changed files">
           {files.map((f, i) => (
-            <li key={i}>
+            <li key={f.path}>
               <button type="button" onClick={() => show(i)}>
                 <code>{f.path}</code>
                 <small className="diff-count-add">+{f.added}</small>
@@ -148,10 +161,10 @@ function Review({
       )}
       {files.map((f, i) => (
         <DiffFileView
-          key={i}
+          key={f.path}
           id={id(i)}
           file={f}
-          open={open[i] ?? true}
+          open={toggled[f.path] ?? first.get(f.path) ?? true}
           onToggle={(value) => toggle(i, value)}
           notes={notes.filter((n) => n.path === f.path)}
           actions={actions}
