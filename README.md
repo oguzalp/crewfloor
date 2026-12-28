@@ -49,7 +49,7 @@ Read a run like a conversation, with the changed files beside it.
 | **Budgets**                                           | **Calendar**                                                  |
 | ![Spending and budgets](docs/images/budget.webp)      | ![Calendar of runs](docs/images/calendar.webp)                |
 
-![The office in dark mode](docs/images/office-dark.webp)
+![The office in light mode](docs/images/office-light.webp)
 
 ## How it works
 
