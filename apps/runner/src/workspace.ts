@@ -237,6 +237,8 @@ export async function prepareWorkspace(input: RunInput) {
     cwd,
     projectSkills,
     release: () => fs.unlink(lock).catch(() => {}),
+    /** Whether there is a commit to compare with; without one `diff` only says so. */
+    comparable: isGit && !(cwd === project && !base),
     diff: async () => {
       if (!isGit) return { text: 'Non-Git workspace: no Git diff available', files: [] };
       if (cwd === project && !base)
@@ -251,7 +253,11 @@ export async function prepareWorkspace(input: RunInput) {
 /** Git output cut at `max` bytes: a huge diff is shown in part and never fails a finished run. */
 async function gitOutput(cwd: string, args: string[], max: number) {
   try {
-    const { stdout } = await exec('git', ['-C', cwd, ...args], { maxBuffer: max });
+    const { stdout } = await exec('git', ['-C', cwd, ...args], {
+      maxBuffer: max,
+      // It also runs while the agent works, whose own Git commands must not meet its lock (#225).
+      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+    });
     return { text: stdout, cut: false };
   } catch (e: any) {
     if (e.code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') throw e;
