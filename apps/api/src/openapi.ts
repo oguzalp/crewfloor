@@ -90,6 +90,7 @@ import {
 } from '@crewfloor/shared';
 import { requiredRole, tokenScopeFor } from './roles.js';
 import { runsPageQuerySchema } from './run-archive.js';
+import { runEventsQuerySchema } from './run-events.js';
 import { sessionEventsPageSchema } from './external-session-routes.js';
 import { userCommentSchema } from './task-comments.js';
 import { dependenciesSchema } from './task-dependencies.js';
@@ -312,6 +313,13 @@ const sections: Section[] = [
       'GET /runs/{id}': {
         summary:
           'A run with its last 1000 events, usage, decided approvals, reported tests and deliverables',
+      },
+      'GET /runs/{id}/events': {
+        summary: "A run's events before a cursor, 1000 at a time, oldest first",
+        query: runEventsQuerySchema,
+      },
+      'GET /runs/{id}/session': {
+        summary: "The runs that share the run's provider session, oldest first",
       },
       'GET /runs-page': { summary: 'Runs newest first, paged', query: runsPageQuerySchema },
       'GET /runs-archived': { summary: 'Archived runs' },

@@ -24,9 +24,10 @@ test('shows the final reply of an ended run', async ({ page }) => {
   };
   await page.route(`**/api/v1/runs/${id}`, (route) => route.fulfill({ json: { run, events: [] } }));
   await page.goto(`/runs/${id}`);
-  const result = page.getByRole('region', { name: 'Result' });
-  await expect(result).toContainText('ALP-1 is done.');
-  await expect(result.locator('strong')).toHaveText('PR opened');
+  const chat = page.getByRole('region', { name: 'Conversation' });
+  await expect(chat).toContainText('ALP-1 is done.');
+  await expect(chat.locator('strong')).toHaveText('PR opened');
+  await expect(page.getByRole('region', { name: 'Result' })).toContainText('Finished');
 });
 
 // A workflow step's prompt carries the whole issue: it folds, so the Result is on screen.
@@ -51,7 +52,7 @@ test('folds a long prompt so the result is in view, and unfolds on request', asy
   await page.route(`**/api/v1/runs/${id}`, (route) => route.fulfill({ json: { run, events: [] } }));
   await page.goto(`/runs/${id}`);
   await expect(page.getByRole('region', { name: 'Result' })).toBeInViewport();
-  const toggle = page.getByRole('button', { name: 'Show full prompt' });
+  const toggle = page.getByRole('button', { name: 'Show full task' });
   await toggle.click();
   await expect(page.getByRole('button', { name: 'Show less' })).toHaveAttribute(
     'aria-expanded',

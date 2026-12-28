@@ -5,19 +5,20 @@ description: Read what an agent did, ask for changes, and use the work.
 
 When an agent finishes, its task moves to **Ready for review**. Only you decide that it is done.
 
-![A finished run with its result, conversation and timeline](../../../../../docs/images/runs.webp)
+![A finished run with its conversation and result](../../../../../docs/images/runs.webp)
 
 ## Read the run
 
 Open the task and select its run.
 
-| Part                    | What it shows                            |
-| ----------------------- | ---------------------------------------- |
-| **Result**              | The agent's final answer.                |
-| **Conversation**        | What it wrote while working.             |
-| **Execution timeline**  | Each step, with details if you open one. |
-| **Usage**               | How much it used and what it cost.       |
-| **Changes & artifacts** | The files it changed, line by line.      |
+| Part                    | What it shows                                             |
+| ----------------------- | --------------------------------------------------------- |
+| **Conversation**        | The task, what the agent wrote and what it did, in order. |
+| **Result**              | At the end: files changed, tests, time and cost.          |
+| **Changes & artifacts** | The files it changed, line by line.                       |
+| **Usage**               | How much it used and what it cost.                        |
+
+What the agent did shows as short lines, such as "Read 4 files and ran 2 commands". Select a line to see each step, and a step to see its output.
 
 **Completed** means the agent finished without an error. It does not mean the work is right, so look at the changes and try them.
 

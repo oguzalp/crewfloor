@@ -1,77 +1,32 @@
 'use client';
-import { ProviderLimitAlert } from '../settings/plan-usage';
-import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { Deliverable, RunUsageSummary } from '@crewfloor/shared';
 import { GitBranch, Loader2, Square } from 'lucide-react';
 import { Button } from '../ui/button';
 import { ProviderIcon, StatusBadge } from '../shell/common';
 import { ended, short } from '../shell/lib/format';
+import { findProject } from '../shell/lib/snapshot';
 import { useOpenApprovals } from '../shell/side-panel';
 import { useWorkspace } from '../shell/workspace';
+import { DeliverableList } from '../deliverables/deliverable-list';
 import { ContinueForm } from './continue-form';
+import { RunChanges } from './run-changes';
+import { RunConversation } from './run-conversation';
 import { RunNotes } from './run-notes';
 import { RunPlan } from './run-plan';
-import { RunPrompt } from './run-prompt';
-import { StepReportSection } from './step-report';
-import { RunChanges } from './run-changes';
-import { RunSections } from './run-sections';
-import { RunQuiet } from './run-quiet';
-import { RunWaiting } from './run-waiting';
-import { DecidedApprovals, type DecidedApproval } from './decided-approvals';
-import { DeliverableList } from '../deliverables/deliverable-list';
-import { RunTests, type RunTestSuite } from './run-tests';
-import { Markdown } from '../ui/markdown';
-import { findProject } from '../shell/lib/snapshot';
+import { CHANGES_ID } from './run-result';
+import { RunUsageTable } from './run-usage-table';
+import { TechnicalLog } from './technical-log';
+import { useRun } from './use-run';
 
-type Row = Record<string, any>;
-
-// The classic run modal (manager.tsx "Run workspace") as a routed pane, polled every 2 s.
+/** A run's page: its conversation first, then what it changed, its usage and the raw log. */
 export function RunDetail({ id }: { id: string }) {
-  const { snapshot, act, request, setError } = useWorkspace();
+  const { snapshot, act, request } = useWorkspace();
   const reviewApprovals = useOpenApprovals();
   const router = useRouter();
-  const [details, setDetails] = useState<{
-    run: Row;
-    events: Row[];
-    usage?: RunUsageSummary;
-    approvals?: DecidedApproval[];
-    tests?: RunTestSuite[];
-    deliverables?: Deliverable[];
-    newerRunId?: string | null;
-  } | null>(null);
+  const { details, missing, reload, loadOlder } = useRun(id);
 
-  // A decision on a file shows at once, not at the next poll.
-  const reload = () => request(`/runs/${id}`).then(setDetails, (e: Error) => setError(e.message));
-
-  const [missing, setMissing] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout>;
-    // Every 2 s while the run is live, every 15 s once it ended (late events still arrive);
-    // an unknown run stops polling.
-    const load = async () => {
-      try {
-        const result = await request(`/runs/${id}`);
-        if (!alive) return;
-        setDetails(result);
-        timer = setTimeout(load, ended(result.run.status) ? 15000 : 2000);
-      } catch (e: any) {
-        if (!alive) return;
-        if (e.status === 404) return setMissing(id);
-        setError(e.message);
-        timer = setTimeout(load, 5000);
-      }
-    };
-    void load();
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, [id, request, setError]);
-
-  if (missing === id)
+  if (missing)
     return (
       <div className="empty-state">
         <p>This run does not exist (or was deleted).</p>
@@ -80,14 +35,15 @@ export function RunDetail({ id }: { id: string }) {
         </Link>
       </div>
     );
-  if (!details || details.run.id !== id)
+  if (!details)
     return (
       <div className="empty-state">
         <Loader2 className="spin" />
       </div>
     );
 
-  const { run, events, usage, approvals, tests, deliverables, newerRunId } = details;
+  const { run, events, usage, deliverables, newerRunId } = details;
+  const task = snapshot.tasks.find((t) => t.id === run.taskId);
   const projectName = findProject(snapshot, run.projectId)?.name || 'Project';
 
   return (
@@ -95,7 +51,7 @@ export function RunDetail({ id }: { id: string }) {
       <div className="run-detail-header">
         <ProviderIcon name={run.provider} />
         <div>
-          <RunPrompt prompt={run.prompt} />
+          <h3>{task?.title ?? run.prompt.trim().split('\n')[0]}</h3>
           <small>
             {projectName} · {short(run.id)}
           </small>
@@ -158,12 +114,10 @@ export function RunDetail({ id }: { id: string }) {
           </Button>
         )}
       </div>
-      <DecidedApprovals approvals={approvals} />
-      <RunTests tests={tests} />
       {!!deliverables?.length && (
         <section className="run-reply" aria-label="Deliverables">
           <h4 className="text-sm font-semibold">Deliverables</h4>
-          <DeliverableList items={deliverables} onDecided={() => void reload()} />
+          <DeliverableList items={deliverables} onDecided={reload} />
         </section>
       )}
       {run.worktree && (
@@ -174,21 +128,14 @@ export function RunDetail({ id }: { id: string }) {
       )}
       <RunPlan run={run} hasPlan={!!deliverables?.some((d) => d.plan)} />
       <RunNotes run={run} />
-      <RunWaiting run={run} />
-      <RunQuiet run={run} events={events} />
-      <ProviderLimitAlert run={run} />
-      {run.error && <div className="alert error">{run.error}</div>}
-      {run.report && <StepReportSection report={run.report} />}
-      {/* #20: the agent's final answer, stored at the run's end; the timeline only has fragments. */}
-      {ended(run.status) && run.reply && (
-        <section className="run-reply" aria-label="Result">
-          <h4 className="text-sm font-semibold">Result</h4>
-          <Markdown text={run.reply} />
-        </section>
-      )}
-      <RunSections events={events} usage={usage} />
-      <RunChanges key={run.id} run={run} events={events} newerRunId={newerRunId ?? null} />
+      <RunConversation key={`chat-${run.id}`} details={details} loadOlder={loadOlder} />
       {ended(run.status) && run.sessionId && <ContinueForm runId={run.id} />}
+      <div id={CHANGES_ID}>
+        <RunChanges key={run.id} run={run} events={events} newerRunId={newerRunId ?? null} />
+      </div>
+      <div className="run-section-title">USAGE</div>
+      <RunUsageTable usage={usage} />
+      <TechnicalLog events={events} />
     </div>
   );
 }

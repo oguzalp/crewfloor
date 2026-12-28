@@ -3547,6 +3547,92 @@
         }
       }
     },
+    "/runs/{id}/events": {
+      "get": {
+        "tags": [
+          "Runs"
+        ],
+        "summary": "A run's events before a cursor, 1000 at a time, oldest first",
+        "operationId": "getRunsIdEvents",
+        "x-required-role": "viewer",
+        "x-token-scope": "read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/runs/{id}/session": {
+      "get": {
+        "tags": [
+          "Runs"
+        ],
+        "summary": "The runs that share the run's provider session, oldest first",
+        "operationId": "getRunsIdSession",
+        "x-required-role": "viewer",
+        "x-token-scope": "read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/runs-page": {
       "get": {
         "tags": [

@@ -164,9 +164,9 @@ For an existing folder, the runner checks the path against `PROJECT_ROOTS` befor
 
 In an existing Git project with at least one commit, each new run starts in a separate **worktree**, a working copy attached to the same repository. The default starting point is committed `HEAD`; uncommitted changes in your original checkout are not included. For a non-Git folder, or a repository without a commit, work happens directly in that folder, with one writing run at a time. **Separate worktree per run** in the project's settings switches a Git project between the two.
 
-**Fetch before each run** (#7) in the project's settings makes each new worktree start from the latest code on the Git server instead of what the project folder last had. It is on for projects Crewfloor cloned, where nobody pulls by hand, and off for folders you added yourself. Before the worktree is made, the runner fetches `origin` over https or ssh with the project's code host connection, or the host's Git sign-in, and starts from the remote branch that the folder's current branch follows. The folder's own files and branch never change. When the folder has commits that are not on that remote branch, the run starts from the folder's last commit; when the fetch fails, it starts from the last code it knows. The run's timeline says so in both cases. Continued runs, a run with its own base ref and projects without a worktree per run do not fetch. To check it works: push a commit to the remote from somewhere else, launch a run, and ask for the last commit.
+**Fetch before each run** (#7) in the project's settings makes each new worktree start from the latest code on the Git server instead of what the project folder last had. It is on for projects Crewfloor cloned, where nobody pulls by hand, and off for folders you added yourself. Before the worktree is made, the runner fetches `origin` over https or ssh with the project's code host connection, or the host's Git sign-in, and starts from the remote branch that the folder's current branch follows. The folder's own files and branch never change. When the folder has commits that are not on that remote branch, the run starts from the folder's last commit; when the fetch fails, it starts from the last code it knows. The run's conversation says so in both cases. Continued runs, a run with its own base ref and projects without a worktree per run do not fetch. To check it works: push a commit to the remote from somewhere else, launch a run, and ask for the last commit.
 
-A new worktree has no installed dependencies or build output. To prepare it, open the project in **Settings → Projects** and enter a **Setup command**, for example `pnpm install --frozen-lockfile && pnpm build`. The host runner runs it with your shell in each new worktree before the agent starts (not when a run continues in its worktree), without Crewfloor's own secrets in its environment, for up to 15 minutes. Its output tail shows in the run's timeline; a failure fails the run with that output. Empty the field to turn it off.
+A new worktree has no installed dependencies or build output. To prepare it, open the project in **Settings → Projects** and enter a **Setup command**, for example `pnpm install --frozen-lockfile && pnpm build`. The host runner runs it with your shell in each new worktree before the agent starts (not when a run continues in its worktree), without Crewfloor's own secrets in its environment, for up to 15 minutes. Its output tail shows in the run's conversation; a failure fails the run with that output. Empty the field to turn it off.
 
 To retire a project, open it in **Settings → Projects** and select **Archive project**: its runs, chats and workflows stay as history, its workflows and schedules are switched off, it leaves every project picker and new runs in it are refused. It is refused while a run or a workflow is still active there. **Show archived** lists archived projects with **Restore** (workflows and schedules stay off). **Delete** works only for a project that was never used.
 
@@ -237,14 +237,20 @@ Change a goal's status (active, done, dropped) on its card. Deleting a goal keep
 
 Opening a run shows its workspace at `/runs/<id>`, next to the run list:
 
-| Area                    | What you will find                                                                                                                                                                                            |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Result**              | The agent's final answer once the run has ended; the task's drawer shows the latest one under **Runs**.                                                                                                       |
-| **Conversation**        | Streamed agent responses.                                                                                                                                                                                     |
-| **Execution timeline**  | Status changes, tool events, session details, and errors. Expand an entry for details.                                                                                                                        |
-| **Usage**               | Tokens per model (input, output, cache read, cache write 5m and 1h) and the recorded cost; the provider's estimate shows beside it when it differs. "No usage reported" and a dash mean unreported, not zero. |
-| **Changes & artifacts** | The files the run changed, compared with the commit it started from (committed and uncommitted work), with line numbers. A very large diff is cut, and the page says so.                                      |
-| Worktree path           | The folder containing this run's work. Open it in your editor for a full review.                                                                                                                              |
+| Area                    | What you will find                                                                                                                                                                                              |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Conversation**        | The task, what the agent wrote, its tool calls and your decisions, in order. Earlier and later messages of the same session show here too; **Show steps** opens what the agent did for them.                    |
+| Tool lines              | Consecutive tool calls fold into one line, such as "Read 4 files and ran 2 commands (1 failed)". Select it for one line per call, and a call for its input and output. A failed command is open from the start. |
+| Approvals               | A pending request shows in the conversation, where you can approve or reject it. It is the same request as in the **Approvals** panel; answer it in either place.                                               |
+| **Result**              | At the end of a finished run: files changed, reported tests, the pull request the agent named, time and cost, and the next step. The task's drawer shows the latest answer under **Runs**.                      |
+| **Changes & artifacts** | The files the run changed, compared with the commit it started from (committed and uncommitted work), with line numbers. A very large diff is cut, and the page says so.                                        |
+| **Usage**               | Tokens per model (input, output, cache read, cache write 5m and 1h) and the recorded cost; the provider's estimate shows beside it when it differs. "No usage reported" and a dash mean unreported, not zero.   |
+| **Technical log**       | Status changes, tool events, session details and errors as the runtime sent them. Closed until you open it.                                                                                                     |
+| Worktree path           | The folder containing this run's work. Open it in your editor for a full review.                                                                                                                                |
+
+A long run opens at its end. Scroll up, or select **Load the earlier part**, to read back to its first words. The events of a finished run are deleted after the retention time; its final answer stays.
+
+To check it works: open a finished run, select a tool line and then one of its calls, and look for the command's output.
 
 ### Understand run status
 
@@ -255,7 +261,7 @@ Opening a run shows its workspace at `/runs/<id>`, next to the run list:
 | **running**        | The provider is executing the request.                                                               |
 | **Needs approval** | Review the pending permission request.                                                               |
 | **completed**      | Execution finished successfully. Review the result yourself.                                         |
-| **failed**         | Open the error and timeline before deciding how to recover.                                          |
+| **failed**         | Read the error and the conversation before deciding how to recover.                                  |
 | **cancelled**      | The run was cancelled; inspect any work already produced.                                            |
 | **interrupted**    | Execution ended without a confirmed successful result. Inspect the workspace before another attempt. |
 
@@ -267,7 +273,7 @@ A Claude subscription (local sign-in) has a 5-hour and a weekly usage limit. Whe
 
 ### Respond to a permission request
 
-1. Open the request from the approvals bell in the top bar (side panel → **Approvals**), **Open approvals** in the ⌘K palette, or **Review approvals** inside its run.
+1. Open the request from the approvals bell in the top bar (side panel → **Approvals**), **Open approvals** in the ⌘K palette, or **Review approvals** inside its run, or answer it in the run's conversation.
 2. Read the card: the agent, the permission categories it needs (for example **Run commands**), and a preview of the command or the file change. **Request details** shows the full request.
 3. Choose **Approve** to authorize that request or **Reject** to deny it. Your decision appears in **Activity**.
 4. Return to the run to see how the provider proceeds.
@@ -466,7 +472,7 @@ If someone saved the skill while you had it open, saving shows "Skill changed si
 
 In the agent editor, under **Skills and MCP**, each chosen skill has a revision select. **Latest (vN)** always uses the newest revision; choosing a version pins the agent to it, so later edits to the skill do not change that agent's runs. A **Retry** is a fresh launch and uses the agent's current pins.
 
-Skills a project ships in its own `.claude/skills` or `.agents/skills` (committed) load in every run on that project without importing them; the agent editor lists them under **Skills** as "From the project …" after the runner's next scan. If a selected library skill has the same name, a new worktree keeps the project's copy and the run's timeline says so. In a non-Git folder or a continued run, where the existing file may be an earlier library copy, a differing skill still fails with a collision message: rename the library copy or resolve the file before retrying.
+Skills a project ships in its own `.claude/skills` or `.agents/skills` (committed) load in every run on that project without importing them; the agent editor lists them under **Skills** as "From the project …" after the runner's next scan. If a selected library skill has the same name, a new worktree keeps the project's copy and the run's conversation says so. In a non-Git folder or a continued run, where the existing file may be an earlier library copy, a differing skill still fails with a collision message: rename the library copy or resolve the file before retrying.
 
 ## Give agents apps
 
@@ -1330,7 +1336,7 @@ Run `pnpm doctor` from the application folder for local service and CLI diagnost
 | “Active or unreconciled run”              | Another run or a retained recovery lock owns that folder. Inspect the prior run and follow the [recovery procedure](OPERATIONS.md#recovery-and-backups) before clearing any lock.                                                                                                                                                                 |
 | A run is **interrupted** after a crash    | Inspect its files and any surviving provider process before continuing or retrying. Uncertain work is not automatically replayed.                                                                                                                                                                                                                 |
 | Events stop arriving from the runner      | The API rejected an event for good (for example its run no longer exists after a restore). The runner moves that file to `outbox-rejected/` in its state folder with a `.reason` file, skips it, and lists it in its errors; later events keep flowing. Rejected files are never re-sent. Network and server errors are retried, not quarantined. |
-| Usage or a diff is absent                 | The provider may not have reported usage; non-Git folders have no Git diff. Review actual files and timeline errors.                                                                                                                                                                                                                              |
+| Usage or a diff is absent                 | The provider may not have reported usage; non-Git folders have no Git diff. Review the actual files and the errors in the conversation.                                                                                                                                                                                                           |
 | A one-time job runs at an unexpected hour | Check the browser's timezone used when entering its date, and the displayed next execution time.                                                                                                                                                                                                                                                  |
 
 For installation details and recovery commands, see the [README](../README.md).
