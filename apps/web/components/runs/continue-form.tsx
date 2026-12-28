@@ -22,7 +22,7 @@ export function ContinueForm({ runId }: { runId: string }) {
       }}
     >
       <Field label="Continue this session">
-        <textarea name="prompt" required rows={3} placeholder="What should the agent do next?" />
+        <textarea name="prompt" required rows={2} placeholder="What should the agent do next?" />
       </Field>
       <Button size="sm" disabled={loading}>
         Continue in this worktree <ArrowRight size={14} />

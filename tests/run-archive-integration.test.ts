@@ -53,6 +53,31 @@ describe.skipIf(!enabled)('run archive (#286)', () => {
     expect(await archivedAt(queued)).toBeNull();
   });
 
+  it('archives the picked runs that are finished; usage and budgets stay (#223)', async () => {
+    const [done, active, other] = [
+      await run('completed'),
+      await run('running'),
+      await run('failed'),
+    ];
+    await sql`INSERT INTO run_usage(run_id,source,model,input_tokens,output_tokens,reported,billing,cost_usd,event_id,event_sequence)
+      VALUES(${done},'archive','test-model',1,1,'{}','api',1.5,${randomUUID()},1)`;
+    const [budget] =
+      await sql`INSERT INTO budgets(scope,scope_id,period,limit_usd) VALUES('project',${projectId},'month',10) RETURNING id`;
+    await sql`INSERT INTO budget_reservations(budget_id,run_id,period_start,cap_usd,amount_usd,state)
+      VALUES(${budget.id},${done},now(),2,1.5,'settled')`;
+    const money = () => sql`SELECT
+      (SELECT sum(cost_usd)::text FROM run_usage WHERE run_id=${done}) AS spent,
+      (SELECT sum(amount_usd)::text FROM budget_reservations WHERE run_id=${done}) AS reserved`;
+    const before = await money();
+    expect(await archive.archiveRuns({ ids: [done, active, randomUUID()] })).toBe(1);
+    expect(await money()).toEqual(before);
+    expect(await archivedAt(done)).not.toBeNull();
+    expect(await archivedAt(active)).toBeNull();
+    expect(await archivedAt(other)).toBeNull();
+    expect(await archive.archiveRuns({ ids: [done] })).toBe(0);
+    await expect(archive.archiveRuns({ ids: [] })).rejects.toThrow();
+  });
+
   it('pages runs past the snapshot, per project and archived or not', async () => {
     const pid = randomUUID();
     await sql`INSERT INTO projects(id,name,path) VALUES(${pid},'paged',${'/test/' + pid})`;

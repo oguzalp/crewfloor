@@ -1,5 +1,6 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { parseDiff, REVIEW_NOTES_MAX, type DiffFile } from '@crewfloor/shared';
 import { useAuthUser } from '../settings/use-auth-user';
@@ -26,10 +27,15 @@ export function RunChanges({
   run,
   events,
   newerRunId,
+  focus,
+  onFocused,
 }: {
   run: Row;
   events: Row[];
   newerRunId: string | null;
+  /** The file to open and scroll to, once. */
+  focus: string | null;
+  onFocused: () => void;
 }) {
   const data = events.filter((e) => e.type === 'artifact').at(-1)?.data;
   const text: string | null = data ? data.text || 'No diff reported.' : null;
@@ -43,7 +49,13 @@ export function RunChanges({
     user.role !== 'viewer';
   return (
     <>
-      <div className="run-section-title">CHANGES & ARTIFACTS</div>
+      {!text && (
+        <p className="no-results">
+          {ended(run.status)
+            ? 'This run reported no changes.'
+            : 'Changed files show here when the run ends.'}
+        </p>
+      )}
       {text && !files && <pre className="diff-block">{text}</pre>}
       {files && newerRunId && (
         <p className="alert">
@@ -52,21 +64,35 @@ export function RunChanges({
         </p>
       )}
       {files && (
-        <Review key={canNote ? 'notes' : 'read'} run={run} files={files} canNote={canNote} />
+        <Review run={run} files={files} canNote={canNote} focus={focus} onFocused={onFocused} />
       )}
       {data?.truncated && (
         <p className="subtle text-sm">
-          The changes are too large to show in full. Open the folder above to see the rest.
+          The changes are too large to show in full. Open the folder named under Details to see the
+          rest.
         </p>
       )}
     </>
   );
 }
 
-function Review({ run, files, canNote }: { run: Row; files: DiffFile[]; canNote: boolean }) {
+function Review({
+  run,
+  files,
+  canNote,
+  focus,
+  onFocused,
+}: {
+  run: Row;
+  files: DiffFile[];
+  canNote: boolean;
+  focus: string | null;
+  onFocused: () => void;
+}) {
   const [open, setOpen] = useState(() => openAtFirst(files));
-  const [draft, setDraft] = useState(() => (canNote ? readDraft(run.id) : emptyDraft));
-  const { notes } = draft;
+  const [draft, setDraft] = useState(() => readDraft(run.id));
+  // Whether notes are possible is known a moment later; showing them then keeps the scroll.
+  const notes = canNote ? draft.notes : [];
   const [unsaved, setUnsaved] = useState(false);
   const update = (next: typeof draft) => {
     setDraft(next);
@@ -87,19 +113,28 @@ function Review({ run, files, canNote }: { run: Row; files: DiffFile[]; canNote:
   const toggle = (i: number, value: boolean) =>
     setOpen((now) => files.map((_, n) => (n === i ? value : (now[n] ?? true))));
   const id = (i: number) => `diff-${run.id}-${i}`;
+  const show = (i: number) => {
+    // Opened first, so the scroll counts its lines.
+    flushSync(() => toggle(i, true));
+    void document.getElementById(id(i))?.scrollIntoView({ block: 'start' });
+  };
+  const target = focus === null ? -1 : files.findIndex((f) => f.path === focus);
+  useEffect(() => {
+    if (target < 0) return;
+    const timer = setTimeout(() => {
+      show(target);
+      onFocused();
+    }, 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per file asked for
+  }, [target]);
   return (
     <section aria-label="Changes" className="diff-review">
       {files.length > 1 && (
         <ul className="diff-files" aria-label="Changed files">
           {files.map((f, i) => (
             <li key={i}>
-              <button
-                type="button"
-                onClick={() => {
-                  toggle(i, true);
-                  document.getElementById(id(i))?.scrollIntoView({ block: 'start' });
-                }}
-              >
+              <button type="button" onClick={() => show(i)}>
                 <code>{f.path}</code>
                 <small className="diff-count-add">+{f.added}</small>
                 <small className="diff-count-del">−{f.removed}</small>

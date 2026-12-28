@@ -1,31 +1,25 @@
 'use client';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { GitBranch, Loader2, Square } from 'lucide-react';
-import { Button } from '../ui/button';
-import { ProviderIcon, StatusBadge } from '../shell/common';
-import { ended, short } from '../shell/lib/format';
-import { findProject } from '../shell/lib/snapshot';
-import { useOpenApprovals } from '../shell/side-panel';
+import { Loader2 } from 'lucide-react';
+import { parseDiff } from '@crewfloor/shared';
+import { ended } from '../shell/lib/format';
+import { usePanelOpen } from '../shell/lib/shell-prefs';
+import { useOpenPanelTab } from '../shell/side-panel';
 import { useWorkspace } from '../shell/workspace';
-import { DeliverableList } from '../deliverables/deliverable-list';
+import { Segmented } from '../ui/segmented';
 import { ContinueForm } from './continue-form';
 import { RunChanges } from './run-changes';
 import { RunConversation } from './run-conversation';
-import { RunNotes } from './run-notes';
-import { RunPlan } from './run-plan';
-import { CHANGES_ID } from './run-result';
-import { RunUsageTable } from './run-usage-table';
-import { TechnicalLog } from './technical-log';
-import { useRun } from './use-run';
+import { RunFilesContext } from './run-files';
+import { RunHeader } from './run-header';
+import { RunInfo } from './run-info';
+import { RunPane } from './run-pane';
+import { useRun, type RunDetails } from './use-run';
 
-/** A run's page: its conversation first, then what it changed, its usage and the raw log. */
+/** A run's page: its conversation, with its changes, approvals and details beside it (#223). */
 export function RunDetail({ id }: { id: string }) {
-  const { snapshot, act, request } = useWorkspace();
-  const reviewApprovals = useOpenApprovals();
-  const router = useRouter();
   const { details, missing, reload, loadOlder } = useRun(id);
-
   if (missing)
     return (
       <div className="empty-state">
@@ -41,101 +35,78 @@ export function RunDetail({ id }: { id: string }) {
         <Loader2 className="spin" />
       </div>
     );
+  return <RunPage key={id} details={details} reload={reload} loadOlder={loadOlder} />;
+}
 
-  const { run, events, usage, deliverables, newerRunId } = details;
-  const task = snapshot.tasks.find((t) => t.id === run.taskId);
-  const projectName = findProject(snapshot, run.projectId)?.name || 'Project';
+function RunPage({
+  details,
+  reload,
+  loadOlder,
+}: {
+  details: RunDetails;
+  reload: () => void;
+  loadOlder: () => Promise<void>;
+}) {
+  const { run, events, newerRunId } = details;
+  const { panelDrawerOpen, setPanelDrawerOpen } = useWorkspace();
+  const panelOpen = usePanelOpen();
+  const openTab = useOpenPanelTab();
+  const [focus, setFocus] = useState<string | null>(null);
+  const diff: string = events.filter((e) => e.type === 'artifact').at(-1)?.data.text ?? '';
+  const paths = useMemo(() => (parseDiff(diff) ?? []).map((f) => f.path), [diff]);
+  // In one pane the side shows instead of the conversation; elsewhere it would open as a drawer.
+  useEffect(() => () => setPanelDrawerOpen(false), [setPanelDrawerOpen]);
 
+  const changes = `Changes${paths.length ? ` (${paths.length})` : ''}`;
+  const files = {
+    paths,
+    open: (path?: string) => {
+      setFocus(path ?? null);
+      openTab('changes');
+    },
+  };
   return (
-    <div className="run-detail">
-      <div className="run-detail-header">
-        <ProviderIcon name={run.provider} />
-        <div>
-          <h3>{task?.title ?? run.prompt.trim().split('\n')[0]}</h3>
-          <small>
-            {projectName} · {short(run.id)}
-          </small>
-        </div>
-        <StatusBadge status={run.status} />
+    <div
+      className="run-page"
+      data-view={panelDrawerOpen ? 'side' : 'chat'}
+      data-panel={panelOpen ? 'open' : 'closed'}
+    >
+      <div className="run-view">
+        <Segmented
+          label="View"
+          options={[
+            { value: 'chat', label: 'Conversation' },
+            { value: 'side', label: changes },
+          ]}
+          value={panelDrawerOpen ? 'side' : 'chat'}
+          onChange={(v) => (v === 'side' ? files.open() : setPanelDrawerOpen(false))}
+        />
       </div>
-      <div className="run-actions">
-        {!ended(run.status) && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              void act(() => request(`/runs/${run.id}/cancel`, {}), 'Cancellation requested')
-            }
-          >
-            <Square size={12} /> Cancel run
-          </Button>
-        )}
-        {/* A workflow step is retried by its workflow (inbox item or Run again), not here. */}
-        {ended(run.status) && run.input?.workflowInstanceId && (
-          <Link className="text-sm text-accent hover:underline" href="/workflows">
-            Workflow step: retry it from the workflow
-          </Link>
-        )}
-        {ended(run.status) && !run.input?.workflowInstanceId && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              void act(
-                async () => {
-                  const next = await request(`/runs/${run.id}/retry`, {});
-                  if (next?.id) router.push(`/runs/${next.id}`);
-                },
-                run.conversationId ? 'Message sent again' : 'Fresh retry queued',
-              )
-            }
-          >
-            {run.conversationId ? 'Send again in the chat' : 'Retry in a new worktree'}
-          </Button>
-        )}
-        {ended(run.status) && (
-          // #286: out of Runs, Office and task cards; usage and budgets still count it.
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              void act(
-                () => request(`/runs/${run.id}/${run.archivedAt ? 'unarchive' : 'archive'}`, {}),
-                run.archivedAt ? 'Run restored' : 'Run archived',
-              )
-            }
-          >
-            {run.archivedAt ? 'Restore run' : 'Archive run'}
-          </Button>
-        )}
-        {snapshot.approvals.some((a) => a.runId === run.id) && (
-          <Button size="sm" onClick={reviewApprovals}>
-            Review approvals
-          </Button>
-        )}
+      <div className="run-main">
+        <RunHeader run={run} />
+        <RunFilesContext.Provider value={files}>
+          <RunConversation details={details} loadOlder={loadOlder} reload={reload} />
+        </RunFilesContext.Provider>
+        {ended(run.status) && run.sessionId && <ContinueForm runId={run.id} />}
       </div>
-      {!!deliverables?.length && (
-        <section className="run-reply" aria-label="Deliverables">
-          <h4 className="text-sm font-semibold">Deliverables</h4>
-          <DeliverableList items={deliverables} onDecided={reload} />
-        </section>
-      )}
-      {run.worktree && (
-        <div className="worktree-path">
-          <GitBranch size={14} />
-          <code>{run.worktree}</code>
-        </div>
-      )}
-      <RunPlan run={run} hasPlan={!!deliverables?.some((d) => d.plan)} />
-      <RunNotes run={run} />
-      <RunConversation key={`chat-${run.id}`} details={details} loadOlder={loadOlder} />
-      {ended(run.status) && run.sessionId && <ContinueForm runId={run.id} />}
-      <div id={CHANGES_ID}>
-        <RunChanges key={run.id} run={run} events={events} newerRunId={newerRunId ?? null} />
-      </div>
-      <div className="run-section-title">USAGE</div>
-      <RunUsageTable usage={usage} />
-      <TechnicalLog events={events} />
+      <RunPane
+        extra={[
+          {
+            value: 'changes',
+            label: changes,
+            content: (
+              <RunChanges
+                run={run}
+                events={events}
+                newerRunId={newerRunId ?? null}
+                focus={focus}
+                onFocused={() => setFocus(null)}
+              />
+            ),
+          },
+          { value: 'details', label: 'Details', content: <RunInfo details={details} /> },
+        ]}
+      />
     </div>
   );
 }

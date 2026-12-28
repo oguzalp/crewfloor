@@ -12,7 +12,7 @@ import { Notifier } from './notifier';
 import { Rail } from './rail';
 import { SidePanel } from './side-panel';
 import { TopBar } from './top-bar';
-import { usePanelOpen } from './lib/shell-prefs';
+import { useOnRunPage, usePanelOpen } from './lib/shell-prefs';
 import { useWorkspace } from './workspace';
 
 export function ShellFrame({ children }: { children: React.ReactNode }) {
@@ -27,6 +27,7 @@ export function ShellFrame({ children }: { children: React.ReactNode }) {
     setAgentEditor,
   } = useWorkspace();
   const panelOpen = usePanelOpen();
+  const onRun = useOnRunPage();
   const sideWidth = useSavedWidth('side-panel');
 
   if (auth === null) return <Boot error={error} />;
@@ -48,25 +49,29 @@ export function ShellFrame({ children }: { children: React.ReactNode }) {
         )}
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <main className="min-w-0 flex-1 overflow-y-auto">{children}</main>
-          <aside
-            aria-label="Side panel"
-            style={
-              sideWidth ? { width: `clamp(300px, ${sideWidth}px, calc(100vw - 544px))` } : undefined
-            }
-            className={`relative hidden w-(--side-width) shrink-0 border-l border-line bg-panel ${panelOpen ? 'min-[1100px]:block' : ''}`}
-          >
-            <ResizeHandle
-              resizeKey="side-panel"
-              label="Resize side panel"
-              bounds={() => sidePanelBounds(window.innerWidth)}
-            />
-            <div className="h-full overflow-y-auto">
-              <SidePanel />
-            </div>
-          </aside>
+          {!onRun && (
+            <aside
+              aria-label="Side panel"
+              style={
+                sideWidth
+                  ? { width: `clamp(300px, ${sideWidth}px, calc(100vw - 544px))` }
+                  : undefined
+              }
+              className={`relative hidden w-(--side-width) shrink-0 border-l border-line bg-panel ${panelOpen ? 'min-[1100px]:block' : ''}`}
+            >
+              <ResizeHandle
+                resizeKey="side-panel"
+                label="Resize side panel"
+                bounds={() => sidePanelBounds(window.innerWidth)}
+              />
+              <div className="h-full overflow-y-auto">
+                <SidePanel />
+              </div>
+            </aside>
+          )}
         </div>
       </div>
-      <Drawer open={panelDrawerOpen} onOpenChange={setPanelDrawerOpen} title="Side panel">
+      <Drawer open={panelDrawerOpen && !onRun} onOpenChange={setPanelDrawerOpen} title="Side panel">
         <SidePanel />
       </Drawer>
       <Notifier />

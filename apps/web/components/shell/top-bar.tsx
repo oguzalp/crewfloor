@@ -1,6 +1,6 @@
 'use client';
 import { Bell, LogOut, Mic, MicOff, PanelRight, PanelRightClose, Search } from 'lucide-react';
-import { setPanelOpen, usePanelOpen, useShellPrefs } from './lib/shell-prefs';
+import { setPanelOpen, useOnRunPage, usePanelOpen, useShellPrefs } from './lib/shell-prefs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip';
 import { cn } from '../ui/utils';
 import { noteGroups } from '../notes/note-groups';
@@ -20,6 +20,8 @@ export function TopBar() {
   const spend = useTodaySpend();
   const { railExpanded } = useShellPrefs();
   const panelOpen = usePanelOpen();
+  // A run's page has room for the panel in smaller windows (globals.css, .run-page).
+  const onRun = useOnRunPage();
 
   return (
     <TooltipProvider>
@@ -27,7 +29,7 @@ export function TopBar() {
         {/* The expanded rail already shows the name at >=1100px. */}
         <span
           className={cn(
-            'shrink-0 text-md font-semibold tracking-tight',
+            'shrink-0 text-md font-semibold tracking-tight max-[479px]:hidden',
             railExpanded && 'min-[1100px]:hidden',
           )}
         >
@@ -99,14 +101,20 @@ export function TopBar() {
             aria-label={panelOpen ? 'Hide side panel' : 'Show side panel'}
             aria-pressed={panelOpen}
             title={panelOpen ? 'Hide side panel' : 'Show side panel'}
-            className="hidden size-8 items-center justify-center rounded-control text-muted hover:bg-panel-2 min-[1100px]:flex"
+            className={cn(
+              'hidden size-8 items-center justify-center rounded-control text-muted hover:bg-panel-2',
+              onRun ? 'min-[920px]:flex' : 'min-[1100px]:flex',
+            )}
             onClick={() => setPanelOpen(!panelOpen)}
           >
             {panelOpen ? <PanelRightClose size={16} /> : <PanelRight size={16} />}
           </button>
           <button
             aria-label="Open side panel"
-            className="flex size-8 items-center justify-center rounded-control text-muted hover:bg-panel-2 min-[1100px]:hidden"
+            className={cn(
+              'flex size-8 items-center justify-center rounded-control text-muted hover:bg-panel-2',
+              onRun ? 'min-[920px]:hidden' : 'min-[1100px]:hidden',
+            )}
             onClick={() => setPanelDrawerOpen(true)}
           >
             <PanelRight size={16} />

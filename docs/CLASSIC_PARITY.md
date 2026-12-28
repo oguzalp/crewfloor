@@ -14,7 +14,7 @@ The classic UI (`components/classic/manager.tsx`, route `/classic`) was removed 
 | Launch agent (project, provider, model, prompt, base ref, skills) | Launch dialog (`runs/launch-dialog.tsx`), with an agent since #119               | `launch-intent`, `agents`                     |
 | Overview: agent activity, recent work, needs attention, up next   | Runs filters, Activity panel, Approvals, Calendar                                | `shell`, `approvals`                          |
 | Agents: managed runs list with search, open a run                 | Runs screen (`runs/runs-screen.tsx`, `/runs/<id>`)                               | `tasks-skills`, `approvals`                   |
-| Run: transcript, execution timeline (events), usage, diff         | Run detail (`runs/run-detail.tsx`, `runs/run-sections.tsx`)                      | `classic-parity`, `budget`                    |
+| Run: transcript, execution timeline (events), usage, diff         | Run detail (`runs/run-detail.tsx`, `runs/run-pane.tsx`, `runs/run-info.tsx`)     | `classic-parity`, `budget`                    |
 | Run: cancel                                                       | Run detail                                                                       | `approvals` (cancels a run)                   |
 | Run: retry in a new worktree                                      | Run detail; opens the new run                                                    | `classic-parity`                              |
 | Run: continue this session                                        | Run detail continue form (`runs/continue-form.tsx`); opens the continuation      | `classic-parity`                              |

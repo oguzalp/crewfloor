@@ -1,8 +1,9 @@
 'use client';
 import { useState } from 'react';
-import { ChevronRight, Loader2, X } from 'lucide-react';
+import { ChevronRight, FileDiff, Loader2, X } from 'lucide-react';
 import { RequestPreviewView } from '../shell/request-preview-view';
 import { cn } from '../ui/utils';
+import { changedFile, useRunFiles } from './run-files';
 import type { ToolCall } from './tool-calls';
 import { groupLabel, shortTarget, took, verbs } from './tool-labels';
 
@@ -21,6 +22,12 @@ function CallState({ call }: { call: ToolCall }) {
 function Call({ call, root }: { call: ToolCall; root?: string | null }) {
   const [chosen, setOpen] = useState<boolean | null>(null);
   const open = chosen ?? opens(call);
+  const { paths, open: openFile } = useRunFiles();
+  // An edit is read best in the file's diff; one that is not in the changes opens here.
+  const changed =
+    call.kind === 'edit' && call.state === 'done'
+      ? call.files.map((f) => changedFile(paths, f)).find(Boolean)
+      : undefined;
   const target = shortTarget(call.target, root);
   // One line of command is already the row's own text.
   const whole = call.preview?.kind === 'command' && call.preview.body.trim() === target;
@@ -29,10 +36,15 @@ function Call({ call, root }: { call: ToolCall; root?: string | null }) {
       <button
         type="button"
         className="tool-call"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        aria-expanded={changed ? undefined : open}
+        title={changed && 'Show in Changes'}
+        onClick={() => (changed ? openFile(changed) : setOpen(!open))}
       >
-        <ChevronRight size={12} className={cn('tool-chevron', open && 'open')} />
+        {changed ? (
+          <FileDiff size={12} className="shrink-0" />
+        ) : (
+          <ChevronRight size={12} className={cn('tool-chevron', open && 'open')} />
+        )}
         <span className="shrink-0">{verbs[call.kind]}</span>
         <code title={call.target}>{target}</code>
         <small>

@@ -11,7 +11,7 @@ import { emptySnapshot, type Snapshot } from './lib/snapshot';
 export type { Snapshot };
 
 type LaunchRequest = { taskId?: string; prompt?: string; agentId?: string };
-export type PanelTab = 'activity' | 'agent' | 'approvals' | 'ceo';
+export type PanelTab = 'activity' | 'agent' | 'approvals' | 'ceo' | 'changes' | 'details';
 
 type Workspace = {
   snapshot: Snapshot;
@@ -30,7 +30,8 @@ type Workspace = {
   activity: EventRow[];
   live: boolean;
   request: typeof request;
-  panelTab: PanelTab;
+  /** Null until one is chosen: a run's page then starts with its changes. */
+  panelTab: PanelTab | null;
   setPanelTab: (tab: PanelTab) => void;
   /** The CEO run started by the last command bar Send, until its plan arrives. */
   ceoPendingRun: string | null;
@@ -67,7 +68,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(false);
   const [launchRequest, setLaunchRequest] = useState<LaunchRequest | null>(null);
   const [selectedProject, setSelectedProject] = useState<string | null>(null);
-  const [panelTab, setPanelTab] = useState<PanelTab>('activity');
+  const [panelTab, setPanelTab] = useState<PanelTab | null>(null);
   const [ceoPendingRun, setCeoPendingRun] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [panelDrawerOpen, setPanelDrawerOpen] = useState(false);

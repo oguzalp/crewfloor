@@ -6,7 +6,7 @@ export default function Page() {
     <Empty
       icon={MousePointerClick}
       title="Select a run"
-      description="Open a run to see its conversation, timeline, usage and changes."
+      description="Open a run to see its conversation, changes and usage."
     />
   );
 }

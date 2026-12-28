@@ -247,18 +247,22 @@ Change a goal's status (active, done, dropped) on its card. Deleting a goal keep
 
 ## Follow a run and handle approvals
 
-Opening a run shows its workspace at `/runs/<id>`, next to the run list:
+**Runs** lists the runs by what they need: **Needs you**, **Working**, **Queued** and **Finished**. Opening one shows it at `/runs/<id>` in three panes (#223): the list on the left, the conversation in the middle, and the side panel on the right with the run's **Changes** and **Details** beside **Approvals**, **Activity**, **Agent** and **CEO**.
 
-| Area                    | What you will find                                                                                                                                                                                              |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Conversation**        | The task, what the agent wrote, its tool calls and your decisions, in order. Earlier and later messages of the same session show here too; **Show steps** opens what the agent did for them.                    |
-| Tool lines              | Consecutive tool calls fold into one line, such as "Read 4 files and ran 2 commands (1 failed)". Select it for one line per call, and a call for its input and output. A failed command is open from the start. |
-| Approvals               | A pending request shows in the conversation, where you can approve or reject it. It is the same request as in the **Approvals** panel; answer it in either place.                                               |
-| **Result**              | At the end of a finished run: files changed, reported tests, the pull request the agent named, time and cost, and the next step. The task's drawer shows the latest answer under **Runs**.                      |
-| **Changes & artifacts** | The files the run changed, compared with the commit it started from (committed and uncommitted work), with line numbers. A very large diff is cut, and the page says so.                                        |
-| **Usage**               | Tokens per model (input, output, cache read, cache write 5m and 1h) and the recorded cost; the provider's estimate shows beside it when it differs. "No usage reported" and a dash mean unreported, not zero.   |
-| **Technical log**       | Status changes, tool events, session details and errors as the runtime sent them. Closed until you open it.                                                                                                     |
-| Worktree path           | The folder containing this run's work. Open it in your editor for a full review.                                                                                                                                |
+- Drag the left edge of the side panel to change its width, or hide it with the panel button in the top bar. This browser remembers both.
+- In a smaller window the list folds away; the list button next to the run's title shows it. On a phone you see one pane at a time and switch with **Conversation** and **Changes**.
+- Select an edit in the conversation to see that file in **Changes**.
+
+| Area                           | What you will find                                                                                                                                                                                              |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Conversation**               | The task, what the agent wrote, its tool calls and your decisions, in order. Earlier and later messages of the same session show here too; **Show steps** opens what the agent did for them.                    |
+| Tool lines                     | Consecutive tool calls fold into one line, such as "Read 4 files and ran 2 commands (1 failed)". Select it for one line per call, and a call for its input and output. A failed command is open from the start. |
+| Approvals                      | A pending request shows in the conversation, where you can approve or reject it. It is the same request as in the **Approvals** panel; answer it in either place.                                               |
+| **Result**                     | At the end of a finished run: files changed, reported tests, the pull request the agent named, time and cost, and the next step. The task's drawer shows the latest answer under **Runs**.                      |
+| **Changes** tab                | The files the run changed, compared with the commit it started from (committed and uncommitted work), with line numbers. A very large diff is cut, and the page says so.                                        |
+| **Details** tab: usage         | Tokens per model (input, output, cache read, cache write 5m and 1h) and the recorded cost; the provider's estimate shows beside it when it differs. "No usage reported" and a dash mean unreported, not zero.   |
+| **Details** tab: technical log | Status changes, tool events, session details and errors as the runtime sent them. Closed until you open it.                                                                                                     |
+| **Details** tab: worktree path | The folder containing this run's work. Open it in your editor for a full review.                                                                                                                                |
 
 A long run opens at its end. Scroll up, or select **Load the earlier part**, to read back to its first words. The events of a finished run are deleted after the retention time; its final answer stays.
 
@@ -308,14 +312,14 @@ To stop an active run, select **Cancel run** and wait for its status to update. 
 
 ## Review results and continue working
 
-1. Read the final response and inspect **Changes & artifacts**.
+1. Read the final response and inspect the **Changes** tab.
 2. Open the displayed worktree folder in your editor. Review the actual files and perform the checks appropriate for your project, especially if the displayed diff is incomplete.
 3. If you need changes, leave notes on the lines (see **Leave notes on the changes** below), or enter a follow-up under **Continue this session** and select **Continue in this worktree**.
 4. Once the result meets the task's acceptance criteria, use the task card's status dropdown to mark it **done**.
 
 #### Leave notes on the changes
 
-Under **Changes & artifacts**, each changed file has its own section (#177). Select its name to open or close it; a large file starts closed.
+In the **Changes** tab, each changed file has its own section (#177). Select its name to open or close it; a large file starts closed.
 
 - **Add a note:** select a line number, write what should change and select **Save note**. Shift-click another line number to cover several lines. The button at the right of a file's name adds a note on the whole file.
 - **Send to agent** sends all notes, and an optional message, as one continuation of the session in the same worktree. The agent gets each note with the file, the line numbers and the code. A review holds up to 50 notes.
@@ -333,7 +337,9 @@ The continuation form is available for a finished run with a recorded provider s
 | **Retry in a new worktree**   | Start a fresh attempt with the original launch request. Git projects receive a new worktree; non-Git projects still use the original folder. A chat run shows **Send again in the chat** instead: the prompt is sent again as a message in its conversation. A workflow step run has no retry here; retry it from its inbox item or with **Run again** on the workflow. |
 | **Start linked run**          | Make a new request associated with the same task, choosing its configuration again.                                                                                                                                                                                                                                                                                     |
 
-**Runs** and a task's run list start with the newest runs; **Load older runs** at the bottom loads earlier ones page by page, also for one project, one conversation or the **Archived** filter.
+**Runs** and a task's run list start with the newest runs; **Load older runs** at the bottom loads earlier ones page by page, also for one project, one conversation or the **Archived** list.
+
+To tidy the list, open a finished run and select **Archive run**, or choose **Select** above the list, mark several finished runs and select **Archive runs** (#223). **Archive every finished run…** takes all of them, also those not loaded yet. Archived runs move to **Archived**, where you can restore them. They still count in usage and budgets.
 
 Successful linked execution moves an unfinished task to **Ready for review**. Failed or interrupted execution moves it to **blocked**. You control the final **done** decision. Changing a task's status is a tracking action; it does not cancel a run.
 

@@ -199,6 +199,7 @@ const expected: Record<string, Role | 'public'> = {
   'POST /runs/:id/cancel': 'member',
   'POST /runs/:id/archive': 'member',
   'POST /runs/:id/unarchive': 'member',
+  'POST /runs/archive': 'member',
   'POST /runs/archive-finished': 'member',
   'GET /runs-page': 'viewer',
   'POST /runs/:id/continue': 'member',

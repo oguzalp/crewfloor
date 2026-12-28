@@ -1,12 +1,15 @@
 'use client';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { DeliverableList } from '../deliverables/deliverable-list';
 import { ProviderLimitAlert } from '../settings/plan-usage';
 import { ApprovalBody } from '../shell/approvals-list';
 import { ended } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
 import { conversationItems, currentCall } from './conversation-model';
 import { RunItems } from './run-items';
+import { RunNotes } from './run-notes';
+import { RunPlan } from './run-plan';
 import { RunPrompt } from './run-prompt';
 import { RunQuiet } from './run-quiet';
 import { RunResult } from './run-result';
@@ -23,12 +26,14 @@ const NEAR = 80;
 export function RunConversation({
   details,
   loadOlder,
+  reload,
 }: {
   details: RunDetails;
   loadOlder: () => Promise<void>;
+  reload: () => void;
 }) {
   const { snapshot, act, request, loading } = useWorkspace();
-  const { run, events, hasOlder, approvals, usage, tests } = details;
+  const { run, events, hasOlder, approvals, usage, tests, deliverables } = details;
   const items = useMemo(
     () => conversationItems(run, events, approvals, hasOlder),
     [run, events, approvals, hasOlder],
@@ -52,11 +57,6 @@ export function RunConversation({
     if (el && fromEnd.current < NEAR) el.scrollTop = el.scrollHeight;
   }, [items, pending.length, later.length, over]);
 
-  // The run list sits above the run in most windows; opening a run should show it.
-  useLayoutEffect(() => {
-    void box.current?.scrollIntoView({ block: 'nearest' });
-  }, []);
-
   const older = async () => {
     if (busy) return;
     setBusy(true);
@@ -79,36 +79,46 @@ export function RunConversation({
       onScroll={onScroll}
       tabIndex={0}
     >
-      {earlier.map((r) => (
-        <SessionRun key={r.id} run={r} />
-      ))}
-      <RunPrompt prompt={run.prompt} />
-      {hasOlder && (
-        <button type="button" className="chat-older" disabled={busy} onClick={() => void older()}>
-          {busy ? 'Loading…' : 'Load the earlier part'}
-        </button>
-      )}
-      <RunItems items={items} root={run.worktree} />
-      {pending.map((a) => (
-        <div key={a.id} className="chat-approval">
-          <ApprovalBody approval={a} decide={decide} disabled={loading} />
-        </div>
-      ))}
-      <RunWaiting run={run} />
-      <RunQuiet run={run} events={events} />
-      <ProviderLimitAlert run={run} />
-      {(run.status === 'running' || run.status === 'dispatching') && (
-        <p role="status" className="chat-working">
-          <Loader2 size={14} className="animate-spin" />
-          {call ? doingLabel(call) : 'Thinking…'}
-        </p>
-      )}
-      {run.error && <div className="alert error">{run.error}</div>}
-      {run.report && <StepReportSection report={run.report} />}
-      {over && <RunResult run={run} events={events} usage={usage} tests={tests} />}
-      {later.map((r) => (
-        <SessionRun key={r.id} run={r} />
-      ))}
+      <div className="run-chat-column">
+        {earlier.map((r) => (
+          <SessionRun key={r.id} run={r} />
+        ))}
+        <RunPrompt prompt={run.prompt} />
+        <RunNotes run={run} />
+        {hasOlder && (
+          <button type="button" className="chat-older" disabled={busy} onClick={() => void older()}>
+            {busy ? 'Loading…' : 'Load the earlier part'}
+          </button>
+        )}
+        <RunItems items={items} root={run.worktree} />
+        {pending.map((a) => (
+          <div key={a.id} className="chat-approval">
+            <ApprovalBody approval={a} decide={decide} disabled={loading} />
+          </div>
+        ))}
+        <RunWaiting run={run} />
+        <RunQuiet run={run} events={events} />
+        <ProviderLimitAlert run={run} />
+        {(run.status === 'running' || run.status === 'dispatching') && (
+          <p role="status" className="chat-working">
+            <Loader2 size={14} className="animate-spin" />
+            {call ? doingLabel(call) : 'Thinking…'}
+          </p>
+        )}
+        {run.error && <div className="alert error">{run.error}</div>}
+        {run.report && <StepReportSection report={run.report} />}
+        <RunPlan run={run} hasPlan={!!deliverables?.some((d) => d.plan)} />
+        {!!deliverables?.length && (
+          <section className="run-reply" aria-label="Deliverables">
+            <h4 className="text-sm font-semibold">Deliverables</h4>
+            <DeliverableList items={deliverables} onDecided={reload} />
+          </section>
+        )}
+        {over && <RunResult run={run} events={events} usage={usage} tests={tests} />}
+        {later.map((r) => (
+          <SessionRun key={r.id} run={r} />
+        ))}
+      </div>
     </section>
   );
 }

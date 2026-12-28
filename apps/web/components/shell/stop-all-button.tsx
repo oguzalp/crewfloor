@@ -36,8 +36,8 @@ export function StopAllButton() {
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        <Square size={14} /> Stop all
+      <Button variant="outline" size="sm" aria-label="Stop all" onClick={() => setOpen(true)}>
+        <Square size={14} /> <span className="max-[479px]:hidden">Stop all</span>
       </Button>
       <Dialog
         open={open}
