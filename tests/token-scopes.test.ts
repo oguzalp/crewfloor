@@ -37,6 +37,8 @@ const expected: Record<string, ReturnType<typeof tokenScopeFor>> = {
   'GET /mcp-servers': 'read',
   'GET /price-book': 'read',
   'GET /runs/:id': 'read',
+  'GET /runs/:id/events': 'read',
+  'GET /runs/:id/session': 'read',
   'GET /runs-archived': 'read',
   'GET /sessions/:id/events': 'read',
   'GET /skills/:id/revisions': 'read',

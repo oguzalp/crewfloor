@@ -4,16 +4,13 @@ import { useState } from 'react';
 /** A workflow step's prompt carries the whole issue; longer than this it starts folded. */
 const LONG = 280;
 
-/**
- * The run's prompt as the header title. A long prompt shows three lines and a toggle, so the
- * Result below it is on screen when the run opens.
- */
+/** What the agent was asked, as the person's message; a long one shows three lines and a toggle. */
 export function RunPrompt({ prompt }: { prompt: string }) {
   const long = prompt.length > LONG || prompt.split('\n').length > 3;
   const [open, setOpen] = useState(false);
   return (
-    <>
-      <h3 className={long && !open ? 'run-prompt-folded' : undefined}>{prompt}</h3>
+    <div className="chat-prompt">
+      <p className={long && !open ? 'run-prompt-folded' : undefined}>{prompt}</p>
       {long && (
         <button
           type="button"
@@ -21,9 +18,9 @@ export function RunPrompt({ prompt }: { prompt: string }) {
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
-          {open ? 'Show less' : 'Show full prompt'}
+          {open ? 'Show less' : 'Show full task'}
         </button>
       )}
-    </>
+    </div>
   );
 }

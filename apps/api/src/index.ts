@@ -35,6 +35,7 @@ import { maintenanceRoutes } from './maintenance-routes.js';
 import { ceoRoutes, ensureCeo } from './ceo.js';
 import { ceoStartRoutes } from './ceo-start.js';
 import { runArchiveRoutes } from './run-archive.js';
+import { runEvents, runEventsRoutes } from './run-events.js';
 import { retryRun } from './run-retry.js';
 import { assertProjectActive, projectArchiveRoutes } from './project-archive.js';
 import { taskArchiveRoutes } from './task-archive.js';
@@ -244,6 +245,7 @@ app.use('/api/v1', goalRoutes);
 app.use('/api/v1', workflowRoutes);
 app.use('/api/v1', teamRoutes);
 app.use('/api/v1', runArchiveRoutes);
+app.use('/api/v1', runEventsRoutes);
 app.use('/api/v1', batchRoutes);
 app.use('/api/v1', ceoRoutes);
 app.use('/api/v1', ceoStartRoutes);
@@ -285,15 +287,9 @@ app.get('/api/v1/runs/:id', async (req, res) => {
   const id = z.guid().parse(req.params.id);
   const [run] = await db.select().from(s.runs).where(eq(s.runs.id, id));
   if (!run) return res.status(404).json({ error: 'Run not found' });
-  const events = await db
-    .select()
-    .from(s.events)
-    .where(eq(s.events.runId, id))
-    .orderBy(desc(s.events.cursor))
-    .limit(1000);
   res.json({
     run,
-    events: events.reverse(),
+    ...(await runEvents(id)),
     usage: await runUsageSummary(id),
     approvals: await decidedApprovals(id),
     tests: await runTests(id),

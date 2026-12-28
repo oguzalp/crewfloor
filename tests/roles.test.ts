@@ -50,6 +50,8 @@ const expected: Record<string, Role | 'public'> = {
   'GET /mcp-servers': 'viewer',
   'GET /price-book': 'viewer',
   'GET /runs/:id': 'viewer',
+  'GET /runs/:id/events': 'viewer',
+  'GET /runs/:id/session': 'viewer',
   'GET /runs-archived': 'viewer',
   'GET /sessions/:id/events': 'viewer',
   'GET /skills/:id/revisions': 'viewer',
