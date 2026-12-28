@@ -32,6 +32,7 @@ If you only ever want tasks you pick yourself, set **Import** to **Only items I 
 | ---------------------------- | ---------------------------------------------------------------------------------------------------- |
 | A task's status in Crewfloor | It changes in the tracker, if you said which status it is there.                                     |
 | Its title, text or labels    | They change in the tracker too. Notion takes only the title.                                         |
+| Its priority                 | It stays in Crewfloor. Linear's priority comes in until you change it here.                          |
 | Something in the tracker     | It changes in Crewfloor, except for parts you edited here. **Use tracker version** undoes your edit. |
 | A comment, on either side    | It appears on the other side after the next check.                                                   |
 

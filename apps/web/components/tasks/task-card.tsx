@@ -3,6 +3,7 @@ import { Target } from 'lucide-react';
 import { useWorkspace } from '../shell/workspace';
 import { taskCode } from './task-key';
 import { TaskLink } from './task-link';
+import { PrioritySelect } from './task-priority';
 import { TaskRun } from './task-run';
 import { TaskWaits } from './task-waits';
 
@@ -11,7 +12,7 @@ type Row = Record<string, any>;
 export const TASK_DRAG = 'application/x-crewfloor-task';
 
 /**
- * Compact board card (#189): number, title, goal, what it waits for and its newest run. The title's
+ * Compact board card (#189): number, priority, title, goal, what it waits for and its newest run. The title's
  * link covers the card, so a click anywhere opens the task; dragging it to a column changes its status.
  */
 export function TaskCard({ task }: { task: Row }) {
@@ -26,7 +27,10 @@ export function TaskCard({ task }: { task: Row }) {
       }}
       className="task-card task-card-open"
     >
-      <span className="task-code">{taskCode(task)}</span>
+      <div className="task-card-head">
+        <span className="task-code">{taskCode(task)}</span>
+        <PrioritySelect task={task} compact />
+      </div>
       <h3>
         <TaskLink task={task} label={`Open task ${task.title}`}>
           {task.title}

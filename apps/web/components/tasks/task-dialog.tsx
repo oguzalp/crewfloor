@@ -4,6 +4,7 @@ import { FormDialog } from '../shell/form-dialog';
 import { useWorkspace } from '../shell/workspace';
 import { SelectField } from '../ui/select-field';
 import { MarkdownEditor } from '../ui/markdown-editor';
+import { priorityOptions } from './task-priority';
 
 type Row = Record<string, any>;
 
@@ -36,7 +37,11 @@ export function TaskDialog({
         const body = { title: form.get('title'), description: form.get('description'), labels };
         return task
           ? request(`/tasks/${task.id}`, body, 'PATCH')
-          : request('/tasks', { ...body, goalId: form.get('goalId') || undefined });
+          : request('/tasks', {
+              ...body,
+              priority: form.get('priority'),
+              goalId: form.get('goalId') || undefined,
+            });
       }}
     >
       <Field label="Task title">
@@ -56,6 +61,13 @@ export function TaskDialog({
           placeholder="Describe the outcome you’re looking for. Markdown works: lists, checkboxes, code."
         />
       </Field>
+      {!task && (
+        <Field label="Priority">
+          <SelectField name="priority" aria-label="Priority" defaultValue="none">
+            {priorityOptions}
+          </SelectField>
+        </Field>
+      )}
       {!task && snapshot.goals.length > 0 && (
         <Field label="Goal">
           <SelectField name="goalId" aria-label="Goal" defaultValue={goalId}>

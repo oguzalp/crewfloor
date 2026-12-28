@@ -8,7 +8,7 @@ import { label, localTaskStatus } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
 import { LocalTaskCard } from './local-task-card';
 import { TASK_DRAG, TaskCard } from './task-card';
-import { taskStatuses } from './task-views';
+import { inColumn, taskStatuses } from './task-views';
 
 type Row = Record<string, any>;
 
@@ -45,7 +45,7 @@ export function TaskBoard({
   return (
     <div className="task-board">
       {taskStatuses.map((status) => {
-        const mine = tasks.filter((t) => t.status === status);
+        const mine = inColumn(tasks, status);
         const locals = matching(
           localSessions.filter((s) => localTaskStatus(s.status) === status),
           query,

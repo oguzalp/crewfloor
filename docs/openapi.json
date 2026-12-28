@@ -2412,6 +2412,17 @@
                       "done"
                     ]
                   },
+                  "priority": {
+                    "default": "none",
+                    "type": "string",
+                    "enum": [
+                      "urgent",
+                      "high",
+                      "medium",
+                      "low",
+                      "none"
+                    ]
+                  },
                   "goalId": {
                     "anyOf": [
                       {
@@ -2503,6 +2514,16 @@
                       "blocked",
                       "review",
                       "done"
+                    ]
+                  },
+                  "priority": {
+                    "type": "string",
+                    "enum": [
+                      "urgent",
+                      "high",
+                      "medium",
+                      "low",
+                      "none"
                     ]
                   },
                   "goalId": {

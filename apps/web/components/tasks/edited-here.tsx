@@ -3,8 +3,7 @@ import { Button } from '../ui/button';
 
 type Row = Record<string, any>;
 
-const trackerFields = ['title', 'description', 'labels'] as const;
-const fieldNames = { title: 'title', description: 'description', labels: 'labels' };
+const trackerFields = ['title', 'description', 'labels', 'priority'] as const;
 
 /**
  * #93: the fields edited on the board, which a sync no longer overwrites, with a way back to the
@@ -13,11 +12,14 @@ const fieldNames = { title: 'title', description: 'description', labels: 'labels
 export function EditedHere({ task, onReset }: { task: Row; onReset: (body: Row) => void }) {
   const synced = task.synced as Row | null;
   if (!synced) return null;
-  const edited = trackerFields.filter((f) => JSON.stringify(task[f]) !== JSON.stringify(synced[f]));
+  // #227: a tracker without priorities has none to compare with.
+  const edited = trackerFields.filter(
+    (f) => synced[f] !== undefined && JSON.stringify(task[f]) !== JSON.stringify(synced[f]),
+  );
   if (!edited.length) return null;
   return (
     <p className="subtle flex flex-wrap items-center gap-2 text-xs" role="note">
-      Edited here: {edited.map((f) => fieldNames[f]).join(', ')}. Sync keeps these.
+      Edited here: {edited.join(', ')}. Sync keeps these.
       <Button
         size="sm"
         variant="ghost"

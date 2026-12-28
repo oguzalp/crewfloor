@@ -23,6 +23,10 @@ Select **Start linked run** on the card, pick an agent and select **Launch agent
 
 There is also a shortcut. In the bar at the bottom of the office, type `@` and an agent's name, then the task: `@Ada fix the login form`.
 
+## Set a priority
+
+A task is **Urgent**, **High**, **Medium**, **Low** or has **No priority**. Click the three small bars on its card, or use the **Priority** column in the list. Higher priorities come first on the page, and they start first when you run a goal or a backlog. A task still waits for the ones it depends on.
+
 ## Ask for a plan first
 
 For a big or unclear task, tick **Plan first** when you start it. The agent reads the project and writes a plan. It cannot change files while it plans.

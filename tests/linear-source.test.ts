@@ -105,7 +105,12 @@ describe('Linear list', () => {
     expect(result.tasks[4]).toMatchObject({ title: 'ENG-5', description: '' });
     expect(result.done).toBe(true);
     const since = new Date(Date.parse(new Date(DATE).toISOString()) - 60_000).toISOString();
-    expect(JSON.parse(result.cursor!)).toEqual({ since, after: null, passStart: null });
+    expect(JSON.parse(result.cursor!)).toEqual({
+      since,
+      after: null,
+      passStart: null,
+      priorities: true,
+    });
   });
 
   it('#219: marks other started states as inferred once in progress has a chosen state', async () => {
@@ -172,7 +177,12 @@ describe('Linear list', () => {
     const end = await source.list(first.cursor);
     expect(calls[1].variables.after).toBe('page-1-end');
     expect(end.done).toBe(true);
-    expect(JSON.parse(end.cursor!)).toEqual({ since, after: null, passStart: null });
+    expect(JSON.parse(end.cursor!)).toEqual({
+      since,
+      after: null,
+      passStart: null,
+      priorities: true,
+    });
     const next = await source.list(end.cursor);
     expect(calls[2].variables.filter).toEqual({
       team: { key: { eq: 'ENG' } },
@@ -180,6 +190,45 @@ describe('Linear list', () => {
       updatedAt: { gte: since },
     });
     expect(next.tasks.map((x) => x.status)).toEqual(['done', 'done', 'done', 'blocked']);
+  });
+
+  it('#227: maps every priority, and none when Linear sends no number', async () => {
+    const page = fixture('list-first');
+    page.data.issues.nodes.forEach((node: any, i: number) => (node.priority = i));
+    const { source } = fake({ ListIssues: { body: page } });
+    expect((await source.list(null)).tasks.map((x) => x.priority)).toEqual([
+      'none',
+      'urgent',
+      'high',
+      'medium',
+      'low',
+    ]);
+    delete page.data.issues.nodes[0].priority;
+    expect((await source.list(null)).tasks[0].priority).toBeUndefined();
+  });
+
+  it('#227: a cursor from before priorities re-reads open issues once, for their priority only', async () => {
+    const since = '2026-11-25T10:00:00.000Z';
+    const page = fixture('list-first');
+    page.data.issues.nodes.forEach((node: any, i: number) => {
+      node.updatedAt = i ? '2026-11-20T10:00:00.000Z' : '2026-11-25T11:00:00.000Z';
+    });
+    const { source, calls } = fake({ ListIssues: { body: page } });
+    const upgraded = await source.list(JSON.stringify({ since, after: null, passStart: null }));
+    expect(calls[0].variables.filter.or).toEqual([
+      { updatedAt: { gte: since } },
+      { state: { type: { nin: ['completed', 'canceled', 'duplicate'] } } },
+    ]);
+    expect(upgraded.tasks.map((x) => x.priorityOnly ?? false)).toEqual([
+      false,
+      true,
+      true,
+      true,
+      true,
+    ]);
+    await source.list(upgraded.cursor);
+    expect(calls[1].variables.filter.or).toBeUndefined();
+    expect(calls[1].variables.filter.updatedAt).toBeDefined();
   });
 
   it('leaves out excluded labels and states on the first pass and in search, and maps labels (#24)', async () => {

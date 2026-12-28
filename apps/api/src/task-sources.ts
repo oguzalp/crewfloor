@@ -3,10 +3,12 @@ import { z } from 'zod';
 import { and, eq, inArray, isNull, lt, lte, ne, or, sql as dsql } from 'drizzle-orm';
 import {
   redact,
+  taskPriorities,
   taskSchema,
   taskSourceFailureSchema,
   taskSourceSyncCommandSchema,
   taskSourceSyncResultSchema,
+  type ExternalTask,
   type TaskStatus,
   patchSchema,
 } from '@crewfloor/shared';
@@ -267,6 +269,24 @@ export async function taskSourceTick() {
 const isStale = (reported: string | undefined, current: string | null) =>
   !!reported && reported !== current;
 
+/** Whether the task still has the priority the tracker gave it last, so a sync may change it (#227). */
+const priorityUntouched = dsql`tasks.priority = coalesce(tasks.synced->>'priority', 'none')`;
+
+/** #227: sets only the priority of known tasks, for issues that did not change since the last sync. */
+async function applyPriorities(tx: Tx, sourceId: string, tasks: ExternalTask[]) {
+  for (const priority of taskPriorities) {
+    const ids = tasks.filter((t) => t.priority === priority).map((t) => t.externalId);
+    if (!ids.length) continue;
+    await tx
+      .update(s.tasks)
+      .set({
+        priority: dsql`CASE WHEN ${priorityUntouched} THEN ${priority} ELSE tasks.priority END`,
+        synced: dsql`tasks.synced || jsonb_build_object('priority', ${priority}::text)`,
+      })
+      .where(and(eq(s.tasks.sourceId, sourceId), inArray(s.tasks.externalId, ids)));
+  }
+}
+
 /** Settles the outbox report, upserts one page and moves the cursor, all in one transaction. */
 export async function applySyncResult(sourceId: string, raw: unknown) {
   const result = taskSourceSyncResultSchema.parse(raw);
@@ -318,6 +338,12 @@ export async function applySyncResult(sourceId: string, raw: unknown) {
       );
       tasks = tasks.filter((t) => !t.updateOnly || known.has(t.externalId));
     }
+    await applyPriorities(
+      tx,
+      sourceId,
+      tasks.filter((t) => t.priorityOnly),
+    );
+    tasks = tasks.filter((t) => !t.priorityOnly);
     if (tasks.length)
       await tx
         .insert(s.tasks)
@@ -333,7 +359,13 @@ export async function applySyncResult(sourceId: string, raw: unknown) {
             inferredStatus: t.statusInferred ? t.status : null,
             labels: t.labels ?? [],
             milestone: t.milestone ?? null,
-            synced: { title: t.title, description: t.description, labels: t.labels ?? [] },
+            priority: t.priority ?? 'none',
+            synced: {
+              title: t.title,
+              description: t.description,
+              labels: t.labels ?? [],
+              ...(t.priority && { priority: t.priority }),
+            },
             syncedAt: new Date(),
           })),
         )
@@ -350,6 +382,9 @@ export async function applySyncResult(sourceId: string, raw: unknown) {
             externalKey: dsql`excluded.external_key`,
             labels: dsql`CASE WHEN tasks.synced IS NULL OR to_jsonb(tasks.labels) = tasks.synced->'labels'
               THEN excluded.labels ELSE tasks.labels END`,
+            // #227: a tracker without priorities sends none, and the board's stays.
+            priority: dsql`CASE WHEN excluded.synced ? 'priority' AND ${priorityUntouched}
+              THEN excluded.priority ELSE tasks.priority END`,
             synced: dsql`excluded.synced`,
             milestone: dsql`excluded.milestone`,
             syncedAt: dsql`now()`,
@@ -409,8 +444,8 @@ export async function recordSyncFailure(sourceId: string, raw: unknown) {
 }
 
 /**
- * Board edits, for every source (#93). A sync keeps an edited title, description or labels (see
- * `synced`); they and status are pushed back to the tracker (#94).
+ * Board edits, for every source (#93). A sync keeps an edited title, description, labels or priority
+ * (see `synced`); all but the priority, and status, are pushed back to the tracker (#94).
  */
 export async function patchTask(id: string, raw: unknown) {
   const patch = patchSchema(taskSchema).parse(raw);

@@ -18,6 +18,7 @@ import { TaskDependencies } from './task-dependencies';
 import { TaskWorkflow } from './task-workflow';
 import { EditedHere } from './edited-here';
 import { taskCode } from './task-key';
+import { PrioritySelect } from './task-priority';
 
 type Row = Record<string, any>;
 
@@ -61,7 +62,7 @@ export function TaskDrawer({ task, onClose }: { task: Row | null; onClose: () =>
       {task && (
         <div className="flex flex-col gap-6 p-6">
           <TaskActions task={task} onClose={onClose} />
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <label className="field">
               Status
               <SelectField
@@ -75,6 +76,10 @@ export function TaskDrawer({ task, onClose }: { task: Row | null; onClose: () =>
                   </option>
                 ))}
               </SelectField>
+            </label>
+            <label className="field">
+              Priority
+              <PrioritySelect task={task} />
             </label>
             <label className="field">
               Goal

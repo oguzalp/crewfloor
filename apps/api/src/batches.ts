@@ -7,6 +7,7 @@ import {
   holdLabelsSchema,
   batchFilterSchema,
   orderBatch,
+  type TaskPriority,
 } from '@crewfloor/shared';
 import { sql } from './db.js';
 import { NotFoundError } from './agents.js';
@@ -26,6 +27,7 @@ type Task = {
   status: string;
   labels: string[];
   milestone: number | null;
+  priority: TaskPriority;
   goalId: string | null;
   ran: boolean;
   inBatch: boolean;
@@ -59,7 +61,7 @@ async function assertReferences(tx: TransactionSql, input: Input) {
 // shortcut: filters the board's tasks in memory; fine for one user's board, move to SQL past ~10k tasks.
 async function matchingTasks(tx: TransactionSql, input: Input) {
   const tasks = await tx<Task[]>`SELECT t.id, t.title, t.external_id AS "externalId", t.status,
-      t.labels, t.milestone, t.goal_id AS "goalId",
+      t.labels, t.milestone, t.priority, t.goal_id AS "goalId",
       -- #100: a stopped (cancelled) instance never finished, so a new batch may try the task again.
       EXISTS (SELECT 1 FROM workflow_instances i WHERE i.workflow_id=${input.workflowId}
         AND i.task_id=t.id AND i.status <> 'cancelled') AS ran,
@@ -121,6 +123,7 @@ async function selectTasks(tx: TransactionSql, input: Selection, known = new Set
     queued.map((t) => ({
       taskId: t.id,
       number: /^\d+$/.test(t.externalId ?? '') ? Number(t.externalId) : null,
+      priority: t.priority,
       dependsOn: deps.filter((d) => d.taskId === t.id).map((d) => d.on),
     })),
   );
@@ -130,7 +133,7 @@ async function selectTasks(tx: TransactionSql, input: Selection, known = new Set
 
 /**
  * Creates a draft batch from the source's imported tasks: skips excluded, done, busy and
- * already-run tasks, orders the rest by dependencies and refuses a cycle. `start` starts it.
+ * already-run tasks, orders the rest by dependencies, then priority, and refuses a cycle. `start` starts it.
  * A rolling batch (#65) may start empty: it waits for matching tasks.
  */
 export async function createBatch(raw: unknown) {
@@ -270,7 +273,8 @@ export async function getBatch(id: string) {
   const [batch] = await sql`SELECT * FROM batches WHERE id=${id}`;
   if (!batch) throw new NotFoundError('Batch not found');
   const items = await sql`SELECT bi.task_id AS "taskId", bi.position, bi.status, bi.reason,
-      bi.instance_id AS "instanceId", t.title, t.external_id AS "externalId", t.external_url AS url
+      bi.instance_id AS "instanceId", t.title, t.priority, t.external_id AS "externalId",
+      t.external_url AS url
     FROM batch_items bi JOIN tasks t ON t.id = bi.task_id
     WHERE bi.batch_id=${id} ORDER BY bi.position`;
   const counts: Record<string, number> = {};

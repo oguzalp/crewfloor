@@ -16,7 +16,12 @@ const running: BatchState = {
   hold: null,
 };
 const items = (...statuses: BatchItemState['status'][]): BatchItemState[] =>
-  statuses.map((status, position) => ({ taskId: `t${position}`, position, status }));
+  statuses.map((status, position) => ({
+    taskId: `t${position}`,
+    position,
+    priority: 'none',
+    status,
+  }));
 
 describe('batchCreateSchema', () => {
   it('defaults to two parallel, two escalations and leaves hold labels to the setting', () => {
@@ -44,28 +49,42 @@ describe('batchCreateSchema', () => {
 describe('orderBatch', () => {
   it('orders by dependencies, ties by issue number, and reports the widest level', () => {
     const result = orderBatch([
-      { taskId: 'c', number: 3, dependsOn: [] },
-      { taskId: 'a', number: 1, dependsOn: ['d'] },
-      { taskId: 'd', number: 4, dependsOn: ['outside'] },
-      { taskId: 'b', number: 2, dependsOn: [] },
+      { taskId: 'c', number: 3, priority: 'none', dependsOn: [] },
+      { taskId: 'a', number: 1, priority: 'none', dependsOn: ['d'] },
+      { taskId: 'd', number: 4, priority: 'none', dependsOn: ['outside'] },
+      { taskId: 'b', number: 2, priority: 'none', dependsOn: [] },
     ]);
     expect(result).toEqual({ order: ['b', 'c', 'd', 'a'], parallelism: 3 });
   });
 
   it('puts tasks without a number after numbered ones, in input order', () => {
     const result = orderBatch([
-      { taskId: 'x', number: null, dependsOn: [] },
-      { taskId: 'y', number: null, dependsOn: [] },
-      { taskId: 'z', number: 9, dependsOn: [] },
+      { taskId: 'x', number: null, priority: 'none', dependsOn: [] },
+      { taskId: 'y', number: null, priority: 'none', dependsOn: [] },
+      { taskId: 'z', number: 9, priority: 'none', dependsOn: [] },
     ]);
     expect(result).toMatchObject({ order: ['z', 'x', 'y'] });
   });
 
+  it('#227: puts a higher priority first, but never before what it depends on', () => {
+    const result = orderBatch([
+      { taskId: 'none', number: 1, priority: 'none', dependsOn: [] },
+      { taskId: 'low', number: 2, priority: 'low', dependsOn: [] },
+      { taskId: 'urgent', number: 5, priority: 'urgent', dependsOn: ['base'] },
+      { taskId: 'high-9', number: 9, priority: 'high', dependsOn: [] },
+      { taskId: 'high-3', number: 3, priority: 'high', dependsOn: [] },
+      { taskId: 'base', number: 8, priority: 'medium', dependsOn: [] },
+    ]);
+    expect(result).toMatchObject({
+      order: ['high-3', 'high-9', 'base', 'urgent', 'low', 'none'],
+    });
+  });
+
   it('returns a cycle instead of an order', () => {
     const result = orderBatch([
-      { taskId: 'a', number: 1, dependsOn: ['b'] },
-      { taskId: 'b', number: 2, dependsOn: ['a'] },
-      { taskId: 'c', number: 3, dependsOn: ['a'] },
+      { taskId: 'a', number: 1, priority: 'none', dependsOn: ['b'] },
+      { taskId: 'b', number: 2, priority: 'none', dependsOn: ['a'] },
+      { taskId: 'c', number: 3, priority: 'none', dependsOn: ['a'] },
     ]);
     expect('cycle' in result && [...result.cycle].sort()).toEqual(['a', 'b']);
   });
@@ -80,6 +99,13 @@ describe('nextItems', () => {
     });
     expect(nextItems(running, items('running', 'waiting', 'pending'), {}).start).toEqual([]);
     expect(nextItems(running, items('running', 'done', 'pending'), {}).start).toEqual(['t2']);
+  });
+
+  it('#227: starts a task made urgent later first, unless it still waits for another', () => {
+    const [a, b, c] = items('pending', 'pending', 'pending');
+    const list = [a, b, { ...c, priority: 'urgent' as const }];
+    expect(nextItems(running, list, {}).start).toEqual(['t2', 't0']);
+    expect(nextItems(running, list, { t2: 1 }).start).toEqual(['t0', 't1']);
   });
 
   it('skips items whose dependencies are not done', () => {

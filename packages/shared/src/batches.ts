@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { comparePriority, type TaskPriority } from './task-priority';
 import { findCycle } from './workflows';
 
 const label = z.string().trim().min(1).max(50);
@@ -66,10 +67,15 @@ export const batchApprovalSchema = z.object({
 });
 export type BatchApproval = z.infer<typeof batchApprovalSchema>;
 
-export type BatchCandidate = { taskId: string; number: number | null; dependsOn: string[] };
+export type BatchCandidate = {
+  taskId: string;
+  number: number | null;
+  priority: TaskPriority;
+  dependsOn: string[];
+};
 
 /**
- * Dependency order (Kahn), ties by issue number, then input order. Edges to tasks outside the
+ * Dependency order (Kahn), ties by priority (#227), issue number, then input order. Edges to tasks outside the
  * candidates do not order anything. `parallelism` = the widest dependency level. A cycle
  * returns its task ids instead of an order.
  */
@@ -78,11 +84,11 @@ export function orderBatch(
 ): { order: string[]; parallelism: number } | { cycle: string[] } {
   const ids = new Set(candidates.map((c) => c.taskId));
   const deps = new Map(candidates.map((c) => [c.taskId, c.dependsOn.filter((d) => ids.has(d))]));
-  const rank = (c: BatchCandidate, i: number) => [c.number ?? Number.MAX_SAFE_INTEGER, i];
-  const ranked = candidates
-    .map((c, i) => ({ id: c.taskId, key: rank(c, i) }))
-    .sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1])
-    .map((x) => x.id);
+  const number = (c: BatchCandidate) => c.number ?? Number.MAX_SAFE_INTEGER;
+  // The sort is stable, so the input order settles what is left.
+  const ranked = [...candidates]
+    .sort((a, b) => comparePriority(a.priority, b.priority) || number(a) - number(b))
+    .map((c) => c.taskId);
   const level = new Map<string, number>();
   const order: string[] = [];
   while (order.length < ranked.length) {
@@ -110,11 +116,17 @@ export type BatchState = {
   /** #222: a pending item waits for a task of this batch that a person still has to review. */
   inReview?: boolean;
 };
-export type BatchItemState = { taskId: string; position: number; status: BatchItemStatus };
+export type BatchItemState = {
+  taskId: string;
+  position: number;
+  priority: TaskPriority;
+  status: BatchItemStatus;
+};
 
 /**
  * Which pending items start now. Pure: the caller loads, locks and writes. `openDeps` counts
- * each task's dependencies that are not done. Escalated items wait for a human and hold no slot.
+ * each task's dependencies that are not done. The task's priority now decides, then its position,
+ * so a task made urgent while the batch runs starts next (#227). Escalated items wait for a human and hold no slot.
  */
 export function nextItems(
   batch: BatchState,
@@ -126,7 +138,7 @@ export function nextItems(
   const active = items.filter((x) => x.status === 'running' || x.status === 'waiting').length;
   const pending = items
     .filter((x) => x.status === 'pending')
-    .sort((a, b) => a.position - b.position);
+    .sort((a, b) => comparePriority(a.priority, b.priority) || a.position - b.position);
   if (!active && !pending.length) return { ...idle, done: true };
   if (batch.escalations >= batch.maxEscalations) return { ...idle, pause: 'escalations' };
   if (batch.hold) return { ...idle, pause: batch.hold };

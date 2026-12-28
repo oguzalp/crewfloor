@@ -7,6 +7,7 @@ import { label } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
 import { BatchActions, BatchState } from './batch-state';
 import { TaskLink } from './task-link';
+import { PrioritySelect } from './task-priority';
 import { TaskRun } from './task-run';
 import { TaskWaits } from './task-waits';
 import { NO_GOAL, type GoalGroup } from './task-views';
@@ -124,6 +125,7 @@ function GoalTask({ task }: { task: Row }) {
   return (
     <li className="goal-task">
       <span className="task-dot" data-status={task.status} aria-hidden />
+      <PrioritySelect task={task} compact />
       <TaskLink task={task} />
       <TaskLink task={task} label={`Open task ${task.title}`} className="truncate">
         {task.title}

@@ -194,8 +194,10 @@ export async function advanceBatch(batchId: string) {
     // #154: so does a goal batch, but it ends once nothing is left.
     const { goalId } = batchFilterSchema.parse(batch.filter);
     if (batch.rolling || goalId) await refillBatch(tx, batch);
-    const items = await tx<BatchItemState[]>`SELECT task_id AS "taskId", position, status
-      FROM batch_items WHERE batch_id=${batchId}`;
+    const items = await tx<
+      BatchItemState[]
+    >`SELECT bi.task_id AS "taskId", bi.position, bi.status, t.priority
+      FROM batch_items bi JOIN tasks t ON t.id = bi.task_id WHERE bi.batch_id=${batchId}`;
     const state: BatchState = {
       status: batch.status,
       maxParallel: batch.max_parallel,

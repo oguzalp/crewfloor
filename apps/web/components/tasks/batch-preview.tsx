@@ -1,6 +1,8 @@
 'use client';
+import { taskPriorityLabels, type TaskPriority } from '@crewfloor/shared';
 import { taskKey } from './task-key';
 import { TaskLink } from './task-link';
+import { PriorityIcon } from './task-priority';
 
 type Row = Record<string, any>;
 
@@ -14,6 +16,15 @@ export const skipReasons: Record<string, string> = {
   stopped: 'workflow stopped',
 };
 
+/** #227: the priority that decides the order, when the task has one. */
+const itemPriority = (item: Row) =>
+  item.priority !== 'none' && (
+    <>
+      {' · '}
+      <PriorityIcon priority={item.priority} /> {taskPriorityLabels[item.priority as TaskPriority]}
+    </>
+  );
+
 /** #226: opens the task over the dialog; its number leads when its tracker has one. */
 const itemName = (item: Row) => {
   const task = { id: item.taskId, externalUrl: item.url };
@@ -25,7 +36,7 @@ const itemName = (item: Row) => {
   );
 };
 
-/** The draft batch: the start order (dependencies first) and the skipped tasks with the reason. */
+/** The draft batch: the start order (dependencies first, then priority) and the skipped tasks with the reason. */
 export function BatchPreview({ batch }: { batch: Row }) {
   const queued = batch.items.filter((x: Row) => x.status === 'pending');
   const skipped = batch.items.filter((x: Row) => x.status === 'skipped');
@@ -39,7 +50,10 @@ export function BatchPreview({ batch }: { batch: Row }) {
       </p>
       <ol aria-label="Start order" className="flex list-decimal flex-col gap-1 pl-5">
         {queued.map((item: Row) => (
-          <li key={item.taskId}>{itemName(item)}</li>
+          <li key={item.taskId}>
+            {itemName(item)}
+            {itemPriority(item)}
+          </li>
         ))}
       </ol>
       {skipped.length > 0 && (
