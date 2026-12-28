@@ -311,6 +311,7 @@ svg {
   height: 100%;
 }
 .runs-list {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -518,8 +519,11 @@ svg {
 }
 @container runs (max-width: 720px) {
   .runs-page:not([data-run]) .runs-list {
-    width: 100%;
+    width: 100% !important;
     border-right: 0;
+  }
+  .runs-page:not([data-run]) .runs-list .resize-handle {
+    display: none;
   }
   .runs-page:not([data-run]) .runs-open {
     display: none;
@@ -1779,6 +1783,10 @@ a.task-code {
   width: 2px;
   background: transparent;
   transition: background var(--duration-fast) var(--ease-out);
+}
+.resize-handle[data-edge='right'],
+.resize-handle[data-edge='right']::after {
+  inset: 0 0 0 auto;
 }
 .resize-handle:hover::after,
 .resize-handle:focus-visible::after,

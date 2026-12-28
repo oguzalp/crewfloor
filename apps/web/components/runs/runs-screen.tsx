@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Bot, Play } from 'lucide-react';
 import { Button } from '../ui/button';
+import { ResizeHandle, useSavedWidth } from '../ui/resize-handle';
+import { runListBounds } from '../ui/resize-width';
 import { Segmented } from '../ui/segmented';
 import { Empty, SearchBox, matching } from '../shell/common';
 import { ended } from '../shell/lib/format';
@@ -32,6 +34,7 @@ export function RunsScreen({ children }: { children: ReactNode }) {
   // Chat's Runs button opens this list filtered to one conversation.
   const conversation = useSearchParams().get('conversation');
   const archived = view === 'archived';
+  const width = useSavedWidth('run-list');
   // Server pages past the snapshot's newest 200, for this project / conversation / archive view.
   const page = useRunsPage({
     archived,
@@ -65,7 +68,18 @@ export function RunsScreen({ children }: { children: ReactNode }) {
 
   return (
     <div className="runs-page" data-run={id ? 'open' : undefined}>
-      <section aria-label="Run list" className="runs-list" data-open={listOpen || undefined}>
+      <section
+        aria-label="Run list"
+        className="runs-list"
+        data-open={listOpen || undefined}
+        style={width ? { width } : undefined}
+      >
+        <ResizeHandle
+          resizeKey="run-list"
+          label="Resize run list"
+          bounds={runListBounds}
+          edge="right"
+        />
         <div className="runs-list-head">
           <h1 className="mr-auto text-xl font-medium">Runs</h1>
           {!archived && (

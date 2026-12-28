@@ -27,6 +27,11 @@ describe('widthFromPointer', () => {
     expect(widthFromPointer(1440, 640, bounds)).toBe(800);
   });
 
+  it('measures from the left edge for a panel on the left', () => {
+    expect(widthFromPointer(56, 756, bounds, 'right')).toBe(700);
+    expect(widthFromPointer(56, 20, bounds, 'right')).toBe(480);
+  });
+
   it('stops at the bounds when the pointer leaves them', () => {
     expect(widthFromPointer(1440, 1400, bounds)).toBe(480);
     expect(widthFromPointer(1440, -50, bounds)).toBe(1200);
@@ -37,6 +42,11 @@ describe('widthFromKey', () => {
   it('widens on ArrowLeft and narrows on ArrowRight', () => {
     expect(widthFromKey('ArrowLeft', 700, bounds)).toBe(700 + RESIZE_STEP);
     expect(widthFromKey('ArrowRight', 700, bounds)).toBe(700 - RESIZE_STEP);
+  });
+
+  it('turns the arrows around for a panel on the left', () => {
+    expect(widthFromKey('ArrowRight', 700, bounds, 'right')).toBe(700 + RESIZE_STEP);
+    expect(widthFromKey('ArrowLeft', 700, bounds, 'right')).toBe(700 - RESIZE_STEP);
   });
 
   it('jumps to the bounds on Home and End', () => {
