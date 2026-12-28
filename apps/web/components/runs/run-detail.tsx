@@ -3,13 +3,12 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { parseDiff } from '@crewfloor/shared';
-import { ended } from '../shell/lib/format';
 import { usePanelOpen } from '../shell/lib/shell-prefs';
 import { useOpenPanelTab } from '../shell/side-panel';
 import { useWorkspace } from '../shell/workspace';
 import { Segmented } from '../ui/segmented';
-import { ContinueForm } from './continue-form';
 import { RunChanges } from './run-changes';
+import { RunComposer } from './run-composer';
 import { RunConversation } from './run-conversation';
 import { RunFilesContext } from './run-files';
 import { RunHeader } from './run-header';
@@ -87,7 +86,7 @@ function RunPage({
         <RunFilesContext.Provider value={files}>
           <RunConversation details={details} loadOlder={loadOlder} reload={reload} />
         </RunFilesContext.Provider>
-        {ended(run.status) && run.sessionId && <ContinueForm runId={run.id} />}
+        <RunComposer details={details} reload={reload} />
       </div>
       <RunPane
         extra={[

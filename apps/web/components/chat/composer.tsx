@@ -1,5 +1,5 @@
 'use client';
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { ArrowUp, Square } from 'lucide-react';
 import type { Runtime } from '@crewfloor/shared';
 import { Button } from '../ui/button';
@@ -11,8 +11,8 @@ import type { Think } from './chat-model';
 export type Choice = { model: string; think: Think };
 
 /**
- * Message box with the agent chip, model and Think. Send (⌘↵) is disabled while a run is active;
- * the text stays editable. Stop cancels the active run.
+ * Message box with the agent chip, model and Think. While a run is active, Send (⌘↵) keeps the
+ * message until the run ends (`queues`, #224). Stop cancels the active run.
  */
 export function Composer({
   agent,
@@ -24,6 +24,9 @@ export function Composer({
   connectionId = null,
   starters,
   disabled,
+  queues = false,
+  text,
+  onText,
   onSend,
   onStop,
 }: {
@@ -38,14 +41,17 @@ export function Composer({
   /** Example prompts shown while the box is empty; one click puts it in the box. */
   starters?: string[];
   disabled: boolean;
+  /** The message waits for the reply under way instead of going out now. */
+  queues?: boolean;
+  text: string;
+  onText: (text: string) => void;
   /** Resolves true when the message was accepted, so the box clears. */
   onSend: (prompt: string) => Promise<boolean>;
   onStop?: () => void;
 }) {
-  const [text, setText] = useState('');
   const canSend = !disabled && text.trim().length > 0;
   const send = async () => {
-    if (canSend && (await onSend(text.trim()))) setText('');
+    if (canSend && (await onSend(text.trim()))) onText('');
   };
   return (
     <>
@@ -59,7 +65,7 @@ export function Composer({
             <button
               key={s}
               type="button"
-              onClick={() => setText(s)}
+              onClick={() => onText(s)}
               className="rounded-card border border-line bg-panel p-3 text-left text-sm text-muted hover:border-accent hover:text-text"
             >
               {s}
@@ -82,7 +88,7 @@ export function Composer({
           value={text}
           placeholder="Message the agent…"
           className="composer-input text-sm"
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => onText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();
@@ -115,7 +121,7 @@ export function Composer({
               </Button>
             )}
             <Button size="sm" disabled={!canSend} aria-keyshortcuts="Meta+Enter">
-              <ArrowUp size={14} /> Send
+              <ArrowUp size={14} /> {queues ? 'Send after this reply' : 'Send'}
             </Button>
           </span>
         </div>

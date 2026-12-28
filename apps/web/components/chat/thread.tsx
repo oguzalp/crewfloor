@@ -1,9 +1,10 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Lock } from 'lucide-react';
-import { terminal, type Runtime } from '@crewfloor/shared';
+import { terminal, type QueuedMessage as Message, type Runtime } from '@crewfloor/shared';
 import { Badge } from '../ui/badge';
 import { useWorkspace } from '../shell/workspace';
+import { joined, QueuedMessage } from '../runs/queued-message';
 import { Composer, type Choice } from './composer';
 import { ThreadHeader } from './thread-header';
 import { TurnView, type Live } from './turn';
@@ -16,7 +17,7 @@ import {
   type Turn,
 } from './chat-model';
 
-type Data = { conversation: Conversation; turns: Turn[] };
+type Data = { conversation: Conversation; turns: Turn[]; queued: Message[] };
 
 /** The live state of the latest run, from its events, while it is active. */
 async function loadLive(request: (url: string) => Promise<any>, latest: Turn | undefined) {
@@ -30,6 +31,7 @@ export function Thread({ id, onChange }: { id: string; onChange: () => void }) {
   const { snapshot, request, act, setError, activity, now } = useWorkspace();
   const [data, setData] = useState<Data | null>(null);
   const [live, setLive] = useState<Live | undefined>();
+  const [text, setText] = useState('');
   const [choice, setChoice] = useState<Choice>({ model: '', think: '' });
 
   const load = useCallback(
@@ -44,9 +46,12 @@ export function Thread({ id, onChange }: { id: string; onChange: () => void }) {
 
   const latest = data?.turns.at(-1);
   const block = sendBlock(latest);
-  // Reload on every live event and, while a reply is under way, on the workspace's 5 s tick.
+  const waiting = data?.queued.find((m) => m.runId === latest?.runId);
+  const sending = latest?.status === 'completed' && waiting?.error === null;
+  // Reload on every live event and, while a reply is under way or a message is about to go out, on
+  // the workspace's 5 s tick.
   const latestEvent = activity[0]?.id;
-  const tick = block === 'active' ? now : 0;
+  const tick = block === 'active' || sending ? now : 0;
   useEffect(() => {
     load().catch((e: Error) => setError(e.message));
   }, [load, setError, latestEvent, tick]);
@@ -58,7 +63,7 @@ export function Thread({ id, onChange }: { id: string; onChange: () => void }) {
       </div>
     );
 
-  const { conversation, turns } = data;
+  const { conversation, turns, queued } = data;
   const agent = snapshot.agents.find((a) => a.id === conversation.agentId);
   const runtime = agent?.runtime as Runtime | undefined;
   const model = choice.model || agent?.model || '';
@@ -69,11 +74,17 @@ export function Thread({ id, onChange }: { id: string; onChange: () => void }) {
   const send = async (prompt: string) => {
     let sent = false;
     await act(async () => {
-      await request(`/conversations/${id}/messages`, {
-        prompt,
+      const picked = {
         ...(choice.model && { model: choice.model }),
         ...(choice.think && { effort: choice.think }),
-      });
+      };
+      if (block === 'active')
+        await request(
+          `/runs/${latest!.runId}/message`,
+          { prompt: joined(waiting, prompt), ...picked },
+          'PUT',
+        );
+      else await request(`/conversations/${id}/messages`, { prompt, ...picked });
       sent = true;
       await load();
       onChange();
@@ -108,6 +119,15 @@ export function Thread({ id, onChange }: { id: string; onChange: () => void }) {
             This conversation is archived. Unarchive to continue.
           </p>
         )}
+        {queued.map((m) => (
+          <QueuedMessage
+            key={m.id}
+            message={m}
+            status={turns.find((t) => t.runId === m.runId)?.status ?? 'completed'}
+            onChange={() => void load().catch((e: Error) => setError(e.message))}
+            onEdit={(back) => setText(text ? `${back}\n\n${text}` : back)}
+          />
+        ))}
         <Composer
           agent={
             <Badge>
@@ -120,7 +140,10 @@ export function Thread({ id, onChange }: { id: string; onChange: () => void }) {
           onChoice={setChoice}
           thinkUnsupported={thinkUnsupported}
           connectionId={agent?.connectionId ?? null}
-          disabled={!!block || archived || !agent || !!agent.archivedAt}
+          text={text}
+          onText={setText}
+          queues={block === 'active'}
+          disabled={block === 'interrupted' || archived || !agent || !!agent.archivedAt}
           onSend={send}
           onStop={block === 'active' ? stop : undefined}
         />

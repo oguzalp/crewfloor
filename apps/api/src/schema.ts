@@ -163,6 +163,20 @@ export const runs = pgTable('runs', {
   quietSince: timestamp('quiet_since', { withTimezone: true }),
   quietAt: timestamp('quiet_at', { withTimezone: true }),
 });
+/** #224: a message that waits for its run to end; `id` becomes the follow-up run's id. */
+export const queuedMessages = pgTable('queued_messages', {
+  runId: uuid('run_id')
+    .primaryKey()
+    .references(() => runs.id, { onDelete: 'cascade' }),
+  id: uuid('id').notNull().unique().defaultRandom(),
+  prompt: text('prompt').notNull(),
+  model: text('model'),
+  effort: text('effort'),
+  // Why it was not sent when the run completed.
+  error: text('error'),
+  createdAt: created(),
+  updatedAt: created('updated_at'),
+});
 export const conversations = pgTable('conversations', {
   id: id(),
   agentId: uuid('agent_id')

@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import type { Deliverable, RunUsageSummary } from '@crewfloor/shared';
+import type { Deliverable, QueuedMessage, RunUsageSummary } from '@crewfloor/shared';
 import { ended } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
 import { mergeEvents } from './conversation-model';
@@ -17,6 +17,9 @@ export type RunDetails = {
   tests?: RunTestSuite[];
   deliverables?: Deliverable[];
   newerRunId?: string | null;
+  queuedMessage?: QueuedMessage | null;
+  /** Why the run takes no message while it works. */
+  messageBlocked?: string | null;
 };
 
 /** One run, polled while the page is open; events once loaded stay, older ones load on request. */
@@ -40,14 +43,16 @@ export function useRun(id: string) {
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
-    // Every 2 s while the run is live, every 15 s once it ended (late events still arrive);
+    // Every 2 s while the run is live or its message is about to go out, every 15 s after that
+    // (late events still arrive);
     // an unknown run stops polling.
     const poll = async () => {
       try {
         const next = await load();
         if (!alive) return;
         show(next);
-        timer = setTimeout(poll, ended(next.run.status) ? 15000 : 2000);
+        const sending = next.run.status === 'completed' && next.queuedMessage?.error === null;
+        timer = setTimeout(poll, ended(next.run.status) && !sending ? 15000 : 2000);
       } catch (e: any) {
         if (!alive) return;
         if (e.status === 404) return setMissing(id);

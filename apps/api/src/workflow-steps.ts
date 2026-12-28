@@ -466,24 +466,74 @@ export async function nudgeRun(
   transition: Transition,
   lane: string | null = null,
 ) {
-  const [run] =
-    await tx`SELECT session_id AS "sessionId", worktree, input FROM runs WHERE id=${runId}`;
-  const done = Number(run?.input?.nudge ?? 0);
-  if (!run?.sessionId || done >= MAX_NUDGES) return null;
-  const { platformTokenHash: _, baselineContextTokens: __, ...input } = run.input;
+  const [run] = await tx`SELECT input->>'nudge' AS nudge FROM runs WHERE id=${runId}`;
+  const done = Number(run?.nudge ?? 0);
+  if (done >= MAX_NUDGES) return null;
   const prompt = finishPrompt(reportLine(transition));
+  const extra = { nudge: done + 1 };
+  return followUpRun(tx, { instanceId, runId, stepId, prompt, extra, reason: 'nudge', lane });
+}
+
+/**
+ * #224: the message a person left on the step's run, as that step's next run. It is claimed in the
+ * caller's transaction, so it starts exactly one run. Null without a message, or when the run has
+ * no session to continue: the message then stays with the run and says so.
+ */
+export async function messageForStep(
+  tx: TransactionSql,
+  f: { id: string; runId: string; currentStepId: string },
+  transition: Transition | null,
+) {
+  const [m] = await tx`SELECT id, prompt FROM queued_messages WHERE run_id=${f.runId}
+    AND error IS NULL FOR UPDATE`;
+  if (!m) return null;
+  const line = transition && owesReport(transition) ? reportLine(transition) : null;
+  const created = await followUpRun(tx, {
+    id: m.id,
+    instanceId: f.id,
+    runId: f.runId,
+    stepId: f.currentStepId,
+    prompt: line ? `${m.prompt}\n\n${line}` : m.prompt,
+    // The person's message starts the count of reminders again.
+    extra: { nudge: 0 },
+    reason: 'message',
+    lane: null,
+  });
+  if (created) await tx`DELETE FROM queued_messages WHERE run_id=${f.runId}`;
+  else
+    await tx`UPDATE queued_messages SET error='This agent has no session that can continue'
+      WHERE run_id=${f.runId}`;
+  return created;
+}
+
+type FollowUp = {
+  id?: string;
+  instanceId: string;
+  runId: string;
+  stepId: string;
+  prompt: string;
+  extra: Record<string, unknown>;
+  reason: string;
+  lane: string | null;
+};
+/** Another run of the step in the same session and worktree; null without a session. */
+async function followUpRun(tx: TransactionSql, f: FollowUp) {
+  const [run] =
+    await tx`SELECT session_id AS "sessionId", worktree, input FROM runs WHERE id=${f.runId}`;
+  if (!run?.sessionId) return null;
+  const { platformTokenHash: _, baselineContextTokens: __, ...input } = run.input;
   const next = {
     ...input,
-    prompt,
+    prompt: f.prompt,
     sessionId: run.sessionId,
     ...((run.worktree ?? input.worktree) ? { worktree: run.worktree ?? input.worktree } : {}),
-    nudge: done + 1,
+    ...f.extra,
   };
-  const [created] = await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,agent_id)
-    SELECT project_id, task_id, provider, ${prompt}, ${tx.json(next)}, agent_id FROM runs
-    WHERE id=${runId} RETURNING id`;
+  const [created] = await tx`INSERT INTO runs(id,project_id,task_id,provider,prompt,input,agent_id)
+    SELECT coalesce(${f.id ?? null}::uuid, gen_random_uuid()), project_id, task_id, provider,
+      ${f.prompt}, ${tx.json(next)}, agent_id FROM runs WHERE id=${f.runId} RETURNING id`;
   await tx`INSERT INTO handoffs(instance_id,from_run_id,to_step_id,to_run_id,reason,parallel_branch)
-    VALUES(${instanceId},${runId},${stepId},${created.id},'nudge',${lane})`;
+    VALUES(${f.instanceId},${f.runId},${f.stepId},${created.id},${f.reason},${f.lane})`;
   return created.id as string;
 }
 

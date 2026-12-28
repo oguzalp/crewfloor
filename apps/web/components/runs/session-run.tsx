@@ -10,12 +10,11 @@ import { RunPrompt } from './run-prompt';
 
 type Row = Record<string, any>;
 
-/** The other runs of the run's session, split at the run itself (#221). */
-export function useSessionRuns(id: string, status: string | undefined) {
+/** The other runs of the run's session, split at the run itself (#221); `version` loads again. */
+export function useSessionRuns(id: string, version: string) {
   const { request, setError } = useWorkspace();
   const [loaded, setLoaded] = useState<{ id: string; runs: Row[] }>({ id: '', runs: [] });
   useEffect(() => {
-    if (!status) return;
     let alive = true;
     request(`/runs/${id}/session`).then(
       (runs: Row[]) => alive && setLoaded({ id, runs }),
@@ -24,7 +23,7 @@ export function useSessionRuns(id: string, status: string | undefined) {
     return () => {
       alive = false;
     };
-  }, [id, status, request, setError]);
+  }, [id, version, request, setError]);
   const runs = loaded.id === id ? loaded.runs : [];
   const self = runs.findIndex((r) => r.id === id);
   return self < 0

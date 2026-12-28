@@ -1,7 +1,11 @@
 import { Router } from 'express';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { conversationListQuerySchema, conversationPatchSchema } from '@crewfloor/shared';
+import {
+  conversationListQuerySchema,
+  conversationPatchSchema,
+  type QueuedMessage,
+} from '@crewfloor/shared';
 import { db, sql } from './db.js';
 import { NotFoundError } from './agents.js';
 import { getConversationRow, sendMessage, startConversation } from './conversations.js';
@@ -26,7 +30,7 @@ export async function listConversations(raw: unknown) {
 /**
  * The conversation and its turns, oldest first. `effort` is the level requested at launch,
  * `appliedEffort` what the session reported sending ('none' = none sent). `tools` are the root
- * agent's tool names while the run's events exist.
+ * agent's tool names while the run's events exist. `queued` are messages not sent yet (#224).
  */
 export async function conversationWithTurns(id: string) {
   const conversation = await getConversationRow(id);
@@ -42,7 +46,10 @@ export async function conversationWithTurns(id: string) {
           AND coalesce(e.data->>'type', '') NOT IN ('userMessage', 'agentMessage', 'reasoning')
       ) AS tools
     FROM runs r WHERE r.conversation_id=${id} ORDER BY r.created_at`;
-  return { conversation, turns };
+  const queued = await sql<QueuedMessage[]>`SELECT q.run_id AS "runId", q.id, q.prompt, q.error
+    FROM queued_messages q JOIN runs r ON r.id=q.run_id WHERE r.conversation_id=${id}
+    ORDER BY q.created_at`;
+  return { conversation, turns, queued };
 }
 
 export async function updateConversation(id: string, raw: unknown) {

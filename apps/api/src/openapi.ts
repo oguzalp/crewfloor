@@ -329,6 +329,15 @@ const sections: Section[] = [
         body: obj({ prompt: z.string().trim().min(1).max(60000) }),
         idempotent: true,
       },
+      'PUT /runs/{id}/message': {
+        summary:
+          'Keep a message on a working run; it is sent as the follow-up when the run completes',
+        body: conversationMessageSchema,
+      },
+      'DELETE /runs/{id}/message': { summary: 'Remove the message that waits on a run' },
+      'POST /runs/{id}/message/send': {
+        summary: 'Send the message of a run that ended without sending it',
+      },
       'POST /runs/{id}/review': {
         summary:
           "Send notes on a finished run's diff to its agent, or to the task when it cannot continue",

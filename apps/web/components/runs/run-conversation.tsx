@@ -39,7 +39,7 @@ export function RunConversation({
     [run, events, approvals, hasOlder],
   );
   const pending = snapshot.approvals.filter((a) => a.runId === run.id);
-  const { earlier, later } = useSessionRuns(run.id, run.status);
+  const { earlier, later } = useSessionRuns(run.id, `${run.status} ${details.newerRunId ?? ''}`);
   const over = ended(run.status);
   const call = currentCall(items);
   const first = events[0]?.cursor;

@@ -26,6 +26,7 @@ import {
   escalate,
   loadKillSwitch,
   lockWorkflows,
+  messageForStep,
   nudgeRun,
   setTaskStatus,
   startGuarded,
@@ -124,6 +125,12 @@ async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) 
     transition: transitionSchema.parse(x.transition),
   }));
   const current = steps.find((x) => x.id === f.currentStepId)?.transition ?? null;
+  // OpenRouter steps have no worktree; the first one a step reports is shared by later steps.
+  if (f.worktree)
+    await tx`UPDATE workflow_instances SET worktree=${f.worktree} WHERE id=${f.id} AND worktree IS NULL`;
+  // #224: a person's message goes first; the step moves on from the answer to it.
+  const message = f.status === 'completed' ? await messageForStep(tx, f, current) : null;
+  if (message) return setStepRun(tx, f.id, message);
   // #106: structured output, then the platform `handoff` tool, then a status line in the answer.
   const handoff = await recordedHandoff(db, f.runId);
   let report = f.status === 'completed' ? await stepReport(db, f.runId, current) : null;
@@ -152,9 +159,6 @@ async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) 
     needsWork: work && feedbackSummary(work),
     sentBack: work?.sentBack,
   });
-  // OpenRouter steps have no worktree; the first one a step reports is shared by later steps.
-  if (f.worktree)
-    await tx`UPDATE workflow_instances SET worktree=${f.worktree} WHERE id=${f.id} AND worktree IS NULL`;
   // #66: a merge that stopped only because checks are still running waits and tries again.
   if (f.status === 'failed' && isChecksPending(f.error)) return waitForChecks(tx, f.id, f.error!);
   // #100: a provider plan limit is not a failure of the step: it runs again after the reset,
@@ -202,9 +206,12 @@ async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) 
 async function nudgeStep(tx: TransactionSql, f: Finished, transition: Transition) {
   const created = await nudgeRun(tx, f.id, f.runId, f.currentStepId, transition);
   if (!created) return false;
-  await tx`UPDATE workflow_instances SET current_run_id=${created}, updated_at=now() WHERE id=${f.id}`;
+  await setStepRun(tx, f.id, created);
   return true;
 }
+const setStepRun = async (tx: TransactionSql, instanceId: string, runId: string) => {
+  await tx`UPDATE workflow_instances SET current_run_id=${runId}, updated_at=now() WHERE id=${instanceId}`;
+};
 
 /**
  * Called by the worker's manager tick before dispatch(). Phase 1 starts instances for tasks that

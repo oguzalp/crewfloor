@@ -57,9 +57,14 @@ test('chat: new conversation, model and Think change, inline approval, Stop', as
   const conversationId = page.url().split('/').at(-1)!;
   await expect(page.getByText('First chat fixture; do not execute').first()).toBeVisible();
   await expect(page.getByText(/Waiting for a free slot\. \d+ runs? ahead\./)).toBeVisible();
-  // Send stays disabled while the reply is under way; the box stays editable.
+  // While the reply is under way a message waits for it (#224) and can be taken back.
   await composer.getByLabel('Message').fill('Too early');
-  await expect(composer.getByRole('button', { name: 'Send' })).toBeDisabled();
+  await composer.getByRole('button', { name: 'Send after this reply' }).click();
+  const waiting = page.getByRole('group', { name: 'Waiting message' });
+  await expect(waiting).toContainText('Too early');
+  await waiting.getByRole('button', { name: 'Edit' }).click();
+  await expect(waiting).toHaveCount(0);
+  await expect(composer.getByLabel('Message')).toHaveValue('Too early');
 
   const [first] = await turns(page, conversationId);
   expect(first.effort).toBe('low');
