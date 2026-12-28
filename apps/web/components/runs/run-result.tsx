@@ -3,11 +3,11 @@ import { useMemo } from 'react';
 import { parseDiff, type RunUsageSummary } from '@crewfloor/shared';
 import { duration } from '../chat/chat-model';
 import { pullRequest } from './conversation-model';
+import { useRunFiles } from './run-files';
 import { RunTests, type RunTestSuite } from './run-tests';
 import { usageLines } from './run-usage';
 
 type Row = Record<string, any>;
-export const CHANGES_ID = 'run-changes';
 
 const titles: Record<string, string> = {
   completed: 'Finished',
@@ -40,6 +40,7 @@ export function RunResult({
 }) {
   const diff: string = events.filter((e) => e.type === 'artifact').at(-1)?.data.text ?? '';
   const files = useMemo(() => parseDiff(diff) ?? [], [diff]);
+  const { open } = useRunFiles();
   const link = pullRequest(run);
   const sum = (key: 'added' | 'removed') => files.reduce((n, f) => n + f[key], 0);
   const costs = usageLines(usage)?.map((l) => l.cost);
@@ -53,11 +54,7 @@ export function RunResult({
             <>
               {files.length} <span className="diff-count-add">+{sum('added')}</span>{' '}
               <span className="diff-count-del">−{sum('removed')}</span>{' '}
-              <button
-                type="button"
-                className="text-accent hover:underline"
-                onClick={() => document.getElementById(CHANGES_ID)?.scrollIntoView()}
-              >
+              <button type="button" className="text-accent hover:underline" onClick={() => open()}>
                 View changes
               </button>
             </>

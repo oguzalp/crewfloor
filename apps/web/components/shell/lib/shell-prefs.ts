@@ -75,6 +75,9 @@ export function setSavedWidth(key: string, width: number | null) {
 const panelKey = (pathname: string | null) =>
   pathname?.startsWith('/chat') ? 'chatPanelOpen' : 'panelOpen';
 
+/** #223: a run's page shows the side panel itself, with the run's tabs in it. */
+export const useOnRunPage = () => /^\/runs\/[^/]+/.test(usePathname() ?? '');
+
 /** Shows or hides the side panel for the page at `pathname` (default: the current page). */
 export function setPanelOpen(open: boolean, pathname = window.location.pathname) {
   setShellPref({ [panelKey(pathname)]: open });

@@ -1,4 +1,5 @@
 'use client';
+import type { ReactNode } from 'react';
 import { AgentPanel } from '../agents/agent-panel';
 import { noteGroups } from '../notes/note-groups';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
@@ -23,17 +24,37 @@ export function useOpenApprovals() {
   return () => open('approvals');
 }
 
-export function SidePanel() {
+/** A tab only some page has, shown before the shared ones. */
+export type PanelExtra = { value: PanelTab; label: string; content: ReactNode };
+
+export function SidePanel({ extra = [] }: { extra?: PanelExtra[] }) {
   const { snapshot, panelTab, setPanelTab } = useWorkspace();
   const waiting = snapshot.approvals.length + noteGroups(snapshot.noteSuggestions).length;
+  const [first, ...rest] = extra;
+  const approvals = { value: 'approvals', label: `Approvals${waiting ? ` (${waiting})` : ''}` };
+  // Next to a page's own first tab, so that it is in view in a narrow panel too.
+  const tabs = [
+    ...(first ? [first, approvals, ...rest] : []),
+    { value: 'activity', label: 'Activity' },
+    { value: 'agent', label: 'Agent' },
+    ...(first ? [] : [approvals]),
+    { value: 'ceo', label: 'CEO' },
+  ];
+  const tab = tabs.some((t) => t.value === panelTab) ? panelTab! : tabs[0].value;
   return (
-    <Tabs value={panelTab} onValueChange={(v) => setPanelTab(v as PanelTab)}>
+    <Tabs value={tab} onValueChange={(v) => setPanelTab(v as PanelTab)}>
       <TabsList aria-label="Side panel">
-        <TabsTrigger value="activity">Activity</TabsTrigger>
-        <TabsTrigger value="agent">Agent</TabsTrigger>
-        <TabsTrigger value="approvals">Approvals{waiting ? ` (${waiting})` : ''}</TabsTrigger>
-        <TabsTrigger value="ceo">CEO</TabsTrigger>
+        {tabs.map((t) => (
+          <TabsTrigger key={t.value} value={t.value}>
+            {t.label}
+          </TabsTrigger>
+        ))}
       </TabsList>
+      {extra.map((x) => (
+        <TabsContent key={x.value} value={x.value}>
+          {x.content}
+        </TabsContent>
+      ))}
       <TabsContent value="activity">
         <ActivityFeed />
       </TabsContent>

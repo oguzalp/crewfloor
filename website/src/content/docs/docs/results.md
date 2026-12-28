@@ -11,20 +11,22 @@ When an agent finishes, its task moves to **Ready for review**. Only you decide 
 
 Open the task and select its run.
 
-| Part                    | What it shows                                             |
-| ----------------------- | --------------------------------------------------------- |
-| **Conversation**        | The task, what the agent wrote and what it did, in order. |
-| **Result**              | At the end: files changed, tests, time and cost.          |
-| **Changes & artifacts** | The files it changed, line by line.                       |
-| **Usage**               | How much it used and what it cost.                        |
+| Part             | What it shows                                             |
+| ---------------- | --------------------------------------------------------- |
+| **Conversation** | The task, what the agent wrote and what it did, in order. |
+| **Result**       | At the end: files changed, tests, time and cost.          |
+| **Changes**      | The files it changed, line by line.                       |
+| **Details**      | How much it used and what it cost.                        |
 
-What the agent did shows as short lines, such as "Read 4 files and ran 2 commands". Select a line to see each step, and a step to see its output.
+The conversation is in the middle. **Changes** and **Details** are tabs beside it, together with **Approvals**. On a phone, switch between **Conversation** and **Changes** at the top.
+
+What the agent did shows as short lines, such as "Read 4 files and ran 2 commands". Select a line to see each step, and a step to see its output. Select an edit to see that file in **Changes**.
 
 **Completed** means the agent finished without an error. It does not mean the work is right, so look at the changes and try them.
 
 ## Ask for changes
 
-To point at exact places, select a line number under **Changes & artifacts**, write a note and select **Save note**. **Send to agent** sends all your notes at once.
+To point at exact places, select a line number in the **Changes** tab, write a note and select **Save note**. **Send to agent** sends all your notes at once.
 
 For anything else, write what should be different under **Continue this session** and select **Continue in this worktree**. The agent goes on where it stopped.
 

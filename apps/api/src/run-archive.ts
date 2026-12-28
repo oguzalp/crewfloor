@@ -39,6 +39,20 @@ export async function archiveFinishedRuns(projectId?: string) {
   return rows.length;
 }
 
+/** #223: archives the picked runs that are finished; the others stay. Returns how many. */
+export const archiveRunsSchema = z.object({ ids: z.array(z.guid()).min(1).max(1000) });
+export async function archiveRuns(raw: unknown) {
+  const { ids } = archiveRunsSchema.parse(raw);
+  const rows = await db
+    .update(s.runs)
+    .set({ archivedAt: new Date() })
+    .where(
+      and(inArray(s.runs.id, ids), isNull(s.runs.archivedAt), inArray(s.runs.status, TERMINAL)),
+    )
+    .returning({ id: s.runs.id });
+  return rows.length;
+}
+
 export const runArchiveRoutes = Router();
 const uuid = (raw: unknown) => z.guid().parse(raw);
 
@@ -104,6 +118,9 @@ runArchiveRoutes.get('/runs-page', async (req, res) => {
 runArchiveRoutes.post('/runs/archive-finished', async (req, res) => {
   const { projectId } = z.object({ projectId: z.guid().optional() }).parse(req.body ?? {});
   res.json({ archived: await archiveFinishedRuns(projectId) });
+});
+runArchiveRoutes.post('/runs/archive', async (req, res) => {
+  res.json({ archived: await archiveRuns(req.body) });
 });
 runArchiveRoutes.post('/runs/:id/archive', async (req, res) => {
   await setRunArchived(uuid(req.params.id), true);

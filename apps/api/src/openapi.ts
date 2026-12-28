@@ -89,7 +89,7 @@ import {
   reviewSchema,
 } from '@crewfloor/shared';
 import { requiredRole, tokenScopeFor } from './roles.js';
-import { runsPageQuerySchema } from './run-archive.js';
+import { archiveRunsSchema, runsPageQuerySchema } from './run-archive.js';
 import { runEventsQuerySchema } from './run-events.js';
 import { sessionEventsPageSchema } from './external-session-routes.js';
 import { userCommentSchema } from './task-comments.js';
@@ -338,6 +338,10 @@ const sections: Section[] = [
       'POST /runs/{id}/retry': { summary: 'Retry a failed run', idempotent: true },
       'POST /runs/{id}/archive': { summary: 'Archive a run' },
       'POST /runs/{id}/unarchive': { summary: 'Restore an archived run' },
+      'POST /runs/archive': {
+        summary: 'Archive the given runs; ones that are not finished stay',
+        body: archiveRunsSchema,
+      },
       'POST /runs/archive-finished': {
         summary: 'Archive every finished run',
         body: obj({ projectId: z.guid().optional() }),

@@ -22,7 +22,7 @@ test('shows a quiet run and changes when it warns', async ({ page }) => {
       VALUES(${randomUUID()},${run},${'q' + suffix},1,'tool',${sql.json({ phase: 'started', id: '1', name: 'Bash', input: { command: 'npm run build' } })},${since})`;
     await signIn(page);
     await page.goto('/runs');
-    await expect(page.getByRole('row', { name: new RegExp(suffix) }).first()).toContainText(
+    await expect(page.getByRole('link', { name: new RegExp(suffix) }).first()).toContainText(
       'No activity for 2 h 5 min',
     );
     await page.goto(`/runs/${run}`);
