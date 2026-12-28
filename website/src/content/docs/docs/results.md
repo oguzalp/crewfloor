@@ -5,7 +5,7 @@ description: Read what an agent did, ask for changes, and use the work.
 
 When an agent finishes, its task moves to **Ready for review**. Only you decide that it is done.
 
-![A finished run with its conversation and result](../../../../../docs/images/runs.webp)
+![A finished run: the conversation in the middle, the changed files on the right](../../../../../docs/images/runs.webp)
 
 ## Read the run
 

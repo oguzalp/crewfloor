@@ -50,6 +50,8 @@ A goal says why the work matters, and agents see it when they work on its tasks.
 1. Open **Goals** and select **New goal**. Give it a title and choose a project.
 2. Select **Add task** in the goal, or open a task and pick the goal.
 
+![The Goals view: a goal with its progress, its tasks and what each task waits for](../../../../../docs/images/goals.webp)
+
 The goal lists its tasks and shows how many of its tasks are done. **Run goal** sends all its open tasks through a [workflow](../workflows/). If the project has no workflow, you choose one agent instead. It does the tasks one by one, and each finished task waits in **Ready for review** until you move it to **Done**.
 
 ## Run many tasks in one go

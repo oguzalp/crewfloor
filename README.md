@@ -37,11 +37,17 @@ Draw the steps a task goes through. A failed check sends it back, and a blocked 
 
 ![Workflow diagram: Develop, Test, Review and Merge, with failed steps going back to Develop](docs/images/workflow.webp)
 
-| Tasks and goals                                  | Runs                                                       |
-| ------------------------------------------------ | ---------------------------------------------------------- |
-| ![Task board with goals](docs/images/tasks.webp) | ![A finished run with its timeline](docs/images/runs.webp) |
-| **Budgets**                                      | **Calendar**                                               |
-| ![Spending and budgets](docs/images/budget.webp) | ![Calendar of runs](docs/images/calendar.webp)             |
+### Runs
+
+Read a run like a conversation, with the changed files beside it.
+
+![A finished run: the conversation in the middle, the changed files on the right](docs/images/runs.webp)
+
+| Tasks                                                 | Goals                                                         |
+| ----------------------------------------------------- | ------------------------------------------------------------- |
+| ![Task board with priorities](docs/images/tasks.webp) | ![A goal with its tasks and progress](docs/images/goals.webp) |
+| **Budgets**                                           | **Calendar**                                                  |
+| ![Spending and budgets](docs/images/budget.webp)      | ![Calendar of runs](docs/images/calendar.webp)                |
 
 ![The office in dark mode](docs/images/office-dark.webp)
 
