@@ -1,4 +1,5 @@
 'use client';
+import type { WorkflowRow } from '../workflows/workflow-form';
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { TeamFinding } from '@crewfloor/shared';
@@ -94,7 +95,7 @@ export function ExportTeamDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     void act(async () => {
       const rows = await request('/workflows');
-      setWorkflows(rows.filter((w: { archivedAt: string | null }) => !w.archivedAt));
+      setWorkflows(rows.filter((w: WorkflowRow) => !w.archivedAt && !w.singleAgentId));
     });
   }, [act, request]);
 

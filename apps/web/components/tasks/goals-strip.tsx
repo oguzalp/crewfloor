@@ -84,7 +84,7 @@ function GoalCard({ goal, onRun }: { goal: Row; onRun: () => void }) {
             size="sm"
             variant="outline"
             aria-label={`Run goal ${goal.title}`}
-            title="Run its open tasks through a workflow"
+            title="Run its open tasks through a workflow or with one agent"
             onClick={onRun}
           >
             <Play size={12} /> Run goal

@@ -2,6 +2,8 @@ type Row = Record<string, any>;
 
 /** The dialog's fields as the POST /batches body; the name says what the batch covers, so strips tell batches apart. */
 export function batchBody(form: FormData, sources: Row[], projectId: string, goal?: Row) {
+  // #222: the select is not a native one, so `required` does not stop an empty choice.
+  if (form.get('agentId') === '') throw new Error('Choose an agent');
   const milestone = Number(form.get('milestone')) || undefined;
   const label = String(form.get('label') ?? '').trim() || undefined;
   const sourceId = String(form.get('sourceId') ?? '') || null;
@@ -23,8 +25,10 @@ export function batchBody(form: FormData, sources: Row[], projectId: string, goa
     name: name.slice(0, 100) || 'Backlog',
     sourceId,
     projectId,
-    workflowId: form.get('workflowId'),
-    maxParallel: Number(form.get('maxParallel')),
+    // #222: one agent takes the tasks one by one.
+    ...(form.get('agentId')
+      ? { agentId: form.get('agentId'), maxParallel: 1 }
+      : { workflowId: form.get('workflowId'), maxParallel: Number(form.get('maxParallel')) }),
     rolling: form.get('rolling') === 'on',
     maxTasks,
     excludeLabels,

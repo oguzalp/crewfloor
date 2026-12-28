@@ -3,6 +3,7 @@ import {
   killSwitchSchema,
   pickReason,
   rankAgents,
+  WORK_PROMPT,
   workflowSchema,
   type Target,
   type TaskStatus,
@@ -23,6 +24,8 @@ export type WorkflowRow = {
   maxDenials?: number;
   permissionReview?: 'deny' | 'auto';
   steps: StepRow[];
+  /** #222: made by Run goal so that this agent alone does the tasks. */
+  singleAgentId?: string | null;
   /** #285: archived workflows are off and listed apart. */
   archivedAt?: string | null;
 };
@@ -45,7 +48,7 @@ export const newStep = (n: number): WorkflowStep => ({
   name: `Step ${n}`,
   targetKind: 'role',
   target: '',
-  promptTemplate: 'Work on {{task.title}}:\n\n{{task.description}}',
+  promptTemplate: WORK_PROMPT,
   transition: { on_complete: { end: true } },
   approvalBefore: false,
 });

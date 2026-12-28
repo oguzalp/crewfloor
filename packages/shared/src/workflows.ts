@@ -4,6 +4,9 @@ import { taskStatusSchema } from './task-sources';
 import { feedbackRequestSchema } from './merge-feedback';
 import { CHANGE_REQUEST_URL_PATTERN, codeHostSchema } from './code-host';
 
+/** What a step asks of its agent unless someone writes more. */
+export const WORK_PROMPT = 'Work on {{task.title}}:\n\n{{task.description}}';
+
 const stepName = z.string().trim().min(1).max(60);
 
 /**

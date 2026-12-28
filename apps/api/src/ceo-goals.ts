@@ -34,7 +34,7 @@ export async function goalContext() {
 /** The proposed workflow if it runs in the project, else the project's only enabled one. */
 async function goalWorkflow(tx: TransactionSql, projectId: string, proposed?: string | null) {
   const rows = await tx<{ id: string }[]>`SELECT id FROM workflows
-    WHERE enabled AND project_id=${projectId}`;
+    WHERE enabled AND single_agent_id IS NULL AND project_id=${projectId}`;
   if (rows.some((w) => w.id === proposed)) return proposed!;
   return rows.length === 1 ? rows[0].id : null;
 }
@@ -72,13 +72,14 @@ export async function storeGoalPlan(plan: {
 
 const batchInput = (plan: GoalPlan, goal: StoredGoal) => {
   if (!goal.workflowId) throw new Error('Choose a workflow for this goal');
-  return batchCreateSchema.parse({
+  const batch = batchCreateSchema.parse({
     name: `Goal ${goal.title}`.slice(0, 100),
     projectId: plan.project_id,
     workflowId: goal.workflowId,
     maxParallel: goal.maxParallel,
     filter: { goalId: goal.goalId },
   });
+  return { ...batch, workflowId: goal.workflowId };
 };
 
 /** What confirming would run now with this workflow, and what it would skip; writes nothing. */

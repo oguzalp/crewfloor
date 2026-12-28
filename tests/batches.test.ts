@@ -84,6 +84,12 @@ describe('nextItems', () => {
 
   it('skips items whose dependencies are not done', () => {
     expect(nextItems(running, items('pending', 'pending'), { t0: 1 }).start).toEqual(['t1']);
+    // #222: waiting for a person's review is no pause; without one the same items are blocked.
+    expect(nextItems({ ...running, inReview: true }, items('done', 'pending'), { t1: 1 })).toEqual({
+      start: [],
+      pause: null,
+      done: false,
+    });
   });
 
   it('does not count escalated items against the parallel limit', () => {

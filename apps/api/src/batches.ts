@@ -13,9 +13,12 @@ import { NotFoundError } from './agents.js';
 import { ConflictError } from './errors.js';
 import { assertGoalRuns } from './goals.js';
 import { lockWorkflows } from './workflow-steps.js';
+import { singleAgentWorkflow } from './single-agent-workflow.js';
 import { advanceBatch, batchEvent } from './batch-advance.js';
 
-type Input = ReturnType<typeof batchCreateSchema.parse>;
+type Input = Omit<ReturnType<typeof batchCreateSchema.parse>, 'workflowId' | 'agentId'> & {
+  workflowId: string;
+};
 type Task = {
   id: string;
   title: string;
@@ -26,6 +29,8 @@ type Task = {
   goalId: string | null;
   ran: boolean;
   inBatch: boolean;
+  /** #222: its agent is done and a person has not looked yet. */
+  awaitsReview: boolean;
 };
 
 /** Plain 400s instead of foreign-key 500s; the batch runs in its workflow's project. */
@@ -60,7 +65,9 @@ async function matchingTasks(tx: TransactionSql, input: Input) {
         AND i.task_id=t.id AND i.status <> 'cancelled') AS ran,
       EXISTS (SELECT 1 FROM batch_items bi JOIN batches b ON b.id = bi.batch_id
         WHERE bi.task_id=t.id AND b.status IN ('running','paused')
-          AND bi.status IN ('pending','waiting','running')) AS "inBatch"
+          AND bi.status IN ('pending','waiting','running')) AS "inBatch",
+      t.status = 'review' AND EXISTS (SELECT 1 FROM workflows w WHERE w.id=${input.workflowId}
+        AND w.single_agent_id IS NOT NULL) AS "awaitsReview"
     FROM tasks t WHERE t.archived_at IS NULL
       ${input.sourceId ? tx`AND t.source_id=${input.sourceId}` : tx``}
     ORDER BY t.created_at`;
@@ -77,13 +84,15 @@ async function matchingTasks(tx: TransactionSql, input: Input) {
 const skipReason = (t: Task, exclude: string[]) =>
   t.status === 'done'
     ? 'done'
-    : t.labels.some((l) => exclude.includes(l))
-      ? 'excluded'
-      : t.inBatch
-        ? 'in_batch'
-        : t.ran
-          ? 'already_ran'
-          : null;
+    : t.awaitsReview
+      ? 'in_review'
+      : t.labels.some((l) => exclude.includes(l))
+        ? 'excluded'
+        : t.inBatch
+          ? 'in_batch'
+          : t.ran
+            ? 'already_ran'
+            : null;
 
 type Selection = Pick<Input, 'sourceId' | 'workflowId' | 'filter'> & { excludeLabels: string[] };
 
@@ -126,7 +135,12 @@ async function selectTasks(tx: TransactionSql, input: Selection, known = new Set
  */
 export async function createBatch(raw: unknown) {
   const parsed = batchCreateSchema.parse(raw);
-  const { id, parallelism } = await sql.begin((tx) => createBatchIn(tx, parsed));
+  const { id, parallelism } = await sql.begin(async (tx) => {
+    const { agentId, ...input } = parsed;
+    const workflowId =
+      input.workflowId ?? (await singleAgentWorkflow(tx, input.projectId, agentId!));
+    return createBatchIn(tx, { ...input, workflowId });
+  });
   const batch = parsed.start ? await moveBatch(id, 'start') : await getBatch(id);
   return { ...batch, parallelism };
 }
@@ -158,7 +172,7 @@ async function pickTasks(tx: TransactionSql, parsed: Input) {
   if (!picked.order.length && !input.rolling)
     throw new Error(
       input.filter.goalId
-        ? 'No task of this goal can run: each is done, held back, in another batch or already ran this workflow'
+        ? 'No task of this goal can run: each is done, waiting for review, held back, in another batch or already ran this workflow'
         : input.sourceId
           ? 'No open task of this source matches the filter'
           : 'No open task matches the filter',
@@ -193,11 +207,11 @@ export const taken = (items: { status: string }[]) =>
   items.filter((x) => x.status !== 'skipped').length;
 
 /** Skipped items that may still join a rolling batch once the reason is gone (#65). */
-const rejoinable = ['excluded', 'in_batch'];
+const rejoinable = ['excluded', 'in_batch', 'in_review'];
 
 /**
  * #65: appends the tasks that match a rolling (or, #154, a goal) batch now and are not items yet (or were skipped
- * only for a label or another batch), in dependency order after the last position. Tasks it would
+ * only for a label, another batch or a review), in dependency order after the last position. Tasks it would
  * skip are left out, so no rows pile up; a dependency cycle among them joins as `skipped` `cycle`.
  * Runs inside advanceBatch's transaction, under the workflows lock and the batch row lock.
  */

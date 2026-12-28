@@ -18,7 +18,8 @@ export function TaskWorkflow({ task }: { task: Row }) {
   useEffect(() => {
     let alive = true;
     request('/workflows').then(
-      (rows: Row[]) => alive && setWorkflows(rows.filter((w) => w.enabled && !w.archivedAt)),
+      (rows: Row[]) =>
+        alive && setWorkflows(rows.filter((w) => w.enabled && !w.archivedAt && !w.singleAgentId)),
       (e: Error) => alive && setError(e.message),
     );
     return () => {

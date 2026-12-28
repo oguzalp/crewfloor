@@ -613,6 +613,80 @@ describe.skipIf(!enabled)('Backlog batches on PostgreSQL (#133)', () => {
       await batches.moveBatch(id, 'cancel');
     });
 
+    describe('with one agent (#222)', () => {
+      const agent = async () => {
+        const [a] = await sql`SELECT id FROM agents WHERE role=${role} LIMIT 1`;
+        return a.id as string;
+      };
+      const alone = (goalId: string, agentId: string, extra: object = {}) =>
+        batches.createBatch({ projectId, agentId, filter: { goalId }, maxParallel: 1, ...extra });
+      const made = (agentId: string) =>
+        sql`SELECT * FROM workflows WHERE project_id=${projectId} AND single_agent_id=${agentId}`;
+      const task = async (sourceId: string, n: number) =>
+        (
+          await sql`SELECT * FROM tasks WHERE source_id=${sourceId} AND external_id=${String(n)}`
+        )[0];
+
+      it('makes one workflow, uses it again, and turns it back on', async () => {
+        const sourceId = await source([{ n: 1 }, { n: 2 }]);
+        const agentId = await agent();
+        const first = await alone(await goalOf(sourceId, [1]), agentId);
+        const [workflow] = await made(agentId);
+        expect(await batchRow(first.id)).toMatchObject({ workflow_id: workflow.id });
+        await sql`UPDATE workflows SET enabled=false, archived_at=now() WHERE id=${workflow.id}`;
+        const second = await alone(await goalOf(sourceId, [2]), agentId);
+        expect(await batchRow(second.id)).toMatchObject({ workflow_id: workflow.id });
+        expect(await made(agentId)).toMatchObject([
+          { id: workflow.id, enabled: true, archived_at: null },
+        ]);
+      });
+
+      it('ends each task in review; a dependent task waits for the person', async () => {
+        const sourceId = await source([{ n: 1 }, { n: 2, body: 'Depends on #1' }]);
+        const goalId = await goalOf(sourceId, [1, 2]);
+        const agentId = await agent();
+        const { id } = await alone(goalId, agentId, { start: true });
+        await finish(id, '1');
+        expect(await task(sourceId, 1)).toMatchObject({ status: 'review' });
+        expect(await batchRow(id)).toMatchObject({ status: 'running', pause_reason: null });
+        expect(await byStatus(id, 'pending')).toEqual(['2']);
+
+        await sources.patchTask((await task(sourceId, 1)).id, { status: 'done' });
+        await advance.advanceBatch(id);
+        expect(await byStatus(id, 'running')).toEqual(['2']);
+        await finish(id, '2');
+        expect(await task(sourceId, 2)).toMatchObject({ status: 'review' });
+        expect(await batchRow(id)).toMatchObject({ status: 'done' });
+        expect((await goalRow(goalId)).status).toBe('active');
+        await expect(alone(goalId, agentId)).rejects.toThrow('waiting for review');
+      });
+
+      it('becomes an ordinary workflow once a person edits it', async () => {
+        const agentId = await agent();
+        await alone(await goalOf(await source([{ n: 1 }]), [1]), agentId);
+        const [{ id }] = await made(agentId);
+        const routes = await import('../apps/api/src/workflow-routes');
+        const { workflowSchema } = await import('../packages/shared/src/index');
+        const row = await routes.getWorkflow(id);
+        await routes.updateWorkflow(id, workflowSchema.strip().parse(row));
+        expect(await made(agentId)).toHaveLength(0);
+        await alone(await goalOf(await source([{ n: 1 }]), [1]), agentId);
+        expect(await made(agentId)).toHaveLength(1);
+      });
+
+      it('refuses an archived agent, and both or neither of workflow and agent', async () => {
+        const goalId = await goalOf(await source([{ n: 1 }]), [1]);
+        const agentId = await agent();
+        await expect(run(goalId, { agentId })).rejects.toThrow('Choose a workflow or an agent');
+        await expect(run(goalId, { workflowId: undefined })).rejects.toThrow(
+          'Choose a workflow or an agent',
+        );
+        await sql`UPDATE agents SET archived_at=now() WHERE id=${agentId}`;
+        await expect(alone(goalId, agentId)).rejects.toThrow('Agent not found');
+        expect(await made(agentId)).toHaveLength(0);
+      });
+    });
+
     it('refuses rolling, a missing goal and a goal with nothing to run', async () => {
       const goalId = await goalOf(await source([{ n: 1 }]), [1]);
       await expect(run(goalId, { rolling: true })).rejects.toThrow('turn rolling off');
