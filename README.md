@@ -69,6 +69,9 @@ Browser ──▶ web (Next.js) :4311 ──▶ api (Express) :4310 ──▶ Po
 
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+> [!IMPORTANT]
+> **Agents are not separated from the runner's keys yet.** They run as the same operating system user as the runner, so an agent that may run commands can reach the provider keys and other files on that machine. A Git worktree keeps changes apart, but it is not a sandbox. Keep **Run commands** on **Ask** until you trust an agent, and give the runner its own user or VM on a server. See [SECURITY.md](SECURITY.md#known-limits); isolation per run is planned in [#124](https://github.com/oguzalp/crewfloor/issues/124).
+
 ## Quick start (your own machine)
 
 You need [Docker](https://docs.docker.com/get-docker/), running, and Git. Then:
