@@ -42,4 +42,4 @@ Your browser turns speech into text, and some browsers use an online service for
 
 ## Chat with one agent
 
-Open **Chat**, pick an agent and a project, and write. You can also type `@` in the message box to pick the agent. Claude and Codex agents remember the conversation and keep working on the same files. Use a chat for questions and small changes, and a task for work you want to keep track of.
+Open **Chat**, pick an agent and write. The agent works in the project chosen in the top bar. You can also type `@` in the message box to pick the agent. Claude and Codex agents remember the conversation and keep working on the same files. Use a chat for questions and small changes, and a task for work you want to keep track of.

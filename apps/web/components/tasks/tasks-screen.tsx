@@ -7,6 +7,7 @@ import { SelectField } from '../ui/select-field';
 import { SearchBox, matching } from '../shell/common';
 import { label } from '../shell/lib/format';
 import { setShellPref, useShellPrefs } from '../shell/lib/shell-prefs';
+import { inProject, tasksInProject } from '../shell/lib/project-scope';
 import { useWorkspace } from '../shell/workspace';
 import { ArchivedTasks } from './archived-tasks';
 import { GoalBar, RunsBar } from './board-bars';
@@ -28,16 +29,22 @@ const views: { value: TaskView; label: string }[] = [
 
 /** #226: one set of tasks as a board, a list or by goal; search and the goal filter fit all three. */
 export function TasksScreen() {
-  const { snapshot, act, request } = useWorkspace();
+  const { snapshot, act, request, selectedProject } = useWorkspace();
+  // Tasks follow the top bar's project through their goal; those without a goal always show.
+  const mine = tasksInProject(snapshot, selectedProject);
   const { tasksView: view } = useShellPrefs();
-  const batches = useBatches();
+  const { batches: allBatches, setBatches } = useBatches();
+  const batches = {
+    batches: allBatches.filter((b) => inProject(selectedProject, b.project_id)),
+    setBatches,
+  };
   const [query, setQuery] = useState('');
   const [picked, setGoalId] = useState('');
   const [action, setAction] = useState<TasksAction | null>(null);
   // The goal a new task starts in; null while the dialog is closed.
   const [newIn, setNewIn] = useState<string | null>(null);
   const show = (next: TaskView) => setShellPref({ tasksView: next });
-  const goal = snapshot.goals.find((g) => g.id === picked);
+  const goal = mine.goals.find((g) => g.id === picked);
   // A goal deleted meanwhile filters nothing.
   const goalId = goal || picked === NO_GOAL ? picked : '';
   const move = (id: string, status: string) => {
@@ -45,7 +52,7 @@ export function TasksScreen() {
     if (task && task.status !== status)
       void act(() => request(`/tasks/${id}`, { status }, 'PATCH'), `Moved to ${label(status)}`);
   };
-  const tasks = matching(snapshot.tasks, query).filter((t) => inGoal(t, goalId));
+  const tasks = matching(mine.tasks, query).filter((t) => inGoal(t, goalId));
 
   return (
     <div className="flex flex-col gap-3 p-6">
@@ -53,7 +60,7 @@ export function TasksScreen() {
         <h1 className="text-xl font-medium">Tasks</h1>
         <Segmented label="View" options={views} value={view} onChange={show} />
         <SearchBox value={query} onChange={setQuery} placeholder="Find a task…" />
-        {snapshot.goals.length > 0 && (
+        {mine.goals.length > 0 && (
           <SelectField
             aria-label="Show goal"
             className="tasks-goal"
@@ -61,7 +68,7 @@ export function TasksScreen() {
             onChange={(e) => setGoalId(e.target.value)}
           >
             <option value="">All goals</option>
-            {snapshot.goals.map((g) => (
+            {mine.goals.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.title}
               </option>
@@ -88,6 +95,7 @@ export function TasksScreen() {
       {view === 'list' && <TaskList tasks={tasks} onMove={move} />}
       {view === 'goals' && (
         <GoalsView
+          goals={mine.goals}
           tasks={tasks}
           goalId={goalId}
           searching={!!query}

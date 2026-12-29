@@ -1873,6 +1873,28 @@ a.task-code {
 .combobox {
   position: relative;
 }
+@media (max-width: 639px) {
+  .top-project .select-trigger {
+    width: 100%;
+    min-width: 0;
+    gap: var(--space-1);
+    padding: var(--space-2);
+  }
+  .top-project .select-trigger > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .top-project .select-trigger > svg {
+    flex: none;
+  }
+}
+@media (max-width: 479px) {
+  /* The name needs the width more than the arrow does. */
+  .top-project .select-trigger > svg {
+    display: none;
+  }
+}
 .combobox-content {
   position: absolute;
   top: calc(100% + 4px);

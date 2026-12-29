@@ -41,7 +41,7 @@ The Developer template uses Claude. If you use another provider, select the agen
 ## 4. Start it
 
 1. On the task's card, select **Start linked run**.
-2. Pick your project and your agent.
+2. Pick your agent. The run works in the project chosen in the top bar; with **All projects**, pick the project here.
 3. Select **Launch agent**.
 
 Open **Office** to see your agent at its desk. The badge above it changes as it works.

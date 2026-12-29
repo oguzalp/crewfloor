@@ -165,7 +165,8 @@ test('launch with an agent from the dialog, and an @Name task from the command b
   await page.getByRole('button', { name: 'Launch agent', exact: true }).click();
   await choose(dialog.getByRole('combobox', { name: 'Agent', exact: true }), agent.id);
   await expect(dialog.getByRole('combobox', { name: 'Provider', exact: true })).toHaveCount(0);
-  await choose(dialog.getByRole('combobox', { name: 'Project', exact: true }), project.id);
+  // The top bar's project counts; the dialog only names it.
+  await expect(dialog.getByLabel('Project', { exact: true })).toHaveText('Agent launch fixture');
   const prompt = `Agent launch ${name} fixture; do not execute`;
   await dialog.getByLabel('What should the agent do?').fill(prompt);
   const created = page.waitForResponse(

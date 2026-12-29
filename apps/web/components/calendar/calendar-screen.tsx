@@ -21,11 +21,16 @@ import {
 import { CalendarGrid, tintFor } from './calendar-grid';
 import { AgendaList, DayList } from './calendar-list';
 import { findProject } from '../shell/lib/snapshot';
+import { inProject } from '../shell/lib/project-scope';
 
 const VIEWS: CalendarView[] = ['day', 'week', 'month', 'agenda'];
 
 export function CalendarScreen() {
-  const { snapshot, now } = useWorkspace();
+  const { snapshot, now, selectedProject } = useWorkspace();
+  const runs = snapshot.runs.filter((r) => inProject(selectedProject, r.projectId));
+  const schedules = snapshot.schedules.filter((s) =>
+    inProject(selectedProject, s.data.launch?.projectId),
+  );
   const [dialogOpen, setDialogOpen] = useState(false);
   // #192: whose webhook dialog is open, and the secret it shows once.
   const [webhookOf, setWebhookOf] = useState<{ id: string; secret: string | null } | null>(null);
@@ -33,7 +38,12 @@ export function CalendarScreen() {
   const [view, setView] = useState<CalendarView>('week');
   const [anchor, setAnchor] = useState(() => new Date(now));
   const days = visibleDays(anchor, view);
-  const items = calendarItems(snapshot, days[0], addDays(days.at(-1)!, 1), new Date(now));
+  const items = calendarItems(
+    { runs, schedules },
+    days[0],
+    addDays(days.at(-1)!, 1),
+    new Date(now),
+  );
   const step = (direction: number) => setAnchor((a) => stepAnchor(a, view, direction));
   const grid = {
     days,
@@ -41,7 +51,7 @@ export function CalendarScreen() {
     tint: tintFor(snapshot.agents, snapshot.departments),
     today: new Date(now),
   };
-  const scheduledRuns = snapshot.runs.filter((r) => r.scheduleId);
+  const scheduledRuns = runs.filter((r) => r.scheduleId);
   const projectName = (id: string) => findProject(snapshot, id)?.name || 'Project';
   const killSwitch = readKillSwitch(snapshot.settings);
   /** Why the switch holds this schedule, or '' when it is free (preset launches: only `all`). */
@@ -122,12 +132,12 @@ export function CalendarScreen() {
       <section className="panel">
         <PanelHeading
           title="Scheduled work"
-          count={snapshot.schedules.length}
+          count={schedules.length}
           right={<span className="subtle">Browser time zone default</span>}
         />
-        {snapshot.schedules.length ? (
+        {schedules.length ? (
           <div className="schedule-list">
-            {snapshot.schedules.map((s) => (
+            {schedules.map((s) => (
               <ScheduleRow
                 key={s.id}
                 schedule={s as Schedule}

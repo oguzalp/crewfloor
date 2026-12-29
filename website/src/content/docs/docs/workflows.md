@@ -12,7 +12,7 @@ In this example the developer builds the change and the tester tries to break it
 ## Make one
 
 1. Open **Workflows** and select **New workflow**.
-2. Give it a name and choose the project.
+2. Give it a name. It works in the project chosen in the top bar.
 3. Add a step for each part of the work. Choose who does it: one agent, or any agent with a role such as "QA Engineer".
 4. Write what the step should do. `{{task.title}}` and `{{task.description}}` are filled in for you, and `{{handoff}}` is what the agent before wrote.
 5. Choose where the task goes next. For a check, pick **It reports a status**: on success it goes on, on failed it goes back.

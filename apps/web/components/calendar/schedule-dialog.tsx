@@ -23,7 +23,7 @@ export function ScheduleDialog({
   /** A schedule with an address was made; `secret` is null when you gave your own. */
   onWebhook: (id: string, secret: string | null) => void;
 }) {
-  const { snapshot, selectedProject, request } = useWorkspace();
+  const { snapshot, request } = useWorkspace();
   const [type, setType] = useState<'cron' | 'once' | 'routine' | 'webhook'>('cron');
   const [alsoWebhook, setAlsoWebhook] = useState(false);
   const [draft, setDraft] = useState(newWebhookDraft);
@@ -123,7 +123,7 @@ export function ScheduleDialog({
           <input type="checkbox" name="confirm" /> Ask me before each run
         </label>
       )}
-      <LaunchFields data={snapshot} projectId={selectedProject || undefined} />
+      <LaunchFields data={snapshot} />
     </FormDialog>
   );
 }

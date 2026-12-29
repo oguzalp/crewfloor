@@ -12,6 +12,7 @@ import { runState } from './chat-model';
 export type ListRow = {
   id: string;
   agentId: string;
+  projectId: string;
   title: string;
   latestStatus: string | null;
   lastActivityAt: string;

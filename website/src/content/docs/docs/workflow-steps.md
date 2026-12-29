@@ -85,7 +85,7 @@ Open a task and add another one under **Depends on**. Its workflow starts when t
 **Run backlog** on the Tasks screen sends many tasks through one workflow.
 
 1. Choose the tasks: all of them, or only those from one tracker, milestone or label.
-2. Choose the project, the workflow and how many may run at once.
+2. Choose the workflow and how many may run at once.
 3. **Stop after** limits how many it takes. **Hold labels** leaves out tasks with those labels.
 4. Select **Preview**, read the list, then **Start**.
 

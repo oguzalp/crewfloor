@@ -126,7 +126,13 @@ The left **rail** has one icon per section; hover an icon for its name. The **to
 
 Press **⌘K** on Mac or **Ctrl+K** to open the command palette: jump to any section or launch an agent. Use the theme button to switch between dark and light modes. Your theme survives a reload, and each section has its own address, so reload and browser back and forward keep your place.
 
-The **project switcher** filters the Runs list to one project and preselects that project in **Launch an agent**. Its **Add project** entry opens the same dialog as Settings. Tasks are not filtered, because tasks are not tied to a project.
+Choose your project once, in the **project switcher** in the top bar. This browser remembers it, and every page uses it:
+
+- **Runs**, **Chat**, **Workflows** and **Calendar** list only that project's rows.
+- **Tasks** hides other projects' goals and the tasks in them. Tasks without a goal always show, because a task has no project of its own.
+- A new chat, run, schedule, goal, workflow, agent note or backlog run works in that project and does not ask for one. A goal's tasks always run in the goal's own project.
+
+With **All projects** you see everything, and an action that needs one project asks for it. Approvals, Office, Agents and Budget always cover all projects. The switcher's **Add project** entry opens the same dialog as Settings.
 
 **Stop all** opens a confirmation with two choices:
 
@@ -195,7 +201,7 @@ On the task card, select **Start linked run**.
 
 If you have agents, **Agent** starts on the agent that last worked on this task (else the last agent used, else your first agent other than the CEO). An agent brings its runtime, instructions, skills and permissions, so **Provider** is hidden; **Model** is an optional override of the agent's model. **No agent (custom)** runs with provider defaults, asks for every permission and keeps your own MCP servers; choose it only on purpose.
 
-With **No agent (custom)**, select the **Project** and **Provider**: Codex or Claude. **Model** is the same picker as in the agent editor: **Provider default**, **My models**, or type to search the provider's other models.
+With **No agent (custom)**, select the **Provider**: Codex or Claude. **Model** is the same picker as in the agent editor: **Provider default**, **My models**, or type to search the provider's other models.
 
 1. **What should the agent do?** starts with the task's title, tracker link and description. Add instructions or trim it as needed.
 2. Leave **Git base ref** as `HEAD`, or enter the committed branch, tag, or commit you want to start from.
@@ -220,7 +226,7 @@ Until you answer, the task stays **In progress** and no workflow picks it up. If
 
 ### Link tasks to a goal
 
-1. On **Tasks → Goals**, select **New goal**. Enter a **Goal title**, optionally **Why it matters** and a **Target date**, choose the **Project** its tasks run in, and select **Save**. A goal belongs to one project; a goal made before this has none until you first run it.
+1. On **Tasks → Goals**, select **New goal**. Enter a **Goal title**, optionally **Why it matters** and a **Target date**, and select **Save**. Its tasks run in the project chosen in the top bar; with **All projects**, choose the **Project** here. A goal belongs to one project; a goal made before this has none until you first run it.
 2. Select **Add task** in the goal, or open a task and choose the goal in its drawer. The goal lists its tasks and counts done tasks over linked tasks, such as 1/3, and updates as tasks move to **Done**.
 3. A run on a linked task starts with one line naming the goal and why it matters, so the agent sees the reason for its work. The agent panel shows the goal under **Works on**.
 
@@ -449,7 +455,7 @@ Keys, connections, sign-ins, MCP server settings, budgets, project folders, task
 2. Read the instructions, permissions, skills and workflows. Someone else may have written them.
 3. An agent gets at most your default permissions. If the file asks for more, you see what, and you can tick **Use the permissions and commands from the file** for that agent. Your own never-allowed commands always stay.
 4. Tick the MCP servers and plugins an agent may use. A skill that can run commands without asking is left out until you tick it.
-5. Choose a project for the workflows and select **Import team**.
+5. Select **Import team**. The team's workflows go into the project chosen in the top bar; with **All projects**, choose one here first.
 
 A taken name gets a number. If you already have a skill with the same name, the agent uses yours unless you import the other one under a new name. Workflows arrive turned off and nothing runs. To check it works: export a team and import it again; you get a second team with numbered names.
 
@@ -811,7 +817,7 @@ Same rules as on GitHub: the reviewed head, required checks (build status names 
 
 ### Run a backlog through a workflow
 
-On **Tasks**, **More actions → Run backlog** opens a dialog: pick **All tasks** (the default: every task on the board, local and imported, #93) or one task source, a milestone number and/or a label (empty means any), the project, one of its enabled workflows, how many tasks may run at once (default 2) and optionally **Stop after** a number of tasks (empty means no limit). **Preview** shows the tasks on the board that match: the order they will start in (dependencies first, then by [priority](#task-priority), then by issue number; Linear, Notion and local tasks follow in the order they were added) and the skipped ones with the reason (already done, labelled with a hold label, in another batch, already ran this workflow). **Hold labels** (comma separated) keeps tasks with any of those labels out of this batch; it starts from **Settings → Policies → Batch hold labels** (#106), which is empty on a new install, so nothing is held back until you name a label such as `on-hold`. Installs that had tasks before #106 keep `manual, gate` there. Through the API, `"excludeLabels": […]` sets a batch's own list, and `PUT /api/v1/settings/batch-hold-labels` with `{"labels": […]}` changes the setting. **Start** starts the batch; **Back** discards the preview.
+On **Tasks**, **More actions → Run backlog** opens a dialog: pick **All tasks** (the default: every task on the board, local and imported, #93) or one task source, a milestone number and/or a label (empty means any), one of the project's enabled workflows, how many tasks may run at once (default 2) and optionally **Stop after** a number of tasks (empty means no limit). **Preview** shows the tasks on the board that match: the order they will start in (dependencies first, then by [priority](#task-priority), then by issue number; Linear, Notion and local tasks follow in the order they were added) and the skipped ones with the reason (already done, labelled with a hold label, in another batch, already ran this workflow). **Hold labels** (comma separated) keeps tasks with any of those labels out of this batch; it starts from **Settings → Policies → Batch hold labels** (#106), which is empty on a new install, so nothing is held back until you name a label such as `on-hold`. Installs that had tasks before #106 keep `manual, gate` there. Through the API, `"excludeLabels": […]` sets a batch's own list, and `PUT /api/v1/settings/batch-hold-labels` with `{"labels": […]}` changes the setting. **Start** starts the batch; **Back** discards the preview.
 
 One line above the board and the list says what runs or is paused; **Show** opens **Goals**, where a goal's batch is on the goal and other batches are under **Backlog runs**, with the finished ones folded as past batches: done out of the tasks it runs, how many are running, waiting (for a free agent or a task's earlier run) and escalated, the pause reason, and **Pause**, **Resume** and **Cancel batch**. To check a batch, compare its counts with the workflow cards in Approvals and the batch events in Activity; a cancelled or done batch keeps its final counts among the past batches.
 
@@ -845,7 +851,7 @@ The **CEO** tab keeps every plan, grouped by day. To check it works: send `@Name
 
 ## Chat with an agent
 
-Open **Chat** in the rail (or **Chat** in an agent's panel) to talk to one agent in a thread. Pick the agent and the project, type a message and press **Send** (⌘↵). You can also pick the agent in the message box: type `@` at its start and choose from the list. In a new chat that switches the chat to that agent, and a message sent as `@Name do X` goes to that agent; in a chat that has started it opens a new chat, because a chat stays with one agent. Each message is an ordinary run: it waits for one of the two run slots, reserves its budget, asks for approvals and shows on **Runs**. Claude and Codex agents keep working in the same session and worktree; OpenRouter agents get the earlier replies as context (no files, shell or worktree).
+Open **Chat** in the rail (or **Chat** in an agent's panel) to talk to one agent in a thread. Pick the agent, type a message and press **Send** (⌘↵). You can also pick the agent in the message box: type `@` at its start and choose from the list. In a new chat that switches the chat to that agent, and a message sent as `@Name do X` goes to that agent; in a chat that has started it opens a new chat, because a chat stays with one agent. A new chat works in the project chosen in the top bar; with **All projects** you pick the project next to the agent. Each message is an ordinary run: it waits for one of the two run slots, reserves its budget, asks for approvals and shows on **Runs**. Claude and Codex agents keep working in the same session and worktree; OpenRouter agents get the earlier replies as context (no files, shell or worktree).
 
 - **Model** and **Think** (Default, Low, Medium, High) apply to the next message and stay until you change them. Default uses the agent's own level. Each reply's footer shows what the provider actually got, for example "Think High → Medium (model maximum)" or "Think not supported".
 - While a reply is under way, **Send after this reply** keeps your message and sends it when the reply is done (#224), with the Model and Think you picked. Until then you can edit or remove it. **Stop** cancels the run; the message then stays unsent. An approval appears in the thread and in **Approvals**; decide in either place.

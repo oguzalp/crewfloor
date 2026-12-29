@@ -1,23 +1,24 @@
 'use client';
 import { Field } from '../shell/common';
 import { FormDialog } from '../shell/form-dialog';
+import { FormProjectField } from '../shell/project-field';
+import { projectFromForm } from '../shell/lib/project-scope';
 import { useWorkspace } from '../shell/workspace';
 import { MarkdownEditor } from '../ui/markdown-editor';
-import { SelectField } from '../ui/select-field';
 
 export function GoalDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { request, snapshot, selectedProject } = useWorkspace();
+  const { request, snapshot } = useWorkspace();
   return (
     <FormDialog
       open={open}
       onClose={onClose}
       title="New goal"
-      onSubmit={(form) =>
+      onSubmit={async (form) =>
         request('/goals', {
           title: form.get('title'),
           description: form.get('description'),
           targetDate: form.get('targetDate') || null,
-          projectId: form.get('projectId') || undefined,
+          projectId: snapshot.projects.length ? projectFromForm(form) : undefined,
         })
       }
     >
@@ -32,20 +33,7 @@ export function GoalDialog({ open, onClose }: { open: boolean; onClose: () => vo
         />
       </Field>
       {snapshot.projects.length > 0 && (
-        <Field label="Project" hint="The goal’s tasks run here.">
-          <SelectField
-            name="projectId"
-            aria-label="Project"
-            defaultValue={selectedProject ?? snapshot.projects[0].id}
-            required
-          >
-            {snapshot.projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </SelectField>
-        </Field>
+        <FormProjectField hint="The project chosen in the top bar. The goal’s tasks run here." />
       )}
       <Field label="Target date">
         <input name="targetDate" type="date" />

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Plus, Workflow } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Empty } from '../shell/common';
+import { inProject } from '../shell/lib/project-scope';
 import { useWorkspace } from '../shell/workspace';
 import { WorkflowCard } from './workflow-card';
 import { WorkflowEditor } from './workflow-editor';
@@ -13,8 +14,8 @@ type Row = Record<string, any>;
 
 /** DESIGN "Workflows": a card per workflow and the editor drawer. */
 export function WorkflowsScreen() {
-  const { request, setError, snapshot } = useWorkspace();
-  const [workflows, setWorkflows] = useState<WorkflowRow[] | null>(null);
+  const { request, setError, snapshot, selectedProject } = useWorkspace();
+  const [all, setWorkflows] = useState<WorkflowRow[] | null>(null);
   const [sources, setSources] = useState<Row[]>([]);
   // undefined: drawer closed; null: a new workflow.
   const [editing, setEditing] = useState<WorkflowRow | null | undefined>(undefined);
@@ -35,9 +36,10 @@ export function WorkflowsScreen() {
     void load();
   }, [load]);
   const onOpen = useCallback(
-    (id: string, instances: InstanceRow[]) => setOpen((all) => ({ ...all, [id]: instances })),
+    (id: string, instances: InstanceRow[]) => setOpen((rows) => ({ ...rows, [id]: instances })),
     [],
   );
+  const workflows = all?.filter((w) => inProject(selectedProject, w.projectId)) ?? null;
   // #285: archived workflows are listed apart, behind a toggle.
   const archived = workflows?.filter((w) => w.archivedAt) ?? [];
   const shown = workflows?.filter((w) => !w.archivedAt || showArchived) ?? null;
@@ -88,7 +90,7 @@ export function WorkflowsScreen() {
             <section className="panel">
               <Empty
                 icon={Workflow}
-                title="No workflows yet"
+                title={all?.length ? 'No workflows in this project' : 'No workflows yet'}
                 description={
                   snapshot.projects.length
                     ? 'Create one: for example Develop, then QA that sends failures back.'

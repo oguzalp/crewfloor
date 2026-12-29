@@ -2,7 +2,6 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '../ui/button';
-import { useWorkspace } from '../shell/workspace';
 import { BacklogRuns } from './backlog-runs';
 import { GoalDialog } from './goal-dialog';
 import { GoalSection } from './goal-section';
@@ -14,6 +13,7 @@ type Row = Record<string, any>;
 
 /** #226: every goal with its tasks and its run, then the runs that belong to no goal. */
 export function GoalsView({
+  goals,
   tasks,
   goalId,
   searching,
@@ -21,6 +21,8 @@ export function GoalsView({
   onAddTask,
   onBoard,
 }: {
+  /** The goals of the top bar's project. */
+  goals: Row[];
   tasks: Row[];
   goalId: string;
   searching: boolean;
@@ -28,13 +30,12 @@ export function GoalsView({
   onAddTask: (goalId: string) => void;
   onBoard: (goalId: string) => void;
 }) {
-  const { snapshot } = useWorkspace();
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const [creating, setCreating] = useState(false);
   const [runId, setRunId] = useState<string | null>(null);
   const batchOf = (goal: Row | null) =>
     goal ? batches.batches.find((b) => isOpen(b) && b.filter?.goalId === goal.id) : undefined;
-  const groups = groupByGoal(tasks, snapshot.goals).filter(
+  const groups = groupByGoal(tasks, goals).filter(
     ({ goal, tasks: mine }) =>
       (!goalId || goalId === (goal?.id ?? NO_GOAL)) && (!searching || mine.length > 0),
   );
@@ -76,7 +77,7 @@ export function GoalsView({
         // Remount per goal, so the dialog starts in its project.
         key={runId}
         open={!!runId}
-        goal={snapshot.goals.find((g) => g.id === runId)}
+        goal={goals.find((g) => g.id === runId)}
         onClose={() => setRunId(null)}
       />
     </div>
