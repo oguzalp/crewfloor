@@ -32,7 +32,7 @@ To let plans start without asking you, open the project's settings and turn on *
 
 ## Skip the CEO
 
-Start with `@` and a name to give the task to one agent: `@Ada fix the login form`. It starts at once.
+Start with `@` and a name to give the task to one agent: `@Ada fix the login form`. It starts at once. A list of your agents opens when you type `@`; keep typing to narrow it, then press Enter to pick.
 
 ## Speak instead of typing
 
@@ -42,4 +42,4 @@ Your browser turns speech into text, and some browsers use an online service for
 
 ## Chat with one agent
 
-Open **Chat**, pick an agent and a project, and write. Claude and Codex agents remember the conversation and keep working on the same files. Use a chat for questions and small changes, and a task for work you want to keep track of.
+Open **Chat**, pick an agent and a project, and write. You can also type `@` in the message box to pick the agent. Claude and Codex agents remember the conversation and keep working on the same files. Use a chat for questions and small changes, and a task for work you want to keep track of.

@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Loader2, Lock } from 'lucide-react';
 import { terminal, type QueuedMessage as Message, type Runtime } from '@crewfloor/shared';
 import { Badge } from '../ui/badge';
@@ -29,6 +30,7 @@ async function loadLive(request: (url: string) => Promise<any>, latest: Turn | u
 /** One conversation: header, turns oldest first, inline states and the composer. */
 export function Thread({ id, onChange }: { id: string; onChange: () => void }) {
   const { snapshot, request, act, setError, activity, now } = useWorkspace();
+  const router = useRouter();
   const [data, setData] = useState<Data | null>(null);
   const [live, setLive] = useState<Live | undefined>();
   const [text, setText] = useState('');
@@ -142,6 +144,11 @@ export function Thread({ id, onChange }: { id: string; onChange: () => void }) {
           connectionId={agent?.connectionId ?? null}
           text={text}
           onText={setText}
+          onMention={(agentId) => {
+            if (agentId !== conversation.agentId) router.push(`/chat?agent=${agentId}`);
+          }}
+          mentionHint={(agentId) => (agentId === conversation.agentId ? 'This chat' : 'New chat')}
+          mentionAlone
           queues={block === 'active'}
           disabled={block === 'interrupted' || archived || !agent || !!agent.archivedAt}
           onSend={send}

@@ -1,6 +1,7 @@
 'use client';
 import { useRef, useState } from 'react';
 import { Mic, Send } from 'lucide-react';
+import { useAgentMentions } from '../agents/use-agent-mentions';
 import { Button } from '../ui/button';
 import { useDictation } from '../voice/use-dictation';
 import { assignee, type CeoPlan } from './lib/ceo';
@@ -20,6 +21,14 @@ export function CommandBar() {
   const [hint, setHint] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const dictation = useDictation(input, setPrompt);
+  const mentions = useAgentMentions({
+    text: prompt,
+    onPick: (agent, rest) => {
+      const next = `@${agent.name} ${rest}`;
+      setPrompt(next);
+      return next;
+    },
+  });
   const status = dictation.listening
     ? 'Listening…'
     : hint ||
@@ -45,7 +54,7 @@ export function CommandBar() {
     );
   return (
     <form
-      className="flex items-center gap-2 border-t border-line bg-panel p-3"
+      className="relative flex items-center gap-2 border-t border-line bg-panel p-3"
       onSubmit={(e) => {
         e.preventDefault();
         if (!prompt.trim()) return setHint('Write a task first');
@@ -53,7 +62,9 @@ export function CommandBar() {
         void send();
       }}
     >
+      {mentions.list}
       <input
+        {...mentions.field}
         ref={input}
         aria-label="Task for the agent"
         className="flex-1 rounded-control border border-line bg-bg-2 px-3 py-2 text-sm"
