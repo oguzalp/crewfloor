@@ -1,10 +1,12 @@
 'use client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { Runtime } from '@crewfloor/shared';
+import { matchMention, type Runtime } from '@crewfloor/shared';
 import { useWorkspace } from '../shell/workspace';
 import { Composer, type Choice } from './composer';
 import { SelectField } from '../ui/select-field';
+
+type Agent = Record<string, any> & { id: string; name: string };
 
 const starters = [
   'Summarise what changed in this project this week.',
@@ -13,11 +15,14 @@ const starters = [
   'Draft a plan for the next issue in the backlog.',
 ];
 
-/** Pick an agent and a project, then the first message starts the conversation. */
+/**
+ * Pick an agent and a project, then the first message starts the conversation. A message that
+ * starts with `@Name` goes to that agent, whoever is picked.
+ */
 export function NewChat({ agentId, onCreated }: { agentId?: string; onCreated: () => void }) {
   const { snapshot, selectedProject, act, request } = useWorkspace();
   const router = useRouter();
-  const agents = snapshot.agents.filter((a) => !a.archivedAt);
+  const agents = snapshot.agents.filter((a) => !a.archivedAt) as Agent[];
   const [picked, setPicked] = useState(agentId ?? '');
   const [projectPick, setProjectPick] = useState('');
   const [text, setText] = useState('');
@@ -25,15 +30,25 @@ export function NewChat({ agentId, onCreated }: { agentId?: string; onCreated: (
   const agent = agents.find((a) => a.id === picked) ?? agents[0];
   const projectId = projectPick || selectedProject || snapshot.projects[0]?.id || '';
 
-  const send = async (prompt: string) => {
+  const pick = (id: string) => {
+    setPicked(id);
+    if (id !== agent?.id) setChoice({ model: '', think: '' });
+  };
+
+  const send = async (message: string) => {
+    const mention = matchMention(message, agents);
+    const target = mention?.agent ?? agent;
+    const prompt = mention?.rest ?? message;
+    // The model and Think were chosen for the picked agent.
+    const chosen: Choice = target.id === agent.id ? choice : { model: '', think: '' };
     let sent = false;
     await act(async () => {
       const { conversation } = await request('/conversations', {
-        agentId: agent.id,
+        agentId: target.id,
         projectId,
         prompt,
-        ...(choice.model && { model: choice.model }),
-        ...(choice.think && { effort: choice.think }),
+        ...(chosen.model && { model: chosen.model }),
+        ...(chosen.think && { effort: chosen.think }),
       });
       sent = true;
       onCreated();
@@ -65,16 +80,15 @@ export function NewChat({ agentId, onCreated }: { agentId?: string; onCreated: (
       <Composer
         text={text}
         onText={setText}
+        onMention={pick}
+        autoFocus={!!agentId}
         agent={
           <>
             <SelectField
               aria-label="Agent"
               className="select-chip"
               value={agent?.id ?? ''}
-              onChange={(e) => {
-                setPicked(e.target.value);
-                setChoice({ model: '', think: '' });
-              }}
+              onChange={(e) => pick(e.target.value)}
             >
               {agents.map((a) => (
                 <option key={a.id} value={a.id}>
