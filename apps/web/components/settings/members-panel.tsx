@@ -10,7 +10,7 @@ import { Field, PanelHeading } from '../shell/common';
 import { FormDialog } from '../shell/form-dialog';
 import { relative } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
-import { CopyButton } from './api-token-dialog';
+import { CopyButton } from '../ui/copy-button';
 import { useAuthUser } from './use-auth-user';
 
 const inviteRoles = roles.filter((r) => r !== 'owner');

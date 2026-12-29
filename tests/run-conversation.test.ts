@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  answerText,
   conversationItems,
   currentCall,
   mergeEvents,
@@ -28,6 +29,18 @@ const done = { status: 'completed' };
 const tools = (items: Item[]) => items.flatMap((i) => (i.type === 'tools' ? i.calls : []));
 
 describe('run conversation (#221)', () => {
+  it('takes what follows the last tool call as the answer', () => {
+    const items = conversationItems(done, [
+      text('Looking.'),
+      started('1', 'Read', { file_path: '/w/a.ts' }),
+      result('1', 'x'),
+      text('## Done\n', { itemId: 'a' }),
+      text('- one', { itemId: 'b' }),
+    ]);
+    expect(answerText(items)).toBe('## Done\n\n- one');
+    expect(answerText(items.slice(0, 2))).toBe('');
+  });
+
   it('joins streamed text and folds a stretch of Claude tools into one line', () => {
     const items = conversationItems(done, [
       text('I will '),

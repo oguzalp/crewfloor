@@ -56,10 +56,11 @@ test('run page keeps changes and approvals in reach at every width', async ({ pa
       'true',
     );
     const last = panel.getByRole('region', { name: 'src/last.ts' });
-    await expect(last).not.toBeInViewport();
+    await expect(last).not.toContainText('src/last.ts line 5');
     await panel.getByRole('tab', { name: 'Details' }).click();
     await expect(panel).toContainText('/wt/panes');
     await chat.getByRole('button', { name: /Edited src\/last\.ts/ }).click();
+    await expect(last).toContainText('src/last.ts line 5');
     await expect(last).toBeInViewport();
     await panel.getByRole('tab', { name: 'Approvals' }).click();
     await expect(chat).toBeVisible();

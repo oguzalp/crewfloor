@@ -4,7 +4,7 @@ import type { ScheduleWebhook } from '@crewfloor/shared';
 import { Button } from '../ui/button';
 import { Field } from '../shell/common';
 import { useWorkspace } from '../shell/workspace';
-import { CopyButton } from '../settings/api-token-dialog';
+import { CopyButton } from '../ui/copy-button';
 import { curlExample, refusalText, webhookUrl } from './webhook-model';
 
 export type Schedule = Record<string, any> & { id: string; name: string };

@@ -1,8 +1,7 @@
 'use client';
-import { useState } from 'react';
-import { Check, Copy } from 'lucide-react';
 import { apiTokenScopes, type CreatedApiToken } from '@crewfloor/shared';
 import { Button } from '../ui/button';
+import { CopyButton } from '../ui/copy-button';
 import { Dialog } from '../ui/dialog';
 import { Field } from '../shell/common';
 import { FormDialog } from '../shell/form-dialog';
@@ -70,27 +69,6 @@ export function CreateTokenDialog({
         </SelectField>
       </Field>
     </FormDialog>
-  );
-}
-
-export function CopyButton({ text, label }: { text: string; label: string }) {
-  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const copy = () =>
-    navigator.clipboard.writeText(text).then(
-      () => setState('copied'),
-      () => setState('failed'),
-    );
-  return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      aria-label={label}
-      onClick={() => void copy()}
-    >
-      {state === 'copied' ? <Check size={14} /> : <Copy size={14} />}
-      {state === 'copied' ? 'Copied' : state === 'failed' ? 'Copy failed: select the text' : 'Copy'}
-    </Button>
   );
 }
 

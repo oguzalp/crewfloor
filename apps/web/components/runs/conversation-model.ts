@@ -110,15 +110,19 @@ export function conversationItems(
   addDecisions();
   if (over) for (const c of calls.values()) if (c.state === 'running') c.state = 'unknown';
   // #20: the answer outlives the events, which are removed after their retention time.
-  if (over && run.reply && !answered(items))
+  if (over && run.reply && !answerText(items))
     items.push({ type: 'text', key: 'reply', text: run.reply });
   return items;
 }
 
-/** The agent wrote something after its last tool call: that is the answer the run stored. */
-function answered(items: Item[]) {
+/** What the agent wrote after its last tool call: its answer, as Markdown. Empty when none. */
+export function answerText(items: Item[]) {
   const tools = items.map((i) => i.type).lastIndexOf('tools');
-  return items.slice(tools + 1).some((i) => i.type === 'text' && i.text.trim());
+  return items
+    .slice(tools + 1)
+    .flatMap((i) => (i.type === 'text' ? [i.text.trim()] : []))
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 const openCall = (calls: Map<string, ToolCall>) =>
