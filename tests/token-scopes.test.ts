@@ -161,6 +161,7 @@ const expected: Record<string, ReturnType<typeof tokenScopeFor>> = {
   'POST /observation/local/capture': 'never',
   'DELETE /observation/local/:provider/content': 'never',
   'DELETE /sessions/:id': 'never',
+  'POST /sessions/:id/transcript': 'never',
   'POST /sessions/remove-stale': 'never',
   'POST /doctor/fix': 'never',
   'POST /doctor/undo': 'never',

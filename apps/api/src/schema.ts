@@ -245,6 +245,8 @@ export const externalSessionEvents = pgTable(
     inputTokens: bigint('input_tokens', { mode: 'number' }),
     outputTokens: bigint('output_tokens', { mode: 'number' }),
     bytes: integer('bytes').notNull().default(0),
+    // #242: retention counts from here; `at` is when the provider wrote the item.
+    storedAt: created('stored_at'),
   },
   (t) => [uniqueIndex('external_session_events_session_seq').on(t.sessionId, t.seq)],
 );

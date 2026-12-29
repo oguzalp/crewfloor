@@ -42,14 +42,15 @@ export function transcriptRoots() {
 
 /**
  * The real path of a transcript a hook named. Throws `TranscriptPathError` unless it resolves,
- * after every symlink, to a regular `.jsonl` file inside one of `roots` (named `folder`).
+ * after every symlink, to a regular `.jsonl` (or `extension`) file inside one of `roots` (named `folder`).
  */
 export async function resolveTranscript(
   file: string,
   roots = transcriptRoots(),
   folder = 'the Claude projects folder',
+  extension = '.jsonl',
 ) {
-  if (!path.isAbsolute(file) || file.includes('\0') || !file.endsWith('.jsonl'))
+  if (!path.isAbsolute(file) || file.includes('\0') || !file.endsWith(extension))
     throw new TranscriptPathError('Not a transcript path');
   const real = await fs.realpath(file).catch(() => {
     throw new TranscriptPathError('Transcript not found');
@@ -57,7 +58,7 @@ export async function resolveTranscript(
   const realRoots = await Promise.all(roots.map((root) => fs.realpath(root).catch(() => null)));
   if (!realRoots.some((root) => root && within(root, real) && real !== root))
     throw new TranscriptPathError(`Transcript is outside ${folder}`);
-  if (!real.endsWith('.jsonl') || !(await fs.stat(real)).isFile())
+  if (!real.endsWith(extension) || !(await fs.stat(real)).isFile())
     throw new TranscriptPathError('Transcript is not a regular file');
   return real;
 }

@@ -764,6 +764,10 @@ const sections: Section[] = [
         summary: "An observed session's events",
         query: sessionEventsPageSchema,
       },
+      'POST /sessions/{id}/transcript': {
+        summary: "Load an observed session's whole transcript from the host",
+        queued: true,
+      },
       'DELETE /sessions/{id}': { summary: 'Remove an observed session' },
       'POST /sessions/remove-stale': {
         summary: 'Remove sessions idle for `hours`',

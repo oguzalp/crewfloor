@@ -6,6 +6,7 @@ import * as s from './schema.js';
 import {
   deleteCapturedContent,
   listSessionEvents,
+  requestTranscriptLoad,
   removeSession,
   removeStaleSessions,
 } from './external-session-events.js';
@@ -15,13 +16,21 @@ export const externalSessionRoutes = Router();
 
 export const sessionEventsPageSchema = z.object({
   after: z.coerce.number().int().min(0).default(0),
+  /** `latest`, or a `seq`: read backwards from there instead of forwards from `after`. */
+  before: z.union([z.literal('latest'), z.coerce.number().int().min(1)]).optional(),
   limit: z.coerce.number().int().min(1).max(500).default(200),
 });
 
 externalSessionRoutes.get('/sessions/:id/events', async (req, res) => {
   const id = z.string().min(1).max(400).parse(req.params.id);
-  const { after, limit } = sessionEventsPageSchema.parse(req.query);
-  res.json(await listSessionEvents(id, after, limit));
+  const { after, before, limit } = sessionEventsPageSchema.parse(req.query);
+  res.json(await listSessionEvents(id, after, limit, before));
+});
+
+// #242: the runner reads the file and sends its content like any other session event.
+externalSessionRoutes.post('/sessions/:id/transcript', async (req, res) => {
+  await requestTranscriptLoad(z.string().min(1).max(400).parse(req.params.id));
+  res.status(202).json({ ok: true });
 });
 
 // #284: hides an external session and its subagents and deletes their captured content.

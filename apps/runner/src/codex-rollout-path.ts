@@ -13,13 +13,16 @@ const FOLDER = 'the Codex sessions folder';
 const MAX_DAYS = 400;
 const sessionIdPattern = /^[\w-]{1,200}$/;
 
+/** Codex compresses the rollouts of older threads (#242). Only a whole load reads those. */
+export const COMPRESSED = '.jsonl.zst';
+
 /** Codex names a rollout `rollout-<timestamp>-<thread id>.jsonl`. */
-export function isRolloutOf(file: string, sessionId: string) {
+export function isRolloutOf(file: string, sessionId: string, extension = '.jsonl') {
   const name = path.basename(file);
   return (
     sessionIdPattern.test(sessionId) &&
     name.startsWith('rollout-') &&
-    name.endsWith(`-${sessionId}.jsonl`)
+    name.endsWith(`-${sessionId}${extension}`)
   );
 }
 
@@ -29,8 +32,9 @@ export function isRolloutOf(file: string, sessionId: string) {
  * hook can never point the tail at another session's file or anything else.
  */
 export async function resolveRollout(file: string, sessionId: string, root = codexSessionsRoot()) {
-  const real = await resolveTranscript(file, [root], FOLDER);
-  if (!isRolloutOf(real, sessionId))
+  const extension = file.endsWith(COMPRESSED) ? COMPRESSED : '.jsonl';
+  const real = await resolveTranscript(file, [root], FOLDER, extension);
+  if (!isRolloutOf(real, sessionId, extension))
     throw new TranscriptPathError('Transcript is not the rollout of this session');
   return real;
 }
@@ -45,7 +49,11 @@ async function datedDirs(parent: string, pattern: RegExp) {
 }
 
 /** Finds `YYYY/MM/DD/rollout-*-<session id>.jsonl`, newest day first; null when absent. */
-export async function findCodexRollout(sessionId: string, root = codexSessionsRoot()) {
+export async function findCodexRollout(
+  sessionId: string,
+  root = codexSessionsRoot(),
+  extension = '.jsonl',
+) {
   if (!sessionIdPattern.test(sessionId)) return null;
   let days = 0;
   for (const year of await datedDirs(root, /^\d{4}$/))
@@ -53,7 +61,7 @@ export async function findCodexRollout(sessionId: string, root = codexSessionsRo
       for (const day of await datedDirs(month, /^\d{2}$/)) {
         if (++days > MAX_DAYS) return null;
         const names = await fs.readdir(day).catch(() => [] as string[]);
-        const name = names.find((n) => isRolloutOf(n, sessionId));
+        const name = names.find((n) => isRolloutOf(n, sessionId, extension));
         if (name) return path.join(day, name);
       }
   return null;

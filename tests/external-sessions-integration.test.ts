@@ -107,7 +107,7 @@ describe.skipIf(!enabled)('external session content (#236)', () => {
     const cursor = randomUUID();
     await service.ingest(hook('claude', claude, { content: [{ kind: 'prompt', text: 'one' }] }));
     await service.ingest(hook('cursor', cursor, { content: [{ kind: 'prompt', text: 'two' }] }));
-    await sql`UPDATE external_session_events SET at = now() - interval '40 days' WHERE session_id=${`claude:${claude}`}`;
+    await sql`UPDATE external_session_events SET stored_at = now() - interval '40 days' WHERE session_id=${`claude:${claude}`}`;
     await content.pruneSessionContent(30);
     expect((await content.listSessionEvents(`claude:${claude}`, 0, 10)).events).toHaveLength(0);
     expect((await content.listSessionEvents(`cursor:${cursor}`, 0, 10)).events).toHaveLength(1);
@@ -135,6 +135,83 @@ describe.skipIf(!enabled)('external session content (#236)', () => {
     expect((await sql`SELECT hidden_at FROM sessions WHERE id=${id}`)[0].hidden_at).not.toBeNull();
     await service.ingest({ ...hook('claude', native), at: later(5_000) });
     expect((await sql`SELECT hidden_at FROM sessions WHERE id=${id}`)[0].hidden_at).toBeNull();
+  });
+
+  it('replaces stored content with a loaded transcript, even an old one (#242)', async () => {
+    const native = randomUUID();
+    const id = `codex:${native}`;
+    await service.ingest(hook('codex', native, { content: [{ kind: 'prompt', text: 'late' }] }));
+    const old = new Date(Date.now() - 60 * 86_400_000).toISOString();
+    const item = (text: string) => ({ kind: 'prompt', text, key: text, at: old });
+    const at = new Date().toISOString();
+    const load = (data: Record<string, unknown>) =>
+      service.ingest(hook('codex', native, { transcript: true, evidence: 'history', ...data }));
+    await load({ transcriptReset: true, content: [item('one'), item('two')] });
+    await load({ content: [item('two'), item('three')] });
+    await load({ transcriptLoad: { at } });
+    await content.pruneSessionContent(30);
+    const page = await content.listSessionEvents(id, 0, 10);
+    expect(page.events.map((e) => e.text)).toEqual(['one', 'two', 'three']);
+    // A later observation keeps the outcome, which the page watches.
+    await service.ingest(hook('codex', native));
+    const [row] = await sql`SELECT data FROM sessions WHERE id=${id}`;
+    expect(row.data.transcriptLoad).toEqual({ at });
+  });
+
+  it('reads backwards from the newest item (#242)', async () => {
+    const native = randomUUID();
+    const id = `claude:${native}`;
+    const items = ['1', '2', '3', '4', '5'].map((text) => ({ kind: 'prompt', text }));
+    await service.ingest(hook('claude', native, { content: items }));
+    const latest = await content.listSessionEvents(id, 0, 2, 'latest');
+    expect(latest.events.map((e) => e.text)).toEqual(['4', '5']);
+    expect(latest).toMatchObject({ previous: 4, next: null });
+    const before = await content.listSessionEvents(id, 0, 2, 4);
+    expect(before.events.map((e) => e.text)).toEqual(['2', '3']);
+    const first = await content.listSessionEvents(id, 0, 2, 2);
+    expect(first.events.map((e) => e.text)).toEqual(['1']);
+    expect(first.previous).toBeNull();
+  });
+
+  it('queues a load for Claude and Codex root sessions only (#242)', async () => {
+    const native = randomUUID();
+    const child = randomUUID();
+    const cursor = randomUUID();
+    await service.ingest(hook('claude', native, { transcriptPath: '/x/t.jsonl' }));
+    await service.ingest(hook('claude', child, { parentId: native }));
+    await service.ingest(hook('cursor', cursor));
+    await content.requestTranscriptLoad(`claude:${native}`);
+    const queued =
+      await sql`SELECT payload FROM commands WHERE type='load-transcript' AND payload->>'nativeId'=${native}`;
+    expect(queued.map((c: any) => c.payload)).toEqual([
+      {
+        provider: 'claude',
+        nativeId: native,
+        path: '/outside/project',
+        transcriptPath: '/x/t.jsonl',
+      },
+    ]);
+    for (const [id, error] of [
+      [`claude:${child}`, 'subagent'],
+      [`cursor:${cursor}`, 'no transcript'],
+      ['claude:nope', 'not found'],
+    ])
+      await expect(content.requestTranscriptLoad(id)).rejects.toThrow(error);
+  });
+
+  it('dates Codex history by its last change and keeps a removed one hidden (#242)', async () => {
+    const native = randomUUID();
+    const id = `codex:${native}`;
+    const changed = Math.floor(Date.now() / 1000) - 5 * 86_400;
+    const history = (updatedAt?: number) =>
+      service.ingest(hook('codex', native, { evidence: 'history', updatedAt }));
+    await history(); // Stored before #242: seen "now".
+    await history(changed);
+    const [row] = await sql`SELECT last_seen FROM sessions WHERE id=${id}`;
+    expect(row.last_seen.getTime()).toBe(changed * 1000);
+    await content.removeSession(id);
+    await history(changed);
+    expect((await sql`SELECT hidden_at FROM sessions WHERE id=${id}`)[0].hidden_at).not.toBeNull();
   });
 
   it('refuses to remove a managed session and an unknown one (#284)', async () => {

@@ -1,10 +1,12 @@
 import { z } from 'zod';
-import { and, asc, eq, gt, inArray, or, sql as dsql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lt, or, sql as dsql } from 'drizzle-orm';
 import {
   externalContentSchema,
+  loadTranscriptCommandSchema,
   type ExternalContentItem,
   type ExternalSessionEvent,
   type ExternalSessionUsage,
+  transcriptLoadSchema,
   type LocalProvider,
 } from '@crewfloor/shared';
 import { db, type Tx } from './db.js';
@@ -57,6 +59,8 @@ const carriedFields = {
   contextTokens: z.number().int().nonnegative(),
   /** The model's context window, which the Codex rollout reports (#239). */
   contextWindow: z.number().int().positive(),
+  /** How the last requested load ended (#242). */
+  transcriptLoad: transcriptLoadSchema,
 };
 /**
  * Session fields only some events name (#238): a valid value on this event wins, else the stored
@@ -70,6 +74,31 @@ export function carrySessionFields(d: Record<string, unknown>, previous?: Record
     if (value !== undefined) carried[key] = d[key] = value;
   }
   return carried;
+}
+
+/** Drops a session's stored content before a full load stores it again in order (#242). */
+export const clearSessionContent = (tx: Tx, sessionId: string) =>
+  tx.delete(t).where(eq(t.sessionId, sessionId));
+
+/**
+ * Asks the runner to read the session's whole transcript (#242). Nothing is stored here: the
+ * runner checks the capture level and reports the outcome as `transcriptLoad` on the session.
+ */
+export async function requestTranscriptLoad(sessionId: string) {
+  const [session] = await db.select().from(s.sessions).where(eq(s.sessions.id, sessionId));
+  if (!session) throw new NotFoundError('Session not found');
+  if (session.managed) throw new ConflictError('A managed session belongs to its run');
+  if (session.provider === 'cursor') throw new ConflictError('Cursor keeps no transcript to load');
+  if (session.parentId)
+    throw new ConflictError('A subagent is loaded with the session that started it');
+  const data = (session.data ?? {}) as Record<string, unknown>;
+  const payload = loadTranscriptCommandSchema.parse({
+    provider: session.provider,
+    nativeId: session.id.slice(session.provider.length + 1),
+    path: session.path ?? '',
+    ...(typeof data.transcriptPath === 'string' ? { transcriptPath: data.transcriptPath } : {}),
+  });
+  await db.insert(s.commands).values({ type: 'load-transcript', payload });
 }
 
 /** Appends items after the session's last `seq`; the caller holds the session's advisory lock. */
@@ -119,8 +148,18 @@ export async function trimSessionContent(
     WHERE e.id = newest.id AND newest.total > ${cap} AND e.bytes > 0`);
 }
 
-/** One page of a session's content after `after`; `next` is the cursor for the following page. */
-export async function listSessionEvents(sessionId: string, after: number, limit: number) {
+/**
+ * One page of a session's content in order. `after` reads forward: `next` is the cursor for the
+ * following page. `before` reads the newest page (`latest`) or the one before a `seq` (#242):
+ * `previous` is the cursor for the page before it.
+ */
+export async function listSessionEvents(
+  sessionId: string,
+  after: number,
+  limit: number,
+  before?: number | 'latest',
+) {
+  const backward = before !== undefined;
   const [session] = await db
     .select({ id: s.sessions.id })
     .from(s.sessions)
@@ -140,16 +179,25 @@ export async function listSessionEvents(sessionId: string, after: number, limit:
       outputTokens: t.outputTokens,
     })
     .from(t)
-    .where(and(eq(t.sessionId, sessionId), gt(t.seq, after)))
-    .orderBy(asc(t.seq))
+    .where(
+      and(
+        eq(t.sessionId, sessionId),
+        gt(t.seq, after),
+        typeof before === 'number' ? lt(t.seq, before) : undefined,
+      ),
+    )
+    .orderBy(backward ? desc(t.seq) : asc(t.seq))
     .limit(limit);
+  if (backward) rows.reverse();
+  const full = rows.length === limit;
   const events: ExternalSessionEvent[] = rows.map((row) => ({
     ...row,
     at: row.at.toISOString(),
   }));
   return {
     events,
-    next: rows.length === limit ? rows[rows.length - 1].seq : null,
+    next: !backward && full ? rows[rows.length - 1].seq : null,
+    previous: backward && full && rows[0].seq > 1 ? rows[0].seq : null,
     usage: await sessionUsage(sessionId),
   };
 }
@@ -240,7 +288,7 @@ export async function removeStaleSessions(hours: number) {
   });
 }
 
-/** Follows the event retention setting, like `events` (worker, hourly). */
+/** Follows the event retention setting from the time an item was stored (worker, hourly). */
 export async function pruneSessionContent(days: number) {
-  await db.delete(t).where(dsql`${t.at} < now() - make_interval(days => ${days})`);
+  await db.delete(t).where(dsql`${t.storedAt} < now() - make_interval(days => ${days})`);
 }

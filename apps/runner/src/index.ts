@@ -57,6 +57,7 @@ import {
 } from './local-observation.js';
 import { captureLevel, readCaptureLevels, setCaptureLevel } from './local-observation-state.js';
 import { applyTranscriptTail, followUpTranscripts, type OutboxEvent } from './transcript-events.js';
+import { loadTranscript } from './transcript-load.js';
 import { isTranscriptProvider, type TranscriptProvider } from './transcript-sources.js';
 import {
   redact,
@@ -78,6 +79,7 @@ import {
   projectCloneCommandSchema,
   projectCreateCommandSchema,
   modelsListCommandSchema,
+  loadTranscriptCommandSchema,
   localCaptureSchema,
   type MaintenanceResult,
   type RunInput,
@@ -492,6 +494,13 @@ async function execute(command: any) {
     } else if (command.type === 'observe-capture') {
       const { provider, level } = localCaptureSchema.parse(command.payload);
       await setCaptureLevel(provider, level);
+    } else if (command.type === 'load-transcript') {
+      const payload = loadTranscriptCommandSchema.parse(command.payload);
+      if ((await captureLevel(payload.provider)) !== 'full')
+        throw new Error('Transcripts are read at the Full transcript capture level only');
+      await loadTranscript(payload, (event) =>
+        atomic(path.join(cfg.state, 'outbox', event.id + '.json'), event),
+      );
     } else if (command.type === 'observe') {
       const cwd = await validateProject(command.payload.path);
       if (command.payload.installHooks) await installHooks(cwd);
