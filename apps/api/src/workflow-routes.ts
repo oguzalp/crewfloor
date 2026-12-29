@@ -7,10 +7,15 @@ import * as s from './schema.js';
 import { NotFoundError } from './agents.js';
 import { ConflictError } from './errors.js';
 import { assertProjectActive } from './project-archive.js';
+import {
+  finishedByWorkflow,
+  finishedTasks,
+  getInstance,
+  listInstances,
+  OPEN,
+} from './workflow-instances.js';
 import { cancelInstance, countMatching, startInstance } from './workflows.js';
 import { cancelRun } from './service.js';
-
-const OPEN = ['running', 'waiting', 'escalated'];
 
 export async function getWorkflow(id: string) {
   const [workflow] = await db.select().from(s.workflows).where(eq(s.workflows.id, id));
@@ -116,24 +121,6 @@ export function resolveStepIds(
   const claimed = new Set(steps.flatMap((x) => (x.id ? [x.id] : [])));
   const byName = new Map(existing.filter((x) => !claimed.has(x.id)).map((x) => [x.name, x.id]));
   return steps.map((step) => step.id ?? byName.get(step.name) ?? null);
-}
-
-/** #139: per instance, the branch runs of its current step's current visit (none off a parallel step). */
-async function currentBranches(instanceIds: string[]) {
-  if (!instanceIds.length) return [];
-  return db.execute<{
-    instanceId: string;
-    branch: string;
-    runId: string;
-    status: string;
-    outcome: string | null;
-    agentId: string | null;
-  }>(dsql`SELECT b.instance_id AS "instanceId", b.branch, b.run_id AS "runId", r.status,
-      r.outcome, r.agent_id AS "agentId"
-    FROM workflow_branch_runs b JOIN workflow_instances i ON i.id = b.instance_id
-      AND b.step_id = i.current_step_id AND b.depth = i.depth
-    JOIN runs r ON r.id = b.run_id
-    WHERE b.instance_id IN ${instanceIds} ORDER BY b.position`);
 }
 
 async function openInstances(tx: Tx, workflowId: string) {
@@ -246,13 +233,19 @@ const uuid = (raw: string) => z.guid().parse(raw);
 
 workflowRoutes.get('/workflows', async (_req, res) => {
   const rows = await db.select({ id: s.workflows.id }).from(s.workflows).orderBy(s.workflows.name);
-  res.json(await Promise.all(rows.map((x) => getWorkflow(x.id))));
+  const finished = await finishedByWorkflow();
+  res.json(
+    await Promise.all(
+      rows.map(async (x) => ({ ...(await getWorkflow(x.id)), finished: finished(x.id) })),
+    ),
+  );
 });
 workflowRoutes.post('/workflows', async (req, res) => {
   res.status(201).json(await createWorkflow(req.body));
 });
 workflowRoutes.get('/workflows/:id', async (req, res) => {
-  res.json(await getWorkflow(uuid(req.params.id)));
+  const id = uuid(req.params.id);
+  res.json({ ...(await getWorkflow(id)), finished: (await finishedByWorkflow(id))(id) });
 });
 workflowRoutes.put('/workflows/:id', async (req, res) => {
   res.json(await updateWorkflow(uuid(req.params.id), req.body));
@@ -282,32 +275,15 @@ workflowRoutes.post('/workflows/:id/disable', async (req, res) => {
 workflowRoutes.get('/workflows/:id/instances', async (req, res) => {
   const id = uuid(req.params.id);
   await getWorkflow(id);
-  const instances = await db
-    .select()
-    .from(s.workflowInstances)
-    .where(eq(s.workflowInstances.workflowId, id))
-    .orderBy(asc(s.workflowInstances.createdAt));
-  const handoffs = instances.length
-    ? await db
-        .select()
-        .from(s.handoffs)
-        .where(
-          inArray(
-            s.handoffs.instanceId,
-            instances.map((x) => x.id),
-          ),
-        )
-        .orderBy(asc(s.handoffs.createdAt))
-    : [];
-  const branches = await currentBranches(instances.map((x) => x.id));
-  res.json(
-    instances.map((x) => ({
-      ...x,
-      handoffs: handoffs.filter((h) => h.instanceId === x.id),
-      // #139: the branch runs of the current visit when the instance is on a parallel step.
-      branches: branches.filter((b) => b.instanceId === x.id).map(({ instanceId: _, ...b }) => b),
-    })),
-  );
+  res.json(await listInstances(id, req.query));
+});
+workflowRoutes.get('/workflows/:id/instances/:iid', async (req, res) => {
+  res.json(await getInstance(uuid(req.params.id), uuid(req.params.iid)));
+});
+workflowRoutes.get('/workflows/:id/finished', async (req, res) => {
+  const id = uuid(req.params.id);
+  await getWorkflow(id);
+  res.json(await finishedTasks(id, req.query));
 });
 workflowRoutes.post('/workflows/:id/instances', async (req, res) => {
   const { taskId } = z.object({ taskId: z.guid() }).parse(req.body);

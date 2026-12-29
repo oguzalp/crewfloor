@@ -73,6 +73,7 @@ test('#228: no main page is wider than the window', async ({ page }) => {
     '/chat',
     '/workflows',
     `/workflows/${workflow.id}`,
+    `/workflows/${workflow.id}?view=finished`,
     '/calendar',
     '/skills',
     '/budget',

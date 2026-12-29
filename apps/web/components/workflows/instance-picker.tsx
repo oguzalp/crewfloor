@@ -1,43 +1,47 @@
 'use client';
 import { SelectField } from '../ui/select-field';
 import { label } from '../shell/lib/format';
-import { OPEN, type InstanceRow } from './instances-table';
+import { useWorkspace } from '../shell/workspace';
+import { finishedLabel, OPEN, type InstanceRow } from './instance-model';
+import type { PathChoice } from './use-chosen-instance';
 
-type Row = Record<string, any>;
-
-/** #129: which instance's path the diagram shows; open ones first, then the latest ended ones. */
+/** #129: which task's path the diagram shows; open ones first, then the last finished ones. */
 export function InstancePicker(props: {
-  instances: InstanceRow[];
-  tasks: Row[];
-  value: string;
+  open: InstanceRow[];
+  recent: PathChoice[];
+  /** The one shown, which may be older than the recent ones. */
+  chosen?: InstanceRow;
   onChange: (id: string) => void;
 }) {
-  const newest = [...props.instances].reverse();
-  const open = newest.filter((i) => OPEN.includes(i.status));
-  const ended = newest.filter((i) => !OPEN.includes(i.status)).slice(0, 20);
-  const text = (i: InstanceRow) =>
-    `${props.tasks.find((t) => t.id === i.taskId)?.title ?? 'Unknown task'} · ${label(i.status)}`;
+  const { snapshot } = useWorkspace();
+  const { chosen } = props;
+  const title = (i: InstanceRow) =>
+    snapshot.tasks.find((t) => t.id === i.taskId)?.title ?? 'Earlier task';
+  const known = !chosen || [...props.open, ...props.recent].some((i) => i.id === chosen.id);
+  const older = known || OPEN.includes(chosen.status) ? [] : [{ ...chosen, title: title(chosen) }];
+  const finished: PathChoice[] = [...older, ...props.recent];
   return (
     <SelectField
       aria-label="Show the path of"
-      value={props.value}
+      className="tasks-goal"
+      value={chosen?.id ?? ''}
       onChange={(e) => props.onChange(e.target.value)}
     >
-      <option value="">No instance</option>
-      {open.length > 0 && (
+      <option value="">No task chosen</option>
+      {props.open.length > 0 && (
         <optgroup label="Open">
-          {open.map((i) => (
+          {[...props.open].reverse().map((i) => (
             <option key={i.id} value={i.id}>
-              {text(i)}
+              {`${title(i)} · ${label(i.status)}`}
             </option>
           ))}
         </optgroup>
       )}
-      {ended.length > 0 && (
-        <optgroup label="Ended">
-          {ended.map((i) => (
+      {finished.length > 0 && (
+        <optgroup label="Finished">
+          {finished.map((i) => (
             <option key={i.id} value={i.id}>
-              {text(i)}
+              {`${i.title} · ${finishedLabel(i.status)}`}
             </option>
           ))}
         </optgroup>

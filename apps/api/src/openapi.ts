@@ -90,6 +90,7 @@ import {
 } from '@crewfloor/shared';
 import { requiredRole, tokenScopeFor } from './roles.js';
 import { archiveRunsSchema, runsPageQuerySchema } from './run-archive.js';
+import { finishedQuerySchema, instancesQuerySchema } from './workflow-instances.js';
 import { runEventsQuerySchema } from './run-events.js';
 import { sessionEventsPageSchema } from './external-session-routes.js';
 import { userCommentSchema } from './task-comments.js';
@@ -395,7 +396,15 @@ const sections: Section[] = [
       'POST /workflows/{id}/unarchive': { summary: 'Restore an archived workflow' },
       'POST /workflows/{id}/enable': { summary: 'Enable a workflow' },
       'POST /workflows/{id}/disable': { summary: 'Disable a workflow' },
-      'GET /workflows/{id}/instances': { summary: "A workflow's instances" },
+      'GET /workflows/{id}/instances': {
+        summary: "A workflow's instances",
+        query: instancesQuerySchema,
+      },
+      'GET /workflows/{id}/instances/{iid}': { summary: 'One instance with its hand-offs' },
+      'GET /workflows/{id}/finished': {
+        summary: 'The tasks that finished a workflow, last finished first, paged',
+        query: finishedQuerySchema,
+      },
       'POST /workflows/{id}/instances': {
         summary: 'Start the workflow on a task',
         body: obj({ taskId: z.guid() }),

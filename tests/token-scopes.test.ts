@@ -50,6 +50,8 @@ const expected: Record<string, ReturnType<typeof tokenScopeFor>> = {
   'GET /workflows': 'read',
   'GET /workflows/:id': 'read',
   'GET /workflows/:id/instances': 'read',
+  'GET /workflows/:id/instances/:iid': 'read',
+  'GET /workflows/:id/finished': 'read',
   'POST /settings/backup': 'never',
   'GET /members': 'never',
   'PATCH /members/:userId': 'never',
