@@ -496,7 +496,7 @@ If someone saved the skill while you had it open, saving shows "Skill changed si
 ### Lean defaults for every run
 
 - **Denied tools are removed.** An agent with **Run commands** set to **Block** runs without `Bash`; **External action** blocked removes `WebFetch` and `WebSearch`; **Write files** blocked removes `Edit`, `Write` and `NotebookEdit`. Templates can remove more tools. This applies to Claude agents.
-- **MCP tool search.** Claude agents with MCP servers load tool descriptions on demand. Change it in **Settings → Policies → MCP tool search**: **Auto** (default) loads them on demand when there are many, **On** always does, **Off** loads every tool up front.
+- **MCP tool search.** Claude agents with MCP servers load tool descriptions on demand. Change it in **Settings → Policies → MCP tool search**: **On** (default) always does, **Auto** does so only when they would fill more than 10% of the model's context window, **Off** loads every tool up front.
 - **Effort.** New agents think at **medium** effort. Built-in templates set it explicitly (the senior reviewer uses **high**), and the Developer, QA and Senior reviewer templates add a read-only `explorer` subagent on Haiku for broad searches.
 - **Same configuration, same hash.** Each run records a configuration hash in its session event and its input. Two runs of an unchanged agent share it; changing the instructions, a skill revision, a grant, the model or the effort changes it.
 - **Measured context cost.** In the agent editor, under **Skills and MCP**, **Context per run** shows the median number of tokens the agent's setup sent with its first reply (instructions, tools, skills, plugins) and the cache hit share, both over its last 20 runs. It reads "No runs yet" until a Claude run has reported. Numbers come from the provider, never an estimate; Codex and OpenRouter runs do not report a first-reply figure yet.
@@ -1302,27 +1302,27 @@ Known limit: agents run as the same operating system user as the runner. Crewflo
 
 `pnpm doctor` ends with an **Agents** section. It lists active agents whose settings use more tokens than they need, with the numbers behind each finding and a suggested fix. It needs the API running and `RUNNER_TOKEN` in `.env`; it never calls a provider.
 
-| Rule                     | Flags when                                                                          | Suggested fix                                  |
-| ------------------------ | ----------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `mcp-tool-load`          | more than 40 MCP tools load and tool search is off (Codex and OpenRouter have none) | turn tool search to auto, or grant fewer tools |
-| `mcp-grant-all`          | all tools of a server with more than 20 tools are granted                           | pick the tools the agent uses                  |
-| `instructions-long`      | instructions are longer than 8,000 characters (about 2k tokens)                     | move detail into a skill                       |
-| `skill-description-long` | a skill the agent loads has a description longer than 300 characters                | shorten it                                     |
-| `effort-max-default`     | effort is `xhigh`, `max` or `ultra`                                                 | set `high`                                     |
-| `heavy-subagent`         | a Claude subagent with only read tools inherits an Opus or Fable model              | set the subagent's model to `haiku`            |
-| `no-run-cap`             | the agent has no run cap and no monthly budget                                      | set one                                        |
-| `heavy-plugin-wide`      | a heavy plugin granted to a department loads for more than 5 Claude agents          | grant it per agent                             |
-| `claude-md-long`         | a project's `CLAUDE.md` plus its `@` imports is over 300 lines or 20,000 characters | move sections into skills or reference files   |
+| Rule                     | Flags when                                                                          | Suggested fix                                |
+| ------------------------ | ----------------------------------------------------------------------------------- | -------------------------------------------- |
+| `mcp-tool-load`          | more than 40 MCP tools load and tool search is off (Codex and OpenRouter have none) | turn tool search On, or grant fewer tools    |
+| `mcp-grant-all`          | all tools of a server with more than 20 tools are granted                           | pick the tools the agent uses                |
+| `instructions-long`      | instructions are longer than 8,000 characters (about 2k tokens)                     | move detail into a skill                     |
+| `skill-description-long` | a skill the agent loads has a description longer than 300 characters                | shorten it                                   |
+| `effort-max-default`     | effort is `xhigh`, `max` or `ultra`                                                 | set `high`                                   |
+| `heavy-subagent`         | a Claude subagent with only read tools inherits an Opus or Fable model              | set the subagent's model to `haiku`          |
+| `no-run-cap`             | the agent has no run cap and no monthly budget                                      | set one                                      |
+| `heavy-plugin-wide`      | a heavy plugin granted to a department loads for more than 5 Claude agents          | grant it per agent                           |
+| `claude-md-long`         | a project's `CLAUDE.md` plus its `@` imports is over 300 lines or 20,000 characters | move sections into skills or reference files |
 
 Measured rules look at an agent's last 20 completed runs on its current runtime and stay silent until at least 10 of them have the data:
 
-| Rule                     | Flags when                                                                         | Suggested fix                        |
-| ------------------------ | ---------------------------------------------------------------------------------- | ------------------------------------ |
-| `unused-mcp-server`      | no tool of a granted server was called                                             | remove the grant                     |
-| `unused-skill`           | an assigned (not global) skill was never invoked (Claude only)                     | unassign it                          |
-| `context-heavy`          | the median context at the first reply is over 40,000 tokens                        | trim MCP tools, instructions, skills |
-| `cache-misses`           | under 50% of input came from cache across runs with the same configuration         | look for content that differs by run |
-| `heavy-model-light-work` | an Opus or Fable agent's median run has under 5 tool calls and 2,000 output tokens | set the model to `sonnet`            |
+| Rule                     | Flags when                                                                         | Suggested fix                                             |
+| ------------------------ | ---------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `unused-mcp-server`      | no tool of a granted server was called                                             | remove the grant                                          |
+| `unused-skill`           | an assigned (not global) skill was never invoked (Claude only)                     | unassign it                                               |
+| `context-heavy`          | the median context at the first reply is over 40,000 tokens                        | turn tool search On; trim MCP tools, instructions, skills |
+| `cache-misses`           | under 50% of input came from cache across runs with the same configuration         | look for content that differs by run                      |
+| `heavy-model-light-work` | an Opus or Fable agent's median run has under 5 tool calls and 2,000 output tokens | set the model to `sonnet`                                 |
 
 Runs older than the event retention period do not count for `unused-mcp-server`, `unused-skill` and `heavy-model-light-work`, because their tool calls are no longer stored. A skill typed as `/name` in a prompt is not seen as an invocation.
 

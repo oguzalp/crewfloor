@@ -97,7 +97,7 @@ describe.skipIf(!enabled)('Lean defaults at run start on PostgreSQL (#144)', () 
 
     await agents.updateAgent(agent.id, { mcpGrants: [{ serverId: server.id, tools: null }] });
     ({ carry } = await resolve(agent.id));
-    expect(carry.toolSearch).toBe('auto');
+    expect(carry.toolSearch).toBe('on');
     expect(carry.configHash).not.toBe(first);
     const granted = carry.configHash;
     await sql`INSERT INTO settings(key,value) VALUES('agents', ${sql.json({ toolSearch: 'off' })})

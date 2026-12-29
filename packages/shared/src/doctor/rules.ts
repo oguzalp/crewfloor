@@ -25,7 +25,7 @@ const mcpToolLoad: Rule = (agent, t) => {
     return [];
   const steps = ['Grant only the tools this agent needs (Agent editor → MCP servers).'];
   if (agent.runtime === 'claude')
-    steps.unshift('Set MCP tool search to auto in Settings → Agents (applies to every agent).');
+    steps.unshift('Set MCP tool search to On in Settings → Policies (applies to every agent).');
   return [
     {
       ruleId: 'mcp-tool-load',

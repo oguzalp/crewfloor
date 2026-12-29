@@ -48,7 +48,7 @@ test('MCP tool search mode is saved in Policies', async ({ page }) => {
     await page.reload();
     await expect(select).toHaveAttribute('data-value', 'off');
   } finally {
-    await page.request.put('/api/v1/settings/agents', { data: { toolSearch: 'auto' } });
+    await page.request.put('/api/v1/settings/agents', { data: { toolSearch: 'on' } });
   }
 });
 

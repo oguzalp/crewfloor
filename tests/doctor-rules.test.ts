@@ -51,7 +51,7 @@ describe('doctor rules (#145)', () => {
     expect(f).toMatchObject({ ruleId: 'mcp-tool-load', severity: 'warn', agentId: 'a1' });
     expect(f.evidence).toEqual({ tools: 41, servers: 3, unknownServers: 1, threshold: 40 });
     expect(f.fix).toMatchObject({ kind: 'manual' });
-    expect((f.fix as { steps: string[] }).steps[0]).toContain('tool search to auto');
+    expect((f.fix as { steps: string[] }).steps[0]).toContain('tool search to On');
     expect(ids(snap({ mcp, toolSearch: 'auto' }))).toEqual([]);
     expect(
       ids(
@@ -228,6 +228,20 @@ describe('measured doctor rules (#145b)', () => {
     const unknown = { baselineContextTokens: null, cacheReadTokens: null, outputTokens: null };
     expect(ids(base(many(10, { ...unknown, tools: null })))).toEqual([]);
     expect(ids(base(many(10, { ...unknown, mcpServers: [], skills: [] })))).toEqual([]);
+  });
+
+  it('context-heavy suggests tool search unless it is already on', () => {
+    const steps = (toolSearch: 'auto' | 'on') => {
+      const found = run(withSearch(toolSearch));
+      const fix = found.find((f) => f.ruleId === 'context-heavy')!.fix;
+      return (fix as { steps: string[] }).steps;
+    };
+    const withSearch = (toolSearch: 'auto' | 'on') => {
+      const s = base(many(10));
+      return { ...s, agents: s.agents.map((a) => ({ ...a, toolSearch })) };
+    };
+    expect(steps('auto')[0]).toContain('tool search to On');
+    expect(steps('on')).toHaveLength(1);
   });
 
   it('cache misses count only the newest configuration', () => {

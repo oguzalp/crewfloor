@@ -90,10 +90,10 @@ async function globalSkillIds(tx: TransactionSql, provider: Provider, agentId: s
   return rows.map((x) => x.id);
 }
 
-/** settings.agents.toolSearch, `auto` when unset. */
+/** settings.agents.toolSearch, `on` when unset: `auto` loads every schema up front below 10% of the window. */
 async function toolSearchMode(tx: TransactionSql) {
   const [row] = await tx`SELECT value FROM settings WHERE key='agents'`;
-  return row ? agentSettingsSchema.parse(row.value).toolSearch : 'auto';
+  return row ? agentSettingsSchema.parse(row.value).toolSearch : 'on';
 }
 
 const withSkills = (launch: Launch, extra: string[]) => {

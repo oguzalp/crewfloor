@@ -32,7 +32,7 @@ description: What each page in Settings is for.
 | **Warn about quiet runs after**          | Tells you when a run shows [no activity](../notifications/#when-a-run-goes-quiet), after 5 to 240 minutes. | 20 minutes                                         |
 | **Batch hold labels**                    | Tasks with these labels are left out when you [run many tasks](../workflow-steps/#run-many-tasks).         | None                                               |
 | **Retention**                            | How many days the details of finished runs are kept.                                                       | 30 days                                            |
-| **MCP tool search**                      | Whether Claude agents load a tool's description only when they need it. Leave it on **Auto**.              | Auto                                               |
+| **MCP tool search**                      | Whether Claude agents load a tool's description only when they need it. Leave it on **On**.                | On                                                 |
 
 Each agent also has its own **Max parallel runs** under **Runtime and model**. It is 1 at first, so raise it if one agent should do several tasks at once.
 

@@ -22,7 +22,7 @@ export function PoliciesPanel() {
   const saved: PermissionDefaults = snapshot.settings.permissionDefaults ?? {};
   const days = snapshot.settings.retention?.days || 30;
   const holdLabels: string[] = snapshot.settings.batchHoldLabels ?? [];
-  const toolSearch: ToolSearchMode = snapshot.settings.agents?.toolSearch ?? 'auto';
+  const toolSearch: ToolSearchMode = snapshot.settings.agents?.toolSearch ?? 'on';
   const [runtime, setRuntime] = useState<Runtime>('claude');
   // Edits per runtime; switching back keeps unsaved changes.
   const [draft, setDraft] = useState<PermissionDefaults>({});
@@ -157,8 +157,8 @@ export function PoliciesPanel() {
               )
             }
           >
-            <option value="auto">Auto: load tool schemas on demand when they are many</option>
             <option value="on">On: always load tool schemas on demand</option>
+            <option value="auto">Auto: on demand only above 10% of the context window</option>
             <option value="off">Off: load every tool schema up front</option>
           </SelectField>
         </label>

@@ -232,7 +232,7 @@ export function commandShortcut(command: string): string | null {
   return `${word}:*`;
 }
 
-/** MCP tool search: `auto` loads schemas on demand when they would crowd the context. */
+/** MCP tool search: `auto` loads schemas on demand only above 10% of the context window. */
 export const toolSearchModeSchema = z.enum(['auto', 'on', 'off']);
 export type ToolSearchMode = z.infer<typeof toolSearchModeSchema>;
 export const agentSettingsSchema = z.object({ toolSearch: toolSearchModeSchema }).strict();

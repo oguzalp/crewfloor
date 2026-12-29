@@ -81,6 +81,12 @@ const contextHeavy: Rule = (agent, t) => {
   const tokens = Math.round(median(sizes));
   if (tokens <= t.contextTokens) return [];
   const mcpTools = agent.mcp.reduce((n, g) => n + (g.tools?.length ?? g.serverTools ?? 0), 0);
+  const steps = [
+    `Trim what loads into every run: ${mcpTools} MCP tools, ${agent.instructionsChars} characters of instructions, ${agent.skills.length} skills.`,
+  ];
+  // Below 10% of the context window `auto` sends every tool schema up front, like `off`.
+  if (mcpTools && (agent.toolSearch === 'auto' || agent.toolSearch === 'off'))
+    steps.unshift('Set MCP tool search to On in Settings → Policies (applies to every agent).');
   return [
     {
       ruleId: 'context-heavy',
@@ -95,12 +101,7 @@ const contextHeavy: Rule = (agent, t) => {
         instructionsChars: agent.instructionsChars,
         skills: agent.skills.length,
       },
-      fix: {
-        kind: 'manual',
-        steps: [
-          `Trim what loads into every run: ${mcpTools} MCP tools, ${agent.instructionsChars} characters of instructions, ${agent.skills.length} skills.`,
-        ],
-      },
+      fix: { kind: 'manual', steps },
     },
   ];
 };
