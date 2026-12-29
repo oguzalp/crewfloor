@@ -17,6 +17,26 @@ import {
   type RunInput,
 } from '../packages/shared/src/index';
 
+describe('merge and push behind other spellings', () => {
+  const kind = (command: string) => classifyRequest({ toolName: 'Bash', input: { command } });
+  it.each([
+    'gh pr merge 1',
+    'gh -R a/b pr merge 1',
+    'gh pr -R a/b merge 1',
+    'gh pr --repo=a/b merge 1',
+    'gh pr \\\n merge 1',
+  ])('%s is a merge', (command) => expect(kind(command)).toContain('merge'));
+  it.each(['gh pr view merge', 'gh pr list', 'git merge-base a b', 'echo gh'])(
+    '%s is not a merge',
+    (command) => expect(kind(command)).not.toContain('merge'),
+  );
+  it.each(['git \\\npush origin main', 'git push origin ma""in', "git p''ush origin main"])(
+    '%s never reaches the default branch',
+    (command) =>
+      expect(decide(all('allow'), { toolName: 'Bash', input: { command } }).decision).toBe('deny'),
+  );
+});
+
 const all = (level: 'allow' | 'ask' | 'deny'): Permissions => ({
   read: level,
   write: level,

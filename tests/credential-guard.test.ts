@@ -106,6 +106,32 @@ describe('#14 credentials guard', () => {
     );
   });
 
+  it('sees through other spellings of the same path', () => {
+    const files = ['/opt/crewfloor/.env', '/home/me/.crewfloor/runner-key'];
+    const denied = (toolName: string, input: Record<string, unknown>) =>
+      decide(open, { toolName, input }, null, files).decision === 'deny';
+    for (const file_path of [
+      '/opt/other/../crewfloor/.env',
+      '/opt//crewfloor/./.env',
+      '/OPT/Crewfloor/.ENV',
+      '../../../opt/crewfloor/.env',
+    ])
+      expect(denied('Read', { file_path }), file_path).toBe(true);
+    for (const command of ['cat /opt/crewfloor/./.env', 'cat /opt/crewfloor//.env'])
+      expect(denied('Bash', { command }), command).toBe(true);
+    expect(denied('Read', { file_path: '../src/index.ts' })).toBe(false);
+  });
+
+  it('denies a content search of a folder that holds the files, not of its neighbours', () => {
+    const files = ['/opt/crewfloor/.env', '/home/me/.crewfloor/runner-key'];
+    const search = (path?: string) =>
+      decide(open, { toolName: 'Grep', input: { pattern: 'x', path } }, null, files).decision;
+    for (const path of ['/opt/crewfloor', '/opt/crewfloor/', '/home/me/.crewfloor', '/'])
+      expect(search(path), path).toBe('deny');
+    for (const path of [undefined, 'src', '/opt/crewfloor/apps', '/home/me/.crewfloor/worktrees/a'])
+      expect(search(path), path).toBe('allow');
+  });
+
   it('beats an always-allow command rule', () => {
     const rules = { allow: ['cat:*'], deny: [] };
     expect(

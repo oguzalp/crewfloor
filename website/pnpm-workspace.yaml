@@ -4,3 +4,7 @@ packages:
 allowBuilds:
   esbuild: true
   sharp: true
+# Patched versions of packages Starlight and Astro bring in.
+overrides:
+  domutils@<4.1.0: ^4.1.0
+  css-what@<8.1.0: ^8.1.0

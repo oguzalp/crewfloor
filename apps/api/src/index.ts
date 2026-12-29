@@ -21,7 +21,11 @@ import { agentNoteRoutes } from './agent-note-routes.js';
 import { listNoteSuggestions } from './agent-notes.js';
 import { connectionTestRoutes } from './connection-test.js';
 import { oauthCallbackRoutes, oauthRoutes } from './oauth.js';
-import { githubAppCallbackRoutes, githubAppSetupRoutes } from './github-app-setup.js';
+import {
+  GITHUB_APP_SETUP_KEY,
+  githubAppCallbackRoutes,
+  githubAppSetupRoutes,
+} from './github-app-setup.js';
 import { modelCatalogRoutes } from './model-catalog.js';
 import { myModelRoutes } from './my-models-routes.js';
 import { budgetRoutes } from './budget-routes.js';
@@ -212,7 +216,9 @@ app.get('/api/v1/state', async (_req, res) => {
     skills,
     schedules,
     approvals,
-    settings: Object.fromEntries(settings.map((x) => [x.key, x.value])),
+    settings: Object.fromEntries(
+      settings.filter((x) => x.key !== GITHUB_APP_SETUP_KEY).map((x) => [x.key, x.value]),
+    ),
     agents,
     departments,
     connections,
