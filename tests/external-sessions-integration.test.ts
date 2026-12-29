@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 // Integration tests are opt-in and require an isolated database ending in _test.
 const enabled = !!process.env.TEST_DATABASE_URL;
 if (enabled) {
@@ -114,6 +115,25 @@ describe.skipIf(!enabled)('external session content (#236)', () => {
     expect(await content.deleteCapturedContent('cursor')).toBeGreaterThanOrEqual(1);
     expect((await content.listSessionEvents(`cursor:${cursor}`, 0, 10)).events).toHaveLength(0);
     expect((await sql`SELECT 1 FROM sessions WHERE id=${`cursor:${cursor}`}`).length).toBe(1);
+  });
+
+  it('corrects the date of history rows that are no longer refreshed (#242)', async () => {
+    const changed = Math.floor(Date.now() / 1000) - 5 * 86_400;
+    const add = async (data: Record<string, unknown>) => {
+      const native = randomUUID();
+      await service.ingest(hook('codex', native, data));
+      await sql`UPDATE sessions SET last_seen = now() WHERE id=${`codex:${native}`}`;
+      return `codex:${native}`;
+    };
+    const stamped = await add({ evidence: 'history', updatedAt: changed });
+    const undated = await add({ evidence: 'history' });
+    const live = await add({ evidence: 'hook', updatedAt: changed });
+    const file = 'apps/api/migrations/0103_codex_history_last_seen.up.sql';
+    await sql.unsafe(await readFile(file, 'utf8'));
+    const seen = async (id: string) =>
+      (await sql`SELECT last_seen FROM sessions WHERE id=${id}`)[0].last_seen.getTime();
+    expect(await seen(stamped)).toBe(changed * 1000);
+    for (const id of [undated, live]) expect(await seen(id)).toBeGreaterThan(changed * 1000);
   });
 
   it('removes a session and its subagents, keeps it hidden for older hooks, shows it on a newer one (#284)', async () => {
