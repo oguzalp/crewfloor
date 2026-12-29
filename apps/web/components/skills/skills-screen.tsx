@@ -1,77 +1,126 @@
 'use client';
 import { useState } from 'react';
-import { ArrowUpRight, FileCode2, Library, Plus, Search } from 'lucide-react';
+import { FileCode2, Library, Plus, Puzzle, Search } from 'lucide-react';
 import { Button } from '../ui/button';
-import { Empty, SearchBox, matching } from '../shell/common';
+import { Segmented } from '../ui/segmented';
+import { Empty, SearchBox } from '../shell/common';
+import { setShellPref, useShellPrefs, type ShellPrefs } from '../shell/lib/shell-prefs';
 import { useWorkspace } from '../shell/workspace';
 import { HostPlugins } from './host-plugins';
-import { SkillCatalog } from './skill-catalog';
+import type { HostPluginRow } from './plugin-format';
+import { SkillCatalog, type CatalogSkill } from './skill-catalog';
 import { SkillDialog } from './skill-dialog';
+import { matchingPlugins, matchingSkills } from './skill-search';
 
 type Row = Record<string, any>;
+type LibrarySkill = {
+  id: string;
+  slug: string;
+  description: string;
+  revision: number;
+  global: boolean;
+};
+type View = ShellPrefs['skillsView'];
 
-// Ported from the classic Skills page: library, editor, revisions, discover and import.
+const scans = {
+  discovered: {
+    text: 'Discover local skills',
+    path: '/skills/discover',
+    message: 'Discovery queued on the host runner',
+  },
+  plugins: {
+    text: 'Scan plugins',
+    path: '/host-plugins/discover',
+    message: 'Plugin scan queued on the host runner',
+  },
+};
+
+/** Library, skills found on this machine, and host plugins: a tab each, with one search over all. */
 export function SkillsScreen() {
-  const { snapshot, act, request } = useWorkspace();
+  const { snapshot, act, request, loading } = useWorkspace();
+  const { skillsView: view } = useShellPrefs();
   const [query, setQuery] = useState('');
   // undefined: editor closed; null: a new skill.
   const [editing, setEditing] = useState<Row | null | undefined>(undefined);
-  const catalog: Row[] | undefined = snapshot.settings.skillCatalog;
-  const usedBy = (id: string) =>
-    snapshot.agents.filter((a) => a.skillIds.includes(id) && !a.archivedAt).length;
+  const catalog: CatalogSkill[] = snapshot.settings.skillCatalog ?? [];
+  const installed = (snapshot.hostPlugins as HostPluginRow[]).filter((p) => p.installed);
+
+  const skills = matchingSkills(snapshot.skills as LibrarySkill[], query);
+  const discovered = matchingSkills(catalog, query);
+  const plugins = matchingPlugins(installed, query);
+  const total = { library: snapshot.skills, discovered: catalog, plugins: installed }[view].length;
+  const shown = { library: skills, discovered, plugins }[view].length;
+  const scan = view === 'library' ? null : scans[view];
+  const show = (next: View) => setShellPref({ skillsView: next });
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <div className="flex items-center justify-between gap-3">
+    <div className="skills-page flex flex-col gap-4 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-medium">Skills & Plugins</h1>
-        <Button onClick={() => setEditing(null)}>
+        <Button
+          onClick={() => {
+            // The new skill's card appears in the library.
+            show('library');
+            setEditing(null);
+          }}
+        >
           <Plus size={14} /> Create skill
         </Button>
       </div>
-      <div className="toolbar">
-        <SearchBox value={query} onChange={setQuery} placeholder="Search your skill library…" />
-        <Button
-          variant="outline"
-          onClick={() =>
-            void act(() => request('/skills/discover', {}), 'Discovery queued on the host runner')
-          }
-        >
-          <Search size={15} /> Discover local skills
-        </Button>
+      <div className="skills-bar">
+        <Segmented
+          label="What to show"
+          options={[
+            { value: 'library', label: 'Library', count: skills.length },
+            { value: 'discovered', label: 'On this Mac', count: discovered.length },
+            { value: 'plugins', label: 'Plugins', count: plugins.length },
+          ]}
+          value={view}
+          onChange={show}
+        />
+        <SearchBox value={query} onChange={setQuery} placeholder="Search name or description…" />
+        {scan && (
+          <Button
+            className="ml-auto"
+            variant="outline"
+            disabled={loading}
+            onClick={() => void act(() => request(scan.path, {}), scan.message)}
+          >
+            <Search size={15} /> {scan.text}
+          </Button>
+        )}
       </div>
-      <div className="skill-grid">
-        {matching(snapshot.skills, query).map((skill) => (
-          <button className="skill-card" key={skill.id} onClick={() => setEditing(skill)}>
-            <div className="skill-card-head">
-              <span className="skill-symbol">
-                <FileCode2 size={21} />
-              </span>
-              <span className="revision-label">v{skill.revision}</span>
-            </div>
-            <h3>{skill.slug}</h3>
-            <p>{skill.description}</p>
-            <div className="skill-card-footer">
-              <span>
-                {skill.global
-                  ? 'All agents'
-                  : `Used by ${usedBy(skill.id)} agent${usedBy(skill.id) === 1 ? '' : 's'}`}
-              </span>
-              <ArrowUpRight size={15} />
-            </div>
-          </button>
-        ))}
-      </div>
-      {!snapshot.skills.length && (
+      {total > 0 && !shown ? (
+        <p className="panel px-4 py-6 text-center text-sm text-muted">
+          Nothing here matches “{query}”. The number on each tab shows where it does.
+        </p>
+      ) : view === 'plugins' ? (
+        <HostPlugins plugins={plugins} />
+      ) : !total ? (
         <section className="panel">
-          <Empty
-            icon={Library}
-            title="Build your agents’ toolkit"
-            description="Discover installed skills or write your own. Imported skills are independent, editable copies."
-          />
+          {view === 'library' ? (
+            <Empty
+              icon={Library}
+              title="Build your agents’ toolkit"
+              description="Import skills you already have from On this Mac, or write your own. Imported skills are independent, editable copies."
+            />
+          ) : (
+            <Empty
+              icon={Puzzle}
+              title="No skills found yet"
+              description="Select Discover local skills. The host runner then lists the skills your coding agents already have."
+            />
+          )}
         </section>
+      ) : view === 'library' ? (
+        <div className="skill-grid">
+          {skills.map((skill) => (
+            <SkillCard key={skill.id} skill={skill} onOpen={() => setEditing(skill)} />
+          ))}
+        </div>
+      ) : (
+        <SkillCatalog skills={discovered} />
       )}
-      {catalog && <SkillCatalog catalog={catalog} query={query} />}
-      <HostPlugins />
       {editing !== undefined && (
         <SkillDialog
           key={editing?.id || 'new'}
@@ -80,5 +129,28 @@ export function SkillsScreen() {
         />
       )}
     </div>
+  );
+}
+
+function SkillCard({ skill, onOpen }: { skill: LibrarySkill; onOpen: () => void }) {
+  const { snapshot } = useWorkspace();
+  const agents = snapshot.agents.filter((a) => a.skillIds.includes(skill.id) && !a.archivedAt);
+  const used = skill.global || agents.length > 0;
+  return (
+    <button type="button" className="skill-card" onClick={onOpen}>
+      <div className="skill-card-head">
+        <FileCode2 size={16} aria-hidden />
+        <h3 title={skill.slug}>{skill.slug}</h3>
+        <span className="revision-label">v{skill.revision}</span>
+      </div>
+      <p>{skill.description}</p>
+      <span className="skill-card-used" data-used={used || undefined}>
+        {skill.global
+          ? 'All agents'
+          : used
+            ? `Used by ${agents.length} agent${agents.length === 1 ? '' : 's'}`
+            : 'Not used yet'}
+      </span>
+    </button>
   );
 }

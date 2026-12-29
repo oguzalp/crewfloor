@@ -50,6 +50,7 @@ test('host plugins: light ones for all agents, heavy ones by grant, shown in the
   expect((await report(page.request, [...before, light, heavy])).ok()).toBe(true);
   try {
     await page.reload();
+    await page.getByRole('button', { name: /^Plugins/ }).click();
     const lightRow = page.getByTestId('plugin-row').filter({ hasText: light.name });
     const heavyRow = page.getByTestId('plugin-row').filter({ hasText: heavy.name });
     await expect(lightRow).toContainText('light');

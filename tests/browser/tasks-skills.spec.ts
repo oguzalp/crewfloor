@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
 import { choose } from './select';
 import { signIn } from './sign-in';
 
@@ -173,6 +174,59 @@ test('a stale save shows the conflict, keeps the draft and saves as the next ver
 
 test('discover queues a runner command', async ({ page }) => {
   await page.goto('/skills');
+  await page.getByRole('button', { name: /^On this Mac/ }).click();
   await page.getByRole('button', { name: 'Discover local skills', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('Discovery queued on the host runner');
+});
+
+test('long descriptions keep cards short, and one search covers every tab', async ({ page }) => {
+  const id = Date.now().toString(36);
+  const long = 'Use this when the text is long. '.repeat(30).trim();
+  for (const [slug, description] of [
+    [`long-${id}`, `${long} needle${id}`],
+    [`short-${id}`, 'Short'],
+  ])
+    await page.request.post('/api/v1/skills', {
+      data: { content: `---\nname: ${slug}\ndescription: ${description}\n---\nBody` },
+    });
+  const token =
+    process.env.RUNNER_TOKEN || /^RUNNER_TOKEN=(.*)$/m.exec(fs.readFileSync('.env', 'utf8'))?.[1];
+  const found = [
+    { slug: `long-${id}`, path: `/Users/me/.agents/skills/long-${id}/SKILL.md` },
+    { slug: `found-${id}`, path: `/Users/me/.agents/skills/found-${id}/SKILL.md` },
+  ].map((s) => ({ ...s, description: `${long} needle${id}` }));
+  const posted = await page.request.post('/api/v1/runner/catalog', {
+    headers: { Authorization: `Bearer ${token}` },
+    data: found,
+  });
+  expect(posted.ok()).toBe(true);
+
+  await page.goto('/skills');
+  const card = (slug: string) => page.locator('.skill-card', { hasText: slug });
+  const height = async (slug: string) => (await card(slug).boundingBox())!.height;
+  await expect(card(`long-${id}`)).toContainText('Not used yet');
+  expect(await height(`long-${id}`)).toBeLessThan(140);
+  expect(await height(`short-${id}`)).toBe(await height(`long-${id}`));
+
+  // The search ignores letter case and counts matches on every tab.
+  await page.getByLabel('Search name or description…').fill(`NEEDLE${id}`);
+  await expect(card(`short-${id}`)).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Library/ })).toHaveText('Library1');
+  await expect(page.getByRole('button', { name: /^Plugins/ })).toHaveText('Plugins0');
+  const tab = page.getByRole('button', { name: /^On this Mac/ });
+  await expect(tab).toHaveText('On this Mac2');
+  await tab.click();
+
+  const rows = page.getByTestId('catalog-item');
+  await expect(rows.filter({ hasText: `long-${id}` })).toContainText('In library');
+  const row = rows.filter({ hasText: `found-${id}` });
+  expect((await row.boundingBox())!.height).toBeLessThan(60);
+  await expect(row.locator('code')).toHaveCount(0);
+  await row.getByRole('button', { name: `found-${id}`, expanded: false }).click();
+  await expect(row.locator('code')).toHaveText(found[1]!.path);
+  await row.getByRole('button', { name: `Import copy of found-${id}` }).click();
+  await expect(page.getByRole('status')).toContainText('Import queued');
+  // The tab is remembered.
+  await page.reload();
+  await expect(tab).toHaveAttribute('aria-pressed', 'true');
 });
