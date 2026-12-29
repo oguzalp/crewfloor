@@ -1,4 +1,5 @@
 'use client';
+import { useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Loader2, ScrollText } from 'lucide-react';
@@ -9,6 +10,7 @@ import { useWorkspace } from '../shell/workspace';
 import { SessionHeader } from './session-header';
 import { SessionTimeline } from './session-timeline';
 import { buildTimeline, sessionFresh, sessionHref, sessionStatus } from './session-timeline-model';
+import { TranscriptLoad, canLoadTranscript, lastTranscriptLoad } from './transcript-load';
 import { useSessionEvents } from './use-session-events';
 
 type Row = Record<string, any>;
@@ -16,13 +18,21 @@ type Row = Record<string, any>;
 const statusOnlyText =
   'Only status is captured for this provider: event names and the last reply. Choose Activity or Full transcript to record prompts, tool use and replies for new events.';
 
-/** One external session: header, captured timeline, and its subagents (#237). */
+/** One external session; a finished transcript load (#242) starts the page over with its content. */
 export function SessionDetail({ id }: { id: string }) {
+  const { snapshot } = useWorkspace();
+  const load = lastTranscriptLoad(snapshot.sessions.find((s) => s.id === id));
+  return <SessionView key={load?.at ?? ''} id={id} />;
+}
+
+/** Header, captured timeline, and subagents (#237). */
+function SessionView({ id }: { id: string }) {
   const { snapshot, now, auth, act, request } = useWorkspace();
   const router = useRouter();
   const session: Row | undefined = snapshot.sessions.find((s) => s.id === id);
   const live = !!session && sessionFresh(session, now);
-  const { events, usage, hasMore, loaded, notFound, loadMore } = useSessionEvents(id, live);
+  const { events, usage, hasEarlier, loaded, notFound, loadEarlier } = useSessionEvents(id, live);
+  const end = useRef<HTMLDivElement>(null);
 
   if (notFound || (loaded && auth && !session))
     return (
@@ -115,14 +125,33 @@ export function SessionDetail({ id }: { id: string }) {
         </div>
       )}
       {level !== 'status' && !events.length && (
-        <p className="subtle">No captured content yet. New events appear here as they arrive.</p>
+        <p className="subtle">
+          {level === 'full' && canLoadTranscript(session)
+            ? 'Nothing from this session is stored yet. Load its transcript from this computer to read the whole conversation.'
+            : 'No captured content yet. New events appear here as they arrive.'}
+        </p>
       )}
-      {events.length > 0 && <SessionTimeline items={buildTimeline(events)} />}
-      {hasMore && (
-        <Button variant="outline" size="sm" className="mt-4" onClick={() => void loadMore()}>
-          Load more
+      <div className="my-3 flex flex-wrap items-center gap-3">
+        {level === 'full' && canLoadTranscript(session) && (
+          <TranscriptLoad session={session} empty={!events.length} />
+        )}
+        {events.length > 0 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => end.current?.scrollIntoView({ block: 'end' })}
+          >
+            Jump to latest
+          </Button>
+        )}
+      </div>
+      {hasEarlier && (
+        <Button variant="outline" size="sm" className="mb-4" onClick={() => void loadEarlier()}>
+          Load earlier messages
         </Button>
       )}
+      {events.length > 0 && <SessionTimeline items={buildTimeline(events)} />}
+      <div ref={end} />
     </div>
   );
 }

@@ -172,6 +172,7 @@ const expected: Record<string, Role | 'public'> = {
   'POST /observation/local/capture': 'admin',
   'DELETE /observation/local/:provider/content': 'admin',
   'DELETE /sessions/:id': 'admin',
+  'POST /sessions/:id/transcript': 'admin',
   'POST /sessions/remove-stale': 'admin',
   'POST /doctor/fix': 'admin',
   'POST /doctor/undo': 'admin',

@@ -11,7 +11,9 @@ If you also use Claude Code, Codex or Cursor in a terminal or editor, Crewfloor 
 2. Under **Local agent monitoring**, select **Enable Claude**, **Enable Codex** or **Enable Cursor**.
 3. Restart sessions that are already open.
 
-They appear as guests in the office. Crewfloor only watches them, so you answer or stop them where you started them. It does not record what you typed, but it does keep Claude's replies.
+They appear as guests in the office. Crewfloor only watches them, so you answer or stop them where you started them. At first it does not record what you typed, but it does keep Claude's replies.
+
+To read whole conversations, set the capture level next to Claude Code or Codex to **Full transcript**. Then select a session's title. If nothing is shown yet, select **Load transcript**: Crewfloor reads the conversation from the file the tool keeps on your computer. This also works for sessions from before you enabled monitoring. Long conversations open at the newest messages; **Load earlier messages** goes back.
 
 This adds a small hook to the tool's own settings. Crewfloor makes a backup of the settings first, and **Disable** removes the hook again.
 

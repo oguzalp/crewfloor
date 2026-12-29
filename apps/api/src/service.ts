@@ -21,6 +21,7 @@ import { noteStartWithoutPlan } from './ceo-blocked.js';
 import { mintPlatformToken } from './platform-token.js';
 import {
   carrySessionFields,
+  clearSessionContent,
   recordSessionContent,
   takeSessionContent,
 } from './external-session-events.js';
@@ -157,6 +158,14 @@ async function keepNewestDiff(tx: Tx, runId: string, e: { id: string; at: string
   await tx
     .delete(s.events)
     .where(and(diffs, live, newer ? eq(s.events.id, e.id) : ne(s.events.id, e.id)));
+}
+
+/** Stored history was last seen when its thread changed, not when the runner listed it (#242). */
+function observedAt(d: { evidence?: string | null; updatedAt?: number | null }, at: string) {
+  const event = new Date(at);
+  if (d.evidence !== 'history' || !d.updatedAt || d.updatedAt < 0) return event;
+  const changed = new Date(d.updatedAt * 1000);
+  return changed < event ? changed : event;
 }
 
 /** `runnerId`: the runner that posted it (#67), which must own the run's project. */
@@ -334,7 +343,7 @@ export async function ingest(raw: unknown, runnerId?: string) {
         managed: !!e.runId,
         status: d.status || 'unknown',
         evidence: d.evidence || 'history',
-        lastSeen: new Date(e.at),
+        lastSeen: observedAt(d, e.at),
         data: d as Record<string, unknown>,
         hiddenAt: null as Date | null,
       };
@@ -346,6 +355,8 @@ export async function ingest(raw: unknown, runnerId?: string) {
       // comes back with a newer one (#284).
       if (existing?.hiddenAt && session.lastSeen <= existing.hiddenAt)
         session.hiddenAt = existing.hiddenAt;
+      // History may move back: rows stored before #242 carry the time of the last refresh.
+      const historyOnly = existing?.evidence === 'history' && session.evidence === 'history';
       const previous = existing?.data as Record<string, any> | undefined;
       const carried = carrySessionFields(d, previous);
       if (typeof d.activity === 'string')
@@ -372,15 +383,17 @@ export async function ingest(raw: unknown, runnerId?: string) {
       } else if (
         (!existing?.managed || session.managed) &&
         !(existing?.evidence === 'hook' && session.evidence === 'history') &&
-        (!existing || existing.lastSeen <= session.lastSeen)
+        (!existing || historyOnly || existing.lastSeen <= session.lastSeen)
       )
         await tx
           .insert(s.sessions)
           .values(session)
           .onConflictDoUpdate({ target: s.sessions.id, set: session });
       // Managed runs keep their trace in `events`; content is stored for external sessions only.
-      if (!session.managed && !existing?.managed)
-        await recordSessionContent(tx, session.id, session.lastSeen, content);
+      if (!session.managed && !existing?.managed) {
+        if (d.transcriptReset === true) await clearSessionContent(tx, session.id);
+        await recordSessionContent(tx, session.id, new Date(e.at), content);
+      }
     }
   });
 }

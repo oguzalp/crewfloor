@@ -18,6 +18,22 @@ export const localCaptureSchema = z.object({
   level: captureLevelSchema,
 });
 
+/** `load-transcript` (#242): read one session's whole transcript file, asked for by a person. */
+export const loadTranscriptCommandSchema = z.object({
+  provider: z.enum(['claude', 'codex']),
+  nativeId: z.string().min(1).max(300),
+  /** The session's project folder, repeated on the events. */
+  path: z.string().max(4096),
+  /** The file a hook named; without it the runner looks the session id up. */
+  transcriptPath: z.string().max(4096).optional(),
+});
+export type LoadTranscriptCommand = z.infer<typeof loadTranscriptCommandSchema>;
+/** How the last load of a session ended, kept on `sessions.data.transcriptLoad`. */
+export const transcriptLoadSchema = z.object({
+  at: z.string().datetime({ offset: true }),
+  error: z.string().max(300).optional(),
+});
+
 export const externalEventKinds = [
   'prompt',
   'assistant',
@@ -50,6 +66,8 @@ export const sessionObservationSchema = z.looseObject({
   path: z.string().max(4096).nullish(),
   status: z.string().max(50).nullish(),
   evidence: z.string().max(50).nullish(),
+  /** Codex history: when the thread last changed, in Unix seconds. */
+  updatedAt: z.number().nullish().catch(null),
 });
 /** One content item a session event carries to the API at activity or full level. */
 export const externalContentItemSchema = z.object({

@@ -15,7 +15,7 @@ import { codexUsage } from './codex-usage.js';
  * codex-rs `codex-protocol` (`RolloutLine {timestamp, type, payload}`, `ResponseItem`, `EventMsg`):
  * https://docs.rs/crate/codex-protocol/0.63.0/source/src/models.rs and
  * https://docs.rs/crate/toolpath-codex/0.5.0/source/src/types.rs
- * Prompts come from `event_msg.user_message`, not `response_item` user messages, which also
+ * Prompts come from `event_msg.user_message` or a completed `UserMessage` item, not `response_item` user messages, which also
  * carry injected context (AGENTS.md, environment). `agent_message` / `agent_reasoning` events
  * repeat response items and are skipped.
  */
@@ -95,6 +95,13 @@ function responseItem(p: Payload): ExternalContentItem | null {
 }
 
 function eventItem(p: Payload): ExternalContentItem | null {
+  // Newer Codex reports the prompt as a finished item instead (#242). Its other finished items
+  // repeat response items and are skipped.
+  if (p.type === 'item_completed') {
+    const item = (p.item ?? {}) as Payload;
+    const text = item.type === 'UserMessage' ? partsText(item.content, ['text']) : '';
+    return text ? { kind: 'prompt', text: body(text) } : null;
+  }
   // `kind` marked injected instructions in older versions; only plain prompts are the user's.
   if (p.type === 'user_message' && (p.kind === undefined || p.kind === 'plain')) {
     const text = str(p.message);

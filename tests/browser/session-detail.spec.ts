@@ -138,3 +138,47 @@ test('external session detail shows the captured timeline, subagents and capture
   await page.goto('/sessions/claude%3Anot-a-session');
   await expect(page.getByRole('heading', { name: 'Session not found' })).toBeVisible();
 });
+
+// #242: a session known only from Codex history offers its transcript; a long one opens at its
+// newest messages.
+test('loads the transcript of a history session and pages back through it', async ({ page }) => {
+  await page.goto('/sessions');
+  await signIn(page);
+  const id = `history-${Date.now()}`;
+  const beat = () =>
+    page.request.post('/api/v1/runner/heartbeat', {
+      headers,
+      data: {
+        protocolVersion: 1,
+        providers: {},
+        activeRunIds: [],
+        localObservation: {},
+        localCapture: { codex: 'full' },
+      },
+    });
+  const post = (data: object[]) => page.request.post('/api/v1/runner/events', { headers, data });
+  const base = { nativeId: id, provider: 'codex', evidence: 'history', status: 'unknown' };
+  await post([sessionEvent({ ...base, title: id, path: '/unregistered/history' })]);
+  await beat();
+  await page.goto(`/sessions/codex%3A${id}`);
+  await page.getByRole('button', { name: 'Load transcript' }).click();
+  await expect(page.getByRole('button', { name: 'Reading transcript…' })).toBeDisabled();
+
+  const items = Array.from({ length: 210 }, (_, i) => ({ kind: 'prompt', text: `message-${i}.` }));
+  const chunks = Array.from({ length: 11 }, (_, i) => items.slice(i * 20, i * 20 + 20));
+  for (const [i, content] of chunks.entries())
+    await post([
+      sessionEvent({ ...base, transcript: true, content, ...(i ? {} : { transcriptReset: true }) }),
+    ]);
+  const at = new Date().toISOString();
+  await post([sessionEvent({ ...base, transcript: true, transcriptLoad: { at } })]);
+  const timeline = page.locator('.session-timeline');
+  await expect(timeline.getByText('message-209.')).toBeVisible({ timeout: 15000 });
+  await expect(timeline.getByText('message-0.')).toHaveCount(0);
+  await beat();
+  await expect(page.getByRole('button', { name: 'Reload full transcript' })).toBeVisible();
+  await page.getByRole('button', { name: 'Load earlier messages' }).click();
+  await expect(timeline.getByText('message-0.')).toBeVisible();
+  await expect(timeline.locator('.session-message')).toHaveCount(210);
+  await expect(page.getByRole('button', { name: 'Load earlier messages' })).toHaveCount(0);
+});
