@@ -98,6 +98,9 @@ test('creates, edits, runs on a fixture task and cancels a workflow instance', a
 
   await page.reload();
   const card = page.getByRole('article', { name: `Workflow ${name}` });
+  // #239: with nothing open the card is one line until its details are opened.
+  await expect(card).toContainText('Nothing open');
+  await card.getByRole('button', { name: `Details of ${name}` }).click();
   await expect(card.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveText(
     names.map((n) => `${n}${role}`),
   );
@@ -106,24 +109,29 @@ test('creates, edits, runs on a fixture task and cancels a workflow instance', a
   await editor.getByLabel('Loop limit').fill('5');
   await editor.getByRole('button', { name: 'Save' }).click();
   await expect(editor).toBeHidden();
+  const saved = await page.request.get(`/api/v1/workflows/${await workflowId(page, name)}`);
+  expect((await saved.json()).loopLimit).toBe(5);
   await page.reload();
-  await expect(card).toContainText('Loop limit 5');
 
   await card.getByRole('switch', { name: `Enable ${name}` }).click();
   await expect(card.getByText('Active', { exact: true })).toBeVisible();
   await post(page, `/workflows/${await workflowId(page, name)}/instances`, { taskId: task.id });
-  // The start's `handoff` event reloads the card: Develop is the current step.
+  // The start's `handoff` event opens the card: Develop is the current step.
   await expect(card.getByRole('listitem').first()).toHaveAttribute('aria-current', 'step', {
     timeout: 2000,
   });
-  const row = card.getByRole('row', { name: new RegExp(`Workflow task ${suffix}`) });
-  await expect(row).toContainText('Develop');
+  const open = card.getByRole('list', { name: 'Open tasks' }).getByRole('listitem');
+  await expect(open).toHaveCount(1);
+  await expect(open).toContainText(`Workflow task ${suffix}`);
+  await expect(open).toContainText('Develop');
+  await expect(open).toContainText('needs your answer');
 
+  // Cancelled: the task leaves the page and counts as finished.
   page.once('dialog', (d) => void d.accept());
-  await row.getByRole('button', { name: 'Cancel instance' }).click();
-  await expect(row).toContainText('cancelled');
-  await expect(row.getByRole('button', { name: 'Cancel instance' })).toHaveCount(0);
-  await expect(card.getByRole('listitem').first()).not.toHaveAttribute('aria-current', 'step');
+  await open.getByRole('button', { name: /^Cancel the workflow on/ }).click();
+  await expect(card).toContainText('Nothing open');
+  await expect(card.getByRole('link', { name: '1 finished' })).toBeVisible();
+  await expect(card).not.toContainText(`Workflow task ${suffix}`);
 
   await card.getByRole('switch', { name: `Enable ${name}` }).click();
   await expect(card.getByText('Off', { exact: true })).toBeVisible();
@@ -167,6 +175,9 @@ test('saves a branch-on-label step that runs no agent (#27)', async ({ page }) =
 
   await page.reload();
   const card = page.getByRole('article', { name: `Workflow ${name}` });
+  // #239: with nothing open the card is one line until its details are opened.
+  await expect(card).toContainText('Nothing open');
+  await card.getByRole('button', { name: `Details of ${name}` }).click();
   await expect(card.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveText([
     'TriageLabel: needs-scoping',
     `Develop${role}`,
@@ -210,6 +221,9 @@ test('saves a parallel step whose branches run at once (#139)', async ({ page })
 
   await page.reload();
   const card = page.getByRole('article', { name: `Workflow ${name}` });
+  // #239: with nothing open the card is one line until its details are opened.
+  await expect(card).toContainText('Nothing open');
+  await card.getByRole('button', { name: `Details of ${name}` }).click();
   await expect(card.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveText([
     'ChecksQA ‖ Security',
   ]);

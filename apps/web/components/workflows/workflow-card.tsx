@@ -1,51 +1,66 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { handoffsNeeded } from '@crewfloor/shared';
-import { ChevronRight, Network } from 'lucide-react';
+import { Check, ChevronRight, Network } from 'lucide-react';
+import { Button } from '../ui/button';
 import { Switch } from '../ui/switch';
-import { useWorkspace } from '../shell/workspace';
 import { cn } from '../ui/utils';
-import { WorkflowActions } from './workflow-actions';
-import { InstancesTable, OPEN, type InstanceRow } from './instances-table';
-import { triggerSummary, type WorkflowRow } from './workflow-form';
+import { useWorkspace } from '../shell/workspace';
 import { findProject } from '../shell/lib/snapshot';
+import { relative } from '../shell/lib/format';
+import { taskCode } from '../tasks/task-key';
+import { workflowHref, type InstanceRow } from './instance-model';
+import { OpenTasks } from './open-tasks';
+import { StepStrip } from './step-strip';
 import { stepSubtitle } from './step-summary';
+import { useOpenInstances } from './use-open-instances';
+import { WorkflowActions } from './workflow-actions';
+import { triggerSummary, type WorkflowRow } from './workflow-form';
 
 type Row = Record<string, any>;
+const SHOWN = 5;
 
 /**
- * DESIGN "Workflows": name, trigger, enabled switch, the chain of steps with the current step of
- * open instances highlighted, settings, then the instances. `tick` changes on a workflow event.
+ * DESIGN "Workflows": one line, and while a task is open its steps and open tasks below. Finished
+ * tasks are one line too (#239); their list is the workflow's own page.
  */
 export function WorkflowCard(props: {
   workflow: WorkflowRow;
   sources: Row[];
-  tick: string;
   onEdit: () => void;
   onChanged: () => Promise<void>;
+  /** The open tasks after each load, for the page's summary. */
+  onOpen: (workflowId: string, instances: InstanceRow[]) => void;
 }) {
-  const { workflow: w } = props;
-  const { act, request, loading, setError, snapshot } = useWorkspace();
-  const [instances, setInstances] = useState<InstanceRow[]>([]);
-  const load = useCallback(
-    () =>
-      request(`/workflows/${w.id}/instances`)
-        .then(setInstances)
-        .catch((e: Error) => setError(e.message)),
-    [request, w.id, setError],
-  );
+  const { workflow: w, onChanged, onOpen } = props;
+  const { act, request, loading, snapshot } = useWorkspace();
+  const { instances, reload, key } = useOpenInstances(w.id);
+  // Undefined: open while a task is.
+  const [toggled, setToggled] = useState<boolean | undefined>(undefined);
+  const [step, setStep] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
   useEffect(() => {
-    void load();
-  }, [load, props.tick]);
-  const current = new Set(
-    instances.filter((i) => OPEN.includes(i.status)).map((i) => i.currentStepId),
-  );
+    if (instances) onOpen(w.id, instances);
+  }, [instances, onOpen, w.id]);
+  // A task started or finished: the finished line comes with the workflows.
+  const known = useRef<string | null>(null);
+  useEffect(() => {
+    if (known.current !== null && known.current !== key) void onChanged();
+    known.current = key;
+  }, [key, onChanged]);
+
+  const open = instances ?? [];
+  const expanded = toggled ?? open.length > 0;
+  // A step that was edited away filters nothing.
+  const picked = w.steps.find((s) => s.id === step) ?? null;
+  const shown = picked ? open.filter((i) => i.currentStepId === picked.id) : open;
+  const finished = w.finished ?? { count: 0, last: null };
+  const finishedText = `${finished.count} finished`;
   const toggle = (enabled: boolean) =>
     void act(
       async () => {
         const result = await request(`/workflows/${w.id}/${enabled ? 'enable' : 'disable'}`, {});
-        await props.onChanged();
+        await onChanged();
         return result;
       },
       (r) =>
@@ -53,25 +68,52 @@ export function WorkflowCard(props: {
     );
 
   return (
-    <article aria-label={`Workflow ${w.name}`} className="panel">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3">
-        <button className="text-left text-md font-medium hover:underline" onClick={props.onEdit}>
-          {w.name}
-        </button>
+    <article aria-label={`Workflow ${w.name}`} className="panel @container">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 pr-4 pl-2">
+        <span className="flex max-w-full min-w-0 items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-expanded={expanded}
+            aria-label={`Details of ${w.name}`}
+            onClick={() => setToggled(!expanded)}
+          >
+            <ChevronRight size={14} className={cn(expanded && 'rotate-90')} />
+          </Button>
+          <button className="text-left text-md font-medium hover:underline" onClick={props.onEdit}>
+            {w.name}
+          </button>
+        </span>
         <span className="text-sm text-muted">{triggerSummary(w, props.sources)}</span>
-        <Link
-          href={`/workflows/${w.id}`}
-          className="flex items-center gap-1 text-sm text-accent hover:underline"
-        >
-          <Network size={14} aria-hidden /> Diagram
-        </Link>
-        {/* One control for the state (#189): the switch, with its word next to it. */}
-        <span className="ml-auto flex items-center gap-2 text-sm text-muted">
-          <WorkflowActions workflow={w} ran={instances.length > 0} onChanged={props.onChanged} />
+        <span className="ml-auto flex flex-wrap items-center gap-3 text-sm text-muted">
+          {!expanded && instances && (
+            <>
+              <span>{open.length ? `${open.length} open` : 'Nothing open'}</span>
+              {finished.count > 0 && (
+                <Link className="text-link" href={workflowHref(w.id, 'finished')}>
+                  {finishedText}
+                </Link>
+              )}
+            </>
+          )}
+          <Link
+            href={workflowHref(w.id)}
+            className="flex items-center gap-1 text-accent hover:underline"
+          >
+            <Network size={14} aria-hidden /> Diagram
+          </Link>
+          {(expanded || w.archivedAt) && instances && (
+            <WorkflowActions
+              workflow={w}
+              ran={open.length + finished.count > 0}
+              onChanged={onChanged}
+            />
+          )}
           {w.archivedAt ? (
             'Archived'
           ) : (
-            <>
+            // One control for the state (#189): the switch, with its word next to it.
+            <span className="flex items-center gap-2">
               <span>{w.enabled ? 'Active' : 'Off'}</span>
               <Switch
                 aria-label={`Enable ${w.name}`}
@@ -79,49 +121,58 @@ export function WorkflowCard(props: {
                 disabled={loading}
                 onChange={toggle}
               />
-            </>
+            </span>
           )}
         </span>
       </div>
-      {/* Step nodes joined by connectors (#189); the current step of an open instance is filled. */}
-      <ol aria-label="Steps" className="flex flex-wrap items-stretch gap-y-2 px-4 py-3">
-        {w.steps.map((s, i) => (
-          <li
-            key={s.id}
-            aria-current={current.has(s.id) ? 'step' : undefined}
-            className="flex items-center"
-          >
-            {i > 0 && (
-              <span aria-hidden className="flex items-center text-faint">
-                <span className="h-px w-4 bg-line-2" />
-                <ChevronRight size={14} className="-ml-1" />
-              </span>
-            )}
-            <span
-              className={cn(
-                'flex min-w-28 flex-col rounded-card border border-line bg-panel-2 px-3 py-2 text-sm font-medium',
-                current.has(s.id) && 'border-accent bg-accent text-accent-ink',
+      {expanded && (
+        <>
+          <div className="px-4 pb-3 @2xl:pl-12">
+            <StepStrip
+              steps={w.steps}
+              subtitle={(s) => stepSubtitle(s, snapshot.agents, findProject(snapshot, w.projectId))}
+              instances={open}
+              picked={picked?.id ?? null}
+              onPick={setStep}
+            />
+          </div>
+          {shown.length > 0 ? (
+            <OpenTasks
+              workflowId={w.id}
+              instances={shown}
+              steps={w.steps}
+              limit={all ? undefined : SHOWN}
+              onChanged={() => void reload()}
+            />
+          ) : (
+            <p className="border-t border-line px-4 py-3 text-sm text-muted">
+              {picked ? `No task is at ${picked.name} now.` : 'Nothing open.'}
+            </p>
+          )}
+          {shown.length > SHOWN && (
+            <div className="border-t border-line px-2 py-1">
+              <Button variant="ghost" size="sm" onClick={() => setAll(!all)}>
+                {all ? 'Show fewer' : `Show ${shown.length - SHOWN} more open`}
+              </Button>
+            </div>
+          )}
+          {finished.count > 0 && (
+            <div className="finished-line">
+              <Check size={16} aria-hidden className="text-[var(--status-done-text)]" />
+              <span className="whitespace-nowrap">{finishedText}</span>
+              {finished.last && (
+                <span className="min-w-0 flex-1 truncate text-muted">
+                  Last: {taskCode({ ...finished.last, id: finished.last.taskId })}{' '}
+                  {finished.last.title}, {relative(finished.last.finishedAt).toLowerCase()}
+                </span>
               )}
-            >
-              {s.name}
-              <span className="text-xs font-normal opacity-70">
-                {stepSubtitle(s, snapshot.agents, findProject(snapshot, w.projectId))}
-              </span>
-            </span>
-          </li>
-        ))}
-      </ol>
-      <p className="px-4 pb-3 text-xs text-muted">
-        Loop limit {w.loopLimit} · Hand-off limit{' '}
-        {w.maxDepth ?? `${handoffsNeeded(w.steps, w.loopLimit)} (automatic)`} ·{' '}
-        {w.unattended ? 'Unattended · ' : ''}Isolation: one worktree per task
-      </p>
-      <InstancesTable
-        workflowId={w.id}
-        instances={instances}
-        steps={w.steps}
-        onChanged={() => void load()}
-      />
+              <Link className="text-link ml-auto" href={workflowHref(w.id, 'finished')}>
+                Show finished
+              </Link>
+            </div>
+          )}
+        </>
+      )}
     </article>
   );
 }

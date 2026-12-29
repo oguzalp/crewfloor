@@ -37,11 +37,17 @@ In the workflow, choose a status under **Trigger: task status**. Every task that
 Good to know before you turn it on:
 
 - Tasks that already have the status start too. Crewfloor tells you how many match.
-- It starts only once for each task. To repeat it, select **Run again** on the workflow's card.
+- It starts only once for each task. To repeat it, select **Run again** under **Finished** on the workflow's page.
 - It skips a task that an agent is already working on.
 - The agents always work in the workflow's own project. If your board has tasks for several projects, choose a task source, or a task may end up in the wrong one.
 - When a task is done, the workflow does not look for the next one. For that, use [**Run backlog**](../workflow-steps/#run-many-tasks).
 - If the last step merges and the project's **Merge policy** is **Merge after a passing review**, the work is merged without asking you. Choose [**Ask me before merging**](../pull-requests/#let-crewfloor-merge) to decide yourself.
+
+## Follow its tasks
+
+**Workflows** shows the tasks each workflow is working on now, those that need you first. The number on a step says how many tasks are there; select the step to see only those.
+
+Finished tasks are one line, so the page stays short. **Show finished** lists them: search by name, filter by result or time, and select **Show path** to see the way a task took.
 
 ## When it needs you
 

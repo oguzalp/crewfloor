@@ -28,6 +28,17 @@ export type WorkflowRow = {
   singleAgentId?: string | null;
   /** #285: archived workflows are off and listed apart. */
   archivedAt?: string | null;
+  /** #239: how many tasks finished it and the last one, with the list and one workflow's read. */
+  finished?: {
+    count: number;
+    last: {
+      taskId: string;
+      title: string;
+      externalUrl: string | null;
+      status: string;
+      finishedAt: string;
+    } | null;
+  };
 };
 export type WorkflowForm = {
   name: string;

@@ -63,6 +63,8 @@ const expected: Record<string, Role | 'public'> = {
   'GET /workflows': 'viewer',
   'GET /workflows/:id': 'viewer',
   'GET /workflows/:id/instances': 'viewer',
+  'GET /workflows/:id/instances/:iid': 'viewer',
+  'GET /workflows/:id/finished': 'viewer',
   'POST /settings/backup': 'owner',
   'GET /members': 'owner',
   'PATCH /members/:userId': 'owner',

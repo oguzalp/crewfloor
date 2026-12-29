@@ -6,19 +6,20 @@ import { Empty } from '../shell/common';
 import { useWorkspace } from '../shell/workspace';
 import { WorkflowCard } from './workflow-card';
 import { WorkflowEditor } from './workflow-editor';
+import { needsYou, openState, type InstanceRow } from './instance-model';
 import type { WorkflowRow } from './workflow-form';
 
 type Row = Record<string, any>;
-// Events that move an instance: a step hand-off, a step run's status, an inbox answer.
-const MOVES = ['handoff', 'status', 'approval_resolved'];
 
 /** DESIGN "Workflows": a card per workflow and the editor drawer. */
 export function WorkflowsScreen() {
-  const { request, activity, now, setError, snapshot } = useWorkspace();
+  const { request, setError, snapshot } = useWorkspace();
   const [workflows, setWorkflows] = useState<WorkflowRow[] | null>(null);
   const [sources, setSources] = useState<Row[]>([]);
   // undefined: drawer closed; null: a new workflow.
   const [editing, setEditing] = useState<WorkflowRow | null | undefined>(undefined);
+  // Per workflow, as its card loads them.
+  const [open, setOpen] = useState<Record<string, InstanceRow[]>>({});
   const [showArchived, setShowArchived] = useState(false);
   const load = useCallback(
     () =>
@@ -33,19 +34,27 @@ export function WorkflowsScreen() {
   useEffect(() => {
     void load();
   }, [load]);
-  // The live event reloads instances at once; the 5 s workspace tick catches anything else.
-  const tick = `${activity.find((e) => MOVES.includes(e.type))?.id ?? ''}:${now}`;
+  const onOpen = useCallback(
+    (id: string, instances: InstanceRow[]) => setOpen((all) => ({ ...all, [id]: instances })),
+    [],
+  );
   // #285: archived workflows are listed apart, behind a toggle.
   const archived = workflows?.filter((w) => w.archivedAt) ?? [];
   const shown = workflows?.filter((w) => !w.archivedAt || showArchived) ?? null;
+  const states = (workflows ?? []).flatMap((w) =>
+    (open[w.id] ?? []).map((i) => openState(i, snapshot)),
+  );
+  const asking = states.filter(needsYou).length;
 
   return (
     <div className="flex flex-col gap-4 p-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-medium">Workflows</h1>
           <p className="text-sm text-muted">
-            Steps a task goes through, each run by an agent or a role, with loops and approvals.
+            {states.length
+              ? `${states.length} ${states.length === 1 ? 'task' : 'tasks'} open${asking ? `, ${asking} ${asking === 1 ? 'needs' : 'need'} you` : ''}`
+              : 'Steps a task goes through, each run by an agent or a role, with loops and approvals.'}
           </p>
         </div>
         <Button onClick={() => setEditing(null)} disabled={!snapshot.projects.length}>
@@ -69,9 +78,9 @@ export function WorkflowsScreen() {
               key={w.id}
               workflow={w}
               sources={sources}
-              tick={tick}
               onEdit={() => setEditing(w)}
               onChanged={load}
+              onOpen={onOpen}
             />
           ))
         : shown &&
