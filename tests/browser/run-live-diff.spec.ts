@@ -9,7 +9,7 @@ const added = (file: string, line: string) =>
   `diff --git a/${file} b/${file}\nnew file mode 100644\n--- /dev/null\n+++ b/${file}\n@@ -0,0 +1,1 @@\n+${line}\n`;
 
 // #225: the changes of a working run, before it ends.
-test('shows the changes while the agent works and keeps what was folded', async ({ page }) => {
+test('shows the changes while the agent works and keeps what was opened', async ({ page }) => {
   const sql = postgres(process.env.DATABASE_URL!, { max: 1, onnotice: () => {} });
   const suffix = Date.now().toString(36);
   const [project, run] = [randomUUID(), randomUUID()];
@@ -28,15 +28,16 @@ test('shows the changes while the agent works and keeps what was folded', async 
     await diff(1, added('src/middle.ts', 'const middle = 1;'));
     await expect(side.getByRole('tab', { name: 'Changes (1)' })).toBeVisible();
     await expect(side).toContainText('The agent is still working. Updated just now.');
-    await expect(side).toContainText('const middle = 1;');
-    await side.locator('summary, [aria-expanded]').filter({ hasText: 'src/middle.ts' }).click();
+    // Files start closed.
     await expect(side).not.toContainText('const middle = 1;');
+    await side.getByRole('button', { name: 'src/middle.ts' }).click();
+    await expect(side).toContainText('const middle = 1;');
 
-    // A file that sorts before it joins: the folded one stays folded, the new one is open.
+    // A file that sorts before it joins: the open one stays open, the new one is closed.
     await diff(2, added('src/a.ts', 'const a = 1;') + added('src/middle.ts', 'const middle = 1;'));
     await expect(side.getByRole('tab', { name: 'Changes (2)' })).toBeVisible();
-    await expect(side).toContainText('const a = 1;');
-    await expect(side).not.toContainText('const middle = 1;');
+    await expect(side).toContainText('const middle = 1;');
+    await expect(side).not.toContainText('const a = 1;');
     // Notes wait for the end of the run.
     await expect(side.getByRole('button', { name: /Add a note/ })).toHaveCount(0);
   } finally {

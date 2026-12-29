@@ -6,7 +6,8 @@ import { ProviderLimitAlert } from '../settings/plan-usage';
 import { ApprovalBody } from '../shell/approvals-list';
 import { ended } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
-import { conversationItems, currentCall } from './conversation-model';
+import { CopyButton } from '../ui/copy-button';
+import { answerText, conversationItems, currentCall } from './conversation-model';
 import { RunItems } from './run-items';
 import { RunNotes } from './run-notes';
 import { RunPlan } from './run-plan';
@@ -42,6 +43,7 @@ export function RunConversation({
   const { earlier, later } = useSessionRuns(run.id, `${run.status} ${details.newerRunId ?? ''}`);
   const over = ended(run.status);
   const call = currentCall(items);
+  const answer = over ? answerText(items) : '';
   const first = events[0]?.cursor;
 
   const box = useRef<HTMLDivElement>(null);
@@ -91,6 +93,11 @@ export function RunConversation({
           </button>
         )}
         <RunItems items={items} root={run.worktree} />
+        {answer && (
+          <div className="run-answer-actions">
+            <CopyButton text={answer} label="Copy answer as Markdown" />
+          </div>
+        )}
         {pending.map((a) => (
           <div key={a.id} className="chat-approval">
             <ApprovalBody approval={a} decide={decide} disabled={loading} />

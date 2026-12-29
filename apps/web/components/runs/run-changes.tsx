@@ -11,18 +11,6 @@ import { SendNotes } from './send-notes';
 
 type Row = Record<string, any>;
 
-/** Files open at first: in order while they stay small together, so a huge diff opens fast. */
-const OPEN_LINES = 1500;
-function openAtFirst(files: DiffFile[]) {
-  let left = OPEN_LINES;
-  return new Map(
-    files.map((f) => {
-      left -= f.hunks.reduce((n, h) => n + h.lines.length, 0);
-      return [f.path, left >= 0];
-    }),
-  );
-}
-
 /** #177: what the run changed, per file, with notes that go to the agent in one go. */
 export function RunChanges({
   run,
@@ -100,9 +88,8 @@ function Review({
   focus: string | null;
   onFocused: () => void;
 }) {
-  // By path: files join and leave the list while the agent works (#225).
+  // Files start closed. By path: files join and leave the list while the agent works (#225).
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
-  const first = useMemo(() => openAtFirst(files), [files]);
   const [draft, setDraft] = useState(() => readDraft(run.id));
   // Whether notes are possible is known a moment later; showing them then keeps the scroll.
   const notes = canNote ? draft.notes : [];
@@ -143,28 +130,17 @@ function Review({
   }, [target]);
   return (
     <section aria-label="Changes" className="diff-review">
-      {files.length > 1 && (
-        <ul className="diff-files" aria-label="Changed files">
-          {files.map((f, i) => (
-            <li key={f.path}>
-              <button type="button" onClick={() => show(i)}>
-                <code>{f.path}</code>
-                <small className="diff-count-add">+{f.added}</small>
-                <small className="diff-count-del">−{f.removed}</small>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
       {canNote && !notes.length && (
-        <p className="subtle text-sm">Select a line number to leave a note for the agent.</p>
+        <p className="subtle text-sm">
+          Open a file and select a line number to leave a note for the agent.
+        </p>
       )}
       {files.map((f, i) => (
         <DiffFileView
           key={f.path}
           id={id(i)}
           file={f}
-          open={toggled[f.path] ?? first.get(f.path) ?? true}
+          open={toggled[f.path] ?? false}
           onToggle={(value) => toggle(i, value)}
           notes={notes.filter((n) => n.path === f.path)}
           actions={actions}

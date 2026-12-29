@@ -2,7 +2,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import type { OauthSetup, SignInProvider } from '@crewfloor/shared';
 import { useWorkspace } from '../shell/workspace';
-import { CopyButton } from './api-token-dialog';
+import { CopyButton } from '../ui/copy-button';
 
 /** The pieces of a "set up your own app" dialog, shared by Settings and Apps (MCP). */
 export function Step({ title, children }: { title: string; children: ReactNode }) {

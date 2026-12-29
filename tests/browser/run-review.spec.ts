@@ -47,10 +47,20 @@ test('leaves notes on lines of a diff and sends them to the agent', async ({ pag
     await page.goto(`/runs/${runId}`);
     const changes = page.getByRole('region', { name: 'Changes', exact: true });
     const price = changes.getByRole('region', { name: 'src/price.ts' });
+    const doc = changes.getByRole('region', { name: 'docs/price.md' });
+    // Files start closed; an open one is coloured by its language.
+    await expect(price).not.toContainText('const tax');
+    await price.getByRole('button', { name: 'src/price.ts', exact: true }).click();
     await expect(price).toContainText('const tax = net * 0.2;');
-    await expect(changes.getByRole('region', { name: 'docs/price.md' })).toContainText(
-      '<img src=x',
-    );
+    const colour = (text: string) =>
+      price
+        .locator('code span')
+        .filter({ hasText: new RegExp(`^${text}$`) })
+        .first()
+        .evaluate((el) => getComputedStyle(el).color);
+    expect(await colour('const')).not.toBe(await colour('tax'));
+    await doc.getByRole('button', { name: 'docs/price.md', exact: true }).click();
+    await expect(doc).toContainText('<img src=x');
     await expect(changes.locator('img')).toHaveCount(0);
 
     await price.getByRole('button', { name: 'Add a note on line 11' }).click();
@@ -59,12 +69,15 @@ test('leaves notes on lines of a diff and sends them to the agent', async ({ pag
       .click({ modifiers: ['Shift'] });
     await price.getByLabel('Note on lines 11–12').fill('Read the rate from settings');
     await price.getByRole('button', { name: 'Save note' }).click();
-    const doc = changes.getByRole('region', { name: 'docs/price.md' });
     await doc.getByRole('button', { name: 'Add a note on docs/price.md' }).click();
     await doc.getByLabel('Note on the whole file').fill('Not needed');
     await doc.getByRole('button', { name: 'Save note' }).click();
 
     await page.reload();
+    // A closed file says that it holds notes.
+    await expect(price).toContainText('1 note');
+    await price.getByRole('button', { name: 'src/price.ts', exact: true }).click();
+    await doc.getByRole('button', { name: 'docs/price.md', exact: true }).click();
     await expect(price.getByRole('group', { name: 'Note on lines 11–12' })).toContainText(
       'Read the rate from settings',
     );

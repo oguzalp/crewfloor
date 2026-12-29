@@ -2,8 +2,10 @@
 import { Fragment, memo, useCallback, useState } from 'react';
 import { MessageSquarePlus } from 'lucide-react';
 import { noteLines, type DiffFile, type DiffLine } from '@crewfloor/shared';
+import { tokensFor, type Token } from '../../lib/diff-tokens';
 import { Button } from '../ui/button';
 import { NoteCard, NoteEditor } from './diff-note';
+import { useFileTokens } from './use-file-tokens';
 import { anchorOf, type DraftNote, type Selection } from './review-draft';
 
 const MARK = { add: '+', del: '−', ctx: ' ' };
@@ -19,12 +21,15 @@ export type NoteActions = {
 /** Memoized: a file can have thousands of lines, and a selection changes only a few. */
 const Line = memo(function Line({
   line,
+  tokens,
   hunk,
   index,
   selected,
   onPick,
 }: {
   line: DiffLine;
+  /** Its coloured pieces; none while they load or when the file stays plain. */
+  tokens?: Token[];
   hunk: number;
   index: number;
   selected: boolean;
@@ -50,7 +55,13 @@ const Line = memo(function Line({
         </span>
       )}
       <span aria-hidden="true">{MARK[line.kind]}</span>
-      <code>{line.text}</code>
+      <code>
+        {tokensFor(tokens, line.text)?.map((t, i) => (
+          <span key={i} style={{ color: t.color }}>
+            {t.text}
+          </span>
+        )) ?? line.text}
+      </code>
     </div>
   );
 });
@@ -73,6 +84,7 @@ export function DiffFileView({
 }) {
   // undefined = no note is being written; null = a note on the whole file.
   const [at, setAt] = useState<Selection | undefined>();
+  const tokens = useFileTokens(file, open);
   const pick = useCallback(
     (hunk: number, line: number, extend: boolean) =>
       setAt((now) =>
@@ -123,6 +135,9 @@ export function DiffFileView({
         {file.status !== 'modified' && <small>{file.status}</small>}
         <small className="diff-count-add">+{file.added}</small>
         <small className="diff-count-del">−{file.removed}</small>
+        {!open && notes.length > 0 && (
+          <small>{notes.length === 1 ? '1 note' : `${notes.length} notes`}</small>
+        )}
         {actions?.add && (
           <Button
             size="icon"
@@ -153,6 +168,7 @@ export function DiffFileView({
                 <Fragment key={l}>
                   <Line
                     line={line}
+                    tokens={tokens?.[h]?.[l]}
                     selected={!!at && at.hunk === h && at.from <= l && l <= at.to}
                     hunk={h}
                     index={l}

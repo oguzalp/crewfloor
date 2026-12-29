@@ -3,7 +3,7 @@ import { Button } from '../ui/button';
 import { Field } from '../shell/common';
 import { FormDialog } from '../shell/form-dialog';
 import { useWorkspace } from '../shell/workspace';
-import { CopyButton } from './api-token-dialog';
+import { CopyButton } from '../ui/copy-button';
 import { localWebhookNote, webhookSummary, type WebhookFields } from './webhooks';
 
 export type WebhookSource = WebhookFields & {
