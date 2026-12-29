@@ -399,13 +399,21 @@ export function parseSkill(content: string) {
 // (an agent that reads a binary file puts it in tool output), so it is dropped here too.
 export function redact(value: unknown): any {
   if (typeof value === 'string')
-    return value
-      .replaceAll('\0', '')
-      .replace(
-        /\b(?:sk-(?:ant-)?[\w-]{12,}|cf_run_[\w-]{20,}|lin_api_[A-Za-z0-9]{20,}|ATATT[\w=-]{20,}|[12]\/\d{4,}(?:\/\d{4,})?:[0-9a-f]{16,}|ntn_[A-Za-z0-9]{20,}|secret_[A-Za-z0-9]{30,}|(?:Bearer|Basic)\s+[\w.+/=-]{16,})/g,
-        '[REDACTED]',
-      )
-      .replace(/((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s,;]+/gi, '$1[REDACTED]');
+    return (
+      value
+        .replaceAll('\0', '')
+        .replace(
+          /\b(?:sk-(?:ant-)?[\w-]{12,}|cf_run_[\w-]{20,}|lin_api_[A-Za-z0-9]{20,}|ATATT[\w=-]{20,}|[12]\/\d{4,}(?:\/\d{4,})?:[0-9a-f]{16,}|ntn_[A-Za-z0-9]{20,}|secret_[A-Za-z0-9]{30,}|(?:Bearer|Basic)\s+[\w.+/=-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|cf_pat_[\w-]{20,}|glpat-[\w-]{20,}|xox[a-z]-[\w-]{10,}|ya29\.[\w-]{20,}|AKIA[0-9A-Z]{16}\b|whsec_[A-Za-z0-9+/=]{20,})/g,
+          '[REDACTED]',
+        )
+        .replace(
+          /-----BEGIN ([A-Z ]{0,30})PRIVATE KEY-----(?:[\s\S]{0,10000}?-----END \1PRIVATE KEY-----|[^-]*)/g,
+          '[REDACTED]',
+        )
+        // A password in an address: https://user:password@host
+        .replace(/(:\/\/[^\s:/@]{0,200}:)[^\s/@]{1,500}@/g, '$1[REDACTED]@')
+        .replace(/((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s,;]+/gi, '$1[REDACTED]')
+    );
   if (Array.isArray(value)) return value.map(redact);
   if (value && typeof value === 'object')
     return Object.fromEntries(

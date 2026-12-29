@@ -18,18 +18,19 @@ import { db } from './db.js';
 import * as s from './schema.js';
 
 /** #8c: "Create GitHub App" (manifest flow). One setup at a time, kept in `settings`. */
-const KEY = 'githubAppSetup';
+/** Has its own route, which leaves the one-time state out; `/state` skips it. */
+export const GITHUB_APP_SETUP_KEY = 'githubAppSetup';
 const STATE_TTL_MS = 60 * 60 * 1000;
 
 async function readSetup(): Promise<GithubAppSetupState | null> {
-  const [row] = await db.select().from(s.settings).where(eq(s.settings.key, KEY));
+  const [row] = await db.select().from(s.settings).where(eq(s.settings.key, GITHUB_APP_SETUP_KEY));
   const parsed = githubAppSetupStateSchema.safeParse(row?.value);
   return parsed.success ? parsed.data : null;
 }
 const writeSetup = (value: GithubAppSetupState) =>
   db
     .insert(s.settings)
-    .values({ key: KEY, value })
+    .values({ key: GITHUB_APP_SETUP_KEY, value })
     .onConflictDoUpdate({ target: s.settings.key, set: { value } });
 const sameState = (a: string, b: string) =>
   a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));

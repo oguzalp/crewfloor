@@ -70,6 +70,33 @@ describe('domain boundaries', () => {
     expect(r.nested[0].text).toBe('api_key=[REDACTED]');
     expect(r.output).toBe('[REDACTED]');
   });
+  it('redacts the token shapes of code hosts, chat apps and cloud providers', () => {
+    const body = 'a1B2'.repeat(9);
+    // Put together here, so a secret scanner does not take the samples for real tokens.
+    const samples = [
+      ['ghp_', body],
+      ['ghs_', body],
+      ['github_pat_', body],
+      ['cf_pat_', body],
+      ['glpat-', body],
+      ['xoxb-', body],
+      ['ya29.', body],
+      ['AKIA', 'ABCDEFGHIJKLMNOP'],
+      ['whsec_', body],
+    ].map((parts) => parts.join(''));
+    for (const token of samples) expect(redact(`got ${token} back`)).toBe('got [REDACTED] back');
+  });
+  it('redacts a password in an address and a private key, and leaves other text alone', () => {
+    expect(redact('clone https://me:hunter2@github.com/a/b.git')).toBe(
+      'clone https://me:[REDACTED]@github.com/a/b.git',
+    );
+    const pem = (kind: string) => `-----${kind} RSA PRIVATE KEY-----`;
+    expect(redact(`x\n${pem('BEGIN')}\nProc-Type: 4\nabc\n${pem('END')}\ny`)).toBe(
+      'x\n[REDACTED]\ny',
+    );
+    for (const plain of ['http://127.0.0.1:4310/a@b', 'git@github.com:a/b.git', 'ghp_short'])
+      expect(redact(plain)).toBe(plain);
+  });
   it('drops the NUL character, which PostgreSQL refuses to store', () => {
     const r = redact({ ['a\0b']: [{ result: 'PK\u0003\u0004\0\0zip' }] });
     expect(r).toEqual({ ab: [{ result: 'PK\u0003\u0004zip' }] });

@@ -26,6 +26,15 @@ export function Markdown({
         remarkPlugins={[remarkGfm]}
         components={{
           a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
+          // Never loaded: an image address in text from outside could carry data to its server.
+          img: ({ src, alt }) =>
+            typeof src === 'string' && src ? (
+              <a href={src} target="_blank" rel="noreferrer">
+                {alt || src}
+              </a>
+            ) : (
+              <>{alt}</>
+            ),
         }}
       >
         {source}

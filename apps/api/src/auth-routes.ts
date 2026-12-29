@@ -229,12 +229,11 @@ publicAuthRoutes.post('/auth/login', async (req, res) => {
   const ip = req.ip || 'local';
   const input = loginSchema.parse(req.body);
   if (ipAttempts.blocked(ip) || userAttempts.blocked(input.username)) return tooMany(res);
+  // Counted before the password is checked, so requests sent at once are limited too.
+  ipAttempts.fail(ip);
+  userAttempts.fail(input.username);
   const user = await checkPassword(input.username, input.password);
-  if (!user) {
-    ipAttempts.fail(ip);
-    userAttempts.fail(input.username);
-    throw new UnauthorizedError('Incorrect username or password');
-  }
+  if (!user) throw new UnauthorizedError('Incorrect username or password');
   ipAttempts.clear(ip);
   userAttempts.clear(input.username);
   await startSession(req, res, user);
@@ -255,10 +254,10 @@ authRoutes.post('/auth/password', async (req, res) => {
   const user = signedIn(req);
   const input = changePasswordSchema.parse(req.body);
   if (userAttempts.blocked(user.username)) return tooMany(res);
-  if (!(await checkPassword(user.username, input.currentPassword))) {
-    userAttempts.fail(user.username);
+  userAttempts.fail(user.username);
+  if (!(await checkPassword(user.username, input.currentPassword)))
     throw new Error('Current password is incorrect');
-  }
+  userAttempts.clear(user.username);
   await setPassword(user, input.newPassword, currentSessionId(req));
   res.json({ ok: true });
 });

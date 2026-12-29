@@ -19,7 +19,12 @@ const defaultBranches = ['main', 'master'];
 const forceFlag = /^(?:-[a-zA-Z]*f[a-zA-Z]*|--force(?:-with-lease|-if-includes)?(?:=.*)?|\+.*)$/;
 
 // Shell-string matching is best effort: worktrees are change isolation, not a sandbox.
-const segments = (command: string) => command.split(/&&|\|\||[;|\n&()`]|\$\(/);
+// What the shell joins is joined first: a line ended with a backslash, and empty quotes in a word.
+const segments = (command: string) =>
+  command
+    .replace(/\\\r?\n/g, '')
+    .replace(/(?<=\w)(?:""|'')(?=\w)/g, '')
+    .split(/&&|\|\||[;|\n&()`]|\$\(/);
 const words = (segment: string) =>
   segment
     .trim()
@@ -68,12 +73,23 @@ function movesDefaultBranch(segment: string) {
   return false;
 }
 
+/** `gh pr merge`, wherever its flags (`-R owner/repo`) stand. */
+function mergesPullRequest(segment: string) {
+  const w = words(segment);
+  const gh = w.findIndex((x) => x === 'gh' || x.endsWith('/gh'));
+  if (gh < 0) return false;
+  const pr = w.indexOf('pr', gh + 1);
+  if (pr < 0) return false;
+  let next = pr + 1;
+  while (w[next]?.startsWith('-')) next += /^(-R|--repo)$/.test(w[next]) ? 2 : 1;
+  return w[next] === 'merge';
+}
+
 export function classifyCommand(command: string): PermissionCategory[] {
   const found = new Set<PermissionCategory>(['bash']);
   for (const segment of segments(command)) {
     if (pushArguments(segment)) found.add('push');
-    if (/\bgh\s+pr\s+merge\b/.test(segment) || /\bgh\s+api\b.*\/merge\b/.test(segment))
-      found.add('merge');
+    if (mergesPullRequest(segment) || /\bgh\s+api\b.*\/merge\b/.test(segment)) found.add('merge');
   }
   return [...found];
 }
@@ -231,7 +247,15 @@ function requestPaths(request: Record<string, unknown>): string[] {
     for (const l of request.locations) paths.push(text((l as { path?: unknown } | null)?.path));
   return paths.filter(Boolean);
 }
-const trimSlash = (p: string) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
+/** One spelling per path: no `.`, `..` or double slash, and no case, as macOS ignores it. */
+function plainPath(p: string) {
+  const parts: string[] = [];
+  for (const part of p.split('/')) {
+    if (part === '..' && parts.length && parts.at(-1) !== '..') parts.pop();
+    else if (part && part !== '.') parts.push(part);
+  }
+  return ((p.startsWith('/') ? '/' : '') + parts.join('/')).toLowerCase();
+}
 /**
  * #14: the runner's own credentials (its `.env`, its key) are off limits to every agent, whatever
  * its permissions. Best effort, like all shell matching here: agents still run as the runner's
@@ -242,11 +266,25 @@ export function credentialAccess(
   protectedPaths: readonly string[] | null | undefined,
 ): string | null {
   if (!protectedPaths?.length) return null;
-  const shielded = protectedPaths.map(trimSlash).filter(Boolean);
-  const inside = (p: string) =>
-    shielded.some((s) => trimSlash(p) === s || trimSlash(p).startsWith(`${s}/`));
-  const command = requestCommand(request);
-  if (requestPaths(request).some(inside) || shielded.some((s) => command.includes(s)))
+  const shielded = protectedPaths.map(plainPath).filter(Boolean);
+  // A content search of a folder reads the files in it.
+  const searches = request.toolName === 'Grep' || request.kind === 'search';
+  const touches = (given: string) => {
+    const p = plainPath(given);
+    // A relative path that leaves the working folder: only its end can be compared.
+    const end = p.startsWith('../') ? p.replace(/^(\.\.\/)+/, '/') : null;
+    return shielded.some(
+      (s) =>
+        p === s ||
+        p.startsWith(`${s}/`) ||
+        (end !== null && s.endsWith(end)) ||
+        (searches && s.startsWith(p.endsWith('/') ? p : `${p}/`)),
+    );
+  };
+  const command = requestCommand(request)
+    .toLowerCase()
+    .replace(/\/(?:\.?\/)+/g, '/');
+  if (requestPaths(request).some(touches) || shielded.some((s) => command.includes(s)))
     return "Agents may not read or change the runner's own credentials";
   return null;
 }

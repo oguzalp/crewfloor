@@ -82,6 +82,18 @@ describe.skipIf(!mcpTestsEnabled)('local account and sessions', () => {
     expect((await call('/auth/login', { body: { username: target, password } })).status).toBe(429);
   });
 
+  it('keeps the GitHub App setup, with its one-time state, out of /state', async () => {
+    await sql`INSERT INTO settings (key, value) VALUES ('githubAppSetup', ${sql.json({ state: 'one-time' })})
+      ON CONFLICT (key) DO UPDATE SET value=excluded.value`;
+    try {
+      const res = await call('/state', { cookie: await login() });
+      expect(res.status).toBe(200);
+      expect((await res.json()).settings).not.toHaveProperty('githubAppSetup');
+    } finally {
+      await sql`DELETE FROM settings WHERE key='githubAppSetup'`;
+    }
+  });
+
   it('refuses a cookie write without Origin or Sec-Fetch-Site; runner bearer routes unaffected', async () => {
     const cookie = await login();
     const bare = await fetch(`${api.base}/api/v1/auth/logout`, {
@@ -167,4 +179,17 @@ describe.skipIf(!mcpTestsEnabled)('local account and sessions', () => {
 
   const hashOf = (cookie: string) =>
     createHash('sha256').update(cookie.split('=')[1]).digest('hex');
+
+  // Last: it also uses up this address's sign-ins for a minute.
+  it('counts wrong passwords that arrive at the same time', async () => {
+    const target = `burst-${randomUUID().slice(0, 8)}`;
+    const statuses = await Promise.all(
+      Array.from({ length: 12 }, async () => {
+        const res = await call('/auth/login', { body: { username: target, password } });
+        return res.status;
+      }),
+    );
+    expect(statuses.filter((s) => s === 401).length).toBeLessThanOrEqual(5);
+    expect(statuses.filter((s) => s === 429).length).toBeGreaterThanOrEqual(7);
+  });
 });
