@@ -25,7 +25,7 @@ A skill is a page of instructions that agents can reuse, such as "how we write r
 
 The description matters: it is how the agent knows when to use the skill. The name can have small letters, numbers and hyphens.
 
-To give a skill to every Claude and Codex agent, turn on **Available to all agents** on its card. If you already have skills for Claude Code or Codex, **Discover local skills** finds them and lets you import a copy.
+To give a skill to every Claude and Codex agent, turn on **Available to all agents** on its card. If you already have skills for Claude Code or Codex, open the **On this Mac** tab: **Discover local skills** finds them and lets you import a copy.
 
 ### Change a skill later
 

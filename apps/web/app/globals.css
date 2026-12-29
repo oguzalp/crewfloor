@@ -1337,16 +1337,43 @@ a.task-code {
   font-size: var(--text-xs);
   margin-top: var(--space-3);
 }
+/* Skills & Plugins: one search over three tabs; cards and rows keep one height whatever the
+   description. Sized by the page's own width, because the side panel takes some of the window. */
+.skills-page {
+  container: skills / inline-size;
+}
+.skills-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.skills-bar .filter-search {
+  flex: 1 1 180px;
+  max-width: 320px;
+  margin: 0;
+}
+.skills-bar .tabs-trigger {
+  white-space: nowrap;
+}
+.skills-bar .filter-search input {
+  flex: 1;
+  min-width: 0;
+}
 .skill-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-5);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  gap: var(--space-3);
 }
 .skill-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 10px;
-  padding: var(--space-5);
+  padding: var(--space-3) var(--space-4);
   text-align: left;
   color: var(--text);
 }
@@ -1356,69 +1383,170 @@ a.task-code {
 .skill-card-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
 }
-.skill-symbol {
-  height: 38px;
-  width: 38px;
-  border-radius: 9px;
-  display: grid;
-  place-items: center;
-  background: var(--accent-dim);
+.skill-card-head svg {
+  flex: none;
   color: var(--accent);
 }
+.skill-card h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-label);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .revision-label {
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   color: var(--faint);
   font-family: var(--font-geist-mono);
 }
-.skill-card h3 {
-  margin: var(--space-5) 0 var(--space-2);
-}
 .skill-card p {
-  font-size: var(--text-label);
-  color: var(--muted);
-  min-height: 48px;
-}
-.skill-card-footer {
-  border-top: 1px solid var(--line);
-  margin-top: var(--space-5);
-  padding-top: var(--space-4);
-  display: flex;
-  justify-content: space-between;
-  color: var(--faint);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  min-height: calc(2em * var(--leading-normal));
+  margin: 0;
   font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--muted);
 }
-.catalog {
-  max-height: 480px;
-  overflow: auto;
+.skill-card-used {
+  font-size: var(--text-sm);
+  color: var(--faint);
+}
+.skill-card-used[data-used] {
+  color: var(--text);
+}
+.catalog-item + .catalog-item,
+.plugin-row + .plugin-row {
+  border-top: 1px solid var(--line);
 }
 .catalog-row {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-4) var(--space-5);
-  border-bottom: 1px solid var(--line);
+  gap: var(--space-3);
+  padding-right: var(--space-4);
 }
-.catalog-row > div {
+.catalog-toggle {
   flex: 1;
   min-width: 0;
+  display: grid;
+  grid-template-columns: 14px 220px minmax(0, 1fr) 150px;
+  align-items: center;
+  gap: 0 var(--space-3);
+  min-height: 44px;
+  padding: var(--space-2) 0 var(--space-2) var(--space-4);
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: left;
 }
-.catalog-row strong {
+.catalog-toggle > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.catalog-toggle .catalog-name {
+  color: var(--text);
   font-size: var(--text-label);
   font-weight: 500;
 }
-.catalog-row small,
-.catalog-row code {
-  display: block;
+.catalog-toggle:hover .catalog-name {
+  text-decoration: underline;
+}
+.catalog-toggle svg {
+  transition: transform var(--duration-fast);
+}
+.catalog-toggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.catalog-source,
+.catalog-detail code {
+  font-family: var(--font-geist-mono);
+  font-size: var(--text-xs);
+}
+.catalog-action {
+  flex: none;
+  min-width: 92px;
+  text-align: right;
   font-size: var(--text-sm);
   color: var(--muted);
-  margin-top: var(--space-1);
 }
-.catalog-row code {
-  font-size: var(--text-xs);
+.catalog-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 900px;
+  padding: 0 var(--space-4) var(--space-4) 42px;
+  font-size: var(--text-sm);
+  color: var(--muted);
   overflow-wrap: anywhere;
-  color: var(--faint);
+}
+.plugin-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4);
+}
+.plugin-row-name {
+  flex: 1;
+  min-width: 0;
+}
+.plugin-row-used {
+  max-width: 30%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+@container skills (max-width: 860px) {
+  .catalog-toggle {
+    grid-template-columns: 14px 190px minmax(0, 1fr);
+  }
+  .catalog-source {
+    display: none;
+  }
+}
+@container skills (max-width: 600px) {
+  .skills-bar .tabs-list {
+    width: 100%;
+  }
+  .skills-bar .tabs-trigger {
+    flex: auto;
+    padding-inline: var(--space-1);
+  }
+  .skills-bar .tabs-count {
+    margin-left: var(--space-1);
+  }
+  .skills-bar .filter-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .catalog-toggle {
+    grid-template-columns: 14px minmax(0, 1fr);
+  }
+  .catalog-summary {
+    grid-column: 2;
+  }
+  .plugin-row {
+    flex-wrap: wrap;
+  }
+  .plugin-row-name {
+    flex-basis: calc(100% - 40px);
+  }
+  .plugin-row-used {
+    flex: 1;
+    max-width: none;
+  }
 }
 .schedule-row {
   display: flex;
@@ -1669,6 +1797,11 @@ a.task-code {
 .tabs-trigger[data-state='active'] {
   background: var(--panel);
   color: var(--text);
+}
+.tabs-count {
+  margin-left: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--faint);
 }
 .tabs-content {
   padding-top: var(--space-4);
@@ -2600,9 +2733,6 @@ a.task-code {
   }
 }
 @media (max-width: 1180px) {
-  .skill-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
   .toast {
     left: calc(50% + 100px);
   }
@@ -2615,9 +2745,6 @@ a.task-code {
 @media (max-width: 600px) {
   h1 {
     font-size: var(--text-2xl);
-  }
-  .skill-grid {
-    grid-template-columns: 1fr;
   }
   .toolbar {
     align-items: stretch;

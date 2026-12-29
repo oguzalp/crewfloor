@@ -1,10 +1,9 @@
 'use client';
 import { useState } from 'react';
-import { Puzzle, Search } from 'lucide-react';
+import { Puzzle } from 'lucide-react';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Switch as UiSwitch } from '../ui/switch';
-import { PanelHeading } from '../shell/common';
 import { useWorkspace } from '../shell/workspace';
 import { PluginAccessDialog } from './plugin-access-dialog';
 import { contentsSummary, usedBy, type HostPluginRow } from './plugin-format';
@@ -31,62 +30,39 @@ export function Switch({
 }
 
 /** Claude Code plugins the host runner found; light ones can be on for every agent (#144). */
-export function HostPlugins() {
+export function HostPlugins({ plugins }: { plugins: HostPluginRow[] }) {
   const { snapshot, act, request, loading } = useWorkspace();
   const [access, setAccess] = useState<HostPluginRow | null>(null);
-  const plugins = snapshot.hostPlugins.filter((p) => p.installed);
+  const installed = snapshot.hostPlugins.some((p) => p.installed);
   const discovery = snapshot.settings.pluginDiscovery as
     { readable: boolean; errors: string[] } | undefined;
   const patch = (p: HostPluginRow, body: Record<string, boolean>, message: string) =>
     void act(() => request(`/host-plugins/${p.id}`, body, 'PATCH'), message);
   return (
-    <section className="panel">
-      <PanelHeading
-        title="Host plugins"
-        count={plugins.length}
-        right={
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={loading}
-            onClick={() =>
-              void act(
-                () => request('/host-plugins/discover', {}),
-                'Plugin scan queued on the host runner',
-              )
-            }
-          >
-            <Search size={14} /> Scan plugins
-          </Button>
-        }
-      />
+    <section className="panel" aria-label="Host plugins">
       {discovery && !discovery.readable && (
-        <p role="alert" className="px-3 pb-2 text-sm text-status-stopped">
+        <p role="alert" className="px-4 py-2 text-sm text-status-stopped">
           Plugins could not be read. Runs continue with the last known list.
         </p>
       )}
       {!!discovery?.errors.length && (
-        <ul className="px-3 pb-2 text-xs text-muted">
+        <ul className="px-4 py-2 text-xs text-muted">
           {discovery.errors.map((e) => (
             <li key={e}>{e}</li>
           ))}
         </ul>
       )}
-      {!plugins.length && (
-        <p className="px-3 pb-3 text-sm text-faint">
+      {!installed && (
+        <p className="px-4 py-3 text-sm text-faint">
           No Claude Code plugins found. Install one with <code>claude plugin install</code> on the
           runner host; Claude agents pick it up at the next scan.
         </p>
       )}
       {plugins.map((p) => (
-        <div
-          key={p.id}
-          data-testid="plugin-row"
-          className="flex items-center gap-4 border-t border-line px-4 py-3"
-        >
-          <Puzzle size={17} className="shrink-0 text-muted" />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
+        <div key={p.id} data-testid="plugin-row" className="plugin-row">
+          <Puzzle size={16} className="shrink-0 text-muted" />
+          <div className="plugin-row-name">
+            <div className="flex flex-wrap items-center gap-x-2">
               <span className="font-mono text-sm font-medium">{p.name}</span>
               <small className="text-xs text-muted">
                 {p.marketplace}
@@ -98,7 +74,10 @@ export function HostPlugins() {
               {contentsSummary(p.contents)}
             </small>
           </div>
-          <span className="max-w-[30%] truncate text-sm text-muted">{usedBy(p)}</span>
+          <span className="plugin-row-used">
+            {/* The switch beside it already says All agents. */}
+            {!(p.enabled && p.global && !p.heavy) && usedBy(p)}
+          </span>
           {!p.heavy && (
             <Switch
               label={`Available to all agents: ${p.name}`}

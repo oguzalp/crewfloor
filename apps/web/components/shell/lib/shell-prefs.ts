@@ -15,6 +15,8 @@ export type ShellPrefs = {
   orgView: 'tree' | 'departments';
   /** #226: how the Tasks page shows its tasks. */
   tasksView: 'board' | 'list' | 'goals';
+  /** The tab the Skills & Plugins page shows. */
+  skillsView: 'library' | 'discovered' | 'plugins';
   /** Widths in px the user dragged drawers and the side panel to (#130), by resize key. */
   widths: Record<string, number>;
 };
@@ -25,6 +27,7 @@ const DEFAULTS: ShellPrefs = {
   chatPanelOpen: false,
   orgView: 'tree',
   tasksView: 'board',
+  skillsView: 'library',
   widths: {},
 };
 

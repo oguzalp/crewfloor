@@ -455,12 +455,14 @@ A taken name gets a number. If you already have a skill with the same name, the 
 
 ### Import an existing skill
 
-1. Open **Skills & Plugins → Discover local skills**.
-2. Wait for the runner to populate **Discovered on this Mac**.
+1. Open **Skills & Plugins → On this Mac** and select **Discover local skills**.
+2. Wait for the runner to fill the list. Select a row to read the whole description and see where the file is.
 3. Select **Import copy** beside a skill.
-4. Open the imported library card to inspect or edit it.
+4. Open its card under **Library** to inspect or edit it.
 
 Imported skills are independent copies. Editing a library copy does not change the source skill. Select the skill's checkbox when launching a run or editing an agent; simply adding it to the library does not apply it to every run, unless you make it available to all agents (below).
+
+The search box looks through **Library**, **On this Mac** and **Plugins** at once, by name and description. The number on each tab is how many match.
 
 ### Make a skill available to all agents
 

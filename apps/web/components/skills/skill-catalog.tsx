@@ -1,42 +1,64 @@
 'use client';
-import { FileCode2 } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { Button } from '../ui/button';
-import { PanelHeading } from '../shell/common';
 import { useWorkspace } from '../shell/workspace';
+import { skillSource } from './skill-search';
 
-type Row = Record<string, any>;
+export type CatalogSkill = { path: string; slug: string; description: string };
 
-// Ported from the classic "Discovered on this Mac" panel; imports are independent copies.
-export function SkillCatalog({ catalog, query }: { catalog: Row[]; query: string }) {
-  const { snapshot, act, request } = useWorkspace();
-  const inLibrary = (slug: string) => snapshot.skills.some((k) => k.slug === slug);
+/** Skills the host runner found on this machine, a line each; imports are independent copies. */
+export function SkillCatalog({ skills }: { skills: CatalogSkill[] }) {
   return (
-    <section className="panel">
-      <PanelHeading title="Discovered on this Mac" count={catalog.length} />
-      <div className="catalog">
-        {catalog
-          .filter((s) => s.slug.includes(query))
-          .map((s) => (
-            <div className="catalog-row" key={s.path}>
-              <FileCode2 size={17} />
-              <div>
-                <strong>{s.slug}</strong>
-                <small>{s.description}</small>
-                <code>{s.path}</code>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={inLibrary(s.slug)}
-                onClick={() =>
-                  void act(() => request('/skills/import', { path: s.path }), 'Import queued')
-                }
-              >
-                {inLibrary(s.slug) ? 'In library' : 'Import copy'}
-              </Button>
-            </div>
-          ))}
-      </div>
+    <section className="panel" aria-label="Discovered on this Mac">
+      {skills.map((s) => (
+        <CatalogItem key={s.path} skill={s} />
+      ))}
     </section>
+  );
+}
+
+function CatalogItem({ skill }: { skill: CatalogSkill }) {
+  const { snapshot, act, request } = useWorkspace();
+  const [open, setOpen] = useState(false);
+  const inLibrary = snapshot.skills.some((k) => k.slug === skill.slug);
+  return (
+    <div className="catalog-item" data-testid="catalog-item">
+      <div className="catalog-row">
+        <button
+          type="button"
+          className="catalog-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          <ChevronRight size={14} aria-hidden />
+          <span className="catalog-name">{skill.slug}</span>
+          <span className="catalog-summary">{!open && skill.description}</span>
+          <span className="catalog-source">{skillSource(skill.path)}</span>
+        </button>
+        <div className="catalog-action">
+          {inLibrary ? (
+            'In library'
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={`Import copy of ${skill.slug}`}
+              onClick={() =>
+                void act(() => request('/skills/import', { path: skill.path }), 'Import queued')
+              }
+            >
+              Import copy
+            </Button>
+          )}
+        </div>
+      </div>
+      {open && (
+        <div className="catalog-detail">
+          <p>{skill.description}</p>
+          <code>{skill.path}</code>
+        </div>
+      )}
+    </div>
   );
 }

@@ -8,7 +8,7 @@ export function Segmented<T extends string>({
   onChange,
 }: {
   label: string;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: string; count?: number }[];
   value: T;
   onChange: (value: T) => void;
 }) {
@@ -24,6 +24,7 @@ export function Segmented<T extends string>({
           onClick={() => onChange(o.value)}
         >
           {o.label}
+          {o.count !== undefined && <span className="tabs-count">{o.count}</span>}
         </button>
       ))}
     </div>
