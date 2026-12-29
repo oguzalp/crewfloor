@@ -10,22 +10,25 @@ import { useAgentMetrics } from './metric-value';
 import { formatMetric } from './metrics-format';
 import { QualityTable } from './quality-table';
 
-/** How runs ended over time, and every agent's quality numbers. */
+/** This day, week or month in numbers per team and agent, and how runs ended over time. */
 export function QualityTab({ bucket }: { bucket: UsageBucket }) {
-  const { report, error } = useAgentMetrics(bucket);
-  const team = report?.team;
-  if (!report || !team)
+  const now = useAgentMetrics(bucket, 1);
+  const history = useAgentMetrics(bucket);
+  const error = now.error || history.error;
+  const team = now.report?.team;
+  const past = history.report?.team;
+  if (!now.report || !team || !past)
     return error ? (
       <p className="error-text">{error}</p>
     ) : (
       <p className="subtle">Loading metrics…</p>
     );
   return (
-    <div className={dimmed(team.bucket !== bucket && !error)}>
+    <div className={dimmed((team.bucket !== bucket || past.bucket !== bucket) && !error)}>
       {error && <p className="error-text">{error}</p>}
       <TeamFigures team={team} />
-      <RunResults team={team} />
-      <QualityTable agents={report.agents} />
+      <RunResults team={past} />
+      <QualityTable agents={now.report.agents} period={periodNames[team.bucket].current} />
     </div>
   );
 }
@@ -48,7 +51,7 @@ function TeamFigures({ team }: { team: TeamMetrics }) {
         value={formatMetric(now, 'percent')}
         note={
           points === null
-            ? `No data for the ${previous}`
+            ? `No data by ${previous}`
             : `${arrow}${Math.abs(points)} points vs ${previous}`
         }
       />
@@ -82,10 +85,10 @@ function RunResults({ team }: { team: TeamMetrics }) {
   const any = results.some((r) => count(team, r.id) > 0);
   return (
     <section className="panel flex flex-col gap-3 px-4 py-3">
-      <h2>Runs by result</h2>
+      <h2>Runs by result, {periodNames[team.bucket].range}</h2>
       {any ? (
         <StackedColumns
-          summary={`Runs by result, ${periodNames[team.bucket].current}: ${totals.join(', ')}`}
+          summary={`Runs by result, ${periodNames[team.bucket].range}: ${totals.join(', ')}`}
           columns={team.buckets.map((b) => ({
             label: bucketLabel(b, team.bucket),
             title: bucketTitle(b, team.bucket),

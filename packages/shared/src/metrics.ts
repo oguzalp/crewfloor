@@ -1,21 +1,25 @@
 import { z } from 'zod';
 import { DAY, instant } from './usage';
-import { usageBucketSchema, type UsageBucket } from './usage-series';
+import { BUCKET_COUNT, usageBucketSchema, type UsageBucket } from './usage-series';
 
 /**
  * `GET /api/v1/metrics/agents`: [from, to), default the last 30 days, at most 366 days. With
- * `bucket` the period is the last 30 days, 12 weeks or 12 months instead, and `team` is filled.
+ * `bucket` the period is the last `count` calendar buckets instead (30 days, 12 weeks or 12 months
+ * when left out), the running one included, and `team` is filled.
  */
 export const agentMetricsQuerySchema = z
   .object({
     from: instant.optional(),
     to: instant.optional(),
     bucket: usageBucketSchema.optional(),
+    count: z.coerce.number().int().min(1).max(100).optional(),
   })
   .strict()
   .refine((q) => !q.bucket || (!q.from && !q.to), 'Use bucket or from and to, not both')
-  .transform(({ from, to = new Date(), bucket }) => ({
+  .refine((q) => !q.count || q.bucket, 'count needs a bucket')
+  .transform(({ from, to = new Date(), bucket, count }) => ({
     bucket,
+    count: bucket && (count ?? BUCKET_COUNT[bucket]),
     to,
     from: from ?? new Date(to.getTime() - 30 * DAY),
   }))

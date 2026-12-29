@@ -10,12 +10,12 @@ const kinds = [
 ] as const;
 
 /** Cache reads are far cheaper than input, so a large share of them is good. */
-export function TokenSplit({ total }: { total: UsageTotals }) {
+export function TokenSplit({ total, period }: { total: UsageTotals; period: string }) {
   if (!total.tokens) return null;
   const share = (n: number) => `${((n / total.tokens) * 100).toFixed(1)} %`;
   return (
     <section className="panel px-4 py-3">
-      <h2>Where the tokens go</h2>
+      <h2>Where the tokens go, {period}</h2>
       <div aria-hidden className="mt-3 flex h-2 gap-0.5 overflow-hidden rounded-pill">
         {kinds.map((k) => (
           <span key={k.key} style={{ flexGrow: total[k.key], background: k.color }} />

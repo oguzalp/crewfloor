@@ -23,7 +23,7 @@ const columns = shown.map((key) => metricColumns.find((c) => c.key === key)!);
 const more = metricColumns.filter((c) => !shown.includes(c.key));
 
 /** Every agent's quality numbers, lowest success first, sortable by any column. */
-export function QualityTable({ agents }: { agents: AgentMetrics[] }) {
+export function QualityTable({ agents, period }: { agents: AgentMetrics[]; period: string }) {
   const [sort, setSort] = useState<{ key: SortKey; direction: SortDirection }>({
     key: 'successRate',
     direction: 'ascending',
@@ -36,7 +36,7 @@ export function QualityTable({ agents }: { agents: AgentMetrics[] }) {
     });
   return (
     <section className="panel">
-      <h2 className="px-4 pt-3">Agents</h2>
+      <h2 className="px-4 pt-3">Agents, {period}</h2>
       <div className="overflow-x-auto px-1">
         <table className="w-full text-sm" aria-label="Agent quality">
           <thead className="text-left text-xs text-muted">

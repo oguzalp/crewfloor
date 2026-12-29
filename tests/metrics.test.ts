@@ -32,6 +32,12 @@ describe('GET /metrics/agents query (#59a)', () => {
     expect(Date.now() - now.to.getTime()).toBeLessThan(5000);
   });
 
+  it('takes the running bucket alone, and a full chart without a count', () => {
+    expect(agentMetricsQuerySchema.parse({ bucket: 'week', count: '1' }).count).toBe(1);
+    expect(agentMetricsQuerySchema.parse({ bucket: 'week' }).count).toBe(12);
+    expect(agentMetricsQuerySchema.parse({}).count).toBeUndefined();
+  });
+
   it('takes dates and datetimes with an offset', () => {
     const q = agentMetricsQuerySchema.parse({
       from: '2027-06-01',
@@ -48,6 +54,8 @@ describe('GET /metrics/agents query (#59a)', () => {
     [{ from: '2027-06-08', to: '2027-06-01' }, 'from must not be after to'],
     [{ from: '2026-01-01', to: '2027-06-01' }, 'The range is at most 366 days'],
     [{ groupBy: 'agent' }, 'Unrecognized key'],
+    [{ count: '1' }, 'count needs a bucket'],
+    [{ bucket: 'day', count: '0' }, 'Too small'],
     [{ bucket: 'week', from: '2027-06-01' }, 'Use bucket or from and to, not both'],
   ])('refuses %j', (query, message) => {
     const result = agentMetricsQuerySchema.safeParse(query);

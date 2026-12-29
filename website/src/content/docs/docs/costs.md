@@ -13,7 +13,7 @@ The number at the top of the screen is what was spent today. A `~` in front of i
 
 **Budget → Usage** shows cost and tokens in charts:
 
-- Choose **Daily**, **Weekly** or **Monthly**.
+- Choose **Daily**, **Weekly** or **Monthly** to see the numbers of today, this week or this month. The chart also shows the days, weeks or months before.
 - Switch between **Cost** and **Tokens**, and split the columns by **Agent**, **Model** or **Runtime**.
 - The **Agents** table shows what each agent spent, how many tokens it used and how much of its budget is gone.
 

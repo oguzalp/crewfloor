@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { UsageSeriesReport } from '@crewfloor/shared';
 import { usd } from './lib/format';
+import { useBudgetDay } from './use-budget-day';
 import { useWorkspace } from './workspace';
 
 export type TodaySpend = {
@@ -45,7 +46,8 @@ export function spendTooltip(spend: TodaySpend | null) {
 export function useTodaySpend() {
   const { request, snapshot } = useWorkspace();
   const [spend, setSpend] = useState<TodaySpend | null>(null);
-  // Refetch when a run starts or changes status, not on every snapshot refresh.
+  const day = useBudgetDay();
+  // Refetch when a run starts or changes status and at midnight, not on every snapshot refresh.
   const runSignature = snapshot.runs.map((r) => `${r.id}:${r.status}`).join(',');
   useEffect(() => {
     let current = true;
@@ -56,6 +58,6 @@ export function useTodaySpend() {
     return () => {
       current = false;
     };
-  }, [request, runSignature]);
+  }, [request, runSignature, day]);
   return spend;
 }

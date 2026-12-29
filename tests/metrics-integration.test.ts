@@ -246,9 +246,16 @@ describe.skipIf(!enabled)('Agent quality metrics on PostgreSQL (#59a)', () => {
       revertedMerges: 1,
       medianTimeToDoneSeconds: (86400 + 10800) / 2,
       successRate: 0.8,
-      previousSuccessRate: null,
     });
+    // Four weeks: the twelve before reach back to runs that other test files create today.
+    const month = await metrics.agentMetrics({ ...at, bucket: 'week', count: 4 });
+    expect(month.team).toMatchObject({ successRate: 0.8, previousSuccessRate: null });
     expect(week.agents.find((a: any) => a.agentId === ada).completed.value).toBe(5);
+    // The running week alone is empty; the one before it holds the history.
+    const running = await metrics.agentMetrics({ ...at, bucket: 'week', count: 1 });
+    expect(running.team.buckets).toEqual(['2027-06-07']);
+    expect(running.team).toMatchObject({ mergedTasks: 0, successRate: null });
+    expect(running.agents.find((a: any) => a.agentId === ada).completed.value).toBeNull();
     const later = await metrics.agentMetrics({
       from: at.from,
       to: new Date('2027-07-05T12:00:00Z'),

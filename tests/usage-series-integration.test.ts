@@ -126,6 +126,13 @@ describe.skipIf(!enabled)('GET /usage/series on PostgreSQL (#201)', () => {
     expect(early.previous).toMatchObject({ runs: 1, costUsd: 1 });
   });
 
+  it('gives the running day, week and month their own totals', async () => {
+    // Tuesday 00:30 in Berlin: nothing today, Monday in the week, the clock change in the month.
+    const now = new Date('2035-10-29T23:30:00Z');
+    const cost = async (bucket: string) => (await series({ bucket, count: 1 }, now)).total.costUsd;
+    expect([await cost('day'), await cost('week'), await cost('month')]).toEqual([0, 5, 12]);
+  });
+
   it('gives zeros for a period without runs', async () => {
     const r = await series({ bucket: 'week' }, new Date('2039-06-01T00:00:00Z'));
     expect(r.groups).toEqual([]);

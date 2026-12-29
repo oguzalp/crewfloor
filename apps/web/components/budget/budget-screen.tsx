@@ -16,7 +16,7 @@ const periods = [
   { value: 'month', label: 'Monthly' },
 ] as const;
 
-/** Usage over time, the budgets, and how well agents do; one period switch for the charts. */
+/** Usage over time, the budgets, and how well agents do; one period switch for the numbers and charts. */
 export function BudgetScreen({ initialTab }: { initialTab: BudgetTab }) {
   const { request, now } = useWorkspace();
   const [tab, setTab] = useState<BudgetTab>(initialTab);

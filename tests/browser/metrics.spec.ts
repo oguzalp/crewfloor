@@ -102,8 +102,8 @@ test('the Quality tab charts results, sorts agents, keeps no data last and links
   const queries: string[] = [];
   await mockMetrics(page, agent.id, agent.name, queries);
   await page.getByRole('tab', { name: 'Quality' }).click();
-  await expect(page.getByRole('region', { name: 'Success rate, last 30 days' })).toContainText(
-    '75 %↑ 25 points vs previous 30 days',
+  await expect(page.getByRole('region', { name: 'Success rate, today' })).toContainText(
+    '75 %↑ 25 points vs this time yesterday',
   );
   await expect(page.getByRole('region', { name: 'Merged tasks' })).toContainText(
     '2not yet checked for reverts',
@@ -138,6 +138,9 @@ test('the Quality tab charts results, sorts agents, keeps no data last and links
   );
 
   await page.getByRole('button', { name: 'Weekly' }).click();
-  await expect(page.getByRole('region', { name: 'Success rate, last 12 weeks' })).toBeVisible();
-  expect(new URL(queries.at(-1)!).searchParams.get('bucket')).toBe('week');
+  await expect(page.getByRole('region', { name: 'Success rate, this week' })).toBeVisible();
+  // One question for the running week, one for the chart's twelve.
+  const last = queries.slice(-2).map((q) => new URL(q).searchParams);
+  expect(last.map((q) => q.get('bucket'))).toEqual(['week', 'week']);
+  expect(last.map((q) => q.get('count')).sort()).toEqual(['1', null]);
 });
