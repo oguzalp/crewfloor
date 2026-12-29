@@ -183,6 +183,28 @@ describe.skipIf(!enabled)('run archive (#286)', () => {
     await expect(tasks.setTaskArchived(unused, true)).rejects.toThrow(/not found/);
   });
 
+  it("archives a project's done tasks and leaves the ones in other projects' goals", async () => {
+    const tasks = await import('../apps/api/src/task-archive');
+    const otherId = randomUUID();
+    await sql`INSERT INTO projects(id,name,path) VALUES(${otherId},'other',${'/test/' + otherId})`;
+    const doneIn = async (project: string | null) => {
+      const [goal] = await sql`INSERT INTO goals(title,project_id)
+        VALUES('archive goal',${project}) RETURNING id`;
+      const [task] = await sql`INSERT INTO tasks(title,status,goal_id)
+        VALUES('done in goal','done',${goal.id}) RETURNING id`;
+      return task.id as string;
+    };
+    const [mine, unassigned, other] = [
+      await doneIn(projectId),
+      await doneIn(null),
+      await doneIn(otherId),
+    ];
+    await tasks.archiveDoneTasks(undefined, projectId);
+    const rows = await sql`SELECT id FROM tasks
+      WHERE id IN ${sql([mine, unassigned, other])} AND archived_at IS NOT NULL`;
+    expect(rows.map((r: { id: string }) => r.id).sort()).toEqual([mine, unassigned].sort());
+  });
+
   it("lists and replaces a local task's dependencies, refusing a cycle", async () => {
     const deps = await import('../apps/api/src/task-dependencies');
     const make = async (title: string) =>

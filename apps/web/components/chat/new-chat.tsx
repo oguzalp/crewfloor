@@ -5,6 +5,8 @@ import { matchMention, type Runtime } from '@crewfloor/shared';
 import { useWorkspace } from '../shell/workspace';
 import { Composer, type Choice } from './composer';
 import { SelectField } from '../ui/select-field';
+import { ProjectSelect, useProjectChoice } from '../shell/project-field';
+import { findProject } from '../shell/lib/snapshot';
 
 type Agent = Record<string, any> & { id: string; name: string };
 
@@ -16,19 +18,20 @@ const starters = [
 ];
 
 /**
- * Pick an agent and a project, then the first message starts the conversation. A message that
- * starts with `@Name` goes to that agent, whoever is picked.
+ * Pick an agent, then the first message starts the conversation in the top bar's project; only
+ * "All projects" asks for one here. A message that starts with `@Name` goes to that agent,
+ * whoever is picked.
  */
 export function NewChat({ agentId, onCreated }: { agentId?: string; onCreated: () => void }) {
-  const { snapshot, selectedProject, act, request } = useWorkspace();
+  const { snapshot, act, request } = useWorkspace();
   const router = useRouter();
   const agents = snapshot.agents.filter((a) => !a.archivedAt) as Agent[];
   const [picked, setPicked] = useState(agentId ?? '');
-  const [projectPick, setProjectPick] = useState('');
   const [text, setText] = useState('');
   const [choice, setChoice] = useState<Choice>({ model: '', think: '' });
   const agent = agents.find((a) => a.id === picked) ?? agents[0];
-  const projectId = projectPick || selectedProject || snapshot.projects[0]?.id || '';
+  const project = useProjectChoice();
+  const projectName = project.known && findProject(snapshot, project.id)?.name;
 
   const pick = (id: string) => {
     setPicked(id);
@@ -45,7 +48,7 @@ export function NewChat({ agentId, onCreated }: { agentId?: string; onCreated: (
     await act(async () => {
       const { conversation } = await request('/conversations', {
         agentId: target.id,
-        projectId,
+        projectId: project.id,
         prompt,
         ...(chosen.model && { model: chosen.model }),
         ...(chosen.think && { effort: chosen.think }),
@@ -66,8 +69,8 @@ export function NewChat({ agentId, onCreated }: { agentId?: string; onCreated: (
         <h2 className="text-title font-semibold">What should we work on?</h2>
         <p className="mt-2 text-sm text-muted">
           {agent
-            ? `Your first message starts a conversation with ${agent.name}. Pick another agent or project below.`
-            : 'Pick an agent and a project below.'}
+            ? `Your first message starts a conversation with ${agent.name}${projectName ? ` in ${projectName}` : ''}. ${project.id ? 'Pick another agent below.' : 'Choose a project below, or in the top bar for every page.'}`
+            : 'Pick an agent below.'}
         </p>
       </div>
       {agent?.runtime === 'openrouter' && (
@@ -96,18 +99,7 @@ export function NewChat({ agentId, onCreated }: { agentId?: string; onCreated: (
                 </option>
               ))}
             </SelectField>
-            <SelectField
-              aria-label="Project"
-              className="select-chip"
-              value={projectId}
-              onChange={(e) => setProjectPick(e.target.value)}
-            >
-              {snapshot.projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </SelectField>
+            {!project.known && <ProjectSelect choice={project} className="select-chip" />}
           </>
         }
         runtime={agent?.runtime as Runtime | undefined}
@@ -115,7 +107,7 @@ export function NewChat({ agentId, onCreated }: { agentId?: string; onCreated: (
         agentModel={agent?.model ?? ''}
         choice={choice}
         onChoice={setChoice}
-        disabled={!agent || !projectId}
+        disabled={!agent || !project.id}
         starters={agents.length ? starters : undefined}
         onSend={send}
       />

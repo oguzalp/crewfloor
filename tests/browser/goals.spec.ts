@@ -12,10 +12,18 @@ test('a goal in the Goals view shows 0/3, then 1/3 when a linked task is done', 
 
   const suffix = Date.now().toString(36);
   const goal = `Goal fixture ${suffix}`;
+  const project = await (
+    await page.request.post('/api/v1/projects', {
+      data: { name: `Goal home ${suffix}`, path: `${process.cwd()}/test-results/home-${suffix}` },
+    })
+  ).json();
+  await page.reload();
   await showView(page, 'Goals');
   await page.getByRole('button', { name: 'New goal' }).click();
   await page.getByLabel('Goal title').fill(goal);
   await page.getByLabel('Why it matters').fill('Created by the browser test.');
+  // "All projects" is on, so the form asks for the goal's project.
+  await choose(page.getByRole('dialog').getByRole('combobox', { name: 'Project' }), project.id);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   const card = page.getByRole('region', { name: `Goal ${goal}` });
   await expect(card).toContainText('0/0');
@@ -94,7 +102,8 @@ test('#154: Run goal previews the goal’s tasks without labels and starts them 
   await expect(card).toContainText(`Goal project ${suffix}`);
   await card.getByRole('button', { name: `Run goal Run me ${suffix}` }).click();
   const dialog = page.getByRole('dialog', { name: 'Run goal' });
-  await expect(dialog.getByLabel('Project', { exact: true })).toBeDisabled();
+  await expect(dialog.getByLabel('Project', { exact: true })).toHaveText(`Goal project ${suffix}`);
+  await expect(dialog.getByRole('combobox', { name: 'Project', exact: true })).toHaveCount(0);
   await expect(dialog.getByLabel('Workflow', { exact: true })).toContainText(workflow.name);
   await expect(dialog.getByLabel('Label', { exact: true })).toBeHidden();
   await dialog.getByRole('button', { name: 'Preview' }).click();

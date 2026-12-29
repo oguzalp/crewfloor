@@ -25,6 +25,9 @@ describe('launchFromForm', () => {
     expect(body).not.toHaveProperty('provider');
     expect(body).not.toHaveProperty('planFirst');
   });
+  it('refuses a launch while no project is chosen', () => {
+    expect(() => launchFromForm(form({ ...base, projectId: '' }))).toThrow('Choose a project');
+  });
   it('asks for a plan first only when it is ticked (#188)', () => {
     expect(launchFromForm(form({ ...base, agentId: 'a1', planFirst: 'on' }))).toMatchObject({
       planFirst: true,

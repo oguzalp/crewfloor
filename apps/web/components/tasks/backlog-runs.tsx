@@ -11,7 +11,7 @@ type Row = Record<string, any>;
 
 /** Under the goals: the runs that belong to no goal, and every past one, folded. */
 export function BacklogRuns({ batches, setBatches }: Batches) {
-  const { act, request, loading, snapshot } = useWorkspace();
+  const { act, request, loading, snapshot, selectedProject } = useWorkspace();
   const [pastOpen, setPastOpen] = useState(false);
   const goals = new Set(snapshot.goals.map((g) => g.id));
   const active = batches.filter((b) => isOpen(b) && !goals.has(b.filter?.goalId));
@@ -24,8 +24,11 @@ export function BacklogRuns({ batches, setBatches }: Batches) {
     if (!confirm(`Delete ${n} past ${n === 1 ? 'batch' : 'batches'}? Their tasks and runs stay.`))
       return;
     void act(async () => {
-      await request('/batches', undefined, 'DELETE');
-      setBatches((all) => all.filter(isOpen));
+      // The bulk call clears every project's batches; with one project shown, only the listed go.
+      if (selectedProject)
+        await Promise.all(past.map((b) => request(`/batches/${b.id}`, undefined, 'DELETE')));
+      else await request('/batches', undefined, 'DELETE');
+      setBatches((all) => all.filter((b) => !past.includes(b)));
       setPastOpen(false);
     }, 'Past batches deleted');
   };

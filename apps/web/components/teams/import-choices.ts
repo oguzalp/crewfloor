@@ -1,7 +1,7 @@
 import { skillNeedsChoice, type ImportTeam, type TeamPlan } from '@crewfloor/shared';
 
-export type Choices = Pick<ImportTeam, 'ownPermissions' | 'grants' | 'skills' | 'projectId'>;
-export const noChoices: Choices = { ownPermissions: [], grants: [], skills: [], projectId: null };
+export type Choices = Pick<ImportTeam, 'ownPermissions' | 'grants' | 'skills'>;
+export const noChoices: Choices = { ownPermissions: [], grants: [], skills: [] };
 
 /** What happens to a skill of the file, in the words of the preview. */
 export function skillOutcome(skill: TeamPlan['skills'][number], choices: Choices) {

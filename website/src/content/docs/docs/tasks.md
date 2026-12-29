@@ -47,7 +47,7 @@ If your tasks live in GitHub, Linear, Jira, Asana or Notion, you don't have to c
 
 A goal says why the work matters, and agents see it when they work on its tasks.
 
-1. Open **Goals** and select **New goal**. Give it a title and choose a project.
+1. Open **Goals** and select **New goal**. Give it a title. Its tasks run in the project chosen in the top bar.
 2. Select **Add task** in the goal, or open a task and pick the goal.
 
 ![The Goals view: a goal with its progress, its tasks and what each task waits for](../../../../../docs/images/goals.webp)

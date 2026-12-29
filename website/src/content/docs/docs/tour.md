@@ -22,7 +22,7 @@ The icons on the left open the screens. Hover over one to see its name.
 
 ## At the top
 
-- The **project switcher** picks the project you work in.
+- The **project switcher** picks the project you work in. Every page uses it, so you choose it once. With **All projects** you see everything, and an action that needs one project asks for it.
 - **Search** finds a screen or starts an agent. Press **⌘K** on a Mac or **Ctrl+K** elsewhere.
 - The amount is what was spent today.
 - The **bell** shows what waits for you.

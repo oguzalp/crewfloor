@@ -7,7 +7,7 @@ import { Field } from '../shell/common';
 import { useWorkspace } from '../shell/workspace';
 import { BacklogFilterFields } from './backlog-filter-fields';
 import { BatchPreview } from './batch-preview';
-import { SelectField } from '../ui/select-field';
+import { ProjectField, useProjectChoice } from '../shell/project-field';
 import { WhoRuns } from './who-runs';
 import { batchBody } from './run-backlog-body';
 
@@ -26,10 +26,11 @@ export function RunBacklogDialog({
   onClose: () => void;
   goal?: Row;
 }) {
-  const { act, error, setError, loading, request, snapshot, selectedProject } = useWorkspace();
+  const { act, error, setError, loading, request, snapshot } = useWorkspace();
   const [sources, setSources] = useState<Row[]>([]);
   const [workflows, setWorkflows] = useState<Row[] | null>(null);
-  const [projectId, setProjectId] = useState('');
+  const choice = useProjectChoice(goal?.projectId);
+  const project = choice.id;
   const [preview, setPreview] = useState<Row | null>(null);
 
   useEffect(() => {
@@ -43,10 +44,9 @@ export function RunBacklogDialog({
       .catch((e: Error) => setError(e.message));
   }, [open, request, setError]);
 
-  const project = goal?.projectId || projectId || selectedProject || snapshot.projects[0]?.id || '';
   const projectWorkflows = (workflows ?? []).filter((w) => w.projectId === project);
 
-  const oneAgent = !!workflows && !projectWorkflows.length;
+  const oneAgent = !!workflows && !!project && !projectWorkflows.length;
   const through = oneAgent ? 'with one agent' : 'through a workflow';
 
   // A draft holds no task, but cancelling it keeps the batch list to batches the user started.
@@ -105,23 +105,12 @@ export function RunBacklogDialog({
           }}
         >
           {!goal && <BacklogFilterFields sources={sources} />}
-          <Field label="Project">
-            <SelectField
-              aria-label="Project"
-              value={project}
-              onChange={(e) => setProjectId(e.target.value)}
-              disabled={!!goal?.projectId}
-              required
-            >
-              {snapshot.projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </SelectField>
-          </Field>
+          <ProjectField
+            choice={choice}
+            hint={goal?.projectId ? 'The goal belongs to this project.' : undefined}
+          />
           {/* Not while the list loads: a project with a workflow would flash the agent choice. */}
-          {workflows && <WhoRuns workflows={projectWorkflows} />}
+          {workflows && project && <WhoRuns workflows={projectWorkflows} />}
           <Field
             label="Hold labels"
             hint="Tasks with any of these labels are skipped. Comma separated; empty holds nothing back."
@@ -146,7 +135,7 @@ export function RunBacklogDialog({
             <Button type="button" variant="ghost" onClick={close}>
               Cancel
             </Button>
-            <Button disabled={loading || !workflows}>
+            <Button disabled={loading || !workflows || !project}>
               {loading ? <Loader2 size={15} className="spin" /> : 'Preview'}
             </Button>
           </div>

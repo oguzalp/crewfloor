@@ -7,18 +7,20 @@ import type { Snapshot } from '../shell/workspace';
 import { SkillChoices } from '../skills/skill-choices';
 import { MarkdownEditor } from '../ui/markdown-editor';
 import { SelectField } from '../ui/select-field';
+import { FormProjectField } from '../shell/project-field';
 import { LaunchModel } from './launch-model';
 
 /** Launch form fields shared by the Launch and schedule dialogs; read with `launchFromForm`. */
 export function LaunchFields({
   data,
-  projectId,
+  goalProjectId,
   prompt,
   agentId,
   forTask,
 }: {
   data: Snapshot;
-  projectId?: string;
+  /** The project of the task's goal; without one the top bar's project counts. */
+  goalProjectId?: string | null;
   prompt?: string;
   agentId?: string;
   forTask?: boolean;
@@ -53,16 +55,10 @@ export function LaunchFields({
           </SelectField>
         </Field>
       )}
-      <Field label="Project">
-        <SelectField name="projectId" required defaultValue={projectId || ''}>
-          <option value="">Choose a project</option>
-          {data.projects.map((p) => (
-            <option value={p.id} key={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </SelectField>
-      </Field>
+      <FormProjectField
+        fixed={goalProjectId}
+        hint={goalProjectId ? 'The task’s goal belongs to this project.' : undefined}
+      />
       <div className="form-row">
         {!agent && (
           <Field label="Provider">

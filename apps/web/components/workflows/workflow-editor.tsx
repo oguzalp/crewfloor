@@ -12,6 +12,7 @@ import { newStep, rolePick, swapSteps, validateForm, workflowToForm } from './wo
 import type { WorkflowForm, WorkflowRow } from './workflow-form';
 import { StepEditor } from './workflow-step-editor';
 import { SelectField } from '../ui/select-field';
+import { ProjectField, ProjectSelect, useProjectChoice } from '../shell/project-field';
 import { LimitsFields } from './limits-fields';
 import { UnattendedField } from './unattended-field';
 import { useFocusStep } from './use-focus-step';
@@ -26,13 +27,18 @@ export function WorkflowEditor(props: {
 }) {
   const { workflow, onClose } = props;
   useFocusStep(props.focusStep);
-  const { snapshot, request, selectedProject } = useWorkspace();
-  const [form, setForm] = useState<WorkflowForm>(() =>
-    workflowToForm(workflow, selectedProject ?? snapshot.projects[0]?.id ?? ''),
-  );
+  const { snapshot, request } = useWorkspace();
+  const choice = useProjectChoice();
+  const [form, setForm] = useState<WorkflowForm>(() => workflowToForm(workflow, choice.id));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const set = (patch: Partial<WorkflowForm>) => setForm((f) => ({ ...f, ...patch }));
+  // An existing workflow can move to another project; a new one starts in the top bar's.
+  const project = {
+    id: form.projectId,
+    known: !workflow && choice.known,
+    pick: (projectId: string) => set({ projectId }),
+  };
   const agents = snapshot.agents.filter((a) => !a.archivedAt);
   const roles = [...new Set(agents.map((a) => a.role as string).filter(Boolean))];
   const names = form.steps.map((s) => s.name);
@@ -84,18 +90,13 @@ export function WorkflowEditor(props: {
           <EditorField label="Name" error={errors.name}>
             <input value={form.name} onChange={(e) => set({ name: e.target.value })} />
           </EditorField>
-          <EditorField label="Project" error={errors.projectId}>
-            <SelectField
-              value={form.projectId}
-              onChange={(e) => set({ projectId: e.target.value })}
-            >
-              {snapshot.projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </SelectField>
-          </EditorField>
+          {project.known ? (
+            <ProjectField choice={project} />
+          ) : (
+            <EditorField label="Project" error={errors.projectId && 'Choose a project'}>
+              <ProjectSelect choice={project} />
+            </EditorField>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <EditorField label="Trigger: task status" error={errors.trigger}>
               <SelectField

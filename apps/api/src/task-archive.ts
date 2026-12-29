@@ -26,13 +26,22 @@ export async function setTaskArchived(id: string, archived: boolean) {
   });
 }
 
-/** Archives every done task with no active work, optionally of one source; returns the count. */
-export async function archiveDoneTasks(sourceId?: string) {
+/**
+ * Archives every done task with no active work, optionally of one source; returns the count. With
+ * `projectId` the tasks in other projects' goals stay, as they are not on that project's board.
+ */
+export async function archiveDoneTasks(sourceId?: string, projectId?: string) {
   return sql.begin(async (tx) => {
     await lockWorkflows(tx);
     const rows = await tx`UPDATE tasks t SET archived_at=now()
       WHERE t.status='done' AND t.archived_at IS NULL
         ${sourceId ? tx`AND t.source_id=${sourceId}` : tx``}
+        ${
+          projectId
+            ? tx`AND NOT EXISTS (SELECT 1 FROM goals g
+                WHERE g.id=t.goal_id AND g.project_id<>${projectId})`
+            : tx``
+        }
         AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.task_id=t.id AND r.status IN ${tx(ACTIVE)})
         AND NOT EXISTS (SELECT 1 FROM workflow_instances i
           WHERE i.task_id=t.id AND i.status IN ${tx(OPEN)})
@@ -80,8 +89,10 @@ taskArchiveRoutes.post('/tasks/:id/unarchive', async (req, res) => {
   res.json({ ok: true });
 });
 taskArchiveRoutes.post('/tasks/archive-done', async (req, res) => {
-  const { sourceId } = z.object({ sourceId: z.guid().optional() }).parse(req.body ?? {});
-  res.json({ archived: await archiveDoneTasks(sourceId) });
+  const { sourceId, projectId } = z
+    .object({ sourceId: z.guid().optional(), projectId: z.guid().optional() })
+    .parse(req.body ?? {});
+  res.json({ archived: await archiveDoneTasks(sourceId, projectId) });
 });
 taskArchiveRoutes.get('/tasks-archived', async (_req, res) => {
   res.json(

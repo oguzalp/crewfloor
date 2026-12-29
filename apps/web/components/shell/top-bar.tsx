@@ -35,7 +35,8 @@ export function TopBar() {
         >
           Crewfloor
         </span>
-        <div className="hidden min-[640px]:block">
+        {/* Shown at every width: the pages take their project from here. */}
+        <div className="top-project min-w-0">
           <ProjectSwitcher />
         </div>
         <button
@@ -67,7 +68,7 @@ export function TopBar() {
           </TooltipTrigger>
           <TooltipContent>{spendTooltip(spend)}</TooltipContent>
         </Tooltip>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-2 max-[479px]:gap-0">
           <button
             aria-label="Open approvals"
             className="relative flex size-8 items-center justify-center rounded-control text-muted hover:bg-panel-2"

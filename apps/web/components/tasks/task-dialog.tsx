@@ -1,6 +1,7 @@
 'use client';
 import { Field } from '../shell/common';
 import { FormDialog } from '../shell/form-dialog';
+import { tasksInProject } from '../shell/lib/project-scope';
 import { useWorkspace } from '../shell/workspace';
 import { SelectField } from '../ui/select-field';
 import { MarkdownEditor } from '../ui/markdown-editor';
@@ -21,7 +22,8 @@ export function TaskDialog({
   /** The goal a new task starts in; an existing task's goal is changed in its drawer. */
   goalId?: string;
 }) {
-  const { request, snapshot } = useWorkspace();
+  const { request, snapshot, selectedProject } = useWorkspace();
+  const { goals } = tasksInProject(snapshot, selectedProject);
   return (
     <FormDialog
       // Remount per task so the fields start from its current brief.
@@ -68,11 +70,11 @@ export function TaskDialog({
           </SelectField>
         </Field>
       )}
-      {!task && snapshot.goals.length > 0 && (
+      {!task && goals.length > 0 && (
         <Field label="Goal">
           <SelectField name="goalId" aria-label="Goal" defaultValue={goalId}>
             <option value="">No goal</option>
-            {snapshot.goals.map((g) => (
+            {goals.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.title}
               </option>

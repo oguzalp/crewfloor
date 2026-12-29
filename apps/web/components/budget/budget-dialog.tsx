@@ -25,7 +25,7 @@ export function BudgetDialog({
   onClose: () => void;
   onSaved: () => Promise<unknown>;
 }) {
-  const { snapshot, request } = useWorkspace();
+  const { snapshot, request, selectedProject } = useWorkspace();
   const [scope, setScope] = useState<BudgetScope>('project');
   const targets = {
     agent: snapshot.agents.filter((a) => !a.archivedAt),
@@ -81,7 +81,12 @@ export function BudgetDialog({
           </Field>
           {scope !== 'workspace' && (
             <Field label="Target">
-              <SelectField name="scopeId" required>
+              <SelectField
+                key={scope}
+                name="scopeId"
+                required
+                defaultValue={(scope === 'project' && selectedProject) || undefined}
+              >
                 {targets.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name}
