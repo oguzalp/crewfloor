@@ -131,7 +131,8 @@ function runTotals(rows: RunRow[]) {
 export async function agentMetrics(
   q: Partial<AgentMetricsQuery> & Pick<AgentMetricsQuery, 'from' | 'to'>,
 ): Promise<AgentMetricsReport> {
-  const window = q.bucket && (await periodWindow(q.bucket, BUCKET_COUNT[q.bucket], q.to));
+  const window =
+    q.bucket && (await periodWindow(q.bucket, q.count ?? BUCKET_COUNT[q.bucket], q.to));
   const from = window ? window.from : q.from.toISOString();
   const to = q.to.toISOString();
   const [agents, runs, verdicts, merges, done] = await Promise.all([

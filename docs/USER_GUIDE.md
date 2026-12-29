@@ -994,16 +994,16 @@ To check how well each agent works, read `GET /api/v1/metrics/agents?from=YYYY-M
 
 ## See usage
 
-**Budget → Usage** charts what your agents spent and used. **Daily** covers the last 30 days, **Weekly** the last 12 weeks (from Monday) and **Monthly** the last 12 months, all in Europe/Berlin time and up to now.
+**Budget → Usage** charts what your agents spent and used. The switch sets the period of the numbers: **Daily** is today, **Weekly** this week (from Monday) and **Monthly** this month, all in Europe/Berlin time and up to now. The chart shows that period next to the ones before it: 30 days, 12 weeks or 12 months, with their total under its title.
 
-- The four figures compare the period with the one before it.
+- The four figures compare the period with the one before it, up to the same point: today until 14:00 with yesterday until 14:00.
 - **Cost / Tokens** and **Agent / Model / Runtime** change the chart. The six largest groups have a colour and the rest are **Other**. Point at a column, or focus the chart and use the arrow keys, to read every value.
 - **Agents** lists spend, share, tokens used, runs and cost per run, and how much of the agent's monthly budget is used.
 - **Where the tokens go** splits tokens into input, output, cache writes and cache reads. Cache reads are often most of the tokens and cost the least.
 
-A line at the bottom says what is estimated, which runs have unknown usage (they are never counted as $0) and which tokens have no price. The same numbers are at `GET /api/v1/usage/series?by=agent|model|runtime&bucket=day|week|month`.
+Lines under the chart say what is estimated, which runs have unknown usage (they are never counted as $0) and which tokens have no price. The same numbers are at `GET /api/v1/usage/series?by=agent|model|runtime&bucket=day|week|month`; add `&count=1` for the running day, week or month alone.
 
-To check it, compare the total with the **Agents** table: both add up to the same cost for every period.
+To check it, compare **Spend** with the **Agents** table and with the chart's last column: all three are the same cost for every period.
 
 ## Set budgets
 
@@ -1025,7 +1025,7 @@ When a run does not fit, it stays queued and the bell gets a red **budget** card
 Crewfloor counts how well each agent does from its finished runs. Nothing is graded by a model.
 
 - **Agent panel → Quality · last 30 days:** a small bar chart of runs per day (teal finished, red failed or interrupted) and four numbers: **success rate**, **review pass rate**, **merged tasks** and **cost per merged task**.
-- **Budget → Quality:** the same for all agents together. Choose **Daily** (last 30 days), **Weekly** (12 weeks) or **Monthly** (12 months) to see completed, failed and interrupted runs over time. The table below compares agents: click a column header to sort by it and again to reverse, and click an agent for QA returns, reverted merges and interrupted runs. Agents without data always sort to the bottom.
+- **Budget → Quality:** the same for all agents together. Choose **Daily**, **Weekly** or **Monthly** for the numbers of today, this week or this month; the chart shows completed, failed and interrupted runs over the last 30 days, 12 weeks or 12 months. The table below compares agents in the chosen period: click a column header to sort by it and again to reverse, and click an agent for QA returns, reverted merges and interrupted runs. Agents without data always sort to the bottom.
 
 Click any number to list the runs it came from, and click a run to open it. Lists show the newest 50 runs at most and say so when they stop there. "no data" means there was nothing to count (for example, no review judged the agent's work), which is not the same as 0.
 

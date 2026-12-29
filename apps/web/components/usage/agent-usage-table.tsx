@@ -10,11 +10,20 @@ const cell = 'px-3 py-2 text-right tabular-nums whitespace-nowrap';
 export function AgentUsageTable({
   report: r,
   budgets,
+  period,
 }: {
   report: UsageSeriesReport;
   budgets: BudgetSummary[] | null;
+  /** "today", "this week" or "this month". */
+  period: string;
 }) {
-  if (!r.groups.length) return null;
+  if (!r.groups.length)
+    return (
+      <section className="panel px-4 py-3">
+        <h2>Agents, {period}</h2>
+        <p className="mt-1 text-sm text-muted">No run reported usage {period}.</p>
+      </section>
+    );
   const top = Math.max(...r.groups.map((g) => g.costUsd));
   const used = (agentId: string | null) => {
     const b = budgets?.find(
@@ -24,7 +33,7 @@ export function AgentUsageTable({
   };
   return (
     <section className="panel">
-      <h2 className="px-4 pt-3">Agents</h2>
+      <h2 className="px-4 pt-3">Agents, {period}</h2>
       <div className="overflow-x-auto px-1 pb-1">
         <table className="w-full text-sm" aria-label="Usage by agent">
           <thead className="text-xs text-muted">

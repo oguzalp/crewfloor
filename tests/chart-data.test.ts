@@ -76,10 +76,10 @@ describe('labels', () => {
     expect(usdTick(0.5)).toBe('$0.50');
   });
   it('compares with the period before only when there is one', () => {
-    expect(change(12, 10, 'day')).toBe('↑ 20 % vs previous 30 days');
-    expect(change(5, 10, 'week')).toBe('↓ 50 % vs previous 12 weeks');
-    expect(change(5, 0, 'month')).toBe('No data for the previous 12 months');
-    expect(change(null, 3, 'month')).toBe('No data for the previous 12 months');
+    expect(change(12, 10, 'day')).toBe('↑ 20 % vs this time yesterday');
+    expect(change(5, 10, 'week')).toBe('↓ 50 % vs this time last week');
+    expect(change(5, 0, 'month')).toBe('No data by this time last month');
+    expect(change(null, 3, 'month')).toBe('No data by this time last month');
   });
   it('says what the numbers leave out', () => {
     const report = (estimatedCostUsd: number, unpricedRows: number, unknownRuns: number) =>

@@ -1,16 +1,23 @@
 import type { UsageBucket, UsageSeriesReport } from '@crewfloor/shared';
 import { usd } from '../shell/lib/format';
 
-export const periodNames: Record<UsageBucket, { current: string; previous: string }> = {
-  day: { current: 'last 30 days', previous: 'previous 30 days' },
-  week: { current: 'last 12 weeks', previous: 'previous 12 weeks' },
-  month: { current: 'last 12 months', previous: 'previous 12 months' },
+/**
+ * Figures and tables cover the running day, week or month (`current`), compared with the one before
+ * up to the same point (`previous`); the charts cover `range`.
+ */
+export const periodNames: Record<
+  UsageBucket,
+  { current: string; previous: string; range: string }
+> = {
+  day: { current: 'today', previous: 'this time yesterday', range: 'last 30 days' },
+  week: { current: 'this week', previous: 'this time last week', range: 'last 12 weeks' },
+  month: { current: 'this month', previous: 'this time last month', range: 'last 12 months' },
 };
 
-/** "↑ 12 % vs previous 30 days"; without an earlier number there is nothing to compare with. */
+/** "↑ 12 % vs this time yesterday"; without an earlier number there is nothing to compare with. */
 export function change(now: number | null, before: number | null, bucket: UsageBucket) {
   const { previous } = periodNames[bucket];
-  if (now === null || !before) return `No data for the ${previous}`;
+  if (now === null || !before) return `No data by ${previous}`;
   const percent = Math.round((now / before - 1) * 100);
   const arrow = percent > 0 ? '↑ ' : percent < 0 ? '↓ ' : '';
   return `${arrow}${Math.abs(percent)} % vs ${previous}`;
@@ -18,7 +25,7 @@ export function change(now: number | null, before: number | null, bucket: UsageB
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** What the numbers above leave out or estimate, in one line. */
+/** What the numbers of a report leave out or estimate, in one line. */
 export function usageNotes(r: Pick<UsageSeriesReport, 'total' | 'unknownRuns'>) {
   return [
     r.total.estimatedCostUsd > 0 &&

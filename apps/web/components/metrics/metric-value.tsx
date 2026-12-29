@@ -13,8 +13,8 @@ import { useRunChanges } from '../shell/use-run-changes';
 import { useWorkspace } from '../shell/workspace';
 import { formatMetric, type MetricKind } from './metrics-format';
 
-/** GET /metrics/agents for the last 30 days, or for a chart's buckets; refetched when a run ends. */
-export function useAgentMetrics(bucket?: UsageBucket) {
+/** GET /metrics/agents for the last 30 days, or for a chart's last `count` buckets; refetched when a run ends. */
+export function useAgentMetrics(bucket?: UsageBucket, count?: number) {
   const { request } = useWorkspace();
   const [report, setReport] = useState<AgentMetricsReport | null>(null);
   const [error, setError] = useState('');
@@ -22,7 +22,8 @@ export function useAgentMetrics(bucket?: UsageBucket) {
   useEffect(() => {
     // A slower answer for an earlier period must not overwrite the current one.
     let stale = false;
-    request(`/metrics/agents${bucket ? `?bucket=${bucket}` : ''}`).then(
+    const query = bucket ? `?bucket=${bucket}${count ? `&count=${count}` : ''}` : '';
+    request(`/metrics/agents${query}`).then(
       (r: AgentMetricsReport) => {
         if (stale) return;
         setReport(r);
@@ -33,7 +34,7 @@ export function useAgentMetrics(bucket?: UsageBucket) {
     return () => {
       stale = true;
     };
-  }, [request, bucket, changes]);
+  }, [request, bucket, count, changes]);
   return { report, error };
 }
 

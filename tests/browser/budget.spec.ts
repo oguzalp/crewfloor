@@ -133,7 +133,21 @@ test('a run blocked by a $0 budget shows the budget card, and Allow this run cle
   await page.request.post(`/api/v1/runs/${run.id}/cancel`, { data: {} });
 });
 
-/** Three groups over three buckets; the API itself has its own integration test. */
+/** The running bucket alone, with other numbers per period; an empty day by default. */
+const runningReport = (bucket: string) => {
+  const report = seriesReport('agent', bucket);
+  const costUsd = { day: 0, week: 2, month: 3 }[bucket]!;
+  const runs = costUsd ? 1 : 0;
+  return {
+    ...report,
+    buckets: report.buckets.slice(-1),
+    groups: costUsd ? [{ ...report.groups[0], costUsd, runs, tokens: 2e6 }] : [],
+    total: { ...report.total, costUsd, runs, tokens: costUsd ? 2e6 : 0 },
+    previous: { ...report.previous, runs: 2, costUsd: 4 },
+  };
+};
+
+/** Two groups over three buckets; the API itself has its own integration test. */
 const seriesReport = (by: string, bucket: string) => {
   const zero = { runs: 0, costUsd: 0, estimatedCostUsd: 0, inputTokens: 0, outputTokens: 0 };
   const totals = { ...zero, cacheWriteTokens: 0, cacheReadTokens: 0, tokens: 0, unpricedRows: 0 };
@@ -187,16 +201,22 @@ test('Usage charts cost and tokens per agent, model and runtime for each period'
   await page.route('**/api/v1/usage/series*', async (route) => {
     const q = new URL(route.request().url()).searchParams;
     queries.push(q);
-    await route.fulfill({ status: 200, json: seriesReport(q.get('by')!, q.get('bucket')!) });
+    const json =
+      q.get('count') === '1' && q.get('by') === 'agent'
+        ? runningReport(q.get('bucket')!)
+        : seriesReport(q.get('by')!, q.get('bucket')!);
+    await route.fulfill({ status: 200, json });
   });
   await open(page, '/budget', 'Budget');
-  await expect(page.getByRole('region', { name: 'Spend, last 30 days' })).toContainText(
-    '$3.50↓ 50 % vs previous 30 days',
+  await expect(page.getByRole('region', { name: 'Spend, today' })).toContainText(
+    '$0.00↓ 100 % vs this time yesterday',
   );
-  await expect(page.getByRole('region', { name: 'Tokens' })).toContainText('7M');
-  const table = page.getByRole('table', { name: 'Usage by agent' });
-  await expect(table.locator('tbody tr').first()).toContainText('Ada fixture$3.0086 %3M2$1.50');
-  await expect(page.getByText('1 run with unknown usage is not in these numbers.')).toBeVisible();
+  await expect(page.getByText('No run reported usage today.')).toBeVisible();
+  // The chart keeps its whole range, with that range's total and what it leaves out.
+  await expect(page.getByText('Last 30 days: $3.50', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Last 30 days: 1 run with unknown usage is not in these numbers.'),
+  ).toBeVisible();
 
   // The chart reads out column by column from the keyboard.
   const chart = page.getByRole('application');
@@ -216,8 +236,15 @@ test('Usage charts cost and tokens per agent, model and runtime for each period'
   await expect(page.getByRole('listitem').filter({ hasText: /^cursor$/ })).toBeVisible();
 
   await page.getByRole('button', { name: 'Weekly' }).click();
-  await expect(page.getByRole('region', { name: 'Spend, last 12 weeks' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Spend, this week' })).toContainText(
+    '$2.00↓ 50 % vs this time last week',
+  );
+  const table = page.getByRole('table', { name: 'Usage by agent' });
+  await expect(table.locator('tbody tr').first()).toContainText('Ada fixture$2.00100 %2M1$2.00');
+  await expect(page.getByText('Last 12 weeks: 7M tokens', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Monthly' }).click();
-  await expect(page.getByRole('region', { name: 'Spend, last 12 months' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Spend, this month' })).toContainText(
+    '$3.00↓ 25 % vs this time last month',
+  );
   expect(queries.at(-1)!.get('bucket')).toBe('month');
 });
