@@ -9,6 +9,7 @@ import {
   sql,
   type ApiExtension,
 } from '@crewfloor/api/extension';
+import team from './team.json' with { type: 'json' };
 import manifest from './crewfloor-extension.json' with { type: 'json' };
 
 const routes = Router();
@@ -27,6 +28,9 @@ routes.put('/notes/:projectId', async (req, res) => {
     ON CONFLICT (project_id) DO UPDATE SET text=excluded.text`;
   res.json({ ok: true });
 });
+routes.get('/hosts', async (_req, res) => {
+  res.json(await sql`SELECT hostname FROM ext_example_notes.hosts ORDER BY hostname`);
+});
 routes.post('/scan', async (_req, res) => {
   await sendRunnerCommand('example-notes', 'scan', { reason: 'asked' });
   res.status(202).json({ ok: true });
@@ -43,6 +47,7 @@ runnerRoutes.post('/host', async (req, res) => {
 
 export const exampleExtension: ApiExtension = {
   manifest,
+  team,
   routes,
   runnerRoutes,
   /** A project's note decides about its runs, so that a test can see each answer. */

@@ -27,7 +27,12 @@ export type SettingsSection = {
   icon: LucideIcon;
   /** Shown only to this role and up; the API refuses the rest anyway (#66). */
   minRole?: Role;
+  /** Added by an extension (#17); listed under a heading of its own. */
+  extension?: boolean;
 };
+
+/** `/settings/ext-<id>` is an extension's page (#17), so its id never meets a section of core. */
+export const EXTENSION_PREFIX = 'ext-';
 
 export const settingsSections: SettingsSection[] = [
   {

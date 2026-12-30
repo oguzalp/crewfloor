@@ -31,6 +31,8 @@ const expected: Record<string, Role | 'public'> = {
   'GET /metrics/agents': 'viewer',
   'GET /doctor': 'viewer',
   'GET /extensions': 'viewer',
+  'GET /extensions/:id/team': 'viewer',
+  'POST /extensions/:id/team/skills': 'admin',
   'GET /agents': 'viewer',
   'GET /agents/:id': 'viewer',
   'GET /agents/:id/notes': 'viewer',

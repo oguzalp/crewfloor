@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 @import './tokens.css';
+/* #17: classes that only an extension uses; without this they are silently missing. */
+@source '../../../extensions/*/**/*.{ts,tsx}';
+@source not '../../../extensions/*/node_modules';
 @theme inline {
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
