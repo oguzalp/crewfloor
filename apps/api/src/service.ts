@@ -5,6 +5,7 @@ import { assertProjectActive } from './project-archive.js';
 import { resolveLaunch } from './launch-agent.js';
 export { scheduleTick, setScheduleEnabled } from './schedules.js';
 import { ConflictError, ForbiddenError } from './errors.js';
+import { askExtensions, withAdditions } from './extension-runs.js';
 import { runnerReports } from './runners.js';
 import { recordUsage } from './usage.js';
 import { heldRuns, holdForLimit, recordRateLimit } from './provider-limits.js';
@@ -651,6 +652,7 @@ export const runnerOnline = (runner: { lastSeen?: string } | undefined, now = Da
 // Transient wait reasons only: 'budget' is owned by blockRun()/allowBudget(). Writes only on change.
 type WaitReason =
   'runner_offline' | 'slots_full' | 'agent_busy' | 'folder_busy' | 'provider_limit' | null;
+const transientReason = dsql`(${s.runs.reason} IS NULL OR ${s.runs.reason} IN ('runner_offline','slots_full','agent_busy','folder_busy','provider_limit','extension'))`;
 /**
  * The launch payload's code host part: an App (#8b) or a GitLab or Bitbucket sign-in (#77). With a
  * plain access token a run keeps the host's own sign-in.
@@ -672,13 +674,26 @@ function runCodeHost(
 const markWaiting = (tx: Tx, reason: WaitReason, only?: SQL) =>
   tx
     .update(s.runs)
-    .set({ reason, updatedAt: new Date() })
+    .set({ reason, waitingFor: null, updatedAt: new Date() })
     .where(
       and(
         eq(s.runs.status, 'queued'),
-        dsql`(${s.runs.reason} IS NULL OR ${s.runs.reason} IN ('runner_offline','slots_full','agent_busy','folder_busy','provider_limit'))`,
+        transientReason,
         dsql`${s.runs.reason} IS DISTINCT FROM ${reason}`,
         only,
+      ),
+    );
+
+/** #17: a queued run an extension holds, with its reason. A budget's own hold stays. */
+const holdForExtension = (tx: Tx, id: string, waitingFor: string) =>
+  tx
+    .update(s.runs)
+    .set({ reason: 'extension', waitingFor, updatedAt: new Date() })
+    .where(
+      and(
+        eq(s.runs.id, id),
+        transientReason,
+        dsql`${s.runs.waitingFor} IS DISTINCT FROM ${waitingFor}`,
       ),
     );
 
@@ -713,9 +728,11 @@ export const folderTaken = (run: FolderUse, active: FolderUse[]) =>
  * is at its `max_concurrent_runs` waits with reason 'agent_busy', one whose folder another run is
  * writing in with 'folder_busy' (#158), and the scan moves on. A run whose
  * budget has no room stays queued with reason 'budget' and is checked again every tick, so it never
- * starves the runs behind it and starts by itself once the period rolls over.
+ * starves the runs behind it and starts by itself once the period rolls over. Extensions (#17) may
+ * hold a run with reason 'extension', add to its launch, or refuse it, which ends it as failed.
  */
 export async function dispatch(now = new Date()) {
+  const refused: { runId: string; error: string }[] = [];
   await db.transaction(async (tx) => {
     await tx.execute(dsql`SELECT pg_advisory_xact_lock(765432)`);
     const online = new Set(
@@ -790,6 +807,7 @@ export async function dispatch(now = new Date()) {
     const folderRuns: string[] = [];
     const offlineRuns: string[] = [];
     const limitedRuns: string[] = [];
+    const extensionRuns: string[] = [];
     for (const {
       run,
       path,
@@ -825,6 +843,14 @@ export async function dispatch(now = new Date()) {
         folderRuns.push(run.id);
         continue;
       }
+      const { id, projectId, taskId, agentId, provider } = run;
+      const start = await askExtensions(tx, { id, projectId, taskId, agentId, provider, runnerId });
+      if (!('add' in start)) {
+        extensionRuns.push(id);
+        await holdForExtension(tx, id, 'hold' in start ? start.hold : start.refuse);
+        if ('refuse' in start) refused.push({ runId: id, error: start.refuse });
+        continue;
+      }
       const budget = await reserve(tx, run, now);
       if (!budget.ok) {
         await blockRun(tx, run, budget.budget, budget.cap);
@@ -857,6 +883,7 @@ export async function dispatch(now = new Date()) {
           ? { fetchBase: { connection: codeHost?.name ? codeHost : null } }
           : {}),
       };
+      Object.assign(payload, withAdditions(payload as Partial<RunInput>, start.add));
       // shortcut: the launch command row holds the token until the run ends; it is refused after.
       const platform = mintPlatformToken();
       await tx.insert(s.commands).values({
@@ -869,6 +896,7 @@ export async function dispatch(now = new Date()) {
         .set({
           status: 'dispatching',
           reason: null,
+          waitingFor: null,
           updatedAt: new Date(),
           input: {
             ...input,
@@ -888,13 +916,24 @@ export async function dispatch(now = new Date()) {
       await markWaiting(tx, 'runner_offline', inArray(s.runs.id, offlineRuns));
     if (limitedRuns.length)
       await markWaiting(tx, 'provider_limit', inArray(s.runs.id, limitedRuns));
-    const parked = [...busyRuns, ...folderRuns, ...offlineRuns, ...limitedRuns];
+    const parked = [...busyRuns, ...folderRuns, ...offlineRuns, ...limitedRuns, ...extensionRuns];
     await markWaiting(
       tx,
       slots <= 0 ? 'slots_full' : null,
       parked.length ? not(inArray(s.runs.id, parked)) : undefined,
     );
   });
+  // After the commit: a failed status also ends the task's work, its approvals and the workflow step.
+  for (const { runId, error } of refused)
+    await ingest({
+      id: randomUUID(),
+      runId,
+      sourceId: `extension:${runId}`,
+      sequence: 0,
+      type: 'status',
+      data: { status: 'failed', error },
+      at: new Date().toISOString(),
+    });
 }
 
 /** Cursor just before the N newest events, so `cursor > result` returns exactly those N (or fewer). */

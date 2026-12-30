@@ -86,6 +86,7 @@ import {
   deniedReport,
   DEFAULT_MAX_DENIALS,
 } from '@crewfloor/shared';
+import { runExtensionCommand, scanExtensions } from './extensions.js';
 const cfg = runnerConfig;
 if (cfg.token.length < 24) throw new Error('Run pnpm setup before starting the runner');
 assertSecureApiUrl(cfg.api);
@@ -392,7 +393,8 @@ async function execute(command: any) {
               path: workspace?.cwd ?? input.path,
               plugins: plugins.usable,
               ...(apps ? { mcpServers: apps.servers } : {}),
-              ...(codeHost ? { runEnv: codeHost.env } : {}),
+              // #17: an extension's variables, never over the run's own code host sign-in.
+              ...(codeHost ? { runEnv: { ...input.runEnv, ...codeHost.env } } : {}),
             },
             context,
           );
@@ -427,6 +429,8 @@ async function execute(command: any) {
         await workspace?.release();
         runs.finish(input.id);
       }
+    } else if (command.type.startsWith('extension.')) {
+      await runExtensionCommand(command, api);
     } else if (command.type === 'cancel') {
       // No live or starting execution: the outcome is unknown, so never report cancelled.
       if (runs.cancel(command.payload.runId) === 'orphan')
@@ -733,6 +737,7 @@ async function loop() {
             api('projects')
               .then(projectFilesReport)
               .then((report) => api('project-files', report)),
+          ...scanExtensions(api),
         ];
         for (const scan of scans)
           void scan().catch((e: Error) => {
