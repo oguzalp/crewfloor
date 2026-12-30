@@ -1,10 +1,12 @@
 'use client';
+import { ExtensionProjectSettings } from '../extensions/extension-panel';
 import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
 import { SelectField } from '../ui/select-field';
 import { useWorkspace } from '../shell/workspace';
 import { ChecksWaitField } from './checks-wait-field';
 import { CodeHostField } from './code-host-field';
+import { ProjectRunnerField } from './project-runner-field';
 import { ReviewBotsField } from './review-bots-field';
 import { WorktreeFields } from './worktree-fields';
 
@@ -80,6 +82,7 @@ export function ProjectSettingsDialog({
           <ChecksWaitField project={p} save={save} />
           <CodeHostField project={p} save={save} />
           <h3 className="text-sm font-semibold">Runs</h3>
+          <ProjectRunnerField project={p} save={save} />
           <WorktreeFields project={p} save={save} />
           <label className="field">
             Setup command
@@ -99,6 +102,7 @@ export function ProjectSettingsDialog({
               A failure fails the run with its output.
             </span>
           </label>
+          <ExtensionProjectSettings project={p as { id: string; name: string; path: string }} />
           <h3 className="text-sm font-semibold">CEO plans</h3>
           <label className="flex items-center gap-2 text-sm">
             <input

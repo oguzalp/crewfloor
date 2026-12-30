@@ -39,7 +39,7 @@ A runner is the part that starts agents on a computer. To add another computer, 
 
 Keys you pasted under **Connections** work only on the computer they were saved for. On the others, keep the key [in the settings file](../connections/#keep-a-key-in-the-settings-file-instead).
 
-One runner is the default. It also checks trackers and makes backups. **Revoke** cuts a runner off and interrupts what it is doing.
+One runner is the default. It also checks trackers and makes backups. **Revoke** cuts a runner off and interrupts what it is doing. **Delete** removes a runner you no longer need; its projects have to move to another runner first, under **Settings → Projects**. Your runs and spend stay.
 
 :::caution
 Agents on a runner work with the same rights as the person who started it. Use only agents you trust, and see [Safety and privacy](../safety/).

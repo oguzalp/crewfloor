@@ -9,7 +9,7 @@ The CEO is an agent that turns what you want into tasks for the others.
 
 1. Open **Office**. If you have more than one project, pick one at the top.
 2. Type what you want in the bar at the bottom, for example "Add a dark mode to the settings page and write a release note".
-3. Select **Send**.
+3. Select **Send** or press Enter. For a new line, press Shift+Enter.
 4. The plan appears on the right, in the **CEO** tab and in **Approvals**. Change or remove tasks or pick another agent, then select **Create tasks**. If you don't like it, select **Dismiss**.
 
 Nothing starts before you confirm.

@@ -119,6 +119,45 @@ runnerRoutes.post('/runners/:id/revoke', async (req, res) => {
   res.json({ ok: true, interrupted: active.length - failed, failed });
 });
 
+/**
+ * Deletes a runner, and with it its credential. Runs and spend hang on projects, never on a runner,
+ * so one without projects takes no history along; one with projects (archived ones too) is refused.
+ */
+export async function deleteRunner(id: string) {
+  await db.transaction(async (tx) => {
+    // The row lock holds off a project or command that is being bound to it meanwhile.
+    const [row] = await tx.select().from(s.runners).where(eq(s.runners.id, id)).for('update');
+    if (!row) throw new NotFoundError('Runner not found');
+    if (row.isDefault)
+      throw new ConflictError(
+        'The default runner cannot be deleted; make another runner the default first',
+      );
+    // RUNNER_TOKEN has no other row to sign in with, and Add runner cannot make this one again.
+    if (!row.tokenHash)
+      throw new ConflictError('This runner comes from RUNNER_TOKEN in .env and cannot be deleted');
+    const bound = await tx
+      .select({ name: s.projects.name, archivedAt: s.projects.archivedAt })
+      .from(s.projects)
+      .where(eq(s.projects.runnerId, id))
+      .orderBy(s.projects.name);
+    if (bound.length) {
+      const named = bound.slice(0, 3).map((p) => p.name + (p.archivedAt ? ' (archived)' : ''));
+      if (bound.length > 3) named.push(`${bound.length - 3} more`);
+      throw new ConflictError(
+        `Projects still use this runner: ${named.join(', ')}. Choose another runner for them in Settings → Projects first`,
+      );
+    }
+    // Commands sent to it by id (history discovery, tests): without it they would fall to the default.
+    await tx.delete(s.commands).where(eq(s.commands.runnerId, id));
+    await tx.delete(s.runners).where(eq(s.runners.id, id));
+  });
+}
+
+runnerRoutes.delete('/runners/:id', async (req, res) => {
+  await deleteRunner(runnerId(req.params.id));
+  res.json({ ok: true });
+});
+
 /** A project moves to a live runner only while none of its runs is active (#67). */
 export async function assertRebindable(projectId: string, target: string) {
   await assertLiveRunner(target);

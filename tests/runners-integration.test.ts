@@ -70,7 +70,7 @@ describe.skipIf(!mcpTestsEnabled)('remote runners', () => {
     await sql`UPDATE runs SET status='completed' WHERE project_id IN (${projects.env || randomUUID()}, ${projects.remote || randomUUID()}) AND status NOT IN ('completed','failed','cancelled','interrupted')`;
     // Back on the env runner, so a re-run (and a later rollback to 0045's UNIQUE(path)) finds one owner.
     if (projects.remote)
-      await sql`UPDATE projects SET runner_id=${envId}, path=path || '-moved' WHERE id=${projects.remote}`;
+      await sql`UPDATE projects SET runner_id=${envId}, path=path || '-moved' WHERE id=${projects.remote} AND runner_id<>${envId}`;
     await sql`DELETE FROM settings WHERE key='concurrency'`;
     await api.stop();
   });
@@ -256,5 +256,51 @@ describe.skipIf(!mcpTestsEnabled)('remote runners', () => {
     expect(
       (await admin(`/projects/${projects.env}`, { runnerId: remote.id }, 'PATCH')).status,
     ).toBe(400);
+  });
+
+  it('deletes only an added, non-default runner without projects, and never its history', async () => {
+    const remove = (id: string) => admin(`/runners/${id}`, undefined, 'DELETE');
+    const message = async (res: Response) => (await res.json()).error as string;
+    expect((await remove(randomUUID())).status).toBe(404);
+    const refused = await remove(envId);
+    expect(refused.status).toBe(409);
+    expect(await message(refused)).toContain('default runner');
+
+    // The env runner stays even while another one is the default.
+    const { runner: spare, token } = await (
+      await admin('/runners', { name: `spare-${suffix}` })
+    ).json();
+    expect((await admin(`/runners/${spare.id}/default`, {})).status).toBe(200);
+    expect(await message(await remove(envId))).toContain('RUNNER_TOKEN');
+    expect((await admin(`/runners/${envId}/default`, {})).status).toBe(200);
+
+    // Bound projects block it, and are named.
+    await sql`UPDATE projects SET archived_at=now() WHERE id=${projects.remote}`;
+    const bound = await remove(remote.id);
+    expect(bound.status).toBe(409);
+    expect(await message(bound)).toContain('remote (archived)');
+    await sql`UPDATE projects SET archived_at=NULL, path=path || '-moved' WHERE id=${projects.remote}`;
+    expect((await admin(`/projects/${projects.remote}`, { runnerId: envId }, 'PATCH')).status).toBe(
+      200,
+    );
+    const runs = async () =>
+      (await sql`SELECT count(*)::int AS n FROM runs WHERE project_id=${projects.remote}`)[0].n;
+    const before = await runs();
+    expect(before).toBeGreaterThan(0);
+
+    // A command left for it goes too, so the default runner never picks it up.
+    const [left] =
+      await sql`INSERT INTO commands(type,payload,runner_id) VALUES('observe','{}'::jsonb,${remote.id}) RETURNING id`;
+    expect((await remove(remote.id)).status).toBe(200);
+    expect(await runs()).toBe(before);
+    expect(await sql`SELECT 1 FROM commands WHERE id=${left.id}`).toHaveLength(0);
+
+    // A live one needs no revoke first; its token is refused from the next call.
+    expect((await beat(token)).status).toBe(200);
+    expect((await remove(spare.id)).status).toBe(200);
+    expect((await beat(token)).status).toBe(401);
+    const ids = (await (await admin('/runners')).json()).map((r: any) => r.id);
+    expect(ids).not.toContain(remote.id);
+    expect(ids).not.toContain(spare.id);
   });
 });

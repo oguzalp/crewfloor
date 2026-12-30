@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Runner } from '@crewfloor/shared';
 import {
+  canDeleteRunner,
+  deletePrompt,
   liveRunners,
   revokedNotice,
   revokePrompt,
+  runnerChoices,
   runnerSetup,
 } from '../apps/web/components/settings/runners';
 import { settingsSection } from '../apps/web/components/settings/settings-sections';
@@ -44,6 +47,18 @@ describe('runners panel (#67)', () => {
     const only = [runner({}), runner({ isDefault: false, revokedAt: '2026-12-08T01:00:00Z' })];
     expect(liveRunners(only)).toHaveLength(1);
     expect(liveRunners([...only, runner({ isDefault: false })])).toHaveLength(2);
+  });
+  it('offers Delete only on added runners that are not the default', () => {
+    expect(canDeleteRunner({ isDefault: false, prefix: 'cf_run_abcde' })).toBe(true);
+    expect(canDeleteRunner({ isDefault: true, prefix: 'cf_run_abcde' })).toBe(false);
+    expect(canDeleteRunner({ isDefault: false, prefix: null })).toBe(false);
+    expect(deletePrompt({ name: 'Build box' })).toContain('Delete Build box?');
+  });
+  it('keeps the current runner in a project’s choices when it is revoked', () => {
+    const live = runner({});
+    const gone = runner({ isDefault: false, revokedAt: '2026-12-08T01:00:00Z' });
+    expect(runnerChoices([live, gone], gone.id)).toEqual([live, gone]);
+    expect(runnerChoices([live, gone], live.id)).toEqual([live]);
   });
   it('is a settings section', () => {
     expect(settingsSection('runners')?.label).toBe('Runners');

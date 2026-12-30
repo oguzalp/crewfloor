@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { TEAM_FILE_MAX, type TeamPlan } from '@crewfloor/shared';
 import { Field } from '../shell/common';
@@ -11,13 +11,29 @@ import { noChoices, type Choices } from './import-choices';
 import { TeamPreview } from './team-preview';
 
 /** #190: choose a team file, read all of it, then create the team or nothing. */
-export function ImportTeamDialog({ onClose }: { onClose: () => void }) {
+export function ImportTeamDialog({
+  content: given,
+  onClose,
+}: {
+  /** A file that is already here, such as an extension's (#17), instead of one to choose. */
+  content?: string;
+  onClose: () => void;
+}) {
   const { request, act, error, loading } = useWorkspace();
   const [content, setContent] = useState('');
   const [plan, setPlan] = useState<TeamPlan | null>(null);
   const [choices, setChoices] = useState<Choices>(noChoices);
   const project = useProjectChoice();
   const needsProject = !!plan?.workflows.length;
+
+  useEffect(() => {
+    if (!given) return;
+    void act(async () => {
+      setPlan(await request('/teams/preview', { content: given }));
+      setContent(given);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the dialog opens
+  }, []);
 
   const read = (file: File | undefined) =>
     void act(async () => {
@@ -56,13 +72,15 @@ export function ImportTeamDialog({ onClose }: { onClose: () => void }) {
           }, 'Team imported');
         }}
       >
-        <Field label="Team file" hint="A .crewfloor-team.json file, at most 1 MB.">
-          <input
-            type="file"
-            accept=".json,application/json"
-            onChange={(e) => read(e.target.files?.[0])}
-          />
-        </Field>
+        {!given && (
+          <Field label="Team file" hint="A .crewfloor-team.json file, at most 1 MB.">
+            <input
+              type="file"
+              accept=".json,application/json"
+              onChange={(e) => read(e.target.files?.[0])}
+            />
+          </Field>
+        )}
         {plan && (
           <>
             <div>

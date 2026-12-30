@@ -5,6 +5,10 @@ export default defineConfig({
     alias: {
       // The example extension (#17) imports this as an installed one does; tests is no package.
       '@crewfloor/api/extension': path.resolve(import.meta.dirname, 'apps/api/src/extension.ts'),
+      '@crewfloor/runner/extension': path.resolve(
+        import.meta.dirname,
+        'apps/runner/src/extension.ts',
+      ),
     },
   },
   test: {

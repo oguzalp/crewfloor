@@ -2,6 +2,9 @@
   "name": "@crewfloor/web",
   "private": true,
   "license": "Apache-2.0",
+  "exports": {
+    "./extension": "./components/extensions/index.ts"
+  },
   "scripts": {
     "dev": "next dev --webpack --hostname 127.0.0.1 --port 4311",
     "build": "next build",

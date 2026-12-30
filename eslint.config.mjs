@@ -79,7 +79,8 @@ export default tseslint.config(
           patterns: [
             {
               group: ['**/apps/**', '**/packages/**'],
-              message: 'Import from @crewfloor/api/extension or @crewfloor/shared.',
+              message:
+                'Import from @crewfloor/api/extension, @crewfloor/runner/extension, @crewfloor/web/extension or @crewfloor/shared.',
             },
           ],
         },

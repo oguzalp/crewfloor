@@ -164,10 +164,15 @@ describe.skipIf(!enabled)('CEO plans on PostgreSQL (#51a)', () => {
     const before = (await sql`SELECT count(*)::int AS n FROM runs WHERE agent_id=${ceoId}`)[0].n;
     const work = 'fix the footer ' + randomUUID();
     const [named] = await sql`SELECT name FROM agents WHERE role=${role} LIMIT 1`;
-    const { plan, runId } = await ceo.sendMessage({ message: `@${named.name} ${work}`, projectId });
+    // Only the first line of a longer message is the title; the brief keeps every line.
+    const text = `${work}\nKeep the links`;
+    const { plan, runId } = await ceo.sendMessage({ message: `@${named.name} ${text}`, projectId });
     expect(runId).toBeUndefined();
     expect(plan).toMatchObject({ source: 'direct', status: 'confirmed', run_id: null });
     expect(await titled(work)).toHaveLength(1);
+    expect((await sql`SELECT description FROM tasks WHERE title=${work}`)[0].description).toBe(
+      text,
+    );
     expect((await sql`SELECT count(*)::int AS n FROM runs WHERE agent_id=${ceoId}`)[0].n).toBe(
       before,
     );
