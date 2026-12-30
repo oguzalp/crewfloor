@@ -9,7 +9,7 @@ if (enabled) {
 }
 
 describe.skipIf(!enabled)('CEO plans on PostgreSQL (#51a)', () => {
-  let sql: any, ceo: any, plans: any;
+  let sql: any, ceo: any, plans: any, context: any;
   let projectId: string, role: string, ceoId: string;
   const permissions = {
     read: 'allow',
@@ -42,6 +42,7 @@ describe.skipIf(!enabled)('CEO plans on PostgreSQL (#51a)', () => {
     await (await import('../apps/api/src/migrate')).migrate();
     ceo = await import('../apps/api/src/ceo');
     plans = await import('../apps/api/src/ceo-plans');
+    context = await import('../apps/api/src/ceo-context');
     projectId = randomUUID();
     await sql`INSERT INTO projects(id,name,path) VALUES(${projectId},'ceo',${'/test/' + projectId})`;
     ceoId = await ceo.ensureCeo();
@@ -242,15 +243,15 @@ describe.skipIf(!enabled)('CEO plans on PostgreSQL (#51a)', () => {
       await sql`UPDATE tasks SET labels=${['backend']}, milestone=2 WHERE id=${named.id}`;
       await sql`INSERT INTO task_dependencies(task_id,depends_on_task_id,depends_on_ref)
         VALUES(${named.id},${blocker.id},${blocker.id})`;
-      const context: string = await ceo.ceoContext(`pick up ${key.toLowerCase()} please`);
-      const section = context.split('Tasks named in the message:\n')[1].split('\n\n')[0];
+      const text: string = await context.ceoContext(`pick up ${key.toLowerCase()} please`);
+      const section = text.split('Tasks named in the message:\n')[1].split('\n\n')[0];
       expect(section).toContain(`${key} "${named.title}" task_id ${named.id}`);
       expect(section).toContain('status in_progress');
       expect(section).toContain('labels backend');
       expect(section).toContain('milestone 2');
       expect(section).toContain(`waits on ${blocker.title}`);
-      expect(context).toMatch(/Next task by the rule: /);
-      expect(await ceo.ceoContext('nothing named')).not.toContain('Tasks named in the message');
+      expect(text).toMatch(/Next task by the rule: /);
+      expect(await context.ceoContext('nothing named')).not.toContain('Tasks named in the message');
     });
 
     it('a step with taskId starts that task: no new task, one workflow instance', async () => {
@@ -404,10 +405,12 @@ describe.skipIf(!enabled)('CEO plans on PostgreSQL (#51a)', () => {
     it('the context names active goals with progress, not finished ones', async () => {
       const { goalId, title } = await setup();
       await sql`UPDATE tasks SET status='done' WHERE goal_id=${goalId} AND title='G0'`;
-      expect(await ceo.ceoContext()).toContain(`"${title}" goal_id ${goalId}`);
-      expect(await ceo.ceoContext()).toMatch(new RegExp(`${goalId}, project .*, 1/2 tasks done`));
+      expect(await context.ceoContext()).toContain(`"${title}" goal_id ${goalId}`);
+      expect(await context.ceoContext()).toMatch(
+        new RegExp(`${goalId}, project .*, 1/2 tasks done`),
+      );
       await goals.updateGoal(goalId, { status: 'done' });
-      expect(await ceo.ceoContext()).not.toContain(goalId);
+      expect(await context.ceoContext()).not.toContain(goalId);
     });
 
     it('always waits, in the goal’s project with its only workflow; confirming twice starts one batch', async () => {

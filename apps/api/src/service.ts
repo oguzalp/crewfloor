@@ -861,13 +861,16 @@ export async function dispatch(now = new Date()) {
         platformTokenHash: _,
         notes: _n,
         ...input
-      } = run.input as Record<string, unknown> & { instructions?: string };
+      } = run.input as Record<string, unknown> & { instructions?: string; ceoContext?: string };
       const notes = await notesForRun(tx, run);
       // The goal is read at launch, so a run carries the task's goal as it is when it starts.
       const asked = isPlanRun(input) ? `${run.prompt}\n\n${PLAN_FIRST_PROMPT}` : run.prompt;
-      const prompt = goal ? `${goalContextLine(goal)}\n\n${asked}` : asked;
+      // A chat with the CEO shows the user's own text only; what the CEO must know goes in front here.
+      const { ceoContext, ...launchInput } = input;
+      const told = ceoContext ? `${ceoContext}\n\nUser message:\n${asked}` : asked;
+      const prompt = goal ? `${goalContextLine(goal)}\n\n${told}` : told;
       const payload = {
-        ...input,
+        ...launchInput,
         id: run.id,
         path,
         provider: run.provider,

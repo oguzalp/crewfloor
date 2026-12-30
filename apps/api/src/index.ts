@@ -37,6 +37,7 @@ import { mcpHostRefs, mcpHostRoutes } from './mcp-host-routes.js';
 import { listHostPlugins, pluginRoutes } from './plugin-routes.js';
 import { maintenanceRoutes } from './maintenance-routes.js';
 import { ceoRoutes, ensureCeo } from './ceo.js';
+import { waitingPlans } from './ceo-plans.js';
 import { ceoStartRoutes } from './ceo-start.js';
 import { queuedMessageRoutes, runMessages } from './queued-messages.js';
 import { runArchiveRoutes } from './run-archive.js';
@@ -176,6 +177,7 @@ app.get('/api/v1/state', async (_req, res) => {
     providerLimits,
     noteSuggestions,
     openDependencies,
+    ceoPlans,
   ] = await Promise.all([
     db.select().from(s.projects),
     db.select().from(s.tasks).where(isNull(s.tasks.archivedAt)).orderBy(desc(s.tasks.createdAt)),
@@ -205,6 +207,7 @@ app.get('/api/v1/state', async (_req, res) => {
     listProviderLimits(),
     listNoteSuggestions(),
     listOpenDependencies(),
+    waitingPlans(),
   ]);
   res.json({
     // Pickers read `projects`; archived ones are only for names and the Settings list.
@@ -231,6 +234,8 @@ app.get('/api/v1/state', async (_req, res) => {
     providerLimits,
     // #191: notes agents suggest, waiting for a person.
     noteSuggestions,
+    // CEO plans that wait for a person.
+    ceoPlans,
   });
 });
 app.use('/api/v1', scheduleRoutes);

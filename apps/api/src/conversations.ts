@@ -11,6 +11,7 @@ import {
 } from '@crewfloor/shared';
 import { db, sql } from './db.js';
 import { NotFoundError } from './agents.js';
+import { ceoChatInput } from './ceo-context.js';
 import { ConflictError } from './errors.js';
 import { enqueueRun } from './service.js';
 import * as s from './schema.js';
@@ -67,7 +68,7 @@ export async function startConversation(raw: unknown, key: string) {
   const replay = await replayed(key, input.prompt);
   if (replay)
     return { conversation: await getConversationRow(replay.conversationId!), run: replay };
-  await checkTarget(input.agentId, input.projectId, input.model);
+  const runtime = await checkTarget(input.agentId, input.projectId, input.model);
   const [conversation] = await db
     .insert(s.conversations)
     .values({
@@ -79,6 +80,7 @@ export async function startConversation(raw: unknown, key: string) {
   const drop = () => db.delete(s.conversations).where(eq(s.conversations.id, conversation.id));
   try {
     const run = await enqueueRun(launchFor(conversation, input), key, {
+      ...(await ceoChatInput(conversation, input.prompt, runtime)),
       conversationId: conversation.id,
     });
     if (run.conversationId === conversation.id) return { conversation, run };
@@ -130,7 +132,8 @@ export async function sendMessage(conversationId: string, raw: unknown, key: str
   // shortcut: two different keys sent at once can both pass the active check; the UI disables
   // Send while a run is active. Upgrade to a conversation lock if another client appears.
   const extra = await continuation(conversationId, runtime);
-  return enqueueRun(launchFor(conversation, input), key, { ...extra, conversationId });
+  const ceo = await ceoChatInput(conversation, input.prompt, runtime);
+  return enqueueRun(launchFor(conversation, input), key, { ...extra, ...ceo, conversationId });
 }
 
 export async function getConversationRow(id: string) {

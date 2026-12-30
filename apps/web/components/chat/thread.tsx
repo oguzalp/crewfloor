@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { Loader2, Lock } from 'lucide-react';
 import { terminal, type QueuedMessage as Message, type Runtime } from '@crewfloor/shared';
 import { Badge } from '../ui/badge';
+import type { CeoPlan } from '../shell/lib/ceo';
 import { useWorkspace } from '../shell/workspace';
 import { joined, QueuedMessage } from '../runs/queued-message';
 import { Composer, type Choice } from './composer';
@@ -18,7 +19,7 @@ import {
   type Turn,
 } from './chat-model';
 
-type Data = { conversation: Conversation; turns: Turn[]; queued: Message[] };
+type Data = { conversation: Conversation; turns: Turn[]; queued: Message[]; plans?: CeoPlan[] };
 
 /** The live state of the latest run, from its events, while it is active. */
 async function loadLive(request: (url: string) => Promise<any>, latest: Turn | undefined) {
@@ -53,10 +54,12 @@ export function Thread({ id, onChange }: { id: string; onChange: () => void }) {
   // Reload on every live event and, while a reply is under way or a message is about to go out, on
   // the workspace's 5 s tick.
   const latestEvent = activity[0]?.id;
+  // A plan answered in Approvals or the CEO tab changes its card here too.
+  const waitingPlans = (snapshot.ceoPlans ?? []).map((p) => p.id).join();
   const tick = block === 'active' || sending ? now : 0;
   useEffect(() => {
     load().catch((e: Error) => setError(e.message));
-  }, [load, setError, latestEvent, tick]);
+  }, [load, setError, latestEvent, waitingPlans, tick]);
 
   if (!data || data.conversation.id !== id)
     return (
@@ -110,6 +113,8 @@ export function Thread({ id, onChange }: { id: string; onChange: () => void }) {
           <TurnView
             key={turn.runId}
             turn={turn}
+            plan={data.plans?.find((p) => p.runId === turn.runId)}
+            onPlanChange={load}
             live={i === turns.length - 1 ? live : undefined}
             ahead={runsAhead(snapshot.runs, turn.createdAt)}
           />

@@ -3,20 +3,20 @@ import { Bell, LogOut, Mic, MicOff, PanelRight, PanelRightClose, Search } from '
 import { setPanelOpen, useOnRunPage, usePanelOpen, useShellPrefs } from './lib/shell-prefs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip';
 import { cn } from '../ui/utils';
-import { noteGroups } from '../notes/note-groups';
 import { busy, usd } from './lib/format';
 import { ProjectSwitcher } from './project-switcher';
 import { useOpenApprovals } from './side-panel';
 import { StopAllButton } from './stop-all-button';
 import { ThemeToggle } from './theme-toggle';
 import { spendTooltip, useTodaySpend } from './use-today-spend';
+import { waitingCount } from './lib/snapshot';
 import { useWorkspace } from './workspace';
 
 export function TopBar() {
   const { snapshot, setPaletteOpen, setPanelDrawerOpen, voice, act, request } = useWorkspace();
   const openApprovals = useOpenApprovals();
   const activeRuns = snapshot.runs.filter((r) => busy(r.status));
-  const approvals = snapshot.approvals.length + noteGroups(snapshot.noteSuggestions).length;
+  const approvals = waitingCount(snapshot);
   const spend = useTodaySpend();
   const { railExpanded } = useShellPrefs();
   const panelOpen = usePanelOpen();

@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { PLAN_REPLACED } from '@crewfloor/shared';
 import { ProposedGoal } from './ceo-goal-plan';
 import { ProposedPlan } from './ceo-proposed-plan';
 import { Answers, BlockedStart, CeoQuestions } from './ceo-questions';
@@ -9,11 +10,16 @@ import { assignee, existingLabel, startedTitles, templateLabel, type CeoPlan } f
 import { TaskLink } from '../tasks/task-link';
 import { useWorkspace } from './workspace';
 
-type Props = { plan: CeoPlan; onChange: () => Promise<void> };
+type Props = {
+  plan: CeoPlan;
+  onChange: () => Promise<void>;
+  /** In a chat the message is right above the card. */
+  inChat?: boolean;
+};
 type Undone = { cancelled: number; started: string[] };
 
 /** One CEO plan: a confirm card while proposed, else what happened to it, with Undo. */
-export function CeoPlanCard({ plan, onChange }: Props) {
+export function CeoPlanCard({ plan, onChange, inChat }: Props) {
   const { act, request, loading } = useWorkspace();
   const [undone, setUndone] = useState<Undone | null>(null);
   const post = (action: string, body = {}, message?: string | ((r: any) => string)) =>
@@ -27,7 +33,9 @@ export function CeoPlanCard({ plan, onChange }: Props) {
       aria-label={plan.message || 'CEO plan'}
       className="flex flex-col gap-2 rounded-card border border-line bg-panel-2 p-3"
     >
-      <p className="whitespace-pre-wrap break-words text-sm font-medium">{plan.message}</p>
+      <p className="whitespace-pre-wrap break-words text-sm font-medium">
+        {inChat || !plan.message ? 'Plan' : plan.message}
+      </p>
       {plan.summary && <p className="text-xs text-muted">{plan.summary}</p>}
       {plan.status === 'blocked' ? (
         <BlockedStart plan={plan} disabled={loading} post={post} />
@@ -93,7 +101,9 @@ function StatusLine({ plan }: { plan: CeoPlan }) {
   const labels: Record<string, string> = { undone: 'Undone', answered: 'Answered' };
   return (
     <Badge variant="idle" className="self-start">
-      {labels[plan.status] ?? 'Dismissed'}
+      {plan.reason === PLAN_REPLACED
+        ? 'Replaced by a newer plan'
+        : (labels[plan.status] ?? 'Dismissed')}
     </Badge>
   );
 }

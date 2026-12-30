@@ -188,3 +188,50 @@ test('project settings save auto-confirm and the plan task limit', async ({ page
   await setup.blur();
   await expect.poll(saved).toBeNull();
 });
+
+test('a plan of a chat waits under the reply and in Approvals, with an agent to choose', async ({
+  page,
+}) => {
+  await settings(page, false);
+  const post = async (url: string, data: object) => {
+    const response = await page.request.post(`/api/v1${url}`, {
+      data,
+      headers: { 'Idempotency-Key': randomUUID() },
+    });
+    expect(response.ok(), `${url}: ${await response.text()}`).toBeTruthy();
+    return response.json();
+  };
+  const { conversation, run } = await post('/conversations', {
+    agentId: (await (await page.request.get('/api/v1/agents')).json()).find(
+      (a: { name: string }) => a.name === `Ceo${suffix}`,
+    ).id,
+    projectId,
+    prompt: `Report ${suffix}`,
+  });
+  const task = {
+    title: `Chat plan ${suffix}`,
+    brief: 'CEO e2e fixture; do not execute',
+    agentOrRole: `Nobody at all ${suffix}`,
+  };
+  store({
+    runId: run.id,
+    source: 'ceo',
+    projectId,
+    message: `Report ${suffix}`,
+    summary: '',
+    tasks: [task],
+  });
+  await page.goto(`/chat/${conversation.id}?approvals=1`);
+  const approvals = page.getByRole('tabpanel', { name: /Approvals/ });
+  await expect(approvals.getByRole('article', { name: `Report ${suffix}` })).toBeVisible();
+  const card = page
+    .getByRole('region', { name: 'Conversation' })
+    .getByRole('article', { name: `Report ${suffix}` });
+  const create = card.getByRole('button', { name: 'Create 1 task', exact: true });
+  await expect(create).toBeDisabled();
+  await choose(card.getByLabel('Task 1 agent'), { label: `Ceo${suffix} · ${role}` });
+  await create.click();
+  await expect(card.getByText('Created', { exact: true })).toBeVisible();
+  await expect(approvals.getByRole('article', { name: `Report ${suffix}` })).toHaveCount(0);
+  await card.getByRole('button', { name: 'Undo' }).click();
+});
