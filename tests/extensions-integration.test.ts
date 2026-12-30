@@ -165,6 +165,8 @@ describe.skipIf(!enabled)('an example extension (#17)', () => {
     };
 
     beforeAll(async () => {
+      // Runs that other files left active would take the slots.
+      await sql`UPDATE runs SET status='completed' WHERE status IN ('queued','dispatching','running','waiting_approval')`;
       await sql`INSERT INTO projects(id,name,path) VALUES(${other},'ext2',${'/test/' + other})`;
     });
     afterEach(async () => {
