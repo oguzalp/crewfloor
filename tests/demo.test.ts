@@ -1,10 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { eventSchema } from '../packages/shared/src';
+import {
+  agentNoteTextSchema,
+  eventSchema,
+  parseDiff,
+  reportTestsSchema,
+  stepReportSchema,
+  workflowSchema,
+} from '../packages/shared/src';
 import { demoRefuses } from '../apps/api/src/auth-routes';
 import { demoDatabaseName } from '../apps/api/src/demo/reset';
-import { kindOf, scenario, type ScenarioInput } from '../apps/api/src/demo/scenarios';
-import { demoAgents, demoBacklog, demoTasks } from '../apps/api/src/demo/seed-data';
+import { scenario, stepOf, type ScenarioInput } from '../apps/api/src/demo/scenarios';
+import {
+  demoAgents,
+  demoBacklog,
+  demoChats,
+  demoNotes,
+  demoSchedules,
+  demoTasks,
+  demoWorkflows,
+  stepPrompts,
+  workflowSteps,
+} from '../apps/api/src/demo/seed-data';
+import { stories, storyFor } from '../apps/api/src/demo/stories';
 import { agentNameMaxLength } from '../packages/shared/src/agents';
 
 const input = (over: Partial<ScenarioInput> = {}): ScenarioInput => ({
@@ -17,17 +35,19 @@ const input = (over: Partial<ScenarioInput> = {}): ScenarioInput => ({
   ...over,
 });
 const asEvents = (steps: ReturnType<typeof scenario>, runId: string) =>
-  steps.map((step, sequence) =>
-    eventSchema.parse({
-      id: randomUUID(),
-      runId,
-      sourceId: 'demo-runner:test',
-      sequence,
-      type: step.type,
-      data: step.data,
-      at: new Date().toISOString(),
-    }),
-  );
+  steps
+    .filter((step) => step.type !== 'platform')
+    .map((step, sequence) =>
+      eventSchema.parse({
+        id: randomUUID(),
+        runId,
+        sourceId: 'demo-runner:test',
+        sequence,
+        type: step.type,
+        data: step.data,
+        at: new Date().toISOString(),
+      }),
+    );
 
 describe('public demo: read-only guest', () => {
   it('refuses a viewer every write but sign-out, only in a demo', () => {
@@ -75,7 +95,10 @@ describe('public demo: scripted runs', () => {
   });
 
   it('asks for one permission when told to, and can end failed', () => {
-    const run = input({ prompt: 'Apex trigger handler' });
+    const run = input({
+      prompt: 'Bulk-safe Contact trigger handler in Apex',
+      path: '/demo/lumen-salesforce',
+    });
     const approvals = scenario(run, { approval: true }).filter((s) => s.type === 'approval');
     expect(approvals).toHaveLength(1);
     expect(approvals[0].data).toMatchObject({ toolName: 'Bash' });
@@ -92,11 +115,55 @@ describe('public demo: scripted runs', () => {
     expect(Object.keys(claude.at(-1)!.data.modelUsage as object)).toEqual(['claude-sonnet-5-5']);
   });
 
-  it('picks the kind of work from the prompt', () => {
-    expect(kindOf('Bulk-safe Contact trigger handler in Apex')).toBe('salesforce');
-    expect(kindOf('Fix the flaky export test')).toBe('qa');
-    expect(kindOf('Review the export pull request')).toBe('review');
-    expect(kindOf('Add keyboard shortcuts to the editor')).toBe('web');
+  it('plays the story of the task the prompt names', () => {
+    const run = input({ prompt: 'Make CSV export idempotent\n\nThe brief.' });
+    const story = stories['Make CSV export idempotent']!;
+    const texts = scenario(run).map((s) => s.data.text);
+    expect(texts).toContain(story.intro);
+    expect(texts).toContain(story.answer);
+    expect(storyFor('Something nobody wrote a story for').files).toBeUndefined();
+  });
+
+  it('sends the first review back and accepts the second round', () => {
+    const title = 'Make CSV export idempotent';
+    const prompt = stepPrompts.review.replace('{{task.title}}', title);
+    expect(stepOf(prompt)).toBe('review');
+    expect(stepOf(title)).toBeNull();
+    const report = (round: number) =>
+      stepReportSchema.parse(
+        scenario(input({ prompt }), { report: true, round }).find((s) => s.data.kind === 'report')!
+          .data.report,
+      ).status;
+    expect([report(1), report(2)]).toEqual(['failed', 'success']);
+  });
+
+  it('only writes a plan when it is asked to plan', () => {
+    const planned = demoTasks.filter((t) => t.planFirst);
+    expect(planned.length).toBeGreaterThan(0);
+    for (const { title } of planned) {
+      const steps = scenario(input({ prompt: title }), { plan: true });
+      expect(steps.some((s) => s.type === 'artifact')).toBe(false);
+      expect(steps.filter((s) => s.type === 'platform').map((s) => s.data.tool)).toEqual([
+        'add_deliverable',
+      ]);
+    }
+  });
+
+  it.each(Object.entries(stories))('%s: its changes and tool calls are valid', (title, story) => {
+    const files = [...(story.files ?? []), ...(story.sentBack?.files ?? [])];
+    for (const { lines } of files) expect(lines.every((l) => /^[ +-]/.test(l))).toBe(true);
+    for (const round of story.sentBack ? [1, 2] : [1]) {
+      const steps = scenario(input({ prompt: title }), { round });
+      const diff = steps.filter((s) => s.type === 'artifact').at(-1);
+      const changed = round === 1 ? (story.files ?? []) : files;
+      const parsed = diff ? parseDiff(String(diff.data.text)) : [];
+      expect(parsed).toHaveLength(new Set(changed.map((f) => f.path)).size);
+      for (const { data } of steps.filter((s) => s.type === 'platform')) {
+        const { tool, body } = data as { tool: string; body: { text: string } };
+        if (tool === 'report_tests') reportTestsSchema.parse(body);
+        if (tool === 'suggest_note') agentNoteTextSchema.parse(body.text);
+      }
+    }
   });
 });
 
@@ -108,5 +175,32 @@ describe('public demo: seed data', () => {
       if (a.reportsTo) expect(keys.has(a.reportsTo)).toBe(true);
     }
     for (const t of [...demoTasks, ...demoBacklog]) expect(keys.has(t.agent)).toBe(true);
+  });
+
+  it('has a story for everything an agent is asked', () => {
+    const asked = [
+      ...[...demoTasks, ...demoBacklog].map((t) => t.title),
+      ...demoSchedules.map((s) => s.task),
+      ...demoChats.flatMap((c) => c.messages),
+    ];
+    for (const title of asked) expect(Object.keys(stories)).toContain(title);
+  });
+
+  it('names each task once, and only earlier tasks as dependencies', () => {
+    const titles = [...demoTasks, ...demoBacklog].map((t) => t.title);
+    expect(new Set(titles).size).toBe(titles.length);
+    [...demoTasks, ...demoBacklog].forEach((task, i) => {
+      for (const title of task.dependsOn ?? []) expect(titles.slice(0, i)).toContain(title);
+    });
+  });
+
+  it('seeds workflows and notes the API accepts', () => {
+    for (const { key, name } of demoWorkflows) {
+      const steps = workflowSteps(key, () => randomUUID());
+      const parsed = workflowSchema.safeParse({ projectId: randomUUID(), name, steps });
+      expect(parsed.error?.issues).toBeUndefined();
+    }
+    for (const { text } of demoNotes)
+      expect(agentNoteTextSchema.safeParse(text).success).toBe(true);
   });
 });

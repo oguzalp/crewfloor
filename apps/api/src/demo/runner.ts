@@ -3,9 +3,10 @@
  * RUNNER_TOKEN bearer) but plays scripted events instead of starting Claude or Codex. It never
  * reads a key, a repository or a file; see scenarios.ts.
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { DELIVERABLE_HEADER, PLATFORM_TOKEN_HEADER } from '@crewfloor/shared';
 import { z } from 'zod';
-import { rng, scenario, type DemoProvider } from './scenarios.js';
+import { rng, scenario, stepOf, type DemoProvider } from './scenarios.js';
 
 const commandSchema = z.object({
   id: z.guid(),
@@ -20,7 +21,14 @@ const launchSchema = z.object({
   path: z.string(),
   model: z.string().default(''),
   effort: z.string().nullable().optional(),
+  taskId: z.guid().nullable().optional(),
+  sessionId: z.string().nullable().optional(),
+  workflowInstanceId: z.guid().optional(),
+  planFirst: z.boolean().optional(),
+  stepReport: z.boolean().optional(),
+  platformToken: z.string().optional(),
 });
+const deliverableSchema = z.object({ name: z.string(), title: z.string(), content: z.string() });
 
 const defaultModel: Record<DemoProvider, string> = {
   claude: 'claude-sonnet-5-5',
@@ -48,6 +56,8 @@ export class FakeRunner {
   private stopped = false;
   private credentialRefs: string[] = [];
   private readonly active = new Map<string, AbortController>();
+  /** Workflow tasks: how many rounds of work each had, so that a review sends back only the first. */
+  private readonly rounds = new Map<string, number>();
   private readonly decisions = new Map<string, (allow: boolean) => void>();
 
   constructor(private readonly options: FakeRunnerOptions) {
@@ -95,6 +105,32 @@ export class FakeRunner {
     }
   }
 
+  /** A platform tool call with the run's own token, as the tools of a real agent make it (#47). */
+  private async platform(runId: string, token: string, tool: string, body: unknown) {
+    const headers: Record<string, string> = { [PLATFORM_TOKEN_HEADER]: token };
+    let payload = JSON.stringify(body);
+    if (tool === 'add_deliverable') {
+      const { name, title, content } = deliverableSchema.parse(body);
+      payload = content;
+      const sha256 = createHash('sha256').update(content).digest('hex');
+      headers[DELIVERABLE_HEADER] = encodeURIComponent(JSON.stringify({ name, title, sha256 }));
+      headers['Content-Type'] = 'application/octet-stream';
+    } else headers['Content-Type'] = 'application/json';
+    const response = await fetch(
+      `${this.options.api}/api/v1/runner/runs/${runId}/platform/${tool}`,
+      { method: 'POST', headers, body: payload, signal: AbortSignal.timeout(10000) },
+    );
+    if (!response.ok) throw new Error(`${tool}: ${response.status} ${await response.text()}`);
+  }
+
+  /** The round this run belongs to; undefined outside a workflow. */
+  private roundOf(input: z.infer<typeof launchSchema>, prompt: string) {
+    if (!input.workflowInstanceId || !input.taskId) return undefined;
+    const round = (this.rounds.get(input.taskId) ?? 0) + (stepOf(prompt) ? 0 : 1);
+    this.rounds.set(input.taskId, round);
+    return round;
+  }
+
   private async heartbeat() {
     const providers = {
       claude: { installed: true, ready: true, version: 'demo', authentication: 'Simulated' },
@@ -118,23 +154,38 @@ export class FakeRunner {
     const controller = new AbortController();
     this.active.set(input.id, controller);
     try {
-      const approval = rng(`${input.id}:approval`).chance(this.approvalRate);
-      const fail = !approval && rng(`${input.id}:fail`).chance(this.failRate);
+      // The goal line the API puts first is context, not the task's title.
+      const prompt = input.prompt.replace(/^Goal:.*\n\n/, '');
+      const round = this.roundOf(input, prompt);
+      // A workflow has its own approvals, and a failed step would stop it for a person.
+      const alone = !input.workflowInstanceId && !input.planFirst;
+      const approval = alone && rng(`${input.id}:approval`).chance(this.approvalRate);
+      const fail = alone && !approval && rng(`${input.id}:fail`).chance(this.failRate);
       const steps = scenario(
         {
           runId: input.id,
           provider,
           model: input.model || defaultModel[provider],
-          // The goal line the API puts first is context, not the task's title.
-          prompt: input.prompt.replace(/^Goal:.*\n\n/, ''),
+          prompt,
           path: input.path,
           effort: input.effort,
+          sessionId: input.sessionId,
         },
-        { approval, fail },
+        { approval, fail, round, plan: input.planFirst, report: input.stepReport },
       );
       for (const step of steps) {
         await sleep(step.delayMs / this.speed);
         if (controller.signal.aborted) break;
+        if (step.type === 'platform') {
+          // A refused call, such as a note the agent already has, does not stop an agent either.
+          await this.platform(
+            input.id,
+            input.platformToken ?? '',
+            String(step.data.tool),
+            step.data.body,
+          ).catch((e: Error) => console.error(`Demo platform call: ${e.message}`));
+          continue;
+        }
         await this.emit(input.id, step.type, step.data);
         if (step.type === 'approval') {
           const approvalId = String(step.data.approvalId);

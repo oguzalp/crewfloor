@@ -7,10 +7,19 @@
 import { z } from 'zod';
 import { config } from '../config.js';
 import { closeDatabase } from '../db.js';
-import { DemoClient, DemoDriver, fileTask, seedWorld, startRun } from './driver.js';
+import {
+  DemoClient,
+  DemoDriver,
+  fileTask,
+  playChats,
+  seedWorld,
+  startTask,
+  until,
+  type DemoWorld,
+} from './driver.js';
 import { FakeRunner } from './runner.js';
 import { backdate, resetDatabase } from './reset.js';
-import { demoTasks } from './seed-data.js';
+import { demoTasks, type DemoTask } from './seed-data.js';
 
 const env = z
   .object({
@@ -45,58 +54,85 @@ function nextReset(now = new Date()) {
   return at.getTime();
 }
 
+/** History runs play this much faster; their times are spread again afterwards (backdate). */
+const HISTORY_SPEED = 40;
+const HISTORY_STRETCH = 12;
+/** Between two starts at speed 1: about 360 a day, which the seeded budgets hold. */
+const START_MS = 240_000;
+/** Live runs play at half speed, about five minutes each, so that one or two are always working. */
+const LIVE_PACE = 0.5;
+
+/** The finished work of the past days and the chats, played fast, then moved back in time. */
+async function playHistory(
+  client: DemoClient,
+  world: DemoWorld,
+  driver: DemoDriver,
+  history: { id: string; start: DemoTask['start'] }[],
+) {
+  const chats = playChats(client, world);
+  for (const { id } of history) await startTask(client, world, id);
+  const ids = new Set(history.map((h) => h.id));
+  await until(async () => {
+    const { runs, tasks, approvals } = await client.call('GET', '/state');
+    await driver.answerApprovals(approvals, Date.now(), 0);
+    // A workflow's task is in review between two steps and done at the end.
+    const working = tasks.some(
+      (t: any) => ids.has(t.id) && world.items.get(t.id)!.workflow && t.status !== 'done',
+    );
+    return !working && !runs.some((r: any) => ids.has(r.taskId) && !terminal.includes(r.status));
+  });
+  for (const { id, start } of history)
+    if (start === 'done' && !world.items.get(id)!.workflow) await driver.accept(id);
+  const span = 9 * 86_400_000;
+  await backdate(
+    [
+      ...history.map(({ id, start }, i) => ({
+        taskId: id,
+        // Older tasks first: the first history task is the oldest work.
+        ms: start === 'done' ? span * (1 - i / history.length) : 3_600_000 * (history.length - i),
+      })),
+      ...(await chats).map((id, i) => ({ conversationId: id, ms: 5_400_000 * (i + 1) })),
+    ],
+    HISTORY_STRETCH,
+  );
+}
+
 async function cycle(stopping: () => boolean) {
   await waitForApi();
   await resetDatabase();
   const client = new DemoClient(env.DEMO_API_URL);
   await client.setUp(config.appToken);
   const world = await seedWorld(client);
-  const history: { task: Record<string, any>; done: boolean }[] = [];
+  const history: { id: string; start: DemoTask['start'] }[] = [];
   for (const task of demoTasks) {
     const row = await fileTask(client, world, task, task.start === 'blocked' ? 'blocked' : 'new');
-    if (task.start === 'done' || task.start === 'review')
-      history.push({ task: row, done: task.start === 'done' });
+    if (task.start === 'done' || task.start === 'review' || task.planFirst)
+      history.push({ id: row.id, start: task.start });
   }
   log(`Workspace seeded: ${world.agents.size} agents, ${demoTasks.length} tasks`);
 
-  const runner = new FakeRunner({ api: env.DEMO_API_URL, token: env.RUNNER_TOKEN, speed: 25 });
+  const runner = new FakeRunner({
+    api: env.DEMO_API_URL,
+    token: env.RUNNER_TOKEN,
+    speed: HISTORY_SPEED,
+  });
   void runner.start();
+  const driver = new DemoDriver(client, world, {
+    maxActive: env.DEMO_MAX_ACTIVE,
+    reviewMs: (10 * 60_000) / env.DEMO_SPEED,
+    approvalMs: 90_000 / env.DEMO_SPEED,
+    startMs: START_MS / env.DEMO_SPEED,
+  });
   try {
-    // History: the finished work, played fast, then moved back over the past days.
-    const started = [];
-    for (const { task } of history) started.push(await startRun(client, world, task));
-    const deadline = Date.now() + 10 * 60_000;
-    for (;;) {
-      const { runs } = await client.call('GET', '/state');
-      const ids = new Set(started.map((r) => r.id));
-      const open = runs.filter((r: any) => ids.has(r.id) && !terminal.includes(r.status));
-      if (!open.length || Date.now() > deadline) break;
-      await sleep(2000);
-    }
-    for (const { task, done } of history)
-      if (done) await client.call('PATCH', `/tasks/${task.id}`, { status: 'done' });
-    const span = 9 * 86_400_000;
-    await backdate(
-      started.map((run, i) => ({
-        runId: run.id,
-        taskId: run.taskId,
-        // Older tasks first: the first history task is the oldest work.
-        ms: history[i].done ? span * (1 - i / history.length) : 3_600_000 * (history.length - i),
-      })),
-    );
-    log(`History played: ${started.length} runs`);
+    await playHistory(client, world, driver, history);
+    log(`History played: ${history.length} tasks`);
 
-    runner.speed = env.DEMO_SPEED;
+    runner.speed = env.DEMO_SPEED * LIVE_PACE;
     runner.approvalRate = 0.3;
     runner.failRate = 0.1;
-    const driver = new DemoDriver(client, world, {
-      maxActive: env.DEMO_MAX_ACTIVE,
-      reviewMs: 4 * 60_000,
-      approvalMs: 45_000,
-    });
-    const until = nextReset();
-    log(`Live until ${new Date(until).toISOString()}`);
-    while (!stopping() && Date.now() < until) {
+    const end = nextReset();
+    log(`Live until ${new Date(end).toISOString()}`);
+    while (!stopping() && Date.now() < end) {
       await driver.tick().catch((e: Error) => log(`Tick failed: ${e.message}`));
       await sleep(15_000);
     }
