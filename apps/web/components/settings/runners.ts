@@ -17,3 +17,14 @@ export const revokePrompt = (r: Pick<Runner, 'name' | 'projectCount'>) =>
 export const revokedNotice = ({ interrupted, failed }: { interrupted: number; failed: number }) =>
   `Runner revoked; ${plural(interrupted, 'run')} interrupted` +
   (failed ? `, ${failed} could not be interrupted (see the API log)` : '');
+
+/** Not the default, and not the runner from .env (it has no token prefix): the API refuses both. */
+export const canDeleteRunner = (r: Pick<Runner, 'isDefault' | 'prefix'>) =>
+  !r.isDefault && !!r.prefix;
+
+export const deletePrompt = (r: Pick<Runner, 'name'>) =>
+  `Delete ${r.name}? Its token stops working for good. Only a runner without projects can be deleted.`;
+
+/** What a project's runner select offers: the live runners, and its own one if that is revoked. */
+export const runnerChoices = (runners: Runner[], current: string) =>
+  runners.filter((r) => !r.revokedAt || r.id === current);

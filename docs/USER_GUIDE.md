@@ -1291,12 +1291,14 @@ The server checks the role on every request. A button the role may not use still
 
 ## Run agents on other machines
 
-A **runner** is the process that works in your project folders and starts the providers. **This machine** is the runner from `.env` (`RUNNER_TOKEN`); it is the default. You can add runners on other machines, each with its own token. Admins and owners add, change and revoke runners.
+A **runner** is the process that works in your project folders and starts the providers. **This machine** is the runner from `.env` (`RUNNER_TOKEN`); it is the default. You can add runners on other machines, each with its own token. Admins and owners add, change, revoke and delete runners.
 
 - **Add a runner:** In **Settings → Runners**, select **Add runner**, enter a name and select **Add runner**. Copy the token now: it is shown once. On the other machine, from a Crewfloor checkout, run the command the dialog shows with your API address and project folders filled in. `API_URL` must use `https://` unless it is the same machine.
 - **Bind a project:** With more than one runner, **Connect a project** shows a **Runner** select; it starts on the default runner. **Settings → Projects** shows each project's runner.
+- **Move a project to another runner:** Open the project's **Settings** and choose another **Runner**. The same folder path must exist on that machine; Crewfloor copies no files. A project with active runs cannot be moved.
 - **Make default:** The default runner also does host-level work: tracker sync, connection tests, backups and pasted keys. Pasted keys work only on the runner they were sealed to; other runners use environment-variable connections.
 - **Revoke:** Select **Revoke** on the runner's row. Its next request is refused, and every active run of its projects ends **interrupted** and is not retried; the message names how many. Review those worktrees before you retry. The default runner cannot be revoked; make another one the default first.
+- **Delete:** Select **Delete** on the runner's row. It leaves the list and its token stops working for good; you do not have to revoke it first. Runs and spend belong to projects, so they stay. A runner that still has projects cannot be deleted; the message names them. Move them to another runner first (restore an archived one to move it). The default runner and **This machine** cannot be deleted.
 
 **Check it works:** start the runner with the copied command. Within a few seconds its row shows **online**, a recent **Last seen** and its providers. Bind a project to it and start a task; the run happens on that machine.
 

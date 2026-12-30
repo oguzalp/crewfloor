@@ -744,6 +744,7 @@ const sections: Section[] = [
       },
       'POST /runners/{id}/default': { summary: 'Make a runner the default' },
       'POST /runners/{id}/revoke': { summary: "Revoke a runner's token" },
+      'DELETE /runners/{id}': { summary: 'Delete a runner that has no projects' },
       'GET /doctor': { summary: 'Doctor findings' },
       'POST /doctor/fix': { summary: 'Apply a suggested fix', body: doctorFindingRefSchema },
       'POST /doctor/undo': {
