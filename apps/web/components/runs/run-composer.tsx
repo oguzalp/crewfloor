@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 import { Button } from '../ui/button';
+import { GrowingTextarea } from '../ui/growing-textarea';
 import { Field } from '../shell/common';
 import { ended } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
@@ -63,7 +64,7 @@ export function RunComposer({ details, reload }: { details: RunDetails; reload: 
           }}
         >
           <Field label={over ? 'Continue this session' : 'Message the agent'}>
-            <textarea
+            <GrowingTextarea
               name="prompt"
               required
               rows={2}

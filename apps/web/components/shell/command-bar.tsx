@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Mic, Send } from 'lucide-react';
 import { useAgentMentions } from '../agents/use-agent-mentions';
 import { Button } from '../ui/button';
+import { GrowingTextarea } from '../ui/growing-textarea';
 import { useDictation } from '../voice/use-dictation';
 import { assignee, type CeoPlan } from './lib/ceo';
 import { useOpenPanelTab } from './side-panel';
@@ -19,7 +20,7 @@ export function CommandBar() {
   const openPanelTab = useOpenPanelTab();
   const [prompt, setPrompt] = useState('');
   const [hint, setHint] = useState('');
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const dictation = useDictation(input, setPrompt);
   const mentions = useAgentMentions({
     text: prompt,
@@ -54,7 +55,7 @@ export function CommandBar() {
     );
   return (
     <form
-      className="relative flex items-center gap-2 border-t border-line bg-panel p-3"
+      className="relative flex items-end gap-2 border-t border-line bg-panel p-3"
       onSubmit={(e) => {
         e.preventDefault();
         if (!prompt.trim()) return setHint('Write a task first');
@@ -63,17 +64,27 @@ export function CommandBar() {
       }}
     >
       {mentions.list}
-      <input
+      <GrowingTextarea
+        className="command-input min-w-0 flex-1 text-sm"
         {...mentions.field}
         ref={input}
+        rows={1}
         aria-label="Task for the agent"
-        className="flex-1 rounded-control border border-line bg-bg-2 px-3 py-2 text-sm"
+        title="Enter sends, Shift+Enter starts a new line"
         placeholder="Give a task to the CEO, or @Name for one agent…"
         value={prompt}
         onChange={(e) => setPrompt(e.target.value)}
+        onKeyDown={(e) => {
+          mentions.field.onKeyDown(e);
+          // An Enter that picked an agent or confirms an IME word sends nothing.
+          if (e.key !== 'Enter' || e.shiftKey || e.altKey) return;
+          if (e.defaultPrevented || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          if (!e.repeat) e.currentTarget.form?.requestSubmit();
+        }}
       />
       {status && (
-        <span role="status" className="text-sm text-muted">
+        <span role="status" className="self-center text-sm text-muted">
           {status}
         </span>
       )}
