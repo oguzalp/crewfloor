@@ -10,7 +10,7 @@ import { FormDialog } from '../shell/form-dialog';
 import { relative } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
 import { CopyButton } from '../ui/copy-button';
-import { revokedNotice, revokePrompt, runnerSetup } from './runners';
+import { canDeleteRunner, deletePrompt, revokedNotice, revokePrompt, runnerSetup } from './runners';
 import { useRunners } from './use-runners';
 
 const status = (r: Runner) => (r.revokedAt ? 'revoked' : r.online ? 'online' : 'offline');
@@ -33,6 +33,13 @@ export function RunnersPanel() {
         await load();
         return result;
       }, revokedNotice);
+  };
+  const remove = (r: Runner) => {
+    if (confirm(deletePrompt(r)))
+      void act(async () => {
+        await request(`/runners/${r.id}`, undefined, 'DELETE');
+        await load();
+      }, `${r.name} deleted`);
   };
   return (
     <section className="panel">
@@ -79,16 +86,27 @@ export function RunnersPanel() {
                   <td>{r.projectCount}</td>
                   <td className="font-mono">{Object.keys(r.providers).join(', ') || '—'}</td>
                   <td className="nowrap text-right">
-                    {!r.isDefault && !r.revokedAt && (
-                      <>
-                        <button className="text-button" onClick={() => makeDefault(r)}>
-                          Make default
+                    <div className="flex justify-end gap-3">
+                      {!r.isDefault && !r.revokedAt && (
+                        <>
+                          <button className="text-button" onClick={() => makeDefault(r)}>
+                            Make default
+                          </button>
+                          <button className="text-button" onClick={() => revoke(r)}>
+                            Revoke
+                          </button>
+                        </>
+                      )}
+                      {canDeleteRunner(r) && (
+                        <button
+                          className="text-button"
+                          aria-label={`Delete ${r.name}`}
+                          onClick={() => remove(r)}
+                        >
+                          Delete
                         </button>
-                        <button className="text-button" onClick={() => revoke(r)}>
-                          Revoke
-                        </button>
-                      </>
-                    )}
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

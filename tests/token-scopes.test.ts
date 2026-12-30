@@ -150,6 +150,7 @@ const expected: Record<string, ReturnType<typeof tokenScopeFor>> = {
   'POST /runners': 'never',
   'POST /runners/:id/default': 'never',
   'POST /runners/:id/revoke': 'never',
+  'DELETE /runners/:id': 'never',
   'POST /schedules': 'never',
   'PATCH /schedules/:id': 'never',
   'DELETE /schedules/:id': 'never',
