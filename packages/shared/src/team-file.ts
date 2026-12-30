@@ -332,6 +332,15 @@ export const importTeamSchema = z
     skills: z.array(z.string()).max(50).default([]),
   })
   .strict();
+/** #17: skills of an extension's team to take in its version; `revision` is the library's, null = new. */
+export const updateTeamSkillsSchema = z
+  .object({
+    skills: z
+      .array(z.object({ name: z.string(), revision: z.number().int().nullable() }).strict())
+      .min(1)
+      .max(50),
+  })
+  .strict();
 export type ImportTeam = z.infer<typeof importTeamSchema>;
 
 /** The agent an import makes from its plan; `ids` are the ids its names got here. */

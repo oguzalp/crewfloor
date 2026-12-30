@@ -1,4 +1,5 @@
 'use client';
+import { ExtensionProjectSettings } from '../extensions/extension-panel';
 import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
 import { SelectField } from '../ui/select-field';
@@ -101,6 +102,7 @@ export function ProjectSettingsDialog({
               A failure fails the run with its output.
             </span>
           </label>
+          <ExtensionProjectSettings project={p as { id: string; name: string; path: string }} />
           <h3 className="text-sm font-semibold">CEO plans</h3>
           <label className="flex items-center gap-2 text-sm">
             <input

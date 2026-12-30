@@ -80,7 +80,7 @@ export default tseslint.config(
             {
               group: ['**/apps/**', '**/packages/**'],
               message:
-                'Import from @crewfloor/api/extension, @crewfloor/runner/extension or @crewfloor/shared.',
+                'Import from @crewfloor/api/extension, @crewfloor/runner/extension, @crewfloor/web/extension or @crewfloor/shared.',
             },
           ],
         },

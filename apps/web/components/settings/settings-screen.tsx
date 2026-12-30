@@ -1,7 +1,9 @@
 'use client';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { Suspense, type ReactNode } from 'react';
+import { notFound, useRouter } from 'next/navigation';
+import { Fragment, Suspense, type ReactNode } from 'react';
+import { ExtensionPanel } from '../extensions/extension-panel';
+import { installedWebExtensions } from '../extensions/installed';
 import { SelectField } from '../ui/select-field';
 import { cn } from '../ui/utils';
 import { AccountPanel } from './account-panel';
@@ -17,7 +19,12 @@ import { ModelsPanel } from './models-panel';
 import { ProjectsPanel } from './projects-panel';
 import { ProvidersPanel } from './providers-panel';
 import { RunnersPanel } from './runners-panel';
-import { settingsSection, settingsSections, visibleSections } from './settings-sections';
+import {
+  EXTENSION_PREFIX,
+  settingsSection,
+  visibleSections,
+  type SettingsSection,
+} from './settings-sections';
 import { StoragePanel } from './storage-panel';
 import { TrackersPanel } from './trackers-panel';
 import { useAuthUser } from './use-auth-user';
@@ -47,6 +54,15 @@ const panels: Record<string, () => ReactNode> = {
   storage: () => <StoragePanel />,
 };
 
+/** One page per extension (#17), after core's sections. */
+const extensionSections: SettingsSection[] = installedWebExtensions.map(({ manifest, icon }) => ({
+  id: EXTENSION_PREFIX + manifest.id,
+  label: manifest.name,
+  description: manifest.description,
+  icon,
+  extension: true,
+}));
+
 /**
  * Settings (#189): a section list on the left and one section at a time, each
  * at its own URL. Measured on the page, not the window (the side panel takes
@@ -55,8 +71,9 @@ const panels: Record<string, () => ReactNode> = {
  */
 export function SettingsScreen({ section }: { section: string }) {
   const router = useRouter();
-  const current = settingsSection(section) ?? settingsSections[0];
-  const sections = visibleSections(useAuthUser()?.role);
+  const current = settingsSection(section) ?? extensionSections.find((s) => s.id === section);
+  const sections = [...visibleSections(useAuthUser()?.role), ...extensionSections];
+  if (!current) notFound();
   return (
     <div className="@container flex flex-col gap-4 p-6">
       {/* The panel carries the section name as its heading. */}
@@ -79,24 +96,35 @@ export function SettingsScreen({ section }: { section: string }) {
           aria-label="Settings sections"
           className="hidden shrink-0 flex-wrap gap-1 border-b border-line pb-2 @min-[600px]:flex @min-[1000px]:sticky @min-[1000px]:top-0 @min-[1000px]:w-52 @min-[1000px]:flex-col @min-[1000px]:flex-nowrap @min-[1000px]:border-b-0 @min-[1000px]:pb-0"
         >
-          {sections.map((s) => (
-            <Link
-              key={s.id}
-              href={`/settings/${s.id}`}
-              aria-current={s.id === current.id ? 'page' : undefined}
-              className={cn(
-                'flex h-9 shrink-0 items-center gap-3 rounded-control px-3 text-sm whitespace-nowrap text-muted hover:bg-panel-2 hover:text-text',
-                s.id === current.id && 'bg-panel-2 font-medium text-text',
+          {sections.map((s, i) => (
+            <Fragment key={s.id}>
+              {s.extension && !sections[i - 1].extension && (
+                <span className="hidden px-3 pt-4 pb-1 text-xs text-faint @min-[1000px]:block">
+                  Extensions
+                </span>
               )}
-            >
-              <s.icon size={16} className="shrink-0" />
-              {s.label}
-            </Link>
+              <Link
+                href={`/settings/${s.id}`}
+                aria-current={s.id === current.id ? 'page' : undefined}
+                className={cn(
+                  'flex h-9 shrink-0 items-center gap-3 rounded-control px-3 text-sm whitespace-nowrap text-muted hover:bg-panel-2 hover:text-text',
+                  s.id === current.id && 'bg-panel-2 font-medium text-text',
+                )}
+              >
+                <s.icon size={16} className="shrink-0" />
+                {s.label}
+              </Link>
+            </Fragment>
           ))}
         </nav>
         <div className="flex min-w-0 max-w-5xl flex-1 flex-col gap-4">
           <p className="text-sm text-muted">{current.description}</p>
-          {sections.includes(current) && panels[current.id]()}
+          {sections.includes(current) &&
+            (current.extension ? (
+              <ExtensionPanel id={current.id.slice(EXTENSION_PREFIX.length)} />
+            ) : (
+              panels[current.id]()
+            ))}
         </div>
       </div>
     </div>

@@ -41,6 +41,7 @@ import {
   exportTeamSchema,
   hireSchema,
   importTeamSchema,
+  updateTeamSkillsSchema,
   previewTeamSchema,
   killSwitchActionSchema,
   launchSchema,
@@ -144,6 +145,13 @@ const sections: Section[] = [
         query: usageSeriesQuerySchema,
       },
       'GET /metrics/agents': { summary: 'Per-agent run metrics', query: agentMetricsQuerySchema },
+      'GET /extensions/{id}/team': {
+        summary: "An extension's team file, and which of its skills changed since the import",
+      },
+      'POST /extensions/{id}/team/skills': {
+        summary: "Take the extension's text for skills of its team",
+        body: updateTeamSkillsSchema,
+      },
       'GET /extensions': {
         summary: 'Extensions of this build; their own routes are under `/extensions/<id>`',
       },

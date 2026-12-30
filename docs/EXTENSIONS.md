@@ -2,8 +2,6 @@
 
 An extension adds a feature to Crewfloor without changing its files (#17). It is a package in `extensions/<id>`, **built in** with the apps and **trusted** like the rest of the code: it runs with the API's database access and has no sandbox. Add only extensions whose code you trust. The reasons are in [ADR 0003](adr/0003-extensions-are-built-in.md).
 
-Screens and team files follow in #17.
-
 ## Write one
 
 ```
@@ -12,6 +10,8 @@ extensions/example-notes/
   crewfloor-extension.json     the manifest
   api.ts                       exports an ApiExtension
   runner.ts                    exports a RunnerExtension, if it does something on the host
+  web.tsx                      exports a WebExtension, if it has screens
+  team.json                    a team file, if it brings agents
   migrations/0001_notes.up.sql
 ```
 
@@ -19,7 +19,7 @@ extensions/example-notes/
 
 **Manifest.** `id` (lower-case words joined by dashes), `name`, `version`, `description` and `apiVersion`, now `1`. The app does not start with a damaged manifest or another `apiVersion`, and says which extension it is.
 
-**API.** Import from `@crewfloor/api/extension`, `@crewfloor/runner/extension` and `@crewfloor/shared` only; lint refuses the apps' own files, which can change at any time. List the ones you use (`@crewfloor/api`, `@crewfloor/runner`, `@crewfloor/shared`) as `workspace:*` dependencies. `routes` is an Express router served under `/api/v1/extensions/<id>`:
+**API.** Import from `@crewfloor/api/extension`, `@crewfloor/runner/extension`, `@crewfloor/web/extension` and `@crewfloor/shared` only; lint refuses the apps' own files, which can change at any time. List the ones you use (`@crewfloor/api`, `@crewfloor/runner`, `@crewfloor/web`, `@crewfloor/shared`) as `workspace:*` dependencies. `routes` is an Express router served under `/api/v1/extensions/<id>`:
 
 - Every route needs a sign-in. Reads need a viewer, writes an admin, and writes land in the audit log.
 - A personal API token with `read` can read them, so never answer with a secret. No token can write.
@@ -43,12 +43,25 @@ Ask only the database: every queued run waits for the answer, so no network call
 - `report(path, body)` posts to the API part's `runnerRoutes`, under `/api/v1/runner/extensions/<id>/<path>`. Only runners can call these; `callingRunner(req)` says which one. A path has letters, digits, `-` and `_`.
 - `exec` runs a program without a shell. An error thrown shows in the runner's errors with the extension's name.
 
+**Screens.** `web.tsx` starts with `'use client'` and exports a `WebExtension`: the manifest, a `lucide-react` icon and up to two components.
+
+- `settings` is its page at `/settings/ext-<id>`, listed under **Extensions**. The page exists also without it.
+- `projectSettings` is a section in every project's settings; it gets the `project`.
+
+`@crewfloor/web/extension` has the app's own buttons, fields and dialogs, and `useWorkspace()`: `request(path, body, method)` calls the API and `act(work, message)` runs a change and shows its error or message. Tailwind reads `extensions/`, so any class works. An extension with screens needs `react`, `lucide-react` and, for the type check, `@types/react` as dependencies of its own.
+
+**Team.** `team` is the content of a [team file](ARCHITECTURE.md) as **Export team** makes it. The extension's page offers to import it, through the same preview. After a new version of the extension, **Update skills** there takes the newer text for the skills you tick: agents stay as they are, the replaced text stays in the skill's versions, and a skill of the same name that did not come with the team is left alone. Keep the team's `name` the same between versions, because imported skills are recognised by it. `/extensions/<id>/team` is taken by this.
+
 ## Add one to a build
 
 1. Put it in `extensions/<id>` and run `pnpm install`, which adds it to `pnpm-lock.yaml`. Commit both: the Docker build refuses a package that the lockfile does not know.
 2. Add it to the list in `apps/api/src/extension-registry.ts`: `import { exampleExtension } from '../../../extensions/example-notes/api.js'`.
-   Do the same with its runner part in `apps/runner/src/extension-registry.ts`.
+   Do the same with its runner part in `apps/runner/src/extension-registry.ts` and its web part in `apps/web/extension-registry.ts`.
 3. Build and start Crewfloor. `GET /api/v1/extensions` lists it.
+
+### Try the example
+
+In a copy of the repository, put `tests/fixtures/example-extension` in `extensions/example-notes` with a `package.json`, add its three parts to the registries, and run `EXAMPLE_EXTENSION=1 pnpm test:e2e tests/browser/extensions.spec.ts`. Without the variable that spec is skipped.
 
 ## Remove one
 

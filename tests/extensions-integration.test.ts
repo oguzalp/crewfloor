@@ -105,6 +105,7 @@ describe.skipIf(!enabled)('an example extension (#17)', () => {
         name: 'Example notes',
         version: '1.0.0',
         description: 'Keeps one note per project.',
+        team: true,
       },
     ]);
   });
@@ -243,6 +244,47 @@ describe.skipIf(!enabled)('an example extension (#17)', () => {
       });
       expect((await state(free)).status).toBe('dispatching');
     });
+  });
+
+  it('imports its team, then takes newer skill texts without making the agents again', async () => {
+    const url = '/example-notes/team';
+    const team = async () => (await call('viewer', url)).json();
+    const post = (who: Who, path: string, body: object) => call(who, path, body, 'POST');
+    const [own] = await sql`INSERT INTO skills(slug,description,content)
+      VALUES('note-reading','mine','mine') RETURNING id`;
+    const stateOf = async (name: string) =>
+      (await team()).skills.find((x: { name: string }) => x.name === name);
+    expect(await stateOf('note-reading')).toMatchObject({ state: 'yours', revision: null });
+    expect(await stateOf('note-writing')).toMatchObject({ state: 'new' });
+    const { importTeam } = await import('../apps/api/src/teams');
+    const made = await importTeam({ content: (await team()).content, skills: ['note-reading'] });
+    const agents = made.agents.map((x) => x.id);
+    try {
+      // Imported under another name, beside the person's own skill.
+      expect(await stateOf('note-reading')).toMatchObject({
+        state: 'same',
+        slug: 'note-reading-2',
+        revision: 1,
+      });
+      // An older text, as after an update of the extension.
+      await sql`UPDATE skills SET content='old', revision=2 WHERE slug='note-reading-2'`;
+      const changed = await stateOf('note-reading');
+      expect(changed).toMatchObject({ state: 'different', revision: 2 });
+      const take = (revision: number) => ({ skills: [{ name: 'note-reading', revision }] });
+      expect((await post('member', `${url}/skills`, take(2))).status).toBe(403);
+      expect((await post('admin', `${url}/skills`, take(1))).status).toBe(409);
+      expect((await post('admin', `${url}/skills`, take(2))).status).toBe(201);
+      expect(await stateOf('note-reading')).toMatchObject({ state: 'same', revision: 3 });
+      expect((await sql`SELECT content FROM skills WHERE id=${own.id}`)[0].content).toBe('mine');
+      const [{ n }] =
+        await sql`SELECT count(*)::int AS n FROM agents WHERE name LIKE 'Note keeper%'`;
+      expect(n).toBe(1);
+    } finally {
+      await sql`DELETE FROM agents WHERE id IN ${sql(agents)}`;
+      await sql`DELETE FROM skill_revisions WHERE skill_id IN (SELECT id FROM skills WHERE slug LIKE 'note-%')`;
+      await sql`DELETE FROM skills WHERE slug LIKE 'note-%'`;
+    }
+    expect((await call('viewer', '/other/team')).status).toBe(404);
   });
 
   it('names the file that fails and leaves the database as it was', async () => {
