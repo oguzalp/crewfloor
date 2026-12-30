@@ -37,7 +37,7 @@ type Session = RefObject<{ stop: () => void } | null>;
 /** Listens on the whole window, so Alt+V works anywhere on the page. */
 function useHoldToTalkKeys(
   enabled: boolean,
-  input: RefObject<HTMLInputElement | null>,
+  input: RefObject<HTMLTextAreaElement | null>,
   session: Session,
   start: () => void,
   stop: () => void,
@@ -66,7 +66,7 @@ function useHoldToTalkKeys(
 
 /** Dictation into a text field: the transcript is added after the field's text, never sent. */
 export function useDictation(
-  input: RefObject<HTMLInputElement | null>,
+  input: RefObject<HTMLTextAreaElement | null>,
   onText: (text: string) => void,
 ) {
   // The server cannot know the browser, so it renders the button as supported.

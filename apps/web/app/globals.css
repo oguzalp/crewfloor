@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 @import './tokens.css';
+/* #17: classes that only an extension uses; without this they are silently missing. */
+@source '../../../extensions/*/**/*.{ts,tsx}';
+@source not '../../../extensions/*/node_modules';
 @theme inline {
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
@@ -3620,10 +3623,50 @@ a.task-code {
   background: transparent;
 }
 .composer-input textarea {
-  min-height: 0;
   background: transparent;
+}
+
+/* GrowingTextarea: the invisible copy of the text in ::after sizes the cell both share. */
+.grow-input {
+  --grow-padding: var(--space-3);
+  display: grid;
+}
+.grow-input[hidden] {
+  display: none;
+}
+.grow-input::after,
+.grow-input > textarea {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+  max-height: 50dvh;
+  padding: var(--grow-padding);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.grow-input::after {
+  content: attr(data-text) ' ';
+  border: 1px solid transparent;
+  visibility: hidden;
+  overflow: hidden;
+  white-space: pre-wrap;
+}
+.grow-input > textarea {
   resize: none;
-  padding: var(--space-1);
+}
+.command-input {
+  --grow-padding: var(--space-2) var(--space-3);
+}
+.command-input > textarea {
+  background: var(--bg2);
+}
+.command-input > textarea::placeholder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.composer-input .grow-input {
+  --grow-padding: var(--space-1);
 }
 
 /* #10: test results the agent reported on a run. */

@@ -354,7 +354,8 @@ export interface RunInput extends Launch {
   githubApp?: CredentialCarrier | null;
   // #77: the project's GitLab or Bitbucket OAuth connection; the run pushes with its token.
   codeHost?: CredentialCarrier | null;
-  // #8b: runner-side only, set at run start: variables to set (string) or remove (null).
+  // Variables to set (string) or remove (null) for the agent: from extensions (#17), never secret,
+  // and at run start the runner's own, such as the code host token (#8b).
   runEnv?: Record<string, string | null>;
 }
 export type RunMcpServer = Pick<

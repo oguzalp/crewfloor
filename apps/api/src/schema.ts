@@ -150,6 +150,8 @@ export const runs = pgTable('runs', {
   agentId: uuid('agent_id').references(() => agents.id),
   // 'budget': blocked while queued, stopped by a budget once terminal.
   reason: text('reason'),
+  // #17: what the run waits for, set with reason 'extension'.
+  waitingFor: text('waiting_for'),
   // #100: when the provider limit that refused this run resets.
   limitedUntil: timestamp('limited_until', { withTimezone: true }),
   conversationId: uuid('conversation_id').references(() => conversations.id),

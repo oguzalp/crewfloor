@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { signIn } from './sign-in';
 
-test('add a runner, see it listed and in the project dialog, revoke it (#67)', async ({ page }) => {
+test('add a runner, see it listed and in the project dialog, revoke and delete it (#67)', async ({
+  page,
+}) => {
   const name = `E2E runner ${Date.now().toString(36)}`;
   let createdId = '';
   page.on('response', async (r) => {
@@ -51,9 +53,22 @@ test('add a runner, see it listed and in the project dialog, revoke it (#67)', a
     await row.getByRole('button', { name: 'Revoke' }).click();
     await expect(row).toContainText('revoked');
     await expect(row.getByRole('button', { name: 'Revoke' })).toBeHidden();
+
+    page.once('dialog', (d) => {
+      expect(d.message()).toContain(`Delete ${name}?`);
+      void d.accept();
+    });
+    await row.getByRole('button', { name: `Delete ${name}` }).click();
+    await expect(row).toBeHidden();
+    await expect(
+      page
+        .getByTestId('runner-row')
+        .filter({ hasText: 'This machine' })
+        .getByRole('button', { name: /^Delete/ }),
+    ).toHaveCount(0);
   } finally {
     // Leaves no usable runner token behind even when an assertion above failed.
-    if (createdId) await page.request.post(`/api/v1/runners/${createdId}/revoke`);
+    if (createdId) await page.request.delete(`/api/v1/runners/${createdId}`);
   }
 });
 

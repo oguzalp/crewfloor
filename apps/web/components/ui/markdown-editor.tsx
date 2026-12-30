@@ -1,6 +1,7 @@
 'use client';
 import { Bold, Code, Heading2, Italic, Link, List, ListChecks } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { GrowingTextarea } from './growing-textarea';
 import { Markdown } from './markdown';
 import { cn } from './utils';
 
@@ -8,6 +9,8 @@ type TextareaProps = React.ComponentProps<'textarea'> & {
   frontmatter?: boolean;
   /** false keeps only Write / Preview: no formatting buttons, no ⌘B/⌘I/⌘K. */
   toolbar?: boolean;
+  /** Makes a controlled field as tall as its text instead of a fixed number of rows. */
+  grow?: boolean;
 };
 
 /** Replaces the selection so React's onChange fires and the browser keeps undo. */
@@ -75,6 +78,7 @@ export function MarkdownEditor({
   className,
   frontmatter,
   toolbar = true,
+  grow = false,
   onChange,
   onKeyDown,
   ...props
@@ -94,9 +98,10 @@ export function MarkdownEditor({
       {label}
     </button>
   );
+  const Textarea = grow ? GrowingTextarea : 'textarea';
   return (
     <div className={cn('md-editor', className)}>
-      <textarea
+      <Textarea
         {...props}
         ref={ref}
         hidden={mode === 'preview'}

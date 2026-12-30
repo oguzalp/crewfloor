@@ -1,0 +1,26 @@
+{
+  "format": "crewfloor-team",
+  "version": 1,
+  "name": "Note team",
+  "description": "Reads and writes the project notes.",
+  "agents": [
+    {
+      "name": "Note keeper",
+      "role": "writer",
+      "runtime": "claude",
+      "instructions": "Keep the project note short.",
+      "skills": ["note-reading", "note-writing"]
+    }
+  ],
+  "skills": [
+    {
+      "name": "note-reading",
+      "content": "---\nname: note-reading\ndescription: Reads the project note\n---\nRead the note first."
+    },
+    {
+      "name": "note-writing",
+      "content": "---\nname: note-writing\ndescription: Writes the project note\n---\nOne line, no names."
+    }
+  ],
+  "workflows": []
+}
