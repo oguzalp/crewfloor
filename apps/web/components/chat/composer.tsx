@@ -107,6 +107,7 @@ export function Composer({
           {...mentions.field}
           autoFocus={autoFocus}
           toolbar={false}
+          grow
           aria-label="Message"
           rows={3}
           value={text}

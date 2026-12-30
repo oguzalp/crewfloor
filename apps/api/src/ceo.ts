@@ -145,7 +145,11 @@ export async function sendMessage(raw: unknown) {
       message,
       summary: '',
       tasks: [
-        { title: mention.rest.slice(0, 200), brief: mention.rest, agentOrRole: mention.agent.id },
+        {
+          title: mention.rest.split('\n')[0].slice(0, 200).trim(),
+          brief: mention.rest,
+          agentOrRole: mention.agent.id,
+        },
       ],
     });
     return { plan };

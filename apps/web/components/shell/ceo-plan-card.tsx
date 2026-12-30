@@ -27,7 +27,7 @@ export function CeoPlanCard({ plan, onChange }: Props) {
       aria-label={plan.message || 'CEO plan'}
       className="flex flex-col gap-2 rounded-card border border-line bg-panel-2 p-3"
     >
-      <p className="text-sm font-medium">{plan.message}</p>
+      <p className="whitespace-pre-wrap break-words text-sm font-medium">{plan.message}</p>
       {plan.summary && <p className="text-xs text-muted">{plan.summary}</p>}
       {plan.status === 'blocked' ? (
         <BlockedStart plan={plan} disabled={loading} post={post} />
