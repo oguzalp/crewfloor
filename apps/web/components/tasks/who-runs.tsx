@@ -1,12 +1,13 @@
 'use client';
 import { Field } from '../shell/common';
+import { projectAgents } from '../shell/lib/project-scope';
 import { useWorkspace } from '../shell/workspace';
 import { SelectField } from '../ui/select-field';
 
 type Row = Record<string, any>;
 
 /** Who does the tasks: one of the project's workflows, or one agent when it has none (#222). */
-export function WhoRuns({ workflows }: { workflows: Row[] }) {
+export function WhoRuns({ workflows, projectId }: { workflows: Row[]; projectId: string }) {
   const { snapshot } = useWorkspace();
   if (workflows.length)
     return (
@@ -31,7 +32,7 @@ export function WhoRuns({ workflows }: { workflows: Row[] }) {
         </Field>
       </div>
     );
-  const agents = snapshot.agents.filter((a) => !a.archivedAt && a.role !== 'ceo');
+  const agents = projectAgents(snapshot.agents, projectId).filter((a) => a.role !== 'ceo');
   return (
     <>
       <p className="text-label text-muted">

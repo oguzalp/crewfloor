@@ -1,3 +1,4 @@
+import { worksIn } from '@crewfloor/shared';
 import type { Snapshot } from './snapshot';
 
 type Row = Record<string, any>;
@@ -59,3 +60,15 @@ export function projectFromForm(form: FormData) {
   if (!id) throw new Error('Choose a project');
   return String(id);
 }
+
+/** The active agents a picker offers in a project; `keep` stays although it works elsewhere. */
+export const projectAgents = (
+  agents: Record<string, any>[],
+  projectId: string | null | undefined,
+  keep: string[] = [],
+) => agents.filter((a) => !a.archivedAt && (worksIn(a, projectId) || keep.includes(a.id)));
+
+/** The agents a workflow's steps already name: the editor keeps showing them. */
+export const stepAgents = (
+  steps: { targetKind: string; target: string; branches?: { target: string }[] | null }[],
+) => steps.flatMap((x) => [x.target, ...(x.branches ?? []).map((b) => b.target)]);

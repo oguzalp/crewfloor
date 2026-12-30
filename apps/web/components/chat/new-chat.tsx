@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { matchMention, type Runtime } from '@crewfloor/shared';
+import { projectAgents } from '../shell/lib/project-scope';
 import { useWorkspace } from '../shell/workspace';
 import { Composer, type Choice } from './composer';
 import { SelectField } from '../ui/select-field';
@@ -25,12 +26,12 @@ const starters = [
 export function NewChat({ agentId, onCreated }: { agentId?: string; onCreated: () => void }) {
   const { snapshot, act, request } = useWorkspace();
   const router = useRouter();
-  const agents = snapshot.agents.filter((a) => !a.archivedAt) as Agent[];
   const [picked, setPicked] = useState(agentId ?? '');
   const [text, setText] = useState('');
   const [choice, setChoice] = useState<Choice>({ model: '', think: '' });
-  const agent = agents.find((a) => a.id === picked) ?? agents[0];
   const project = useProjectChoice();
+  const agents = projectAgents(snapshot.agents, project.id) as Agent[];
+  const agent = agents.find((a) => a.id === picked) ?? agents[0];
   const projectName = project.known && findProject(snapshot, project.id)?.name;
 
   const pick = (id: string) => {

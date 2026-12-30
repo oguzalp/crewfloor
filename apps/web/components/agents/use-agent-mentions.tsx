@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react';
 import { departmentColor } from '../shell/lib/format';
+import { projectAgents } from '../shell/lib/project-scope';
 import { useWorkspace } from '../shell/workspace';
 import { cn } from '../ui/utils';
 import { mentionQuery, suggestAgents } from './mention';
@@ -28,7 +29,7 @@ export function useAgentMentions({
   /** Suggest only while the field holds nothing but the name. */
   alone?: boolean;
 }) {
-  const { snapshot } = useWorkspace();
+  const { snapshot, selectedProject } = useWorkspace();
   const id = useId();
   const [caret, setCaret] = useState(0);
   const [focused, setFocused] = useState(false);
@@ -36,7 +37,7 @@ export function useAgentMentions({
   const [active, setActive] = useState({ query: '', index: 0 });
   const list = useRef<HTMLUListElement>(null);
 
-  const agents = snapshot.agents.filter((a) => !a.archivedAt) as (Row & { name: string })[];
+  const agents = projectAgents(snapshot.agents, selectedProject) as (Row & { name: string })[];
   const query =
     focused && closedAt !== text && !(alone && text.slice(caret).trim())
       ? mentionQuery(text, caret, agents)

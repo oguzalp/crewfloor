@@ -4,6 +4,7 @@ import { Loader2, Plus } from 'lucide-react';
 import { taskStatusSchema, type WorkflowStep } from '@crewfloor/shared';
 import { Button } from '../ui/button';
 import { Drawer } from '../ui/drawer';
+import { projectAgents, stepAgents } from '../shell/lib/project-scope';
 import { useWorkspace } from '../shell/workspace';
 import { label } from '../shell/lib/format';
 import { EditorField } from '../agents/editor-field';
@@ -39,7 +40,7 @@ export function WorkflowEditor(props: {
     known: !workflow && choice.known,
     pick: (projectId: string) => set({ projectId }),
   };
-  const agents = snapshot.agents.filter((a) => !a.archivedAt);
+  const agents = projectAgents(snapshot.agents, form.projectId, stepAgents(form.steps));
   const roles = [...new Set(agents.map((a) => a.role as string).filter(Boolean))];
   const names = form.steps.map((s) => s.name);
   // #27: every label on the tasks, suggested for branch steps.

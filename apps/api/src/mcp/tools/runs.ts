@@ -14,11 +14,13 @@ const runAgent = async (runId: string) =>
   (await db.select({ agentId: s.runs.agentId }).from(s.runs).where(eq(s.runs.id, runId)))[0];
 
 /** An agent by id or name; otherwise the least busy agent with that role. */
-async function chooseAgent(nameOrRole: string) {
+async function chooseAgent(nameOrRole: string, projectId: string) {
   const [named] = await sql<{ id: string }[]>`SELECT id FROM agents
     WHERE archived_at IS NULL AND (id::text = ${nameOrRole} OR name = ${nameOrRole}) LIMIT 1`;
   if (named) return named.id;
-  const picked = await sql.begin(async (tx) => pickAgent(tx, nameOrRole, await loadKillSwitch(tx)));
+  const picked = await sql.begin(async (tx) =>
+    pickAgent(tx, nameOrRole, await loadKillSwitch(tx), projectId),
+  );
   if (!picked) throw new NotFoundError(`No available agent or role named "${nameOrRole}"`);
   return picked.id;
 }
@@ -51,10 +53,10 @@ async function launchFor(a: StartTask) {
  */
 export async function startTask(a: StartTask): Promise<{ run_id: string; status: string }> {
   const existing = await runAgent(a.request_id);
+  const { task, projectId } = await launchFor(a);
   const agentId = existing
     ? await sameAgent(existing.agentId, a.agent_or_role)
-    : await chooseAgent(a.agent_or_role);
-  const { task, projectId } = await launchFor(a);
+    : await chooseAgent(a.agent_or_role, projectId);
   const prompt = a.prompt ?? `${task.title}\n\n${task.description}`.trim();
   try {
     const run = await enqueueRun({ projectId, taskId: task.id, prompt, agentId }, a.request_id);

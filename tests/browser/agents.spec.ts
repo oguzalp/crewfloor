@@ -275,3 +275,38 @@ test('the reporting-line tree draws a manager above its report and a node opens 
     'true',
   );
 });
+
+test('an agent limited to a project is offered only there', async ({ page }) => {
+  const tag = Date.now().toString(36).slice(-6);
+  const name = `Lim ${tag}`;
+  const [home, elsewhere] = [`Home ${tag}`, `Elsewhere ${tag}`];
+  for (const project of [home, elsewhere]) {
+    const made = await page.request.post('/api/v1/projects', {
+      data: { name: project, path: `${process.cwd()}/test-results/${project}` },
+    });
+    expect(made.ok()).toBeTruthy();
+  }
+  const agent = await page.request.post('/api/v1/agents', {
+    data: { name, role: `Limited ${tag}`, runtime: 'codex' },
+  });
+  expect(agent.ok()).toBeTruthy();
+  await page.reload();
+
+  const drawer = page.getByRole('dialog');
+  await edit(page, name);
+  await expect(drawer.getByText('Works in all projects.')).toBeVisible();
+  await drawer.getByRole('group', { name: 'Projects' }).getByRole('button', { name: home }).click();
+  await expect(drawer.getByText('Works only in the chosen projects.')).toBeVisible();
+  await drawer.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(drawer).toBeHidden();
+
+  const offered = async (project: string) => {
+    await page.goto('/chat');
+    await choose(page.getByRole('main').getByLabel('Project', { exact: true }), { label: project });
+    await page.getByRole('main').getByLabel('Agent', { exact: true }).click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+    return page.getByRole('option', { name, exact: true }).count();
+  };
+  expect(await offered(home)).toBe(1);
+  expect(await offered(elsewhere)).toBe(0);
+});

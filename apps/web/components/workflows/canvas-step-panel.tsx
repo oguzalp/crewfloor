@@ -15,6 +15,8 @@ export function CanvasStepPanel(props: {
   step: DraftStep;
   index: number;
   steps: DraftStep[];
+  /** The agents of the workflow's project. */
+  agents: Record<string, any>[];
   error?: string;
   onChange: (patch: Partial<WorkflowStep>) => void;
   onRename: (name: string) => void;
@@ -22,8 +24,7 @@ export function CanvasStepPanel(props: {
   onClose: () => void;
 }) {
   const { snapshot } = useWorkspace();
-  const { step } = props;
-  const agents = snapshot.agents.filter((a) => !a.archivedAt);
+  const { step, agents } = props;
   const roles = [...new Set(agents.map((a) => a.role as string).filter(Boolean))];
   const labels = [...new Set(snapshot.tasks.flatMap((t) => t.labels ?? []))].sort();
   return (

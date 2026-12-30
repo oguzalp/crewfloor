@@ -18,6 +18,7 @@ export const templateFieldsSchema = agentFieldsSchema.omit({
   name: true,
   departmentId: true,
   reportsTo: true,
+  projectIds: true,
   connectionId: true,
   skillIds: true,
   skillPins: true,
@@ -123,11 +124,12 @@ export function templateAgent(key: AgentTemplateKey, name: string, ctx: Template
     pluginIds: [],
     disabledPluginIds: [],
     disabledSkillIds: [],
+    projectIds: [],
   };
 }
 
-/** A saved template keeps every agent setting except its identity (the name). */
-export const templateDataSchema = agentFieldsSchema.omit({ name: true });
+/** A saved template keeps every agent setting except its identity (the name) and its projects. */
+export const templateDataSchema = agentFieldsSchema.omit({ name: true, projectIds: true });
 export const saveTemplateSchema = z.object({
   agentId: z.guid(),
   name: z.string().trim().min(1).max(100),

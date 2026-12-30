@@ -3,7 +3,9 @@ import {
   goalProjectOfTask,
   headerProject,
   inProject,
+  projectAgents,
   projectChoice,
+  stepAgents,
   tasksInProject,
 } from '../apps/web/components/shell/lib/project-scope';
 
@@ -52,5 +54,25 @@ describe('project scope', () => {
     expect(goalProjectOfTask(data, 'tb')).toBe('b');
     expect(goalProjectOfTask(data, 'loose')).toBeNull();
     expect(goalProjectOfTask({ ...data, projects: [{ id: 'a' }] }, 'tb')).toBeNull();
+  });
+});
+
+describe('projectAgents', () => {
+  const agents = [
+    { id: 'all', projectIds: [] },
+    { id: 'p1', projectIds: ['p1'] },
+    { id: 'old', projectIds: [], archivedAt: '2026-12-01' },
+  ];
+  const ids = (...args: [string | null, string[]?]) =>
+    projectAgents(agents, ...args).map((a) => a.id);
+  it('offers the agents of the project, and all of them while none is chosen', () => {
+    expect(ids('p1')).toEqual(['all', 'p1']);
+    expect(ids('p2')).toEqual(['all']);
+    expect(ids(null)).toEqual(['all', 'p1']);
+    expect(ids('')).toEqual(['all', 'p1']);
+  });
+  it('keeps an agent a step already names', () => {
+    const steps = [{ targetKind: 'agent', target: 'p1', branches: null }];
+    expect(ids('p2', stepAgents(steps))).toEqual(['all', 'p1']);
   });
 });

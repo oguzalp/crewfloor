@@ -28,6 +28,7 @@ export function agentToForm(a: AgentInput): AgentForm {
     role: a.role,
     departmentId: a.departmentId,
     reportsTo: a.reportsTo,
+    projectIds: a.projectIds ?? [],
     runtime: a.runtime,
     acpAgent: a.acpAgent ?? null,
     connectionId: a.connectionId,

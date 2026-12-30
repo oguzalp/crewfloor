@@ -7,6 +7,7 @@ import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Empty } from '../shell/common';
 import { readKillSwitch } from '../shell/lib/kill-switch';
+import { findProject } from '../shell/lib/snapshot';
 import { useWorkspace } from '../shell/workspace';
 import { berlinMonthStart } from '../budget/budget-math';
 import { useMonthUsage } from '../budget/use-month-usage';
@@ -128,6 +129,12 @@ function AgentDetails({ agent }: { agent: Row }) {
         rows={[
           ['Now', active?.prompt ?? 'Idle'],
           ['Works on', worksOn(runs, snapshot.tasks, snapshot.goals) || 'No goal'],
+          [
+            'Projects',
+            (agent.projectIds ?? [])
+              .map((id: string) => findProject(snapshot, id)?.name ?? 'Unknown project')
+              .join(', ') || 'All projects',
+          ],
           ['Connection', find(snapshot.connections, agent.connectionId)?.name ?? 'Runtime default'],
           ['Reports to', find(snapshot.agents, agent.reportsTo)?.name ?? 'You'],
           // shortcut: counts the latest 200 runs `/state` carries; use the usage report's run count if that ever undercounts.
