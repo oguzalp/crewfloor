@@ -17,6 +17,18 @@
 		-Server
 	}
 
+	# `/mcp` is both the Apps (MCP) page and the endpoint for agents outside Crewfloor. A browser
+	# opens the page with a GET without a token; MCP clients POST, send a token or ask for a stream.
+	@mcpPage {
+		path /mcp
+		method GET HEAD
+		header !Authorization
+		not header Accept *text/event-stream*
+	}
+	handle @mcpPage {
+		reverse_proxy web:3000
+	}
+
 	# Straight to the API: one hop for the client address, and SSE is flushed at once.
 	@api path /api/* /mcp
 	handle @api {
