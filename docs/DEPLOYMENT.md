@@ -9,6 +9,8 @@ Internet ──443──▶ Easypanel's Traefik (TLS) ─▶ Caddy :80          
 Runner (a teammate's machine) ──HTTPS──▶ /api/v1/runner/*   (outbound only, cf_run_ token)
 ```
 
+`/mcp` has two uses: a browser that opens it gets the **Apps (MCP)** page from web, and agents outside Crewfloor reach the MCP endpoint of the API. If you replace Caddy with your own proxy, copy both rules from [`deploy/Caddyfile`](../deploy/Caddyfile).
+
 **Easypanel is the reference host.** A plain VM uses the same compose file. Everything lives in [`deploy/`](../deploy):
 
 | File                   | What it is                                                                   |

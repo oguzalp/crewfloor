@@ -39,6 +39,18 @@ for (const [name, value] of [
     health.headers.get(name) === value && page.headers.get(name) === value,
     `${name}: ${value}`,
   );
+// `/mcp` is a page in the browser and the endpoint of outside agents: the proxy tells them apart.
+const appsPage = await fetch(`${base}/mcp`, { headers: { accept: 'text/html' } });
+check(appsPage.headers.get('content-type')?.includes('text/html'), 'the Apps (MCP) page opens');
+const mcpInit = { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} };
+for (const [what, init] of [
+  ['POST', { method: 'POST', body: JSON.stringify(mcpInit) }],
+  ['GET with a token', { headers: { authorization: 'Bearer cf_pat_unknown' } }],
+  ['GET for a stream', { headers: { accept: 'text/event-stream' } }],
+]) {
+  const answer = await fetch(`${base}/mcp`, init);
+  check(answer.status === 401, `the MCP endpoint answers a ${what}`);
+}
 
 const { setupRequired } = await (await call('/auth/status')).json();
 check(setupRequired === !upgraded, upgraded ? 'the owner survived' : 'fresh database asks setup');
