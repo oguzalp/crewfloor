@@ -28,27 +28,66 @@ export async function resetDatabase() {
   await sql`SELECT setval(pg_get_serial_sequence('events', 'cursor'), ${Number(max) + 1000})`;
 }
 
+/** Work that belongs together: every run of a task, or the runs of a chat. */
+export type HistoryItem = { ms: number } & ({ taskId: string } | { conversationId: string });
+
+// Every time column a finished task's screens show, by how its rows belong to the runs.
+const timeColumns = [
+  ['runs', 'id', ['created_at', 'updated_at']],
+  ['events', 'run_id', ['at']],
+  ['sessions', 'run_id', ['last_seen']],
+  ['run_usage', 'run_id', ['updated_at']],
+  ['run_tests', 'run_id', ['reported_at']],
+  ['deliverables', 'run_id', ['created_at', 'decided_at']],
+  ['approvals', 'run_id', ['created_at', 'resolved_at']],
+  ['agent_notes', 'run_id', ['created_at', 'updated_at']],
+] as const;
+
 /**
- * Moves finished history runs back in time, so the calendar, charts and run list show days of
- * work. Offsets stay inside the current month, so budgets count them in this period.
+ * Moves finished history back in time, so the calendar, charts and run list show days of work.
+ * History is played fast, so the times of an item are also spread by `stretch` around its end:
+ * a run of seconds reads as one of minutes. Offsets stay inside the current month, so budgets
+ * count them in this period.
  */
-export async function backdate(runs: { runId: string; taskId: string | null; ms: number }[]) {
+export async function backdate(items: HistoryItem[], stretch = 1) {
   const monthStart = new Date();
   monthStart.setUTCDate(1);
   monthStart.setUTCHours(0, 0, 0, 0);
   // A day's margin: budget periods follow the workspace's time zone, not UTC.
   const room = Date.now() - monthStart.getTime() - 86_400_000;
-  for (const { runId, taskId, ms } of runs) {
-    const off = Math.max(0, Math.min(ms, room));
-    if (!off) continue;
+  for (const item of items) {
+    const off = Math.max(0, Math.min(item.ms, room));
     await sql.begin(async (tx) => {
-      await tx`UPDATE runs SET created_at = created_at - ${off} * interval '1 millisecond',
-        updated_at = updated_at - ${off} * interval '1 millisecond' WHERE id = ${runId}`;
-      await tx`UPDATE events SET at = at - ${off} * interval '1 millisecond' WHERE run_id = ${runId}`;
-      await tx`UPDATE sessions SET last_seen = last_seen - ${off} * interval '1 millisecond' WHERE run_id = ${runId}`;
-      await tx`UPDATE run_usage SET updated_at = updated_at - ${off} * interval '1 millisecond' WHERE run_id = ${runId}`;
-      if (taskId)
-        await tx`UPDATE tasks SET created_at = least(created_at, now() - ${off + 3_600_000} * interval '1 millisecond') WHERE id = ${taskId}`;
+      const mine =
+        'taskId' in item
+          ? tx`task_id = ${item.taskId}`
+          : tx`conversation_id = ${item.conversationId}`;
+      const runs = await tx<{ id: string; end: Date }[]>`
+        SELECT id, max(updated_at) OVER () AS end FROM runs WHERE ${mine}`;
+      if (!runs.length) return;
+      const ids = runs.map((r) => r.id);
+      const end = tx`${runs[0]!.end}::timestamptz`;
+      const moved = (column: string) => tx`${tx(column)} = ${end}
+        - (${end} - ${tx(column)}) * ${stretch}::float8 - ${off} * interval '1 millisecond'`;
+      const set = (columns: readonly string[]) =>
+        columns.map((c, i) => (i ? tx`, ${moved(c)}` : moved(c)));
+      for (const [table, key, columns] of timeColumns)
+        await tx`UPDATE ${tx(table)} SET ${set(columns)} WHERE ${tx(key)} IN ${tx(ids)}`;
+      if ('conversationId' in item) {
+        await tx`UPDATE conversations SET ${set(['created_at', 'updated_at'])}
+          WHERE id = ${item.conversationId}`;
+        return;
+      }
+      const { taskId } = item;
+      await tx`UPDATE handoffs SET ${set(['created_at'])} WHERE instance_id IN
+        (SELECT id FROM workflow_instances WHERE task_id = ${taskId})`;
+      await tx`UPDATE workflow_instances SET ${set(['created_at', 'updated_at'])}
+        WHERE task_id = ${taskId}`;
+      await tx`UPDATE task_comments SET ${set(['created_at', 'updated_at'])}
+        WHERE task_id = ${taskId}`;
+      await tx`UPDATE tasks SET created_at = least(created_at,
+          (SELECT min(created_at) FROM runs WHERE task_id = ${taskId}) - interval '1 hour')
+        WHERE id = ${taskId}`;
     });
   }
 }

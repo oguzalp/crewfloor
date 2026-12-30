@@ -2,14 +2,20 @@
  * Scripted provider events for the public demo's fake runner (docs/DEPLOYMENT.md, "Public demo").
  * Every value here is fictional: no model is called, no file is read, nothing is billed. The shapes
  * match what apps/runner emits for Claude and Codex, so the API stores and shows them unchanged.
+ * What a run says and changes comes from its task's story (stories.ts).
  */
 import { createHash, randomUUID } from 'node:crypto';
+import type { StepReport } from '@crewfloor/shared';
+import { stepPrompts, type DemoStepKind } from './seed-data.js';
+import { storyFor } from './stories.js';
+import type { DemoFile, DemoStory } from './story.js';
 
 export type DemoProvider = 'claude' | 'codex';
 export interface DemoStep {
   /** Wait before this event, in milliseconds at speed 1. */
   delayMs: number;
-  type: 'status' | 'session' | 'message' | 'tool' | 'usage' | 'artifact' | 'approval';
+  /** `platform` is a call of a platform tool (`tool`, `body`); all others are runner events. */
+  type: 'status' | 'session' | 'message' | 'tool' | 'usage' | 'artifact' | 'approval' | 'platform';
   data: Record<string, unknown>;
 }
 export interface ScenarioInput {
@@ -19,6 +25,18 @@ export interface ScenarioInput {
   prompt: string;
   path: string;
   effort?: string | null;
+  /** The session a chat message or an approved plan goes on with. */
+  sessionId?: string | null;
+}
+export interface ScenarioOptions {
+  approval?: boolean;
+  fail?: boolean;
+  /** Only plan (#188). */
+  plan?: boolean;
+  /** How often this task was worked on before: a review sends the first round back. */
+  round?: number;
+  /** The step has to end with a report that routes the workflow (#106). */
+  report?: boolean;
 }
 
 /** A small seeded generator, so one run id always plays the same script. */
@@ -38,283 +56,280 @@ export function rng(seed: string) {
   };
 }
 
-type Kind = 'web' | 'api' | 'salesforce' | 'qa' | 'design' | 'docs' | 'review' | 'support';
-
-/** Files, commands and wording per kind of work, picked by keywords in the prompt. */
-const kinds: Record<
-  Kind,
-  { files: string[]; tests: string[]; search: string[]; summary: string[] }
-> = {
-  web: {
-    files: [
-      'apps/web/app/settings/page.tsx',
-      'apps/web/components/onboarding/checklist.tsx',
-      'apps/web/components/ui/empty-state.tsx',
-      'apps/web/lib/api.ts',
-      'apps/web/app/(auth)/reset-password/page.tsx',
-    ],
-    tests: ['pnpm --filter web test', 'pnpm --filter web lint', 'pnpm playwright test onboarding'],
-    search: ['useWorkspace', 'EmptyState', 'resetPassword', 'aria-live'],
-    summary: [
-      'The page now renders the new state and keeps keyboard focus where it was.',
-      'Added the component, wired it to the existing API client and covered it with two tests.',
-    ],
-  },
-  api: {
-    files: [
-      'apps/api/src/routes/export.ts',
-      'apps/api/src/services/billing.ts',
-      'apps/api/src/db/migrations/0031_export_jobs.sql',
-      'apps/api/src/auth/password-reset.ts',
-      'apps/api/test/export.test.ts',
-    ],
-    tests: ['pnpm --filter api test', 'pnpm --filter api typecheck', 'pnpm test:integration'],
-    search: ['exportJob', 'retryAfter', 'createToken', 'rateLimit'],
-    summary: [
-      'The handler is idempotent now: a retried request returns the stored result instead of a second job.',
-      'Added the migration and the service method; the integration test covers the failure path too.',
-    ],
-  },
-  salesforce: {
-    files: [
-      'force-app/main/default/classes/LumenSyncService.cls',
-      'force-app/main/default/classes/LumenSyncServiceTest.cls',
-      'force-app/main/default/lwc/lumenNotes/lumenNotes.js',
-      'force-app/main/default/lwc/lumenNotes/lumenNotes.html',
-      'force-app/main/default/triggers/ContactTrigger.trigger',
-    ],
-    tests: [
-      'sf apex run test --class-names LumenSyncServiceTest --result-format human',
-      'sf project deploy validate --source-dir force-app',
-      'npm run test:unit -- lumenNotes',
-    ],
-    search: ['with sharing', 'Database.update', '@AuraEnabled', 'Limits.getQueries'],
-    summary: [
-      'The trigger handler is bulk-safe now: one SOQL query and one DML per 200 records, covered at 94%.',
-      'The LWC reads notes through a cacheable Apex method and shows an empty state for new contacts.',
-    ],
-  },
-  qa: {
-    files: [
-      'tests/e2e/export.spec.ts',
-      'tests/e2e/onboarding.spec.ts',
-      'tests/fixtures/accounts.ts',
-      'playwright.config.ts',
-    ],
-    tests: ['pnpm playwright test --repeat-each 20 export', 'pnpm test', 'pnpm playwright test'],
-    search: ['waitForTimeout', 'toBeVisible', 'retries', 'flaky'],
-    summary: [
-      'The flake came from a fixed sleep racing the export job; the test now waits for the job row instead. 20 of 20 passes.',
-      'Added the missing cases and removed two sleeps; the suite is 18 s faster.',
-    ],
-  },
-  design: {
-    files: [
-      'design/empty-states.md',
-      'apps/web/components/ui/empty-state.tsx',
-      'apps/web/styles/tokens.css',
-    ],
-    tests: ['pnpm --filter web storybook:build', 'pnpm --filter web test -- empty-state'],
-    search: ['--color-muted', 'EmptyState', 'illustration'],
-    summary: [
-      'Three empty states with one primary action each; copy and spacing follow the tokens.',
-      'Updated the contrast of muted text to 4.8:1 in both themes.',
-    ],
-  },
-  docs: {
-    files: ['docs/api/reference.md', 'docs/getting-started.md', 'README.md', 'docs/changelog.md'],
-    tests: ['pnpm docs:build', 'pnpm docs:links'],
-    search: ['## Authentication', 'curl -X', 'TODO'],
-    summary: [
-      'The reference covers every public endpoint with a request and a response example.',
-      'Rewrote the getting-started guide around the five-minute path; all links check out.',
-    ],
-  },
-  review: {
-    files: ['apps/api/src/routes/export.ts', 'apps/web/lib/api.ts', 'apps/api/test/export.test.ts'],
-    tests: ['gh pr diff 142', 'pnpm test', 'pnpm lint'],
-    search: ['catch (', 'any', 'console.log'],
-    summary: [
-      'Two findings: a missing await on the cleanup call and an unchecked user id. Everything else looks good.',
-      'No blocking findings. One suggestion: move the retry limit to config.',
-    ],
-  },
-  support: {
-    files: ['support/triage.md', 'support/macros/export-failed.md'],
-    tests: ['lumen tickets list --status new'],
-    search: ['export', 'password', 'billing'],
-    summary: [
-      'Triaged 14 new tickets: 9 answered with macros, 3 filed as bugs, 2 handed to billing.',
-      'Grouped this week’s tickets: export timeouts are the top issue (31%).',
-    ],
-  },
-};
-
-export function kindOf(prompt: string): Kind {
-  const p = prompt.toLowerCase();
-  if (/apex|salesforce|lwc|trigger|soql/.test(p)) return 'salesforce';
-  if (/review|pull request|\bpr\b/.test(p)) return 'review';
-  if (/flaky|test|qa|regression/.test(p)) return 'qa';
-  if (/design|empty state|contrast|figma/.test(p)) return 'design';
-  if (/docs|reference|guide|readme|changelog/.test(p)) return 'docs';
-  if (/ticket|support|triage/.test(p)) return 'support';
-  if (/api|endpoint|migration|webhook|export|billing|rate limit/.test(p)) return 'api';
-  return 'web';
+/** Which step of a workflow a prompt belongs to; null for the work itself. */
+export function stepOf(prompt: string): DemoStepKind | null {
+  const kinds = Object.keys(stepPrompts) as DemoStepKind[];
+  return kinds.find((k) => prompt.startsWith(stepPrompts[k].split('{{')[0]!)) ?? null;
 }
 
-const toolResult = (name: string, arg: string) =>
-  name === 'Read'
-    ? `(${arg}: ${120 + (arg.length % 7) * 31} lines)`
-    : name === 'Grep'
-      ? `${2 + (arg.length % 5)} matches`
-      : name === 'Edit'
-        ? `Updated ${arg}`
-        : 'ok';
-
-function diffFor(files: string[], r: ReturnType<typeof rng>) {
-  return files
-    .map((file) => {
-      const n = r.int(3, 40);
+/** The files as `git diff` prints them; changes of one file become its hunks. */
+export function diffOf(files: DemoFile[]) {
+  return [...new Set(files.map((f) => f.path))]
+    .map((path) => {
+      const parts = files.filter((f) => f.path === path);
+      const isNew = parts[0]!.line === 0;
+      let shift = 0;
+      const hunks = parts.map(({ line, lines }) => {
+        const count = (skip: string) => lines.filter((l) => l[0] !== skip).length;
+        const [before, after] = [count('+'), count('-')];
+        const head = `@@ -${line},${before} +${isNew ? 1 : line + shift},${after} @@`;
+        shift += after - before;
+        return [head, ...lines].join('\n');
+      });
       return [
-        `diff --git a/${file} b/${file}`,
-        `--- a/${file}`,
-        `+++ b/${file}`,
-        `@@ -${n},6 +${n},9 @@`,
-        `-  // TODO: handle this case`,
-        `+  if (!input) return emptyResult();`,
-        `+  // Handled here so callers never see a partial result.`,
-        `+  const result = await load(input);`,
+        `diff --git a/${path} b/${path}`,
+        ...(isNew ? ['new file mode 100644', '--- /dev/null'] : [`--- a/${path}`]),
+        `+++ b/${path}`,
+        ...hunks,
       ].join('\n');
     })
     .join('\n');
 }
 
-/**
- * The event script for one run. `approval` asks for one permission midway (git push or a deploy),
- * as an agent whose permissions say "ask" would.
- */
-export function scenario(
-  input: ScenarioInput,
-  options: { approval?: boolean; fail?: boolean } = {},
-): DemoStep[] {
-  const r = rng(input.runId);
-  const kind = kinds[kindOf(input.prompt)];
-  const files = [...kind.files].sort(() => r.next() - 0.5).slice(0, r.int(2, 3));
-  const worktree = `${input.path}/.worktrees/${input.runId.slice(0, 8)}`;
-  const nativeId = randomUUID();
-  const steps: DemoStep[] = [];
-  const add = (delayMs: number, type: DemoStep['type'], data: Record<string, unknown>) =>
-    steps.push({ delayMs, type, data });
-  const title = input.prompt.split('\n')[0].slice(0, 120);
+const side = (file: DemoFile, skip: string) =>
+  file.lines
+    .filter((l) => l[0] !== skip)
+    .map((l) => l.slice(1))
+    .join('\n');
 
-  add(800, 'status', { status: 'running', worktree });
-  add(600, 'session', {
-    nativeId,
-    provider: input.provider,
-    root: true,
-    title,
-    path: worktree,
-    status: 'running',
-    evidence: 'provider_event',
-    effort: { requested: input.effort ?? null, applied: input.effort ?? null },
-  });
-  add(2500, 'message', {
-    text: r.pick([
-      `I'll start by reading the code around this change.`,
-      `Let me look at how this works today before changing it.`,
-      `Starting with the files this task touches.`,
-    ]),
-    delta: false,
-  });
-  let n = 0;
-  const tool = (name: string, toolInput: Record<string, unknown>, arg: string) => {
-    const id = `toolu_${input.runId.slice(0, 6)}${n++}`;
-    add(r.int(2000, 5000), 'tool', { name, input: toolInput, id, phase: 'started' });
-    add(r.int(1200, 4000), 'tool', { id, result: toolResult(name, arg), phase: 'completed' });
-  };
-  const query = r.pick(kind.search);
-  tool('Grep', { pattern: query, path: '.' }, query);
-  for (const file of files) tool('Read', { file_path: `${worktree}/${file}` }, file);
-  add(r.int(3000, 6000), 'message', {
-    text: r.pick([
-      `Found it. ${files[0].split('/').pop()} handles this, so the change belongs there.`,
-      `The current code skips the empty case. I'll handle it in ${files[0].split('/').pop()} and add a test.`,
-    ]),
-    delta: false,
-  });
-  if (input.provider === 'claude' && r.chance(0.4)) {
-    const sub = randomUUID();
-    const subTitle = r.pick(['Explore', 'code-reviewer', 'test-writer']);
-    add(1500, 'session', {
-      nativeId: sub,
-      provider: 'claude',
-      parentId: nativeId,
-      title: subTitle,
+/** Collects one run's events. */
+class Script {
+  readonly steps: DemoStep[] = [];
+  readonly r: ReturnType<typeof rng>;
+  readonly worktree: string;
+  private readonly session: string;
+  private readonly tokens: { input: number; output: number };
+  private tools = 0;
+
+  constructor(private readonly input: ScenarioInput) {
+    this.r = rng(input.runId);
+    this.worktree = `${input.path}/.worktrees/${input.runId.slice(0, 8)}`;
+    this.session = input.sessionId ?? randomUUID();
+    this.tokens = { input: this.r.int(60_000, 260_000), output: this.r.int(6_000, 40_000) };
+  }
+
+  add(delayMs: number, type: DemoStep['type'], data: Record<string, unknown>) {
+    this.steps.push({ delayMs, type, data });
+  }
+
+  start() {
+    const { provider, effort, prompt } = this.input;
+    this.add(1500, 'status', { status: 'running', worktree: this.worktree });
+    this.add(1000, 'session', {
+      nativeId: this.session,
+      provider,
+      root: true,
+      title: prompt.split('\n')[0]!.slice(0, 120),
+      path: this.worktree,
       status: 'running',
       evidence: 'provider_event',
-    });
-    add(r.int(6000, 12000), 'session', {
-      nativeId: sub,
-      provider: 'claude',
-      parentId: nativeId,
-      title: subTitle,
-      status: 'completed',
-      evidence: 'provider_event',
+      effort: { requested: effort ?? null, applied: effort ?? null },
     });
   }
-  for (const file of files)
-    tool('Edit', { file_path: `${worktree}/${file}`, old_string: '…', new_string: '…' }, file);
 
-  const tokens = { input: r.int(60_000, 260_000), output: r.int(6_000, 40_000) };
-  const usage = (scale: number) =>
-    input.provider === 'codex'
-      ? {
-          total: {
-            inputTokens: Math.round(tokens.input * scale * 1.6),
-            cachedInputTokens: Math.round(tokens.input * scale * 0.6),
-            outputTokens: Math.round(tokens.output * scale),
-          },
-          threadId: nativeId,
-          model: input.model,
-        }
-      : {
-          modelUsage: {
-            [input.model]: {
-              inputTokens: Math.round(tokens.input * scale * 0.2),
-              outputTokens: Math.round(tokens.output * scale),
-              cacheReadInputTokens: Math.round(tokens.input * scale * 0.7),
-              cacheCreationInputTokens: Math.round(tokens.input * scale * 0.1),
+  say(text: string, delayMs = this.r.int(6000, 14_000)) {
+    this.add(delayMs, 'message', { text, delta: false });
+  }
+
+  tool(name: string, input: Record<string, unknown>, result: string, ms: [number, number]) {
+    const id = `toolu_${this.input.runId.slice(0, 6)}${this.tools++}`;
+    this.add(this.r.int(4000, 11_000), 'tool', { name, input, id, phase: 'started' });
+    this.add(this.r.int(...ms), 'tool', { id, result, phase: 'completed' });
+  }
+
+  read(story: DemoStory, files: string[]) {
+    if (story.search)
+      this.tool(
+        'Grep',
+        { pattern: story.search, path: '.' },
+        files.length ? files.join('\n') : 'No matches found',
+        [800, 2500],
+      );
+    for (const file of files)
+      this.tool('Read', { file_path: `${this.worktree}/${file}` }, `Read ${file}`, [600, 2000]);
+  }
+
+  /** One edit per change; **Changes** fills in after each, as a real runner reports it (#225). */
+  change(files: DemoFile[], before: DemoFile[] = []) {
+    files.forEach((file, i) => {
+      const file_path = `${this.worktree}/${file.path}`;
+      if (file.line === 0)
+        this.tool(
+          'Write',
+          { file_path, content: side(file, '-') },
+          `Created ${file.path}`,
+          [1500, 4000],
+        );
+      else
+        this.tool(
+          'Edit',
+          { file_path, old_string: side(file, '+'), new_string: side(file, '-') },
+          `Updated ${file.path}`,
+          [1500, 4000],
+        );
+      const text = diffOf([...before, ...files.slice(0, i + 1)]);
+      this.add(600, 'artifact', { kind: 'diff', live: true, text, path: this.worktree });
+    });
+  }
+
+  run(command: string, description: string, output: string) {
+    this.tool('Bash', { command, description }, output, [12_000, 30_000]);
+  }
+
+  /** Usage so far, as each provider reports it. */
+  usage(scale: number) {
+    const { provider, model } = this.input;
+    const part = (n: number, share: number) => Math.round(n * scale * share);
+    const { input, output } = this.tokens;
+    this.add(
+      800,
+      'usage',
+      provider === 'codex'
+        ? {
+            total: {
+              inputTokens: part(input, 1.6),
+              cachedInputTokens: part(input, 0.6),
+              outputTokens: part(output, 1),
+            },
+            threadId: this.session,
+            model,
+          }
+        : {
+            modelUsage: {
+              [model]: {
+                inputTokens: part(input, 0.2),
+                outputTokens: part(output, 1),
+                cacheReadInputTokens: part(input, 0.7),
+                cacheCreationInputTokens: part(input, 0.1),
+              },
             },
           },
-        };
-  add(500, 'usage', usage(0.5));
-
-  const command = r.pick(kind.tests);
-  tool('Bash', { command, description: 'Run the checks' }, command);
-  if (options.fail) {
-    const failed = r.int(1, 3);
-    add(r.int(2000, 4000), 'message', {
-      text: `${failed} check${failed > 1 ? 's' : ''} still fail after two attempts. Stopping here so a person can look before I change more.`,
-      delta: false,
-    });
-    add(800, 'usage', usage(0.8));
-    add(500, 'artifact', { kind: 'diff', text: diffFor(files, r), path: worktree });
-    add(500, 'status', {
-      status: 'failed',
-      error: `${command}: ${failed} failing (simulated)`,
-    });
-    return steps;
+    );
   }
-  add(r.int(2000, 4000), 'message', {
-    text: r.pick([
-      'Checks pass. Committing the change on the run branch.',
-      'All green. Preparing the branch for review.',
-    ]),
-    delta: false,
-  });
-  if (options.approval) {
-    const deploy = kindOf(input.prompt) === 'salesforce';
-    add(1500, 'approval', {
+
+  platform(tool: string, body: Record<string, unknown>) {
+    this.add(1500, 'platform', { tool, body });
+  }
+
+  tests({ check, tests }: DemoStory) {
+    if (tests)
+      this.platform('report_tests', { failed: 0, ...tests, command: check?.command.slice(0, 500) });
+  }
+
+  end(files: DemoFile[], answer: string, report?: StepReport) {
+    this.usage(1);
+    if (files.length)
+      this.add(800, 'artifact', { kind: 'diff', text: diffOf(files), path: this.worktree });
+    this.say(answer, 3000);
+    if (report) this.add(500, 'message', { kind: 'report', text: report.summary, report });
+    this.add(1200, 'status', { status: 'completed' });
+    return this.steps;
+  }
+
+  failed(files: DemoFile[], error: string) {
+    this.usage(0.8);
+    this.add(800, 'artifact', { kind: 'diff', text: diffOf(files), path: this.worktree });
+    this.add(800, 'status', { status: 'failed', error });
+    return this.steps;
+  }
+}
+
+const reportOf = (status: StepReport['status'], summary: string): StepReport => ({
+  status,
+  summary,
+  warnings: [],
+  assumptions: [],
+  questions: [],
+  artifacts: [],
+});
+
+/** A workflow step after the work: it reads the change, checks it and reports. */
+function checkStep(s: Script, kind: DemoStepKind, story: DemoStory, options: ScenarioOptions) {
+  const sentBack = kind === 'review' && options.round === 1 ? story.sentBack : undefined;
+  const files = [
+    ...(story.files ?? []),
+    ...(options.round === 1 ? [] : (story.sentBack?.files ?? [])),
+  ];
+  const paths = [...new Set(files.map((f) => f.path))];
+  const finish = (status: StepReport['status'], answer: string) =>
+    s.end(files, answer, options.report ? reportOf(status, answer) : undefined);
+  if (kind === 'review') {
+    s.say('I’ll read the change as a whole first, then each file against the brief.');
+    s.read({ ...story, search: undefined }, paths);
+    if (sentBack) return finish('failed', `**One thing to change.** ${sentBack.problem}`);
+    return finish(
+      'success',
+      'The change does what the brief asks, the failure path has a test, and I found no security problem. **Good to go.**',
+    );
+  }
+  if (kind === 'test') {
+    s.say('I’ll run the suite on the branch and compare it with the acceptance criteria.');
+    if (story.check) s.run(story.check.command, 'Run the tests', story.check.output);
+    s.tests(story);
+    const { passed = 0, coverage } = story.tests ?? {};
+    const covered = coverage ? `, with ${coverage}% coverage` : '';
+    return finish(
+      'success',
+      `All ${passed} tests pass${covered}. Every point of the brief is covered.`,
+    );
+  }
+  s.say('I’ll validate first and deploy only what the validation accepted.');
+  const target = '--source-dir force-app --target-org lumen-uat';
+  const parts = `${paths.length} component${paths.length === 1 ? '' : 's'}`;
+  s.run(
+    `sf project deploy validate ${target}`,
+    'Validate against UAT',
+    `Validated ${parts}, 0 errors`,
+  );
+  s.run(
+    `sf project deploy start ${target}`,
+    'Deploy to UAT',
+    `Status: Succeeded\nDeployed ${parts}`,
+  );
+  return finish('success', `Deployed ${parts} to the UAT sandbox. Production is unchanged.`);
+}
+
+/** The event script for one run. */
+export function scenario(input: ScenarioInput, options: ScenarioOptions = {}): DemoStep[] {
+  const story = storyFor(input.prompt);
+  const s = new Script(input);
+  s.start();
+  const step = stepOf(input.prompt);
+  if (step) return checkStep(s, step, story, options);
+
+  const files = story.files ?? [];
+  if (options.round && options.round > 1 && story.sentBack) {
+    const { fixed, files: more } = story.sentBack;
+    s.say('The review found something I missed. I’ll fix that and leave the rest as it is.');
+    s.read({ ...story, search: undefined }, [more[0]!.path]);
+    s.change(more, files);
+    if (story.check) s.run(story.check.command, 'Run the tests', story.check.output);
+    s.tests(story);
+    return s.end([...files, ...more], fixed);
+  }
+
+  s.say(story.intro, 5000);
+  const existing = files.filter((f) => f.line > 0).map((f) => f.path);
+  s.read(story, [...new Set([...(story.reads ?? []), ...existing])]);
+  s.say(story.found);
+  if (options.plan && story.plan) {
+    s.platform('add_deliverable', { name: 'plan.md', title: 'Plan', content: story.plan });
+    return s.end([], story.answer);
+  }
+  s.usage(0.4);
+  s.change(files);
+  if (options.fail && story.check && files.length) {
+    s.run(story.check.command, 'Run the checks', 'Error: connect ECONNREFUSED 127.0.0.1:5432');
+    s.say(
+      'The test database does not answer, and a second try changed nothing. I stop here: without the tests I can’t say that this works.',
+    );
+    return s.failed(files, 'The test database does not answer (simulated)');
+  }
+  if (story.check) s.run(story.check.command, 'Run the checks', story.check.output);
+  s.tests(story);
+  if (options.approval && files.length) {
+    const deploy = input.path.includes('salesforce');
+    s.add(3000, 'approval', {
       approvalId: randomUUID(),
       toolName: 'Bash',
       input: {
@@ -325,9 +340,8 @@ export function scenario(
       },
     });
   }
-  add(r.int(1500, 3000), 'usage', usage(1));
-  add(500, 'artifact', { kind: 'diff', text: diffFor(files, r), path: worktree });
-  add(1500, 'message', { text: r.pick(kind.summary), delta: false });
-  add(800, 'status', { status: 'completed' });
-  return steps;
+  if (story.deliverable) s.platform('add_deliverable', story.deliverable);
+  if (story.comment) s.platform('comment', { text: story.comment });
+  if (story.note) s.platform('suggest_note', { text: story.note });
+  return s.end(files, story.answer);
 }
