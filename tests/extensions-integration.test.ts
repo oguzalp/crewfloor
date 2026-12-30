@@ -1,0 +1,145 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { dropExtensionSchemas } from '../scripts/extension-schemas.mjs';
+// Integration tests are opt-in and require an isolated database ending in _test.
+const enabled = !!process.env.TEST_DATABASE_URL;
+if (enabled) {
+  if (!new URL(process.env.TEST_DATABASE_URL!).pathname.endsWith('_test'))
+    throw new Error('Use a dedicated _test database');
+  // Read when the API is imported below.
+  Object.assign(process.env, {
+    DATABASE_URL: process.env.TEST_DATABASE_URL,
+    APP_TOKEN: randomBytes(24).toString('hex'),
+    RUNNER_TOKEN: randomBytes(24).toString('hex'),
+    PORT: String(45000 + Math.floor(Math.random() * 2000)),
+    API_BIND: '127.0.0.1',
+  });
+}
+// What a distribution writes in this file; no other file of the API changes for an extension.
+vi.mock('../apps/api/src/extension-registry', async () => ({
+  apiExtensions: [(await import('./fixtures/example-extension/api')).exampleExtension],
+}));
+
+type Who = 'admin' | 'member' | 'viewer';
+
+describe.skipIf(!enabled)('an example extension (#17)', () => {
+  let sql: typeof import('../apps/api/src/db').sql;
+  let migrations: typeof import('../apps/api/src/migrate');
+  let folder: string;
+  const base = `http://127.0.0.1:${process.env.PORT}/api/v1/extensions`;
+  const projectId = randomUUID();
+  const cookies = {} as Record<Who, string>;
+  const users: string[] = [];
+
+  beforeAll(async () => {
+    folder = await mkdtemp(path.join(os.tmpdir(), 'crewfloor-extension-'));
+    ({ sql } = await import('../apps/api/src/db'));
+    migrations = await import('../apps/api/src/migrate');
+    await sql.unsafe(dropExtensionSchemas);
+    await migrations.migrate();
+    await sql`INSERT INTO projects(id,name,path) VALUES(${projectId},'ext',${'/test/' + projectId})`;
+    const auth = await import('../apps/api/src/auth');
+    const [workspace] = await sql`SELECT id FROM workspaces LIMIT 1`;
+    for (const role of ['admin', 'member', 'viewer'] as const) {
+      const [user] = await sql`INSERT INTO users(username,password_hash)
+        VALUES(${`ext-${role}-${projectId.slice(0, 8)}`},'x') RETURNING id`;
+      users.push(user.id);
+      await sql`INSERT INTO memberships(workspace_id,user_id,role)
+        VALUES(${workspace.id},${user.id},${role})`;
+      const token = await auth.createSession(user.id, { headers: {} } as never);
+      cookies[role] = `${auth.SESSION_COOKIE}=${token}`;
+    }
+    // The real API in this process, so its registry is the one mocked above.
+    await import('../apps/api/src/index');
+    await vi.waitFor(async () => expect((await fetch(base)).status).toBe(401));
+  });
+  afterAll(async () => {
+    // Older migrations' round trips in other files would stop at the extension's foreign key.
+    await sql.unsafe(dropExtensionSchemas);
+    await sql`DELETE FROM audit_log WHERE user_id IN ${sql(users)}`;
+    await sql`DELETE FROM users WHERE id IN ${sql(users)}`;
+    await sql`DELETE FROM projects WHERE id=${projectId}`;
+    await rm(folder, { recursive: true, force: true });
+    await (await import('../apps/api/src/db')).closeDatabase();
+  });
+
+  const call = (who: Who | null, url: string, body?: object) =>
+    fetch(base + url, {
+      method: body ? 'PUT' : 'GET',
+      headers: {
+        'content-type': 'application/json',
+        'sec-fetch-site': 'same-origin',
+        ...(who && { cookie: cookies[who] }),
+      },
+      ...(body && { body: JSON.stringify(body) }),
+    });
+  const note = `/example-notes/notes/${projectId}`;
+  const schemas = async () =>
+    (await sql`SELECT nspname FROM pg_namespace WHERE nspname LIKE 'ext\\_%'`).map(
+      (x) => x.nspname,
+    );
+
+  it('serves its route on its own table, with the sign-in and role checks of core', async () => {
+    expect((await call(null, note)).status).toBe(401);
+    expect((await call('viewer', note)).status).toBe(404);
+    for (const who of ['viewer', 'member'] as const)
+      expect((await call(who, note, { text: 'no' })).status).toBe(403);
+    expect((await call('admin', note, { text: 'hello' })).status).toBe(200);
+    expect(await (await call('viewer', note)).json()).toEqual({ text: 'hello' });
+    expect((await call('admin', note, { text: '' })).status).toBe(400);
+    await vi.waitFor(async () => {
+      const rows = await sql`SELECT path FROM audit_log WHERE user_id=${users[0]}`;
+      expect(rows.map((x) => x.path)).toEqual([`/api/v1/extensions${note}`]);
+    });
+  });
+
+  it('lists itself without its files', async () => {
+    expect(await (await call('viewer', '')).json()).toEqual([
+      {
+        id: 'example-notes',
+        name: 'Example notes',
+        version: '1.0.0',
+        description: 'Keeps one note per project.',
+      },
+    ]);
+  });
+
+  it('keeps its migrations apart from core and applies each once', async () => {
+    const core = await sql`SELECT max(version) AS v, count(*) AS n FROM schema_migrations`;
+    await migrations.migrate();
+    expect(await sql`SELECT version FROM ext_example_notes.extension_migrations`).toEqual([
+      { version: 1 },
+    ]);
+    expect(await sql`SELECT max(version) AS v, count(*) AS n FROM schema_migrations`).toEqual(core);
+    expect((await sql`SELECT to_regclass('public.notes') AS t`)[0].t).toBeNull();
+  });
+
+  it('names the file that fails and leaves the database as it was', async () => {
+    await writeFile(path.join(folder, '0001_ok.up.sql'), 'CREATE TABLE fine(id int);');
+    await writeFile(path.join(folder, '0002_bad.up.sql'), 'CREATE TABLE nope(id nothing);');
+    const manifest = {
+      id: 'broken',
+      name: 'Broken',
+      version: '1.0.0',
+      description: '',
+      apiVersion: 1,
+    };
+    await expect(migrations.migrate(sql, [{ manifest, migrations: folder }])).rejects.toThrow(
+      /Extension broken, 0002_bad\.up\.sql: .*nothing/,
+    );
+    expect(await schemas()).toEqual(['ext_example_notes']);
+  });
+
+  it('goes with a restore, so an older backup finds nothing in its way', async () => {
+    // What pg_dump --clean does to a core table; the extension's foreign key would refuse it.
+    const cleanStep = 'ALTER TABLE projects DROP CONSTRAINT projects_pkey';
+    await expect(sql.begin((s) => s.unsafe(cleanStep))).rejects.toThrow(/depend/);
+    await sql.unsafe(dropExtensionSchemas);
+    expect(await schemas()).toEqual([]);
+    await migrations.migrate();
+    expect(await schemas()).toEqual(['ext_example_notes']);
+  });
+});

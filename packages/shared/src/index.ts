@@ -71,6 +71,7 @@ export * from './doctor/rules';
 export * from './doctor/fix';
 export * from './doctor/project-files';
 export * from './external-sessions';
+export * from './extensions';
 export * from './patch';
 export * from './questions';
 export * from './notifications';

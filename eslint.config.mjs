@@ -70,6 +70,23 @@ export default tseslint.config(
     settings: { react: { version: 'detect' }, next: { rootDir: 'apps/web/' } },
   },
   {
+    // #17: an extension uses the apps' published entry points, never their files.
+    files: ['extensions/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/apps/**', '**/packages/**'],
+              message: 'Import from @crewfloor/api/extension or @crewfloor/shared.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.mjs', '**/*.js'],
     languageOptions: {
       sourceType: 'module',

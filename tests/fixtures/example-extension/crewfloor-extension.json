@@ -1,0 +1,7 @@
+{
+  "id": "example-notes",
+  "name": "Example notes",
+  "version": "1.0.0",
+  "description": "Keeps one note per project.",
+  "apiVersion": 1
+}

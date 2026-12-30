@@ -14,6 +14,7 @@ These documents are written for **people and coding agents alike**. An agent sta
 | ------------------------------------------------ | --------------------------------------------------------------------------------- |
 | [PRODUCT.md](PRODUCT.md)                         | You need to know what a feature is for, who uses it, or what is out of scope      |
 | [ARCHITECTURE.md](ARCHITECTURE.md)               | You touch the API, worker, runner, adapters, database or events                   |
+| [EXTENSIONS.md](EXTENSIONS.md)                   | You write, add or remove an extension, or change what one can use                 |
 | [DESIGN.md](DESIGN.md)                           | You touch anything in `apps/web`                                                  |
 | [ROADMAP.md](ROADMAP.md)                         | You pick work, scope an issue, or write new issues                                |
 | [DECISIONS.md](DECISIONS.md)                     | You are about to change something that looks like an established choice           |

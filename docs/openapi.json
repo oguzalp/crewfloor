@@ -468,6 +468,34 @@
         }
       }
     },
+    "/extensions": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Extensions of this build; their own routes are under `/extensions/<id>`",
+        "operationId": "getExtensions",
+        "x-required-role": "viewer",
+        "x-token-scope": "read",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/kill-switch": {
       "post": {
         "tags": [
