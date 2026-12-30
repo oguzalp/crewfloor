@@ -1,7 +1,11 @@
 import Link from 'next/link';
 
 /** Why a queued run has not started yet, or that a budget stopped it; provider limits have their own notice. */
-export function RunWaiting({ run }: { run: { status?: string; reason?: string | null } }) {
+export function RunWaiting({
+  run,
+}: {
+  run: { status?: string; reason?: string | null; waitingFor?: string | null };
+}) {
   if (run.reason === 'budget')
     return (
       <div className={run.status === 'queued' ? 'alert' : 'alert error'}>
@@ -23,6 +27,7 @@ export function RunWaiting({ run }: { run: { status?: string; reason?: string | 
         <code>pnpm start:local</code>).
       </div>
     );
+  if (run.reason === 'extension') return <div className="alert">Waiting: {run.waitingFor}</div>;
   if (run.reason === 'slots_full')
     return (
       <div className="alert">
