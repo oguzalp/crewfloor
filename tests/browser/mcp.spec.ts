@@ -57,3 +57,32 @@ test('add an MCP server, grant it to a department, and pick it in the agent edit
   await drawer.getByRole('button', { name: 'Delete' }).click();
   await expect(row).toBeHidden();
 });
+
+test('the office strip lists only the servers that are on, with their real health', async ({
+  page,
+}) => {
+  const name = 'e2e-strip-' + Date.now().toString(36);
+  await page.goto('/mcp');
+  await signIn(page);
+  await expect(page.getByRole('heading', { name: 'Apps (MCP)', exact: true })).toBeVisible();
+  const created = await page.request.post('/api/v1/mcp-servers', {
+    data: { name, transport: 'stdio', command: 'npx' },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = await created.json();
+
+  await page.goto('/office');
+  await page.getByRole('button', { name: '3D', exact: true }).click();
+  const strip = page.getByLabel('MCP servers');
+  const item = strip.locator('.office-mcp').filter({ hasText: name });
+  await expect(item.getByRole('img', { name: 'Health: Not checked' })).toBeVisible();
+
+  await page.goto('/mcp');
+  await page.getByRole('switch', { name: `Enable ${name}` }).click();
+  await expect(page.getByRole('switch', { name: `Enable ${name}` })).not.toBeChecked();
+  await page.goto('/office');
+  await expect(page.getByLabel('3D office')).toBeVisible();
+  await expect(item).toHaveCount(0);
+
+  await page.request.delete(`/api/v1/mcp-servers/${id}`);
+});

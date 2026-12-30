@@ -1,6 +1,7 @@
 'use client';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { healthDot, healthLabel, type OfficeServer } from '../mcp/mcp-format';
 import { cn } from '../ui/utils';
 import type { Zone } from './layout';
 import type { OfficeAgent } from './model';
@@ -46,15 +47,20 @@ export function DepartmentChips({
   );
 }
 
-/** MCP servers; one lights up while a tool event for it arrived in the last 60 s. */
-export function McpStrip({ servers, active }: { servers: string[]; active: string[] }) {
+/** MCP servers that are on, with their health; one lights up while a tool event for it arrived in the last 60 s. */
+export function McpStrip({ servers, active }: { servers: OfficeServer[]; active: string[] }) {
   if (!servers.length) return null;
   return (
     <div className="office-overlay office-strip top-14 left-3.5" aria-label="MCP servers">
       <span className="office-strip-label">MCP</span>
-      {servers.map((name) => (
+      {servers.map(({ name, health }) => (
         <span key={name} className={cn('office-mcp', active.includes(name) && 'hot')}>
-          <i />
+          <i
+            role="img"
+            aria-label={`Health: ${healthLabel[health]}`}
+            title={healthLabel[health]}
+            className={healthDot[health]}
+          />
           {name}
         </span>
       ))}

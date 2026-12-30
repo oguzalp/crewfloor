@@ -6,6 +6,7 @@ import {
   formToBody,
   missingRefs,
   needsSetup,
+  officeServers,
   parseTools,
   serverToForm,
   toggleTool,
@@ -31,6 +32,20 @@ const row = (patch: Partial<McpServerRow> = {}): McpServerRow => ({
   lastError: null,
   access: { agents: [], departments: [] },
   ...patch,
+});
+
+describe('officeServers', () => {
+  it('leaves out servers that are off and keeps the health of the others', () => {
+    const servers = [
+      row({ name: 'github', health: 'ok' }),
+      row({ name: 'slack', health: 'ok', enabled: false }),
+      row({ name: 'linear', health: 'error' }),
+    ];
+    expect(officeServers(servers)).toEqual([
+      { name: 'github', health: 'ok' },
+      { name: 'linear', health: 'error' },
+    ]);
+  });
 });
 
 describe('transportSummary', () => {
