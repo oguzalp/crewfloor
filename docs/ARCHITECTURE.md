@@ -68,7 +68,7 @@ sequenceDiagram
   R->>A: POST /api/v1/runner/events (from the outbox, same ids on retry)
   A->>D: insert events (unique id + source sequence)
   A-->>B: SSE /api/v1/events (Last-Event-ID replay)
-  B->>A: POST /api/v1/approvals/:id (allow once / deny; `always: true` with allow also remembers the category)
+  B->>A: POST /api/v1/approvals/:id (allow once or deny, allow with always: true also remembers the category)
   A->>D: decision + command for the runner
 ```
 
