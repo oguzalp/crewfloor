@@ -101,6 +101,11 @@ export const needsSetup = (s: McpServerRow) => s.source === 'migrated' && !s.com
 export const healthLabel = { unknown: 'Not checked', ok: 'Healthy', error: 'Check failed' };
 export const healthDot = { unknown: 'bg-faint', ok: 'bg-status-done', error: 'bg-status-stopped' };
 
+/** The office strip: only servers that are on, because runs leave the others out. */
+export const officeServers = (servers: Pick<McpServerRow, 'name' | 'enabled' | 'health'>[]) =>
+  servers.filter((s) => s.enabled).map(({ name, health }) => ({ name, health }));
+export type OfficeServer = ReturnType<typeof officeServers>[number];
+
 /** Host variables the runner's last heartbeat reported as unset; unknown refs are not listed. */
 export function missingRefs(s: McpServerRow, onHost: Record<string, boolean> | undefined) {
   const refs = [...Object.values(s.envRefs), ...Object.values(s.headerRefs), s.bearerTokenRef];

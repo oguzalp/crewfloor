@@ -565,7 +565,7 @@ Select an app's name to rename it, change **Allow changes** (then **Reconnect**)
 
 ## Give agents MCP servers
 
-Open **Apps (MCP)** in the rail. For an app from the list, see [Give agents apps](#give-agents-apps); this section is for every other MCP server. Each row shows a health dot (grey: not checked, green: healthy, red: check failed, with the error below the name), the server name, how it connects (`stdio · <command>` or `HTTP · <host>`, plus "token ref" or "headers" when set), who may use it, an on/off switch and **Access**.
+Open **Apps (MCP)** in the rail. For an app from the list, see [Give agents apps](#give-agents-apps); this section is for every other MCP server. Each row shows a health dot (grey: not checked, green: healthy, red: check failed, with the error below the name), the server name, how it connects (`stdio · <command>` or `HTTP · <host>`, plus "token ref" or "headers" when set), who may use it, an on/off switch and **Access**. The MCP strip in the 3D office lists only the servers that are on, with the same health dot.
 
 1. Select **+ MCP server**. Enter a lowercase name such as `github` and choose the transport.
 2. For **stdio**, enter the command and one argument per line. Add environment variables as rows: the name the server expects, then the name of the host environment variable that holds the value.

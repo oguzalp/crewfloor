@@ -143,7 +143,7 @@ export function benchFrame(tick: number, now: number): BenchFrame {
       approvals,
       sessions,
       settings: {},
-      mcpServers: [{ name: 'github' }],
+      mcpServers: [{ name: 'github', enabled: true, health: 'ok' }],
     },
     events,
   };

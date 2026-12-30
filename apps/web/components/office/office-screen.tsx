@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { officeServers, type McpServerRow, type OfficeServer } from '../mcp/mcp-format';
 import { useOpenApprovals } from '../shell/side-panel';
 import type { EventRow } from '../shell/lib/event-stream';
 import { useWorkspace } from '../shell/workspace';
@@ -127,7 +128,7 @@ export function OfficeScreen() {
           model={model}
           actions={actions}
           activity={activity}
-          mcpServers={snapshot.mcpServers.map((s) => String(s.name))}
+          mcpServers={officeServers(snapshot.mcpServers as McpServerRow[])}
           bench={!!bench}
           // `now` is 0 until the workspace's first tick: wait for it rather than flash night.
           lighting={now ? lightingAt(lightsMode, now) : null}
@@ -154,7 +155,7 @@ function Office3D({
   model: OfficeModel;
   actions: OfficeActions;
   activity: EventRow[];
-  mcpServers: string[];
+  mcpServers: OfficeServer[];
   bench: boolean;
   lighting: Lighting | null;
   onOpen: (agentId: string) => void;
