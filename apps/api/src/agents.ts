@@ -132,6 +132,16 @@ async function checkReferences(tx: Tx, agent: AgentInput, selfId: string | null)
     if (!(runtimeCatalog[agent.runtime].connections as string[]).includes(connection.kind))
       throw new Error(`A ${connection.kind} connection cannot run ${agent.runtime} agents`);
   }
+  if (agent.projectIds.length) {
+    // FOR SHARE: a project cannot be deleted while an agent is being limited to it.
+    const found = await tx
+      .select({ id: s.projects.id })
+      .from(s.projects)
+      .where(inArray(s.projects.id, agent.projectIds))
+      .for('share');
+    if (found.length !== agent.projectIds.length)
+      throw fieldError('projectIds', 'Project not found');
+  }
   if (agent.skillIds.length) {
     const found = await tx
       .select({ id: s.skills.id })

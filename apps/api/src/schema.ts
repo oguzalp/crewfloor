@@ -466,6 +466,8 @@ export const agents = pgTable('agents', {
   role: text('role').notNull().default('Agent'),
   departmentId: uuid('department_id').references(() => departments.id),
   reportsTo: uuid('reports_to').references((): AnyPgColumn => agents.id),
+  // Empty = every project. A project an agent names cannot be deleted (project-archive.ts).
+  projectIds: uuid('project_ids').array().notNull().default([]),
   runtime: text('runtime').notNull(),
   acpAgent: text('acp_agent'),
   connectionId: uuid('connection_id').references(() => connections.id),

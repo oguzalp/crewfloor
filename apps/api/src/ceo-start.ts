@@ -20,7 +20,8 @@ const answerLines = (answers: CeoQuestion[]) =>
 async function startPrompt({ projectId, message, answers }: Start) {
   const [project] = await sql`SELECT name FROM projects WHERE id=${projectId}`;
   const agents = await sql`SELECT id, name, role, runtime FROM agents
-    WHERE archived_at IS NULL AND role <> 'ceo' ORDER BY name`;
+    WHERE archived_at IS NULL AND role <> 'ceo'
+      AND (cardinality(project_ids) = 0 OR ${projectId}::uuid = ANY(project_ids)) ORDER BY name`;
   return [
     `The project "${project.name}" is new. Its folder holds only AGENTS.md and CLAUDE.md. Plan its first tasks: call propose_plan exactly once.`,
     answers.length

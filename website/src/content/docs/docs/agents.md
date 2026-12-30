@@ -49,6 +49,12 @@ For exact rules, such as "always allow `npm test`", see [Rules for commands](../
 
 **Skills and MCP** gives the agent [skills and tools](../skills-and-tools/). **Budget** sets a limit for the month and for each run.
 
+## Limit an agent to some projects
+
+An agent works in all your projects unless you say otherwise. To keep a specialist to one project, open **Edit**, go to **Identity** and choose the project under **Projects**. The agent is then offered, picked by the CEO and run only there.
+
+To let it work everywhere again, take all projects off.
+
 ## Let an agent remember
 
 An agent starts every task fresh. **Notes** save it from learning the same thing twice, for example "Start the database before the tests."

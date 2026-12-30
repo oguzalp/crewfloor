@@ -8,6 +8,7 @@ import {
   planPermissions,
   outsideTextPermissions,
   trimmedTools,
+  worksIn,
   commandRuleRuntimes,
   type AcpAgent,
   type CommandRules,
@@ -22,6 +23,7 @@ import {
 } from '@crewfloor/shared';
 import { configHash } from './config-hash.js';
 import { config } from './config.js';
+import { ConflictError } from './errors.js';
 
 /**
  * Hosted (#69), every run needs an API-key connection: a local sign-in or a connection-less launch
@@ -171,6 +173,9 @@ export async function resolveLaunch(
     : await tx`SELECT * FROM agents WHERE source_preset_id=${input.presetId!}`;
   if (!agent) throw new Error(input.agentId ? 'Agent not found' : 'Preset not found');
   if (agent.archived_at) throw new Error('Agent is archived');
+  // Every run path resolves here, so an agent never runs outside its projects.
+  if (!worksIn({ projectIds: agent.project_ids }, input.projectId))
+    throw new ConflictError(`${agent.name} does not work in this project; see its Projects`);
   if (input.agentId && input.provider && input.provider !== agent.runtime)
     throw new Error(`This agent runs on ${agent.runtime}`);
   const skills =

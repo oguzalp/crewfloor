@@ -76,7 +76,7 @@ export async function sendMessage(raw: unknown) {
     return { plan };
   }
   const agentId = await ensureCeo();
-  const prompt = `${await ceoContext(message)}\n\nUser message:\n${message}`;
+  const prompt = `${await ceoContext(message, projectId)}\n\nUser message:\n${message}`;
   const run = await enqueueRun({ projectId, agentId, prompt }, randomUUID(), {
     ceoMessage: message,
   });

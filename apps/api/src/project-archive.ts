@@ -53,6 +53,10 @@ export async function deleteProject(id: string) {
         (SELECT count(*)::int FROM ceo_plans WHERE project_id=${id}) +
         (SELECT count(*)::int FROM schedules WHERE coalesce(data->'launch'->>'projectId', data->>'projectId') = ${id}) +
         (SELECT count(*)::int FROM budgets WHERE scope='project' AND scope_id=${id}) AS n`;
+    // Without it the agent's list could end up empty, which means every project.
+    const [agent] = await tx`SELECT name FROM agents WHERE ${id}::uuid = ANY(project_ids) LIMIT 1`;
+    if (agent)
+      throw new ConflictError(`${agent.name} works in this project; take it off the agent first`);
     if (use.n) throw new ConflictError('This project has history; archive it instead');
     // #158: the goal a new project came with goes too when the project never got its folder.
     if (project.folder_status !== 'ready')

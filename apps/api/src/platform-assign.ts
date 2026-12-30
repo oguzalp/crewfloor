@@ -69,7 +69,7 @@ async function createAssignment(tx: TransactionSql, run: PlatformRun, body: Assi
     if (!ok)
       throw new ForbiddenError("A sub-task can only go under this run's task or its sub-tasks");
   }
-  const agentId = await targetAgent(tx, body.agentOrRole);
+  const agentId = await targetAgent(tx, body.agentOrRole, run.projectId);
   const [task] =
     await tx`INSERT INTO tasks(title,description,parent_id) VALUES(${body.title},${body.brief},${parentId}) RETURNING id`;
   const prompt = body.brief ? `${body.title}\n\n${body.brief}` : body.title;
@@ -90,14 +90,17 @@ async function createAssignment(tx: TransactionSql, run: PlatformRun, body: Assi
 }
 
 /** An active agent by id, else the role's least busy agent that no kill switch holds, else by name. */
-export async function targetAgent(tx: TransactionSql, agentOrRole: string) {
+export async function targetAgent(tx: TransactionSql, agentOrRole: string, projectId: string) {
   if (z.guid().safeParse(agentOrRole).success) {
     const [agent] = await tx`SELECT id FROM agents WHERE id=${agentOrRole} AND archived_at IS NULL`;
     if (!agent) throw new NotFoundError('Agent not found');
     return agent.id as string;
   }
-  const picked = await pickAgent(tx, agentOrRole, await loadKillSwitch(tx));
-  const id = picked?.id ?? (await agentByName(tx, agentOrRole));
-  if (!id) throw new ConflictError(`No active agent has the role or name "${agentOrRole}"`);
+  const picked = await pickAgent(tx, agentOrRole, await loadKillSwitch(tx), projectId);
+  const id = picked?.id ?? (await agentByName(tx, agentOrRole, projectId));
+  if (!id)
+    throw new ConflictError(
+      `No active agent has the role or name "${agentOrRole}" in this project`,
+    );
   return id;
 }

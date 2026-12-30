@@ -25,17 +25,19 @@ const inputClass = 'rounded-control border border-line bg-bg-2 px-2 py-1';
 /** Who does the task: an agent, any agent of the role the CEO named, or one the plan hires. */
 function TaskTarget({
   label,
+  projectId,
   task,
   hires,
   onChange,
 }: {
   label: string;
+  projectId: string;
   task: PlanTask;
   hires: PlanHire[];
   onChange: (target: string) => void;
 }) {
   const { snapshot } = useWorkspace();
-  const agents = planAgents(snapshot.agents);
+  const agents = planAgents(snapshot.agents, task.projectId ?? projectId);
   const target = chosenTarget(task, agents, hires);
   const isRole = target && !agents.some((a) => a.id === target);
   return (
@@ -142,6 +144,7 @@ export function ProposedPlan({ plan, disabled, post }: Props) {
               ) : (
                 <TaskTarget
                   label={`Task ${i + 1} agent`}
+                  projectId={plan.projectId}
                   task={t}
                   hires={hires}
                   onChange={(agentOrRole) => setTasks(editTask(tasks, i, { agentOrRole }))}
@@ -170,7 +173,9 @@ export function ProposedPlan({ plan, disabled, post }: Props) {
         </Button>
         <Button
           size="sm"
-          disabled={disabled || !canConfirm(tasks, snapshot.agents, hires) || !named}
+          disabled={
+            disabled || !canConfirm(tasks, snapshot.agents, hires, plan.projectId) || !named
+          }
           onClick={() =>
             void post(
               'confirm',

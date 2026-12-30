@@ -6,6 +6,7 @@ import {
   type PlanHire,
   type PlanTask,
 } from '@crewfloor/shared';
+import { projectAgents } from './project-scope';
 
 /** #156: the goal a plan runs instead of listing tasks. */
 export type GoalPlan = PlanGoal & { title: string };
@@ -63,25 +64,37 @@ const sameText = (a: unknown, b: unknown) =>
   String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 
 /** The agents a plan's task can go to. */
-export const planAgents = (agents: Agents) =>
-  agents.filter((a) => !a.archivedAt && a.role !== 'ceo');
+export const planAgents = (agents: Agents, projectId?: string) =>
+  projectAgents(agents, projectId).filter((a) => a.role !== 'ceo');
 
 /** What the card's agent picker shows as chosen; '' = nobody has this role, so a person chooses. */
-export function chosenTarget(task: PlanTask, agents: Agents, hires: Hires = []) {
+export function chosenTarget(
+  task: PlanTask,
+  agents: Agents,
+  hires: Hires = [],
+  projectId?: string,
+) {
   const target = task.agentOrRole ?? '';
   const known =
     hires.some((h) => h.key === target) ||
-    planAgents(agents).some((a) => a.id === target || sameText(a.role, target));
+    planAgents(agents, task.projectId ?? projectId).some(
+      (a) => a.id === target || sameText(a.role, target),
+    );
   return known ? target : '';
 }
 
 /** The confirm API refuses an empty plan, a new task without a title and a target nobody is. */
-export const canConfirm = (tasks: PlanTask[], agents: Agents, hires: Hires = []) =>
+export const canConfirm = (
+  tasks: PlanTask[],
+  agents: Agents,
+  hires: Hires = [],
+  projectId?: string,
+) =>
   tasks.length > 0 &&
   tasks.every(
     (t) =>
       (!!t.taskId || t.title.trim().length > 0) &&
-      (!!t.workflowId || chosenTarget(t, agents, hires) !== ''),
+      (!!t.workflowId || chosenTarget(t, agents, hires, projectId) !== ''),
   );
 
 /** #136: a step that starts an existing task, with the source's key when it has one. */

@@ -24,7 +24,13 @@ import { advanceBatch } from './batch-advance.js';
 import { activeNames, hireIn } from './ceo-hires.js';
 import { confirmGoalIn, storeGoalPlan, undoGoalIn } from './ceo-goals.js';
 import { cancelRun } from './service.js';
-import { agentByName, loadKillSwitch, lockWorkflows, pickAgent } from './workflow-steps.js';
+import {
+  agentByName,
+  inProject,
+  loadKillSwitch,
+  lockWorkflows,
+  pickAgent,
+} from './workflow-steps.js';
 import { startInstanceIn } from './workflows.js';
 
 type Created = {
@@ -55,10 +61,10 @@ async function facts(tx: TransactionSql, task: Resolved, ks: KillSwitch): Promis
     targetFound = !!w;
   } else if (z.guid().safeParse(task.agentOrRole).success) {
     const [a] = await tx`SELECT id, department_id FROM agents
-      WHERE id=${task.agentOrRole!} AND archived_at IS NULL`;
+      WHERE id=${task.agentOrRole!} AND archived_at IS NULL AND ${inProject(tx, task.projectId)}`;
     targetFound = !!a;
     held = !!a && !!heldBy(ks, { agentId: a.id, departmentId: a.department_id });
-  } else targetFound = !!(await pickAgent(tx, task.agentOrRole!, ks));
+  } else targetFound = !!(await pickAgent(tx, task.agentOrRole!, ks, task.projectId));
   return { ...base(task, project), targetFound, held };
 }
 
@@ -128,7 +134,7 @@ async function busyReason(tx: TransactionSql, taskId: string) {
 }
 
 async function queueRun(tx: TransactionSql, t: Resolved, taskId: string) {
-  const agentId = await targetAgent(tx, t.agentOrRole!);
+  const agentId = await targetAgent(tx, t.agentOrRole!, t.projectId);
   const prompt = t.taskId
     ? `${t.title}\n\nRead the full brief with read_task before you start.${t.brief ? `\n\n${t.brief}` : ''}`
     : t.brief
@@ -168,8 +174,8 @@ async function withTaskInfo(tx: TransactionSql, tasks: Resolved[]): Promise<Reso
 async function byName(tx: TransactionSql, t: Resolved): Promise<Resolved> {
   if (!t.agentOrRole || z.guid().safeParse(t.agentOrRole).success) return t;
   const [role] = await tx`SELECT 1 FROM agents WHERE archived_at IS NULL
-    AND lower(trim(role)) = lower(trim(${t.agentOrRole})) LIMIT 1`;
-  const agentId = role ? undefined : await agentByName(tx, t.agentOrRole);
+    AND lower(trim(role)) = lower(trim(${t.agentOrRole})) AND ${inProject(tx, t.projectId)} LIMIT 1`;
+  const agentId = role ? undefined : await agentByName(tx, t.agentOrRole, t.projectId);
   return agentId ? { ...t, agentOrRole: agentId } : t;
 }
 

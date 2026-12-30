@@ -1,6 +1,6 @@
 import { agentTemplates, type AgentTemplateKey } from '@crewfloor/shared';
 import { useWorkspace } from '../shell/workspace';
-import { EditorField, Section, type SectionProps } from './editor-field';
+import { Chips, EditorField, Section, toggled, type SectionProps } from './editor-field';
 import { SelectField } from '../ui/select-field';
 
 const voices = ['calm', 'energetic', 'formal', 'silent'];
@@ -25,6 +25,11 @@ export function IdentitySection({
 }) {
   const { snapshot } = useWorkspace();
   const managers = snapshot.agents.filter((a) => !a.archivedAt && a.id !== selfId);
+  // An archived project the agent already names stays visible, so it can be taken off.
+  const projects = [
+    ...snapshot.projects,
+    ...snapshot.archivedProjects.filter((p) => form.projectIds.includes(p.id)),
+  ];
   return (
     <Section id="agent-identity" title="Identity">
       {template && (
@@ -77,6 +82,24 @@ export function IdentitySection({
           </SelectField>
         </EditorField>
       </div>
+      <span className="text-label font-medium">Projects</span>
+      <p className="text-xs text-muted">
+        {form.projectIds.length
+          ? 'Works only in the chosen projects. Elsewhere it cannot be picked or run.'
+          : 'Works in all projects. Choose some to limit it to them.'}
+      </p>
+      {projects.length > 0 && (
+        <Chips
+          label="Projects"
+          options={projects.map((p) => ({
+            value: p.id,
+            label: p.archivedAt ? `${p.name} (archived)` : p.name,
+          }))}
+          chosen={form.projectIds}
+          onToggle={(id) => set({ projectIds: toggled(form.projectIds, id) })}
+        />
+      )}
+      {errors.projectIds && <small className="error-text">{errors.projectIds}</small>}
       <div className="form-row">
         <EditorField label="Voice" error={errors.voice}>
           <SelectField

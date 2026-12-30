@@ -74,15 +74,25 @@ export async function setTaskStatus(tx: TransactionSql, taskId: string, status: 
 }
 
 /** Least loaded agent with the role that no kill switch holds; undefined when there is none. */
+/** SQL for `worksIn()`; the agents table is not joined to another one with `project_ids`. */
+export const inProject = (tx: TransactionSql, projectId: string) =>
+  tx`(cardinality(project_ids) = 0 OR ${projectId}::uuid = ANY(project_ids))`;
+
 /** An active agent by its name, whatever the case; people and models name agents, not only roles. */
-export async function agentByName(tx: TransactionSql, name: string) {
+export async function agentByName(tx: TransactionSql, name: string, projectId: string) {
   const [agent] = await tx<{ id: string }[]>`SELECT id FROM agents
     WHERE lower(trim(name)) = lower(trim(${name})) AND archived_at IS NULL AND role <> 'ceo'
+      AND ${inProject(tx, projectId)}
     ORDER BY created_at LIMIT 1`;
   return agent?.id;
 }
 
-export async function pickAgent(tx: TransactionSql, role: string, killSwitch: KillSwitch) {
+export async function pickAgent(
+  tx: TransactionSql,
+  role: string,
+  killSwitch: KillSwitch,
+  projectId: string,
+) {
   const rows = await tx<
     {
       id: string;
@@ -96,7 +106,8 @@ export async function pickAgent(tx: TransactionSql, role: string, killSwitch: Ki
       count(r.id) FILTER (WHERE r.status IN ('queued','dispatching','running','waiting_approval'))::int AS active,
       max(r.created_at) AS "lastRunAt"
     FROM agents a LEFT JOIN runs r ON r.agent_id = a.id
-    WHERE lower(trim(a.role)) = lower(trim(${role})) AND a.archived_at IS NULL GROUP BY a.id`;
+    WHERE lower(trim(a.role)) = lower(trim(${role})) AND a.archived_at IS NULL
+      AND ${inProject(tx, projectId)} GROUP BY a.id`;
   const [agent] = rankAgents(
     rows.filter((a) => !heldBy(killSwitch, { agentId: a.id, departmentId: a.departmentId })),
   );
@@ -241,7 +252,7 @@ export async function startStep(
   const agent: Picked | undefined =
     step.target_kind === 'agent'
       ? { id: step.target, pick: 'fixed' }
-      : await pickAgent(tx, step.target, killSwitch);
+      : await pickAgent(tx, step.target, killSwitch, step.project_id);
   if (!agent) return wait(tx, inst.id, 'no_agent');
   // Committed events of a finished run; read on the ORM pool, which handoffFor() is written for.
   const handoff = inst.current_run_id ? await stepInput(tx, inst) : '';

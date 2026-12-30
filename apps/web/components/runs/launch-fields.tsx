@@ -7,7 +7,8 @@ import type { Snapshot } from '../shell/workspace';
 import { SkillChoices } from '../skills/skill-choices';
 import { MarkdownEditor } from '../ui/markdown-editor';
 import { SelectField } from '../ui/select-field';
-import { FormProjectField } from '../shell/project-field';
+import { projectAgents } from '../shell/lib/project-scope';
+import { FormProjectField, useProjectChoice } from '../shell/project-field';
 import { LaunchModel } from './launch-model';
 
 /** Launch form fields shared by the Launch and schedule dialogs; read with `launchFromForm`. */
@@ -25,7 +26,8 @@ export function LaunchFields({
   agentId?: string;
   forTask?: boolean;
 }) {
-  const agents = data.agents.filter((a) => !a.archivedAt);
+  // Known from the task's goal or the top bar; a project chosen in this form is checked on launch.
+  const agents = projectAgents(data.agents, useProjectChoice(goalProjectId).id);
   // #22: a task run defaults to an agent, so its permissions and connections apply; going
   // without one is an explicit choice.
   const [chosenId, setChosenId] = useState(

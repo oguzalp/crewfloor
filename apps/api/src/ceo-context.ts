@@ -5,15 +5,17 @@ import { goalContext } from './ceo-goals.js';
 import * as s from './schema.js';
 
 /**
- * What the CEO may see: names, roles, runtimes, ids, workflow names and triggers, active goals
+ * What the CEO may see: the agents that work in the message's project, names, roles, runtimes, ids, workflow names and triggers, active goals
  * with their progress (#156), and open tasks
  * with their key, status, labels and dependencies. Never run transcripts, connections,
  * credentials or instructions. Tasks whose key the message names come first (#136).
  */
-export async function ceoContext(message = '') {
+export async function ceoContext(message = '', projectId: string | null = null) {
   const [departments, agents, workflows, projects, tasks, goals] = await Promise.all([
     sql`SELECT name FROM departments ORDER BY name`,
-    sql`SELECT id, name, role, runtime FROM agents WHERE archived_at IS NULL AND role <> 'ceo' ORDER BY name`,
+    sql`SELECT id, name, role, runtime FROM agents WHERE archived_at IS NULL AND role <> 'ceo'
+      AND (${projectId}::uuid IS NULL OR cardinality(project_ids) = 0 OR ${projectId}::uuid = ANY(project_ids))
+      ORDER BY name`,
     sql`SELECT id, name, trigger->>'status' AS status FROM workflows WHERE enabled AND single_agent_id IS NULL ORDER BY name`,
     sql`SELECT id, name FROM projects ORDER BY name`,
     openTasks(),
@@ -102,7 +104,7 @@ export async function ceoChatInput(
   const context = [
     CHAT_RULES,
     `This chat's project: ${project?.name} id ${chat.projectId}`,
-    await ceoContext(message),
+    await ceoContext(message, chat.projectId),
   ].join('\n\n');
   // OpenRouter replays the chat's messages, which never hold the context.
   const [last] =

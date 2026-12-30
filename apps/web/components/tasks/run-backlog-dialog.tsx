@@ -110,7 +110,7 @@ export function RunBacklogDialog({
             hint={goal?.projectId ? 'The goal belongs to this project.' : undefined}
           />
           {/* Not while the list loads: a project with a workflow would flash the agent choice. */}
-          {workflows && project && <WhoRuns workflows={projectWorkflows} />}
+          {workflows && project && <WhoRuns workflows={projectWorkflows} projectId={project} />}
           <Field
             label="Hold labels"
             hint="Tasks with any of these labels are skipped. Comma separated; empty holds nothing back."

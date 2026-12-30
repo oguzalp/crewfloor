@@ -6,6 +6,7 @@ import { useWorkspace } from '../shell/workspace';
 import { findProject } from '../shell/lib/snapshot';
 import { WorkflowCanvas, type CanvasStep } from './workflow-canvas';
 import { CanvasPalette } from './canvas-palette';
+import { projectAgents, stepAgents } from '../shell/lib/project-scope';
 import { CanvasStepPanel } from './canvas-step-panel';
 import { workflowEdges } from './workflow-edges';
 import { renameStep, slotsOf, type DraftStep } from './workflow-graph';
@@ -34,7 +35,10 @@ export function WorkflowCanvasEditor(props: {
   const [serverError, setServerError] = useState<string | null>(null);
   // The name a step's routes use while its new name is empty or taken (mid-typing).
   const routeNames = useRef(new Map<string, string>());
-  const agents = useMemo(() => snapshot.agents.filter((a) => !a.archivedAt), [snapshot.agents]);
+  const agents = useMemo(
+    () => projectAgents(snapshot.agents, workflow.projectId, stepAgents(workflow.steps)),
+    [snapshot.agents, workflow],
+  );
   const edits = useCanvasEdits(draft, set, agents, setSelected);
   const check = useMemo(() => checkDraft(workflow, draft), [workflow, draft]);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
@@ -159,6 +163,7 @@ export function WorkflowCanvasEditor(props: {
             step={step}
             index={index}
             steps={check.ordered}
+            agents={agents}
             error={check.byStep.get(step.key)}
             onChange={(patch) =>
               set((d) => d.map((s) => (s.key === step.key ? { ...s, ...patch } : s)))

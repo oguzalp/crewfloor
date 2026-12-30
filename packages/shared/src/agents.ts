@@ -271,6 +271,8 @@ export const agentFieldsSchema = z.object({
   role: z.string().trim().min(1).max(100).default('Agent'),
   departmentId: nullableId,
   reportsTo: nullableId,
+  /** The projects the agent works in; empty = every project. */
+  projectIds: z.array(z.guid()).max(50).default([]),
   runtime: runtimeSchema,
   // #114: which ACP agent an `acp` agent launches; null for other runtimes.
   acpAgent: acpAgentSchema.nullable().default(null),
@@ -329,11 +331,16 @@ export const agentSchema = agentFieldsSchema.superRefine((a, c) => {
   if (!unique(a.subagents.map((x) => x.slug))) issue('Subagent slugs must be unique');
   if (!unique(a.mcpGrants.map((x) => x.serverId))) issue('MCP servers must be unique');
   if (!unique(a.skillIds)) issue('Skills must be unique');
+  if (!unique(a.projectIds)) issue('Projects must be unique', ['projectIds']);
   if (!unique(a.pluginIds)) issue('Plugins must be unique', ['pluginIds']);
   if (!unique(a.disabledPluginIds)) issue('Plugins must be unique', ['disabledPluginIds']);
   if (!unique(a.disabledSkillIds)) issue('Skills must be unique', ['disabledSkillIds']);
 });
 export type AgentInput = z.infer<typeof agentSchema>;
+
+/** Whether an agent may work in a project; without a project yet, every agent may. */
+export const worksIn = (agent: { projectIds?: string[] }, projectId: string | null | undefined) =>
+  !projectId || !agent.projectIds?.length || agent.projectIds.includes(projectId);
 
 /**
  * Validates `{ ...current, ...patch }`. Off-catalog values the patch leaves untouched (migrated

@@ -85,7 +85,7 @@ export async function startParallel(
     const agent =
       branch.targetKind === 'agent'
         ? { id: branch.target, pick: 'fixed' as const }
-        : await pickAgent(tx, branch.target, killSwitch);
+        : await pickAgent(tx, branch.target, killSwitch, step.project_id);
     if (!agent) return wait(tx, inst.id, 'no_agent');
     picks.push(agent);
   }
