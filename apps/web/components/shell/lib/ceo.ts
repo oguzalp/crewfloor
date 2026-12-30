@@ -57,9 +57,32 @@ export const removeTask = (tasks: PlanTask[], index: number) =>
         : t,
     );
 
-/** The confirm API refuses an empty plan or a new task without a title. */
-export const canConfirm = (tasks: PlanTask[]) =>
-  tasks.length > 0 && tasks.every((t) => !!t.taskId || t.title.trim().length > 0);
+type Agents = Record<string, any>[];
+type Hires = { key: string; name: string }[];
+const sameText = (a: unknown, b: unknown) =>
+  String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+
+/** The agents a plan's task can go to. */
+export const planAgents = (agents: Agents) =>
+  agents.filter((a) => !a.archivedAt && a.role !== 'ceo');
+
+/** What the card's agent picker shows as chosen; '' = nobody has this role, so a person chooses. */
+export function chosenTarget(task: PlanTask, agents: Agents, hires: Hires = []) {
+  const target = task.agentOrRole ?? '';
+  const known =
+    hires.some((h) => h.key === target) ||
+    planAgents(agents).some((a) => a.id === target || sameText(a.role, target));
+  return known ? target : '';
+}
+
+/** The confirm API refuses an empty plan, a new task without a title and a target nobody is. */
+export const canConfirm = (tasks: PlanTask[], agents: Agents, hires: Hires = []) =>
+  tasks.length > 0 &&
+  tasks.every(
+    (t) =>
+      (!!t.taskId || t.title.trim().length > 0) &&
+      (!!t.workflowId || chosenTarget(t, agents, hires) !== ''),
+  );
 
 /** #136: a step that starts an existing task, with the source's key when it has one. */
 export const existingLabel = (task: PlanTask) =>

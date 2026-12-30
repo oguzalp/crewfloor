@@ -60,6 +60,7 @@ export async function notificationItems(
         title: approvalTitle(row.request, row.agent),
         path: `/runs/${row.run_id}?approvals=1`,
       });
+    items.push(...(await planItems(db, since, only)));
     items.push(...(await quietItems(db, since, only)));
   }
   const ended = (event: 'run_failed' | 'run_done', statuses: string[]) => {
@@ -71,7 +72,9 @@ export async function notificationItems(
     // #188: a plan that waits is told as its card, not as a finished run.
     const planned = events.includes('needs_you')
       ? db`AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.run_id = r.id
-          AND a.request->>'kind' = 'plan')`
+          AND a.request->>'kind' = 'plan')
+        AND NOT EXISTS (SELECT 1 FROM ceo_plans c WHERE c.run_id = r.id
+          AND c.status IN ('proposed', 'blocked'))`
       : db``;
     // Merge steps have no agent: they end in a card or move on by themselves. A workflow that
     // waits for checks or a provider limit tries again on its own.
@@ -112,6 +115,34 @@ export async function notificationItems(
       });
   }
   return items.sort((a, b) => a.at.localeCompare(b.at));
+}
+
+/** CEO plans that wait for a person; the link opens the chat they came from, else the Office. */
+async function planItems(
+  db: Sql | TransactionSql,
+  since: Date | string,
+  only: Only,
+): Promise<NotificationItem[]> {
+  const rows = await db<(Row & { chat: string | null; asks: boolean; blocked: boolean })[]>`
+    SELECT c.id, c.run_id, c.created_at AS at, g.name AS agent, NULL AS task,
+      r.conversation_id AS chat, jsonb_array_length(c.questions) > 0 AS asks,
+      c.status = 'blocked' AS blocked
+    FROM ceo_plans c LEFT JOIN runs r ON r.id = c.run_id LEFT JOIN agents g ON g.id = r.agent_id
+    WHERE c.status IN ('proposed', 'blocked') AND c.created_at > ${since}
+      AND c.created_at > now() - interval '1 day' ${only('needs_you', db`c.id`)}`;
+  return rows.map((row) => {
+    const who = row.agent ? notificationName(row.agent) : 'The CEO';
+    const what = row.blocked
+      ? 'could not plan the new project'
+      : row.asks
+        ? 'has a question'
+        : 'has a plan ready for you';
+    return {
+      ...base('needs_you', row),
+      title: `${who} ${what}`,
+      path: `${row.chat ? `/chat/${row.chat}` : '/office'}?approvals=1`,
+    };
+  });
 }
 
 /**

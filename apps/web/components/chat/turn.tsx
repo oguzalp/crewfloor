@@ -5,6 +5,8 @@ import { Loader2 } from 'lucide-react';
 import { terminal } from '@crewfloor/shared';
 import { Badge } from '../ui/badge';
 import { ApprovalBody } from '../shell/approvals-list';
+import { CeoPlanCard } from '../shell/ceo-plan-card';
+import type { CeoPlan } from '../shell/lib/ceo';
 import { short, usd } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
 import { duration, thinkLabel, type Turn as TurnRow } from './chat-model';
@@ -73,7 +75,20 @@ function TurnState({ turn, live, ahead }: { turn: TurnRow; live?: Live; ahead: n
 }
 
 /** One exchange: your message, then the agent's reply with its tools, state and footer. */
-export function TurnView({ turn, live, ahead }: { turn: TurnRow; live?: Live; ahead: number }) {
+export function TurnView({
+  turn,
+  plan,
+  onPlanChange,
+  live,
+  ahead,
+}: {
+  turn: TurnRow;
+  /** What the CEO proposed in this turn. */
+  plan?: CeoPlan;
+  onPlanChange: () => Promise<void>;
+  live?: Live;
+  ahead: number;
+}) {
   const { snapshot, act, request, loading } = useWorkspace();
   const approvals = snapshot.approvals.filter((a) => a.runId === turn.runId);
   const decide = (id: string, decision: 'allow' | 'deny') =>
@@ -101,6 +116,7 @@ export function TurnView({ turn, live, ahead }: { turn: TurnRow; live?: Live; ah
             <ApprovalBody approval={a} decide={decide} disabled={loading} />
           </div>
         ))}
+        {plan && <CeoPlanCard plan={plan} onChange={onPlanChange} inChat />}
         <TurnState turn={turn} live={live} ahead={ahead} />
         <small className="flex flex-wrap gap-x-2 font-mono text-2xs text-faint">
           <span>{short(turn.runId)}</span>

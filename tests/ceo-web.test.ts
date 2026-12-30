@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   assignee,
   canConfirm,
+  chosenTarget,
   existingLabel,
   ceoStatus,
   createLabel,
@@ -34,6 +35,28 @@ const tasks = [
   { title: 'A', brief: 'a', agentOrRole: 'dev' },
   { title: 'B', brief: 'b', agentOrRole: 'qa' },
 ];
+
+const team = [
+  { id: 'a1', name: 'Ada', role: 'Dev', archivedAt: null },
+  { id: 'a2', name: 'Quin', role: 'QA', archivedAt: null },
+  { id: 'a3', name: 'Old', role: 'Analyst', archivedAt: '2026-12-01' },
+  { id: 'c', name: 'Boss', role: 'ceo', archivedAt: null },
+];
+
+describe('the agent picker of a plan', () => {
+  const at = (agentOrRole: string) => ({ title: 'T', brief: '', agentOrRole });
+  it('keeps a role whatever its case, an agent id and a hire', () => {
+    expect(chosenTarget(at('dev'), team)).toBe('dev');
+    expect(chosenTarget(at('a2'), team)).toBe('a2');
+    expect(chosenTarget(at('hire-1'), team, [{ key: 'hire-1', name: 'New' }])).toBe('hire-1');
+  });
+  it('asks for an agent when nobody fits, and keeps Create off', () => {
+    for (const target of ['analyst', 'a3', 'c', 'ceo']) {
+      expect(chosenTarget(at(target), team)).toBe('');
+      expect(canConfirm([at(target)], team)).toBe(false);
+    }
+  });
+});
 
 describe('parallelLimit (#156)', () => {
   it('takes 1 to 10 and refuses the rest', () => {
@@ -78,15 +101,15 @@ describe('plan edit list', () => {
   });
   it('an existing task confirms without a title and shows its key (#136)', () => {
     const existing = { title: '', brief: '', workflowId: 'w', taskId: 't', taskKey: 'ALP-4' };
-    expect(canConfirm([existing])).toBe(true);
+    expect(canConfirm([existing], team)).toBe(true);
     expect(existingLabel(existing)).toBe('Existing task · ALP-4');
     expect(existingLabel({ ...existing, taskKey: null })).toBe('Existing task');
     expect(existingLabel(tasks[0])).toBeNull();
   });
   it('confirms only a non-empty list with titles', () => {
-    expect(canConfirm(tasks)).toBe(true);
-    expect(canConfirm([])).toBe(false);
-    expect(canConfirm(editTask(tasks, 0, { title: '  ' }))).toBe(false);
+    expect(canConfirm(tasks, team)).toBe(true);
+    expect(canConfirm([], team)).toBe(false);
+    expect(canConfirm(editTask(tasks, 0, { title: '  ' }), team)).toBe(false);
   });
   it('labels the button with the count', () => {
     expect(createLabel(1)).toBe('Create 1 task');

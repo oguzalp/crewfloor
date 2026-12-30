@@ -1,12 +1,12 @@
 'use client';
 import type { ReactNode } from 'react';
 import { AgentPanel } from '../agents/agent-panel';
-import { noteGroups } from '../notes/note-groups';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { ActivityFeed } from './activity-feed';
 import { ApprovalsList } from './approvals-list';
 import { CeoPanel } from './ceo-panel';
 import { setPanelOpen } from './lib/shell-prefs';
+import { waitingCount } from './lib/snapshot';
 import { useWorkspace, type PanelTab } from './workspace';
 
 /** Shows a side panel tab; the persistent panel shows it at >=1100px, below that the drawer opens. */
@@ -29,7 +29,7 @@ export type PanelExtra = { value: PanelTab; label: string; content: ReactNode };
 
 export function SidePanel({ extra = [] }: { extra?: PanelExtra[] }) {
   const { snapshot, panelTab, setPanelTab } = useWorkspace();
-  const waiting = snapshot.approvals.length + noteGroups(snapshot.noteSuggestions).length;
+  const waiting = waitingCount(snapshot);
   const [first, ...rest] = extra;
   const approvals = { value: 'approvals', label: `Approvals${waiting ? ` (${waiting})` : ''}` };
   // Next to a page's own first tab, so that it is in view in a narrow panel too.

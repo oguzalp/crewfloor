@@ -1,18 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
-import {
-  ceoMessageSchema,
-  matchMention,
-  namedKeys,
-  nextTask,
-  rankTasks,
-  runtimeDefaults,
-  type CeoTask,
-} from '@crewfloor/shared';
+import { ceoMessageSchema, matchMention, runtimeDefaults } from '@crewfloor/shared';
 import { sql } from './db.js';
 import { createAgent } from './agents.js';
-import { goalContext, previewGoalPlan } from './ceo-goals.js';
+import { ceoContext } from './ceo-context.js';
+import { previewGoalPlan } from './ceo-goals.js';
 import { confirmPlan, dismissPlan, listPlans, storePlan, undoPlan } from './ceo-plans.js';
 import { enqueueRun } from './service.js';
 
@@ -52,74 +45,6 @@ export async function ensureCeo() {
     avatarColor: 'teal',
   });
   return agent.id as string;
-}
-
-/**
- * What the CEO may see: names, roles, runtimes, ids, workflow names and triggers, active goals
- * with their progress (#156), and open tasks
- * with their key, status, labels and dependencies. Never run transcripts, connections,
- * credentials or instructions. Tasks whose key the message names come first (#136).
- */
-export async function ceoContext(message = '') {
-  const [departments, agents, workflows, projects, tasks, goals] = await Promise.all([
-    sql`SELECT name FROM departments ORDER BY name`,
-    sql`SELECT id, name, role, runtime FROM agents WHERE archived_at IS NULL AND role <> 'ceo' ORDER BY name`,
-    sql`SELECT id, name, trigger->>'status' AS status FROM workflows WHERE enabled AND single_agent_id IS NULL ORDER BY name`,
-    sql`SELECT id, name FROM projects ORDER BY name`,
-    openTasks(),
-    goalContext(),
-  ]);
-  const list = (rows: readonly unknown[], line: (r: any) => string) =>
-    rows.length ? rows.map((r) => `- ${line(r)}`).join('\n') : '- none';
-  const keys = namedKeys(
-    message,
-    tasks.flatMap((t) => (t.key ? [t.key] : [])),
-  );
-  const named = tasks.filter((t) => t.key && keys.includes(t.key));
-  const next = nextTask(tasks);
-  const sections = [
-    'Departments:\n' + list(departments, (d) => d.name),
-    'Agents:\n' + list(agents, (a) => `${a.name} (role ${a.role}, ${a.runtime}) id ${a.id}`),
-    'Workflows:\n' +
-      list(workflows, (w) => `${w.name} id ${w.id}${w.status ? ` (starts on ${w.status})` : ''}`),
-    'Projects:\n' + list(projects, (p) => `${p.name} id ${p.id}`),
-  ];
-  if (goals) sections.push(goals);
-  if (named.length) sections.push('Tasks named in the message:\n' + list(named, taskLine));
-  sections.push('Next task by the rule: ' + (next ? taskLine(next) : 'none'));
-  sections.push('Open tasks:\n' + list(rankTasks(tasks).slice(0, TASK_LIMIT), taskLine));
-  return sections.join('\n\n');
-}
-
-const TASK_LIMIT = 30;
-
-const taskLine = (t: CeoTask) =>
-  [
-    `${t.key ? `${t.key} ` : ''}"${t.title}" task_id ${t.id}`,
-    `status ${t.status}${t.busy ? ' (being worked on)' : ''}`,
-    t.labels.length ? `labels ${t.labels.join(', ')}` : '',
-    t.milestone !== null ? `milestone ${t.milestone}` : '',
-    t.waitsOn.length ? `waits on ${t.waitsOn.join('; ')}` : '',
-  ]
-    .filter(Boolean)
-    .join(', ');
-
-/** Open tasks (newest 500) with what the next-task rule needs. */
-export async function openTasks(): Promise<CeoTask[]> {
-  return sql<CeoTask[]>`
-    SELECT t.id, t.title, t.external_key AS key, t.status, t.labels, t.milestone,
-      t.created_at AS "createdAt",
-      ARRAY(SELECT CASE WHEN o.id IS NULL THEN d.depends_on_ref ELSE o.title END
-        FROM task_dependencies d LEFT JOIN tasks o ON o.id = d.depends_on_task_id
-        WHERE d.task_id = t.id AND (o.id IS NULL OR o.status <> 'done') ORDER BY 1) AS "waitsOn",
-      (SELECT count(*)::int FROM task_dependencies d JOIN tasks w ON w.id = d.task_id
-        WHERE d.depends_on_task_id = t.id AND w.status <> 'done' AND w.archived_at IS NULL) AS blocks,
-      (EXISTS (SELECT 1 FROM workflow_instances i WHERE i.task_id = t.id
-          AND i.status IN ('running','waiting','escalated'))
-        OR EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id
-          AND r.status IN ('queued','dispatching','running','waiting_approval'))) AS busy
-    FROM tasks t WHERE t.status <> 'done' AND t.archived_at IS NULL
-    ORDER BY t.created_at DESC LIMIT 500`;
 }
 
 async function defaultProject(projectId?: string) {

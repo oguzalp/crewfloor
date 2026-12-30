@@ -8,6 +8,7 @@ import {
 } from '@crewfloor/shared';
 import { db, sql } from './db.js';
 import { NotFoundError } from './agents.js';
+import { conversationPlans } from './ceo-plans.js';
 import { getConversationRow, sendMessage, startConversation } from './conversations.js';
 import * as s from './schema.js';
 
@@ -30,7 +31,8 @@ export async function listConversations(raw: unknown) {
 /**
  * The conversation and its turns, oldest first. `effort` is the level requested at launch,
  * `appliedEffort` what the session reported sending ('none' = none sent). `tools` are the root
- * agent's tool names while the run's events exist. `queued` are messages not sent yet (#224).
+ * agent's tool names while the run's events exist. `queued` are messages not sent yet (#224),
+ * `plans` what the CEO proposed here.
  */
 export async function conversationWithTurns(id: string) {
   const conversation = await getConversationRow(id);
@@ -49,7 +51,7 @@ export async function conversationWithTurns(id: string) {
   const queued = await sql<QueuedMessage[]>`SELECT q.run_id AS "runId", q.id, q.prompt, q.error
     FROM queued_messages q JOIN runs r ON r.id=q.run_id WHERE r.conversation_id=${id}
     ORDER BY q.created_at`;
-  return { conversation, turns, queued };
+  return { conversation, turns, queued, plans: await conversationPlans(id) };
 }
 
 export async function updateConversation(id: string, raw: unknown) {

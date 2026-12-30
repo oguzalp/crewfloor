@@ -1,8 +1,9 @@
-import type { TransactionSql } from 'postgres';
+import type { Fragment, TransactionSql } from 'postgres';
 import { z } from 'zod';
 import {
   confirmPlanSchema,
   heldBy,
+  PLAN_REPLACED,
   launchSchema,
   planDecision,
   planHires,
@@ -23,7 +24,7 @@ import { advanceBatch } from './batch-advance.js';
 import { activeNames, hireIn } from './ceo-hires.js';
 import { confirmGoalIn, storeGoalPlan, undoGoalIn } from './ceo-goals.js';
 import { cancelRun } from './service.js';
-import { loadKillSwitch, lockWorkflows, pickAgent } from './workflow-steps.js';
+import { agentByName, loadKillSwitch, lockWorkflows, pickAgent } from './workflow-steps.js';
 import { startInstanceIn } from './workflows.js';
 
 type Created = {
@@ -153,7 +154,7 @@ async function queueRun(tx: TransactionSql, t: Resolved, taskId: string) {
 async function withTaskInfo(tx: TransactionSql, tasks: Resolved[]): Promise<Resolved[]> {
   return Promise.all(
     tasks.map(async (t) => {
-      if (!t.taskId) return t;
+      if (!t.taskId) return byName(tx, t);
       const [row] = await tx`SELECT title, external_key, source_id FROM tasks WHERE id=${t.taskId}`;
       if (!row) return t;
       const info = { ...t, title: row.title, taskKey: row.external_key };
@@ -161,6 +162,15 @@ async function withTaskInfo(tx: TransactionSql, tasks: Resolved[]): Promise<Reso
       return workflowId ? { ...info, workflowId, agentOrRole: undefined } : info;
     }),
   );
+}
+
+/** A target that is an agent's name becomes that agent; a role that exists stays a role. */
+async function byName(tx: TransactionSql, t: Resolved): Promise<Resolved> {
+  if (!t.agentOrRole || z.guid().safeParse(t.agentOrRole).success) return t;
+  const [role] = await tx`SELECT 1 FROM agents WHERE archived_at IS NULL
+    AND lower(trim(role)) = lower(trim(${t.agentOrRole})) LIMIT 1`;
+  const agentId = role ? undefined : await agentByName(tx, t.agentOrRole);
+  return agentId ? { ...t, agentOrRole: agentId } : t;
 }
 
 /** The enabled workflow of the project whose trigger takes the task's source; source-bound first. */
@@ -207,9 +217,18 @@ export async function storePlan(plan: NewPlan) {
         ${plan.goalId ?? null},${tx.json(hires)})
       ON CONFLICT (run_id) DO NOTHING RETURNING id, project_id, goal_id, hires`;
     if (!row) throw new ConflictError('This run already proposed a plan');
+    await replaceWaiting(tx, row.id);
     if (decision.auto) await confirmIn(tx, row as ConfirmRow, tasks);
     return (await tx`SELECT * FROM ceo_plans WHERE id=${row.id}`)[0];
   });
+}
+
+/** A new plan of a chat takes the place of the ones still waiting there, so one card is left. */
+export async function replaceWaiting(tx: TransactionSql, planId: string) {
+  await tx`UPDATE ceo_plans o SET status='dismissed', reason=${PLAN_REPLACED}, resolved_at=now()
+    FROM ceo_plans n JOIN runs nr ON nr.id = n.run_id
+      JOIN runs r ON r.conversation_id = nr.conversation_id
+    WHERE n.id=${planId} AND o.run_id = r.id AND o.id <> n.id AND o.status='proposed'`;
 }
 
 type ConfirmRow = PlanGoalLink & { id: string; hires: PlanHire[] };
@@ -246,6 +265,10 @@ export async function storeQuestions(
   if (!row) throw new ConflictError('This run already proposed a plan');
   return row;
 }
+
+/** Where the user finds the confirm card, for the CEO's answer. */
+const cardPlace = (run: PlatformRun) =>
+  `The confirm card is ${run.conversationId ? 'right under your reply in this chat' : 'in the CEO tab of the side panel'} and in Approvals; the user can change the agent there. Say so, without ids.`;
 
 /** The platform tool `propose_plan`: only the CEO agent may call it. */
 export async function proposePlan(run: PlatformRun, raw: unknown) {
@@ -289,7 +312,7 @@ export async function proposePlan(run: PlatformRun, raw: unknown) {
     : {
         planId: plan.id,
         status: 'waiting',
-        note: `The user must confirm the plan first${plan.reason ? ` (${plan.reason})` : ''}.`,
+        note: `The user must confirm the plan first${plan.reason ? ` (${plan.reason})` : ''}. ${cardPlace(run)}`,
       };
 }
 
@@ -370,7 +393,14 @@ async function cancelInstanceIn(tx: TransactionSql, instanceId: string) {
     WHERE id=${instanceId} AND status IN ('running','waiting','escalated')`;
 }
 
-export const listPlans = () =>
+const plansWhere = (where: Fragment) =>
   sql`SELECT id, run_id AS "runId", source, project_id AS "projectId", message, summary, tasks, hires, questions, goal, batch_id AS "batchId", status,
     auto, reason, created, created_at AS "createdAt", resolved_at AS "resolvedAt"
-    FROM ceo_plans ORDER BY created_at DESC LIMIT 100`;
+    FROM ceo_plans WHERE ${where} ORDER BY created_at DESC LIMIT 100`;
+
+export const listPlans = () => plansWhere(sql`true`);
+/** The plans that wait for a person: Approvals shows them. */
+export const waitingPlans = () => plansWhere(sql`status IN ('proposed', 'blocked')`);
+/** The plans a chat's runs proposed; the thread shows each under its reply. */
+export const conversationPlans = (id: string) =>
+  plansWhere(sql`run_id IN (SELECT id FROM runs WHERE conversation_id=${id})`);

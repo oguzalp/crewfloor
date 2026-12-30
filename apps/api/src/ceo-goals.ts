@@ -3,6 +3,7 @@ import { batchCreateSchema, planGoalSchema, type PlanGoal } from '@crewfloor/sha
 import { sql } from './db.js';
 import { NotFoundError } from './agents.js';
 import { ConflictError } from './errors.js';
+import { replaceWaiting } from './ceo-plans.js';
 import { createBatchIn, moveBatchIn, previewBatch } from './batches.js';
 
 /** `ceo_plans.goal` (#156): what the confirm card shows and confirming runs. */
@@ -66,6 +67,7 @@ export async function storeGoalPlan(plan: {
         ${tx.json(stored)},'a goal run always asks first')
       ON CONFLICT (run_id) DO NOTHING RETURNING *`;
     if (!row) throw new ConflictError('This run already proposed a plan');
+    await replaceWaiting(tx, row.id);
     return row;
   });
 }

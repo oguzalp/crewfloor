@@ -12,7 +12,7 @@ import { ConflictError, ForbiddenError } from './errors.js';
 import { resolveLaunch } from './launch-agent.js';
 import { askInbox } from './platform.js';
 import type { PlatformRun } from './platform-token.js';
-import { loadKillSwitch, pickAgent } from './workflow-steps.js';
+import { agentByName, loadKillSwitch, pickAgent } from './workflow-steps.js';
 
 type Assigned = { status: 'assigned'; taskId: string; runId: string };
 
@@ -89,7 +89,7 @@ async function createAssignment(tx: TransactionSql, run: PlatformRun, body: Assi
   return { status: 'assigned', taskId: task.id as string, runId: body.requestId } as Assigned;
 }
 
-/** An active agent by id, else the role's least busy agent that no kill switch holds. */
+/** An active agent by id, else the role's least busy agent that no kill switch holds, else by name. */
 export async function targetAgent(tx: TransactionSql, agentOrRole: string) {
   if (z.guid().safeParse(agentOrRole).success) {
     const [agent] = await tx`SELECT id FROM agents WHERE id=${agentOrRole} AND archived_at IS NULL`;
@@ -97,6 +97,7 @@ export async function targetAgent(tx: TransactionSql, agentOrRole: string) {
     return agent.id as string;
   }
   const picked = await pickAgent(tx, agentOrRole, await loadKillSwitch(tx));
-  if (!picked) throw new ConflictError(`No active agent has the role "${agentOrRole}"`);
-  return picked.id;
+  const id = picked?.id ?? (await agentByName(tx, agentOrRole));
+  if (!id) throw new ConflictError(`No active agent has the role or name "${agentOrRole}"`);
+  return id;
 }

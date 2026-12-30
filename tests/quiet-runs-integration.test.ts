@@ -59,6 +59,7 @@ describe.skipIf(!enabled)('Quiet runs on PostgreSQL (#189)', () => {
   beforeEach(async () => {
     await sql`UPDATE runs SET status='completed', quiet_since=NULL WHERE status IN ('queued','dispatching','running','waiting_approval')`;
     await sql`UPDATE approvals SET decision='expired', resolved_at=now() WHERE decision IS NULL`;
+    await sql`UPDATE ceo_plans SET status='dismissed' WHERE status IN ('proposed','blocked')`;
     await sql`DELETE FROM notification_channels`;
     [{ id: channelId }] =
       await sql`INSERT INTO notification_channels(name,format,address,events,active_since)

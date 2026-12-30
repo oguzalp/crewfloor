@@ -1,12 +1,15 @@
 'use client';
 import { useState } from 'react';
+import type { PlanHire, PlanTask } from '@crewfloor/shared';
 import { Button } from '../ui/button';
+import { SelectField } from '../ui/select-field';
 import {
-  assignee,
   canConfirm,
+  chosenTarget,
   createLabel,
   editTask,
   existingLabel,
+  planAgents,
   removeTask,
   templateLabel,
   type CeoPlan,
@@ -18,6 +21,54 @@ export type Post = (action: string, body?: object, message?: string) => Promise<
 type Props = { plan: CeoPlan; disabled: boolean; post: Post };
 
 const inputClass = 'rounded-control border border-line bg-bg-2 px-2 py-1';
+
+/** Who does the task: an agent, any agent of the role the CEO named, or one the plan hires. */
+function TaskTarget({
+  label,
+  task,
+  hires,
+  onChange,
+}: {
+  label: string;
+  task: PlanTask;
+  hires: PlanHire[];
+  onChange: (target: string) => void;
+}) {
+  const { snapshot } = useWorkspace();
+  const agents = planAgents(snapshot.agents);
+  const target = chosenTarget(task, agents, hires);
+  const isRole = target && !agents.some((a) => a.id === target);
+  return (
+    <>
+      For{' '}
+      <SelectField
+        aria-label={label}
+        className="min-w-0 flex-1"
+        value={target}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {!target && (
+          <option value="" disabled>
+            Choose an agent
+          </option>
+        )}
+        {isRole && !hires.some((h) => h.key === target) && (
+          <option value={target}>Any {target}</option>
+        )}
+        {hires.map((h) => (
+          <option key={h.key} value={h.key}>
+            {h.name} (new)
+          </option>
+        ))}
+        {agents.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.name} · {a.role}
+          </option>
+        ))}
+      </SelectField>
+    </>
+  );
+}
 
 /** The confirm card of a task plan: edit or remove its tasks and the agents it hires (#158). */
 export function ProposedPlan({ plan, disabled, post }: Props) {
@@ -85,8 +136,17 @@ export function ProposedPlan({ plan, disabled, post }: Props) {
               value={t.brief}
               onChange={(e) => setTasks(editTask(tasks, i, { brief: e.target.value }))}
             />
-            <div className="flex items-center justify-between text-xs text-faint">
-              For {assignee(t, snapshot.agents, hires)}
+            <div className="flex items-center justify-between gap-2 text-xs text-faint">
+              {t.workflowId ? (
+                'For a workflow'
+              ) : (
+                <TaskTarget
+                  label={`Task ${i + 1} agent`}
+                  task={t}
+                  hires={hires}
+                  onChange={(agentOrRole) => setTasks(editTask(tasks, i, { agentOrRole }))}
+                />
+              )}
               <Button
                 variant="ghost"
                 size="sm"
@@ -110,7 +170,7 @@ export function ProposedPlan({ plan, disabled, post }: Props) {
         </Button>
         <Button
           size="sm"
-          disabled={disabled || !canConfirm(tasks) || !named}
+          disabled={disabled || !canConfirm(tasks, snapshot.agents, hires) || !named}
           onClick={() =>
             void post(
               'confirm',

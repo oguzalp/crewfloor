@@ -1,7 +1,8 @@
 import { eq } from 'drizzle-orm';
-import { terminal } from '@crewfloor/shared';
+import { terminal, type Runtime } from '@crewfloor/shared';
 import { NotFoundError } from './agents.js';
-import { parentSkillsSchema } from './conversations.js';
+import { ceoChatInput } from './ceo-context.js';
+import { getConversationRow, parentSkillsSchema } from './conversations.js';
 import { db, sql } from './db.js';
 import { enqueueRun } from './service.js';
 import { continueInWorkflow, workflowToContinue } from './workflows.js';
@@ -24,11 +25,13 @@ export async function continueRun(
   // A continue of the run a workflow stopped on is that step again: its answer moves the workflow.
   const flow = await workflowToContinue(id);
   const prompt = flow?.reportLine ? `${typed}\n\n${flow.reportLine}` : typed;
+  const chat = run.conversationId ? await getConversationRow(run.conversationId) : null;
   const next = await enqueueRun(
     { ...(run.input as object), prompt, ...over },
     key,
     // A continue of a chat run joins the same conversation (#122).
     {
+      ...(chat ? await ceoChatInput(chat, typed, run.provider as Runtime) : {}),
       sessionId: run.sessionId,
       worktree: run.worktree,
       skills,

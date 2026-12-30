@@ -169,6 +169,9 @@ export const confirmPlanSchema = z
   })
   .strict();
 
+/** The reason of a plan that a newer one in the same chat replaced; its card then says Replaced. */
+export const PLAN_REPLACED = 'replaced by a newer plan in this chat';
+
 export type PlanFacts = {
   title: string;
   // The task's project, its settings, and what the API found out about its target.

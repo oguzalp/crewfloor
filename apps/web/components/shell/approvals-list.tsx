@@ -15,6 +15,7 @@ import { useMayEditNotes } from '../notes/note-suggestion';
 import { budgetName } from './lib/activity';
 import { usd } from './lib/format';
 import { Empty } from './common';
+import { CeoPlanCard } from './ceo-plan-card';
 import { useWorkspace } from './workspace';
 
 /**
@@ -39,19 +40,20 @@ function onCardKey(e: KeyboardEvent<HTMLUListElement>) {
 }
 
 export function ApprovalsList() {
-  const { snapshot, act, request, loading } = useWorkspace();
+  const { snapshot, act, request, loading, refresh } = useWorkspace();
   const approvals = snapshot.approvals;
+  const plans = snapshot.ceoPlans ?? [];
   const decide = (id: string, decision: 'allow' | 'deny') =>
     void act(() => request(`/approvals/${id}`, { decision }));
   const notes = noteGroups(snapshot.noteSuggestions);
   const mayEdit = useMayEditNotes();
 
-  if (!approvals.length && !notes.length)
+  if (!approvals.length && !plans.length && !notes.length)
     return (
       <Empty
         icon={ShieldCheck}
         title="No pending approvals"
-        description="Permission requests from your agents collect here."
+        description="Permission requests from your agents and plans of the CEO collect here."
       />
     );
 
@@ -67,6 +69,11 @@ export function ApprovalsList() {
             className="rounded-card border border-line bg-panel-2 p-3 focus-visible:outline-2 focus-visible:outline-accent"
           >
             <ApprovalBody approval={a} decide={decide} disabled={loading} />
+          </li>
+        ))}
+        {plans.map((plan) => (
+          <li key={plan.id}>
+            <CeoPlanCard plan={plan} onChange={refresh} />
           </li>
         ))}
         {notes.map((group) => (
