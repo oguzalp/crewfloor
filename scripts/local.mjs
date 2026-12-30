@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { parseEnv } from 'node:util';
 import { doctor } from './doctor.mjs';
+import { dropExtensionSchemas } from './extension-schemas.mjs';
 import { refuseRunningRunner, runnerStartAction } from './runner-guard.mjs';
 import { commandsInFlight, runnerPid, stopRunner } from './runner-state.mjs';
 const root = path.resolve(import.meta.dirname, '..');
@@ -136,6 +137,8 @@ if (command === 'start') {
         // Remove the owned queue schema first; rollback restores it if any SQL fails.
         '-c',
         'DROP SCHEMA IF EXISTS pgboss CASCADE;',
+        '-c',
+        dropExtensionSchemas,
         '-f',
         '-',
         '-c',

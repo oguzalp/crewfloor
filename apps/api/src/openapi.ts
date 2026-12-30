@@ -144,6 +144,9 @@ const sections: Section[] = [
         query: usageSeriesQuerySchema,
       },
       'GET /metrics/agents': { summary: 'Per-agent run metrics', query: agentMetricsQuerySchema },
+      'GET /extensions': {
+        summary: 'Extensions of this build; their own routes are under `/extensions/<id>`',
+      },
       'POST /kill-switch': { summary: 'Pause or resume all work', body: killSwitchActionSchema },
     },
   },

@@ -11,6 +11,8 @@ COPY apps/api/package.json apps/api/
 COPY apps/runner/package.json apps/runner/
 COPY apps/web/package.json apps/web/
 COPY packages/shared/package.json packages/shared/
+# #17: only a README here unless a distribution adds extensions, which every app builds in.
+COPY extensions ./extensions
 # The pnpm store lives in a BuildKit cache, so a changed lockfile downloads
 # only the new packages. Packages are copied out of it, not linked.
 RUN --mount=type=cache,id=crewfloor-pnpm,target=/pnpm-store \

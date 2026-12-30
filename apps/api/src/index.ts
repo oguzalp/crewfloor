@@ -60,6 +60,7 @@ import { batchRoutes } from './batch-routes.js';
 import { platformRoutes } from './platform-routes.js';
 import { runTests } from './platform.js';
 import { apiTokenRoutes } from './api-token-routes.js';
+import { extensionRoutes } from './extensions.js';
 import { doctorRoutes } from './doctor-routes.js';
 import { externalSessionRoutes } from './external-session-routes.js';
 import { assertRebindable, runnerRoutes } from './runner-routes.js';
@@ -270,6 +271,8 @@ app.use('/api/v1', runnerRoutes);
 app.use('/api/v1', projectArchiveRoutes);
 app.use('/api/v1', newProjectRoutes);
 app.use('/api/v1', cloneProjectRoutes);
+// #17: after requireAuth and auditWrites, so an extension's routes get the same checks.
+app.use('/api/v1', extensionRoutes());
 app.post('/api/v1/projects', async (req, res) => {
   const input = projectSchema.parse(req.body);
   if (input.runnerId) await assertLiveRunner(input.runnerId);
