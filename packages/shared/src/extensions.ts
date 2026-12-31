@@ -15,6 +15,19 @@ export const extensionManifestSchema = z
     version: z.string().regex(/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/, 'Use a version like 1.2.0'),
     description: z.string().trim().max(300).default(''),
     apiVersion: z.number().int().positive(),
+    /** #269: programs its runner part needs; the runner's setup lists them with how to get them. */
+    tools: z
+      .array(
+        z
+          .object({
+            command: z.string().regex(/^[\w.-]{1,40}$/, 'Use the name of a program'),
+            name: z.string().trim().min(1).max(60),
+            install: z.string().trim().min(1).max(300),
+          })
+          .strict(),
+      )
+      .max(10)
+      .optional(),
   })
   .strict();
 export type ExtensionManifest = z.infer<typeof extensionManifestSchema>;

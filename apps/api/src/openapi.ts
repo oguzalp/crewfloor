@@ -750,6 +750,10 @@ const sections: Section[] = [
         summary: 'Register a runner; shows its token once',
         body: runnerCreateSchema,
       },
+      'PATCH /runners/{id}': { summary: 'Rename a runner', body: runnerCreateSchema },
+      'POST /runners/{id}/setup-code': {
+        summary: "Make a runner's setup code; works once, for 15 minutes",
+      },
       'POST /runners/{id}/default': { summary: 'Make a runner the default' },
       'POST /runners/{id}/revoke': { summary: "Revoke a runner's token" },
       'DELETE /runners/{id}': { summary: 'Delete a runner that has no projects' },

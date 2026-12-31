@@ -16876,6 +16876,154 @@
         }
       }
     },
+    "/runners/{id}": {
+      "patch": {
+        "tags": [
+          "Runners and observation"
+        ],
+        "summary": "Rename a runner",
+        "operationId": "patchRunnersId",
+        "x-required-role": "admin",
+        "x-token-scope": "never",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Runners and observation"
+        ],
+        "summary": "Delete a runner that has no projects",
+        "operationId": "deleteRunnersId",
+        "x-required-role": "admin",
+        "x-token-scope": "never",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/runners/{id}/setup-code": {
+      "post": {
+        "tags": [
+          "Runners and observation"
+        ],
+        "summary": "Make a runner's setup code; works once, for 15 minutes",
+        "operationId": "postRunnersIdSetupCode",
+        "x-required-role": "admin",
+        "x-token-scope": "never",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/runners/{id}/default": {
       "post": {
         "tags": [
@@ -16926,49 +17074,6 @@
         ],
         "summary": "Revoke a runner's token",
         "operationId": "postRunnersIdRevoke",
-        "x-required-role": "admin",
-        "x-token-scope": "never",
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {}
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
-    "/runners/{id}": {
-      "delete": {
-        "tags": [
-          "Runners and observation"
-        ],
-        "summary": "Delete a runner that has no projects",
-        "operationId": "deleteRunnersId",
         "x-required-role": "admin",
         "x-token-scope": "never",
         "security": [

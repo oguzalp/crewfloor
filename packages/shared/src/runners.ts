@@ -4,6 +4,14 @@ import { z } from 'zod';
 export const runnerCreateSchema = z.object({ name: z.string().trim().min(1).max(80) }).strict();
 export type RunnerCreate = z.input<typeof runnerCreateSchema>;
 
+/** #269: what a machine that is being set up sends for its token. */
+export const runnerSetupSchema = z.object({ code: z.string().trim().min(1).max(40) }).strict();
+/** A setup code, shown once. */
+export interface RunnerSetupCode {
+  code: string;
+  expiresAt: string;
+}
+
 /** A runner as the API lists it: never a token or its hash. */
 export const runnerSchema = z.object({
   id: z.guid(),
@@ -19,6 +27,9 @@ export const runnerSchema = z.object({
   providers: z.record(z.string(), z.unknown()),
   // Its PROJECT_ROOTS as last reported (#158); empty until the first heartbeat.
   projectRoots: z.array(z.string()),
+  // #269: whether a setup command can be made for it, and whether one still waits to be used.
+  canSetUp: z.boolean(),
+  setupPending: z.boolean(),
 });
 export type Runner = z.infer<typeof runnerSchema>;
 /** The create response: the raw token, shown once. */

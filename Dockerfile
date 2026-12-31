@@ -35,6 +35,8 @@ CMD ["pnpm", "--filter", "@crewfloor/web", "start"]
 
 FROM base AS api
 COPY apps/api ./apps/api
+# #269: the API hands the runner of this build to the machines that are set up as runners.
+COPY apps/runner ./apps/runner
 ENV API_BIND=0.0.0.0
 USER node
 EXPOSE 4310

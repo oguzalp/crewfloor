@@ -258,6 +258,77 @@ describe.skipIf(!mcpTestsEnabled)('remote runners', () => {
     ).toBe(400);
   });
 
+  it('trades a setup code once for a new token and keeps the runner (#269)', async () => {
+    const post = (code: string) =>
+      fetch(`${api.base}/api/v1/runner/setup`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code }),
+      });
+    const { runner: added, token } = await (
+      await admin('/runners', { name: `setup-${suffix}` })
+    ).json();
+    const newCode = async () => {
+      const res = await admin(`/runners/${added.id}/setup-code`, undefined, 'POST');
+      expect(res.status).toBe(201);
+      return (await res.json()).code as string;
+    };
+    const listed = async () =>
+      (await (await admin('/runners')).json()).find((r: any) => r.id === added.id);
+    try {
+      const replaced = await newCode();
+      const code = await newCode();
+      expect(await listed()).toMatchObject({ canSetUp: true, setupPending: true });
+      expect((await post(replaced)).status).toBe(401);
+      // The old token works until the code is used; of two uses at once one wins.
+      expect((await beat(token)).status).toBe(200);
+      const uses = await Promise.all([post(code.toLowerCase()), post(code)]);
+      expect(uses.map((r) => r.status).sort()).toEqual([200, 401]);
+      const given = await uses.find((r) => r.ok)!.json();
+      expect(given.name).toBe(`setup-${suffix}`);
+      expect((await beat(token)).status).toBe(401);
+      expect((await beat(given.token)).status).toBe(200);
+      expect(await listed()).toMatchObject({
+        setupPending: false,
+        prefix: given.token.slice(0, 12),
+      });
+
+      // The runner of this build, for a runner only.
+      const bundle = await runner(given.token, 'bundle');
+      expect(bundle.headers.get('content-type')).toContain('gzip');
+      expect((await bundle.arrayBuffer()).byteLength).toBeGreaterThan(10_000);
+      expect((await runner(token, 'bundle')).status).toBe(401);
+      expect((await admin('/runner/bundle')).status).toBe(401);
+      const script = await fetch(`${api.base}/api/v1/runner/install.sh`);
+      expect(await script.text()).toMatch(/^#!\/usr\/bin\/env bash/);
+
+      const late = await newCode();
+      await sql`UPDATE runners SET setup_expires_at=now() - interval '1 second' WHERE id=${added.id}`;
+      expect((await listed()).setupPending).toBe(false);
+      expect((await post(late)).status).toBe(401);
+
+      const unused = await newCode();
+      expect((await admin(`/runners/${added.id}/revoke`, {})).status).toBe(200);
+      expect((await post(unused)).status).toBe(401);
+      expect((await admin(`/runners/${added.id}/setup-code`, undefined, 'POST')).status).toBe(409);
+    } finally {
+      await admin(`/runners/${added.id}`, undefined, 'DELETE');
+    }
+    // Its token is RUNNER_TOKEN in .env, which nothing here can change.
+    expect((await admin(`/runners/${envId}/setup-code`, undefined, 'POST')).status).toBe(409);
+  });
+
+  it('renames a runner (#269)', async () => {
+    const rename = (id: string, name: string) => admin(`/runners/${id}`, { name }, 'PATCH');
+    expect((await rename(envId, 'Renamed')).status).toBe(200);
+    expect((await (await admin('/runners')).json()).find((r: any) => r.id === envId).name).toBe(
+      'Renamed',
+    );
+    expect((await rename(envId, 'This machine')).status).toBe(200);
+    expect((await rename(envId, ' ')).status).toBe(400);
+    expect((await rename(randomUUID(), 'x')).status).toBe(404);
+  });
+
   it('deletes only an added, non-default runner without projects, and never its history', async () => {
     const remove = (id: string) => admin(`/runners/${id}`, undefined, 'DELETE');
     const message = async (res: Response) => (await res.json()).error as string;

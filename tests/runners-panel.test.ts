@@ -24,6 +24,8 @@ const runner = (over: Partial<Runner>): Runner => ({
   protocolVersion: null,
   providers: {},
   projectRoots: [],
+  canSetUp: false,
+  setupPending: false,
   ...over,
 });
 

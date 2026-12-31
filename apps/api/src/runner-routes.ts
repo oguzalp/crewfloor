@@ -8,6 +8,7 @@ import { NotFoundError } from './agents.js';
 import { ConflictError } from './errors.js';
 import { ingest, runnerOnline } from './service.js';
 import { assertLiveRunner, mintRunnerToken, runnerReports } from './runners.js';
+import { canSetUp, createSetupCode } from './runner-setup.js';
 import * as s from './schema.js';
 
 const activeStatuses = ['dispatching', 'running', 'waiting_approval'];
@@ -33,6 +34,8 @@ function view(row: RunnerRow, report: Record<string, unknown> | undefined, proje
     protocolVersion: health.protocolVersion ?? null,
     providers: health.providers ?? {},
     projectRoots: health.projectRoots ?? [],
+    canSetUp: canSetUp(row),
+    setupPending: !!row.setupExpiresAt && row.setupExpiresAt > new Date(),
   };
   return runner;
 }
@@ -62,6 +65,22 @@ runnerRoutes.post('/runners', async (req, res) => {
     .returning();
   const created: CreatedRunner = { runner: view(row, undefined, 0), token };
   res.status(201).json(created);
+});
+
+runnerRoutes.patch('/runners/:id', async (req, res) => {
+  const { name } = runnerCreateSchema.parse(req.body);
+  const [row] = await db
+    .update(s.runners)
+    .set({ name })
+    .where(eq(s.runners.id, runnerId(req.params.id)))
+    .returning({ id: s.runners.id });
+  if (!row) throw new NotFoundError('Runner not found');
+  res.json({ ok: true });
+});
+
+/** #269: the code of a setup command, shown once. */
+runnerRoutes.post('/runners/:id/setup-code', async (req, res) => {
+  res.status(201).json(await createSetupCode(runnerId(req.params.id)));
 });
 
 runnerRoutes.post('/runners/:id/default', async (req, res) => {

@@ -17,7 +17,7 @@ extensions/example-notes/
 
 [`tests/fixtures/example-extension`](../tests/fixtures/example-extension) is a complete one that the tests run.
 
-**Manifest.** `id` (lower-case words joined by dashes), `name`, `version`, `description` and `apiVersion`, now `1`. The app does not start with a damaged manifest or another `apiVersion`, and says which extension it is.
+**Manifest.** `id` (lower-case words joined by dashes), `name`, `version`, `description` and `apiVersion`, now `1`. `tools` is optional: up to 10 programs its runner part needs, each with `command`, `name` and `install`, the command that adds it. The setup of a runner lists them as ready or missing. The app does not start with a damaged manifest or another `apiVersion`, and says which extension it is.
 
 **API.** Import from `@crewfloor/api/extension`, `@crewfloor/runner/extension`, `@crewfloor/web/extension` and `@crewfloor/shared` only; lint refuses the apps' own files, which can change at any time. List the ones you use (`@crewfloor/api`, `@crewfloor/runner`, `@crewfloor/web`, `@crewfloor/shared`) as `workspace:*` dependencies. `routes` is an Express router served under `/api/v1/extensions/<id>`:
 
