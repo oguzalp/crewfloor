@@ -1066,6 +1066,9 @@ export const runners = pgTable('runners', {
   name: text('name').notNull(),
   tokenHash: text('token_hash').unique(),
   prefix: text('prefix'),
+  // #269: a code that the runner's machine trades once for its token.
+  setupCodeHash: text('setup_code_hash').unique(),
+  setupExpiresAt: timestamp('setup_expires_at', { withTimezone: true }),
   isDefault: boolean('is_default').notNull().default(false),
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
   health: jsonb('health'),

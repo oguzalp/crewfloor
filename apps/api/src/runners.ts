@@ -34,9 +34,9 @@ export async function resolveRunner(bearer: string): Promise<CallingRunner | und
 // Deny by default: a non-default runner runs its projects' work and reports nothing host-level.
 // #55: it also reports its own projects' files and the connection tests sent to it (#158: and the
 // project folders it was told to make); those routes keep the report to what the runner owns.
-// #17: and what its extensions found on it.
+// #17: and what its extensions found on it. #269: and it downloads the runner of this build.
 const projectRunnerPaths =
-  /^\/runner\/(heartbeat|commands|commands\/[^/]+\/ack|events|projects|projects\/[0-9a-f-]{36}\/folder|project-files|extensions(?:\/[\w-]+)+|connections\/[0-9a-f-]{36}\/test)$/;
+  /^\/runner\/(heartbeat|bundle|commands|commands\/[^/]+\/ack|events|projects|projects\/[0-9a-f-]{36}\/folder|project-files|extensions(?:\/[\w-]+)+|connections\/[0-9a-f-]{36}\/test)$/;
 export const runnerMayCall = (runner: CallingRunner, path: string) =>
   runner.isDefault || projectRunnerPaths.test(path.toLowerCase().replace(/\/+$/, ''));
 

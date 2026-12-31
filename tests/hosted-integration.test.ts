@@ -52,6 +52,23 @@ describe.skipIf(!mcpTestsEnabled)('hosted control plane', () => {
     await api.stop();
   });
 
+  it('sets up the first runner, which has no RUNNER_TOKEN here (#269)', async () => {
+    const [env] = await sql`SELECT id FROM runners WHERE token_hash IS NULL`;
+    try {
+      const made = await post(`/runners/${env.id}/setup-code`, {});
+      expect(made.status).toBe(201);
+      const { code } = await made.json();
+      const { token } = await (await post('/runner/setup', { code })).json();
+      const commands = await fetch(`${api.base}/api/v1/runner/commands`, {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(commands.status).toBe(200);
+    } finally {
+      // The other files expect the runner of RUNNER_TOKEN.
+      await sql`UPDATE runners SET token_hash=NULL, prefix=NULL WHERE id=${env.id}`;
+    }
+  });
+
   it('refuses a local sign-in launch and creates no run', async () => {
     const { res, created } = await launch({ agentId: agents.local });
     expect(res.status).toBe(400);

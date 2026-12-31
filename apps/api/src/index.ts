@@ -65,6 +65,7 @@ import { extensionRoutes } from './extensions.js';
 import { doctorRoutes } from './doctor-routes.js';
 import { externalSessionRoutes } from './external-session-routes.js';
 import { assertRebindable, runnerRoutes } from './runner-routes.js';
+import { publicRunnerRoutes, runnerBundleRoutes } from './runner-setup.js';
 import { assertLiveRunner, commandForRunner } from './runners.js';
 import { mcpRoute } from './mcp/route.js';
 import { buildOpenApi } from './openapi.js';
@@ -152,7 +153,10 @@ app.use('/api/v1', platformRoutes);
 app.use('/api/v1', githubAppCallbackRoutes);
 // #9: the same for an OAuth provider's redirect.
 app.use('/api/v1', oauthCallbackRoutes);
+// #269: a machine that is being set up as a runner has only its single-use code.
+app.use('/api/v1', publicRunnerRoutes);
 app.use('/api/v1', requireAuth);
+app.use('/api/v1', runnerBundleRoutes);
 app.use('/api/v1', auditWrites);
 app.use('/api/v1', authRoutes);
 app.use('/api/v1', auditRoutes);

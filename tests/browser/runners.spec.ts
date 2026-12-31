@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { signIn } from './sign-in';
 
-test('add a runner, see it listed and in the project dialog, revoke and delete it (#67)', async ({
+test('add a runner, rename it, see it in the project dialog, revoke and delete it (#67, #269)', async ({
   page,
 }) => {
   const name = `E2E runner ${Date.now().toString(36)}`;
@@ -26,17 +26,32 @@ test('add a runner, see it listed and in the project dialog, revoke and delete i
     await form.getByRole('textbox', { name: /^Name/ }).fill(name);
     await form.getByRole('button', { name: 'Add runner' }).click();
 
-    const shown = page.getByRole('dialog', { name: `Runner "${name}" added` });
-    const raw = await shown.getByRole('textbox', { name: 'Token' }).inputValue();
+    // This address is only for this computer, so the dialog offers no command for another machine.
+    const shown = page.getByRole('dialog', { name: `Set up ${name}` });
+    await expect(shown).toContainText('Other machines cannot reach this Crewfloor');
+    await expect(shown.getByTestId('setup-command')).toHaveCount(0);
+    await shown.getByText('Set up by hand with a token').click();
+    const raw = /RUNNER_TOKEN=(\S+)/.exec(await shown.locator('pre').innerText())![1];
     expect(raw).toMatch(/^cf_run_/);
-    await expect(shown).toContainText(`RUNNER_TOKEN=${raw}`);
-    await shown.getByRole('button', { name: 'Done' }).click();
+    await shown.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(shown).toBeHidden();
 
     const row = page.getByTestId('runner-row').filter({ hasText: name });
     await expect(row).toContainText('offline');
     await expect(row).toContainText(raw.slice(0, 12));
     await expect(row).not.toContainText(raw);
+
+    const action = async (choice: string) => {
+      await row.getByRole('button', { name: /^Actions for/ }).click();
+      await page.getByRole('menuitem', { name: choice }).click();
+    };
+    await action('Edit');
+    await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill(`${name} renamed`);
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+    await expect(row).toContainText(`${name} renamed`);
+    await action('New setup command');
+    await expect(page.getByRole('dialog', { name: `Set up ${name} renamed` })).toBeVisible();
+    await page.keyboard.press('Escape');
 
     // A second live runner makes the project dialog offer a runner.
     await page.goto('/settings/projects');
@@ -50,22 +65,17 @@ test('add a runner, see it listed and in the project dialog, revoke and delete i
       expect(d.message()).toContain('ends interrupted');
       void d.accept();
     });
-    await row.getByRole('button', { name: 'Revoke' }).click();
+    await action('Revoke');
     await expect(row).toContainText('revoked');
-    await expect(row.getByRole('button', { name: 'Revoke' })).toBeHidden();
 
     page.once('dialog', (d) => {
-      expect(d.message()).toContain(`Delete ${name}?`);
+      expect(d.message()).toContain(`Delete ${name} renamed?`);
       void d.accept();
     });
-    await row.getByRole('button', { name: `Delete ${name}` }).click();
+    await action('Delete');
     await expect(row).toBeHidden();
-    await expect(
-      page
-        .getByTestId('runner-row')
-        .filter({ hasText: 'This machine' })
-        .getByRole('button', { name: /^Delete/ }),
-    ).toHaveCount(0);
+    await page.getByRole('button', { name: 'Actions for This machine' }).click();
+    await expect(page.getByRole('menuitem')).toHaveText(['Edit']);
   } finally {
     // Leaves no usable runner token behind even when an assertion above failed.
     if (createdId) await page.request.delete(`/api/v1/runners/${createdId}`);

@@ -138,9 +138,9 @@ Compose pulls `ghcr.io/oguzalp/crewfloor-{api,worker,web}:$CREWFLOOR_VERSION`. W
 ## First owner and runners
 
 1. Open `https://<your domain>`. The setup screen asks for `APP_TOKEN`, a username and a password. That account is the owner. Invite teammates in **Settings → Members**.
-2. **Add a runner:** **Settings → Runners → Add runner**. Copy the token (shown once). On the runner machine, from a Crewfloor checkout of the same version, run the command the dialog shows, with `API_URL=https://<your domain>`. The runner refuses a plain-HTTP `API_URL`.
+2. **Add a runner:** **Settings → Runners → Add runner**. Run the command it shows on the machine that should run agents; the dialog says when it is online ([details](USER_GUIDE.md#run-agents-on-other-machines)). You can also choose **Set up** on **This machine**, the runner that every installation starts with: it is the default already. The runner refuses a plain-HTTP address.
 3. **Make it default** in the runner's row. The default runner does host-level work: tracker sync, connection tests, pasted keys.
-4. **Revoke This machine.** On a hosted stack it has no token and never comes online.
+4. **Revoke This machine** if you did not set it up. On a hosted stack it has no token of its own and never comes online.
 5. **Connections:** give each agent an API-key connection. Its variable (for example `ANTHROPIC_API_KEY`) must be set in the `.env` of every runner that runs that agent's projects.
 
 Then connect a project on that runner and start a task: the run happens on the runner's machine.
@@ -165,7 +165,7 @@ Take a backup, or note the restore point, before every upgrade.
 1. Back up ([Backups](#backups)).
 2. Easypanel: change the Branch to the new tag and **Deploy**. VM: `git checkout <new tag>`, set `CREWFLOOR_VERSION`, then `docker compose -f compose.prod.yaml -f compose.vm.yaml up -d`.
 3. The API applies pending migrations when it starts. Caddy waits until the API reports healthy.
-4. Update the runners to the same version.
+4. Update the runners to the same version: **New setup command** in the runner's menu, run on its machine.
 
 ## Rollback
 

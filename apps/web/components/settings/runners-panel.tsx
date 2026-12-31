@@ -1,16 +1,15 @@
 'use client';
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
-import type { CreatedRunner, Runner } from '@crewfloor/shared';
-import { Button } from '../ui/button';
-import { Dialog } from '../ui/dialog';
+import type { CreatedRunner, Runner, RunnerSetupCode } from '@crewfloor/shared';
 import { Skeleton } from '../ui/skeleton';
 import { Field, PanelHeading } from '../shell/common';
 import { FormDialog } from '../shell/form-dialog';
 import { relative } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
-import { CopyButton } from '../ui/copy-button';
-import { canDeleteRunner, deletePrompt, revokedNotice, revokePrompt, runnerSetup } from './runners';
+import { RunnerMenu, type RunnerAction } from './runner-menu';
+import { RunnerSetupDialog, type RunnerSetup } from './runner-setup';
+import { deletePrompt, revokedNotice, revokePrompt } from './runners';
 import { useRunners } from './use-runners';
 
 const status = (r: Runner) => (r.revokedAt ? 'revoked' : r.online ? 'online' : 'offline');
@@ -20,7 +19,12 @@ export function RunnersPanel() {
   const { request, act } = useWorkspace();
   const { runners, error, load } = useRunners();
   const [adding, setAdding] = useState(false);
-  const [created, setCreated] = useState<CreatedRunner | null>(null);
+  const [editing, setEditing] = useState<Runner | null>(null);
+  const [setup, setSetup] = useState<RunnerSetup | null>(null);
+  const setupCode = (r: Runner): Promise<RunnerSetupCode> =>
+    request(`/runners/${r.id}/setup-code`, undefined, 'POST');
+  const setUp = (r: Runner) =>
+    void act(async () => setSetup({ runner: r, code: await setupCode(r) }), '');
   const makeDefault = (r: Runner) =>
     void act(async () => {
       await request(`/runners/${r.id}/default`, undefined, 'POST');
@@ -41,6 +45,8 @@ export function RunnersPanel() {
         await load();
       }, `${r.name} deleted`);
   };
+  const pick = (r: Runner, action: RunnerAction) =>
+    ({ edit: setEditing, setup: setUp, default: makeDefault, revoke, delete: remove })[action](r);
   return (
     <section className="panel">
       <PanelHeading
@@ -86,26 +92,13 @@ export function RunnersPanel() {
                   <td>{r.projectCount}</td>
                   <td className="font-mono">{Object.keys(r.providers).join(', ') || '—'}</td>
                   <td className="nowrap text-right">
-                    <div className="flex justify-end gap-3">
-                      {!r.isDefault && !r.revokedAt && (
-                        <>
-                          <button className="text-button" onClick={() => makeDefault(r)}>
-                            Make default
-                          </button>
-                          <button className="text-button" onClick={() => revoke(r)}>
-                            Revoke
-                          </button>
-                        </>
-                      )}
-                      {canDeleteRunner(r) && (
-                        <button
-                          className="text-button"
-                          aria-label={`Delete ${r.name}`}
-                          onClick={() => remove(r)}
-                        >
-                          Delete
+                    <div className="flex items-center justify-end gap-3">
+                      {r.canSetUp && !r.online && (
+                        <button className="text-button teal" onClick={() => setUp(r)}>
+                          {r.lastSeenAt ? 'Set up again' : 'Set up'}
                         </button>
                       )}
+                      <RunnerMenu runner={r} onPick={(action) => pick(r, action)} />
                     </div>
                   </td>
                 </tr>
@@ -125,55 +118,47 @@ export function RunnersPanel() {
         submitLabel="Add runner"
         message="Runner added"
         onSubmit={async (form) => {
-          setCreated(await request('/runners', { name: String(form.get('name') ?? '').trim() }));
+          const { runner, token }: CreatedRunner = await request('/runners', {
+            name: String(form.get('name') ?? '').trim(),
+          });
           await load();
+          setSetup({ runner, token, code: await setupCode(runner) });
         }}
       >
         <Field label="Name" hint="The machine it runs on, for example: Build server.">
           <input name="name" required maxLength={80} autoComplete="off" />
         </Field>
       </FormDialog>
-      <RunnerTokenDialog created={created} onClose={() => setCreated(null)} />
-    </section>
-  );
-}
-
-/** Shows the raw token once. It lives only in this dialog's props, never in storage or a URL. */
-function RunnerTokenDialog({
-  created,
-  onClose,
-}: {
-  created: CreatedRunner | null;
-  onClose: () => void;
-}) {
-  return (
-    <Dialog
-      open={!!created}
-      onOpenChange={(v) => !v && onClose()}
-      title={`Runner "${created?.runner.name ?? ''}" added`}
-      description="Copy the token now. Crewfloor stores only a hash and cannot show it again."
-    >
-      {created && (
-        <div className="dialog-form">
-          <Field label="Token">
-            <input readOnly value={created.token} className="font-mono" spellCheck={false} />
-          </Field>
-          <CopyButton text={created.token} label="Copy token" />
-          <p className="subtle">
-            On the runner&apos;s machine, from a Crewfloor checkout, set your API address (https
-            unless it is this machine) and project folders, then run:
-          </p>
-          <pre className="rounded border border-line bg-panel-2 p-2 whitespace-pre-wrap break-all">
-            {runnerSetup(created.token)}
-          </pre>
-          <CopyButton text={runnerSetup(created.token)} label="Copy setup command" />
-          <div className="dialog-actions">
-            <Button type="button" onClick={onClose}>
-              Done
-            </Button>
-          </div>
-        </div>
+      <FormDialog
+        open={!!editing}
+        onClose={() => setEditing(null)}
+        title={`Edit ${editing?.name ?? ''}`}
+        description="The name shows wherever a project's runner is named."
+        onSubmit={async (form) => {
+          const name = String(form.get('name') ?? '').trim();
+          await request(`/runners/${editing!.id}`, { name }, 'PATCH');
+          await load();
+        }}
+      >
+        <Field label="Name">
+          <input
+            name="name"
+            required
+            maxLength={80}
+            autoComplete="off"
+            defaultValue={editing?.name}
+          />
+        </Field>
+      </FormDialog>
+      {setup && (
+        <RunnerSetupDialog
+          key={setup.code.code}
+          setup={setup}
+          runners={runners ?? []}
+          load={load}
+          onClose={() => setSetup(null)}
+        />
       )}
-    </Dialog>
+    </section>
   );
 }

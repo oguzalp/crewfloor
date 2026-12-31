@@ -163,6 +163,8 @@ const expected: Record<string, Role | 'public'> = {
   'POST /projects/:id/observe': 'admin',
   'GET /runners': 'viewer',
   'POST /runners': 'admin',
+  'PATCH /runners/:id': 'admin',
+  'POST /runners/:id/setup-code': 'admin',
   'POST /runners/:id/default': 'admin',
   'POST /runners/:id/revoke': 'admin',
   'DELETE /runners/:id': 'admin',
