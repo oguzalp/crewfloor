@@ -297,6 +297,9 @@ describe.skipIf(!mcpTestsEnabled)('remote runners', () => {
       const bundle = await runner(given.token, 'bundle');
       expect(bundle.headers.get('content-type')).toContain('gzip');
       expect((await bundle.arrayBuffer()).byteLength).toBeGreaterThan(10_000);
+      const version = bundle.headers.get('x-runner-version');
+      expect(version).toMatch(/^[0-9a-f]{16}$/);
+      expect(((await (await beat(given.token)).json()) as any).runnerVersion).toBe(version);
       expect((await runner(token, 'bundle')).status).toBe(401);
       expect((await admin('/runner/bundle')).status).toBe(401);
       const script = await fetch(`${api.base}/api/v1/runner/install.sh`);

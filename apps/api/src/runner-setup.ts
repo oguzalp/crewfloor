@@ -8,7 +8,7 @@ import { tooMany } from './auth-routes.js';
 import { config } from './config.js';
 import { db } from './db.js';
 import { ConflictError, UnauthorizedError } from './errors.js';
-import { installScript, runnerBundle } from './runner-bundle.js';
+import { installScript, runnerBundle, runnerVersion } from './runner-bundle.js';
 import { mintRunnerToken } from './runners.js';
 import * as s from './schema.js';
 
@@ -82,5 +82,6 @@ publicRunnerRoutes.post('/runner/setup', async (req, res) => {
 /** Mounted after `requireAuth`, which asks for a runner's token. */
 export const runnerBundleRoutes = Router();
 runnerBundleRoutes.get('/runner/bundle', async (_req, res) => {
+  res.set('x-runner-version', await runnerVersion());
   res.type('application/gzip').send(await runnerBundle());
 });

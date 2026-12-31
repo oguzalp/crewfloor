@@ -5,9 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { extensionManifestSchema } from '../packages/shared/src';
-import { bundleFiles, runnerBundle } from '../apps/api/src/runner-bundle';
+import { bundleFiles, bundleVersion, runnerBundle } from '../apps/api/src/runner-bundle';
 import { mintSetupCode } from '../apps/api/src/runner-setup';
 import { hostTools, toolReport } from '../apps/runner/src/host-tools';
+import { updateDue } from '../apps/runner/src/self-update';
 import { installCommand, reachable, setupStage } from '../apps/web/components/settings/runners';
 
 const repo = path.resolve(import.meta.dirname, '..');
@@ -47,6 +48,24 @@ describe('runner bundle (#269)', () => {
     ]);
     fs.rmSync(dir, { recursive: true });
   });
+  it('has a version that changes with its content, not with a new checkout', async () => {
+    const build = (content: string) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bundle-'));
+      for (const name of ['apps/runner', 'packages/shared', 'extensions'])
+        fs.mkdirSync(path.join(dir, name), { recursive: true });
+      for (const name of ['package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml'])
+        fs.writeFileSync(path.join(dir, name), '');
+      fs.writeFileSync(path.join(dir, 'tsconfig.base.json'), '');
+      fs.writeFileSync(path.join(dir, 'apps/runner/index.ts'), content);
+      return dir;
+    };
+    const dirs = [build('a'), build('a'), build('b')];
+    const [first, again, changed] = await Promise.all(dirs.map(bundleVersion));
+    expect(first).toMatch(/^[0-9a-f]{16}$/);
+    expect(again).toBe(first);
+    expect(changed).not.toBe(first);
+    for (const dir of dirs) fs.rmSync(dir, { recursive: true });
+  });
   it('is a tar.gz that lists those files', async () => {
     const r = spawnSync('tar', ['-tf', '-'], { input: gunzipSync(await runnerBundle()) });
     expect(r.stdout.toString().trim().split('\n').sort()).toEqual((await bundleFiles()).sort());
@@ -84,6 +103,26 @@ describe('install.sh of a runner (#269)', () => {
     const r = run(...args);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain(why);
+  });
+});
+
+describe('update of a runner (#269)', () => {
+  const minute = 60_000;
+  const env = { CREWFLOOR_RUNNER_VERSION: 'a' };
+  it('stops for another version only while it has nothing to do', () => {
+    expect(updateDue('b', true, minute, env)).toBe(true);
+    expect(updateDue('b', false, minute, env)).toBe(false);
+    expect(updateDue('a', true, minute, env)).toBe(false);
+  });
+  it('leaves a runner alone that was not set up with the command, or an older control plane', () => {
+    expect(updateDue('b', true, minute, {})).toBe(false);
+    expect(updateDue(undefined, true, minute, env)).toBe(false);
+    expect(updateDue(null, true, minute, env)).toBe(false);
+  });
+  it('tries again an hour after an update that failed', () => {
+    const failed = { ...env, CREWFLOOR_UPDATE_FAILED: '1' };
+    expect(updateDue('b', true, 59 * minute, failed)).toBe(false);
+    expect(updateDue('b', true, 60 * minute, failed)).toBe(true);
   });
 });
 
