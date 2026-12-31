@@ -39,6 +39,8 @@ A runner is the part that starts agents on a computer. To add another computer, 
 
 Your Crewfloor needs an address that starts with `https` and that the other computer can open. Lost the connection to a runner, or moved it to a new computer? Choose **New setup command** in its menu: its projects stay.
 
+You do not have to update a runner: after you update Crewfloor, it updates itself as soon as it has nothing to do.
+
 Keys you pasted under **Connections** work only on the computer they were saved for. On the others, keep the key [in the settings file](../connections/#keep-a-key-in-the-settings-file-instead).
 
 One runner is the default. It also checks trackers and makes backups. **Revoke** cuts a runner off and interrupts what it is doing. **Delete** removes a runner you no longer need; its projects have to move to another runner first, under **Settings → Projects**. Your runs and spend stay.

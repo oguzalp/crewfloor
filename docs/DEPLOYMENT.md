@@ -165,7 +165,7 @@ Take a backup, or note the restore point, before every upgrade.
 1. Back up ([Backups](#backups)).
 2. Easypanel: change the Branch to the new tag and **Deploy**. VM: `git checkout <new tag>`, set `CREWFLOOR_VERSION`, then `docker compose -f compose.prod.yaml -f compose.vm.yaml up -d`.
 3. The API applies pending migrations when it starts. Caddy waits until the API reports healthy.
-4. Update the runners to the same version: **New setup command** in the runner's menu, run on its machine.
+4. Runners that were set up with the command update themselves as soon as they have no run in progress. Update a runner that was set up by hand from its checkout, and restart it.
 
 ## Rollback
 

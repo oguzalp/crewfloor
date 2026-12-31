@@ -7,7 +7,7 @@
 # Linux: needs sudo and systemd. The runner gets a user of its own, `crewfloor`; with --own-user it
 # runs as the person who called sudo. macOS: without sudo, as the person who runs it.
 # It writes to ~/.crewfloor/remote of that user, the projects folder and the service's file. Programs
-# that are already there are used, never replaced.
+# that are already there are used, never replaced. The service's start.sh calls it with --update.
 #
 # ASCII only and no Bash 4: macOS has Bash 3.2 (see scripts/install.sh).
 set -euo pipefail
@@ -18,7 +18,7 @@ LABEL=com.crewfloor.runner
 
 say() { printf '%s\n' "$*"; }
 fail() {
-  printf '\nThe runner was not set up: %s\n' "$*" >&2
+  printf '\nThe runner was not %s: %s\n' "${GOAL:-set up}" "$*" >&2
   exit 1
 }
 has() { command -v "$1" >/dev/null 2>&1; }
@@ -73,14 +73,19 @@ set_paths() {
   APP="$HOME_DIR/app"
   # A user made for the runner puts its own programs here.
   [ "$OWN" = yes ] || PATH="$HOME/.local/bin:$PATH"
-  if [ -x "$HOME_DIR/node/bin/node" ]; then PATH="$PATH:$HOME_DIR/node/bin"; fi
+  if [ -x "$HOME_DIR/node/bin/node" ]; then add_path "$HOME_DIR/node/bin"; fi
+}
+
+# Once only: an update starts from the PATH that the setup wrote.
+add_path() {
+  case ":$PATH:" in *":$1:"*) ;; *) PATH="$PATH:$1" ;; esac
 }
 
 env_value() { sed -n "s/^$1=//p" "$APP/.env" 2>/dev/null | tail -n 1; }
 
 # The token goes to curl on standard input: arguments are visible to every user of the machine.
 with_token() {
-  printf 'header = "Authorization: Bearer %s"\n' "$1" | curl -fsS --config - "${@:2}"
+  printf 'header = "Authorization: Bearer %s"\n' "$1" | curl -fsS --connect-timeout 15 --max-time 300 --config - "${@:2}"
 }
 
 # Prints the token for the code. A code that is used up is fine while the token it gave still works,
@@ -111,9 +116,8 @@ runs_in_progress() {
   grep -ls '"state": *"started"' "$APP"/.local/runner/journal/*.json 2>/dev/null | wc -l | tr -d ' '
 }
 
-# Installs beside the version that is there, so a failure leaves that one working.
 prepare() {
-  local code token manager projects node_dir
+  local code token
   read -r code
   umask 077
   set_paths
@@ -122,10 +126,15 @@ prepare() {
   CLEANUP=""
   trap '[ -z "$CLEANUP" ] || rm -rf "$CLEANUP"' EXIT
   find_node
-  node_dir="$(dirname "$NODE")"
-  PATH="$PATH:$node_dir"
   token="$(get_token "$code")"
+  install_app "$token"
+}
 
+# Installs beside the version that is there, so a failure leaves that one working.
+install_app() {
+  local token="$1" version manager projects node_dir
+  node_dir="$(dirname "$NODE")"
+  add_path "$node_dir"
   say "Downloading the runner from $URL..."
   rm -rf "$HOME_DIR/app.new"
   mkdir "$HOME_DIR/app.new"
@@ -136,9 +145,11 @@ prepare() {
   # Kept at once, so a failure below does not lose the token that the code was traded for.
   mkdir -p "$APP"
   cp -p .env "$APP/.env"
-  with_token "$token" -o "$HOME_DIR/runner.tgz" "$URL/api/v1/runner/bundle" || fail "the runner could not be downloaded."
+  version="$(with_token "$token" -D - -o "$HOME_DIR/runner.tgz" "$URL/api/v1/runner/bundle" | version_header)" ||
+    fail "the runner could not be downloaded."
   tar -xzf "$HOME_DIR/runner.tgz"
   rm "$HOME_DIR/runner.tgz"
+  printf '%s\n' "$version" >.version
 
   if ! grep -q '^PROJECT_ROOTS=' .env; then
     projects="$HOME/Projects"
@@ -168,6 +179,27 @@ prepare() {
   write_start "$NODE"
 }
 
+version_header() { tr -d '\r' | sed -n 's/^[Xx]-[Rr]unner-[Vv]ersion: *//p' | tail -n 1; }
+
+# Runs before every start of the service, as its user. A Crewfloor that does not answer is no
+# failure: the version that is there starts. So a version that cannot start is replaced too.
+update() {
+  local latest token
+  umask 077
+  GOAL=updated OWN=yes
+  set_paths
+  URL="$(env_value API_URL)"
+  token="$(env_value RUNNER_TOKEN)"
+  latest="$(with_token "$token" --max-time 20 -I "$URL/api/v1/runner/bundle" 2>/dev/null | version_header)" || return 0
+  if [ -z "$latest" ] || [ "$latest" = "$(cat "$APP/.version" 2>/dev/null)" ]; then return 0; fi
+  CLEANUP=""
+  trap '[ -z "$CLEANUP" ] || rm -rf "$CLEANUP"' EXIT
+  find_node
+  install_app "$token"
+  swap
+  say "The runner was updated to version $latest."
+}
+
 # Sets one line of ./.env and leaves the others.
 set_env() {
   { grep -v "^$1=" .env 2>/dev/null || true; } >.env.next
@@ -181,6 +213,15 @@ write_start() {
 #!/bin/bash
 # Written by Crewfloor's runner setup; the service starts this.
 export PATH=$(printf %q "$PATH")
+if [ "\${1:-}" != started ]; then
+  cd $(printf %q "$HOME_DIR") || exit 1
+  [ -d app ] || mv app.old app
+  if [ -d app.old/.local ] && [ ! -d app/.local ]; then mv app.old/.local app/.local; fi
+  /bin/bash app/apps/runner/install.sh --update || export CREWFLOOR_UPDATE_FAILED=1
+  # Read again: an update writes this file anew.
+  exec /bin/bash "\$0" started
+fi
+export CREWFLOOR_RUNNER_VERSION="\$(cat $(printf %q "$APP/.version"))"
 cd $(printf %q "$APP/apps/runner") || exit 1
 rm -f ../../.local/runner/runner.pid
 exec $(printf %q "$1") --import tsx src/index.ts
@@ -188,13 +229,14 @@ EOF
   chmod 700 "$HOME_DIR/start.sh"
 }
 
-# With the service stopped: puts the new version in place, with the state of the old one.
+# With the runner stopped: puts the new version in place, with the state of the old one. start.sh
+# finishes it after a power cut between two of these steps.
 swap() {
   set_paths
-  if [ -d "$APP/.local" ]; then mv "$APP/.local" "$HOME_DIR/app.new/.local"; fi
   rm -rf "$HOME_DIR/app.old"
   mv "$APP" "$HOME_DIR/app.old"
   mv "$HOME_DIR/app.new" "$APP"
+  if [ -d "$HOME_DIR/app.old/.local" ]; then mv "$HOME_DIR/app.old/.local" "$APP/.local"; fi
   rm -rf "$HOME_DIR/app.old"
 }
 
@@ -223,7 +265,7 @@ report() {
 
 # Calls a function above as the runner's user, with a clean environment.
 as_user() {
-  local names="say fail has node_ok find_node download_node set_paths env_value with_token get_token runs_in_progress prepare set_env write_start swap wait_started report"
+  local names="say fail has node_ok find_node download_node set_paths add_path env_value with_token get_token runs_in_progress prepare install_app version_header update set_env write_start swap wait_started report"
   local script
   script="set -euo pipefail
 $(declare -p NODE_VERSION URL OWN)
@@ -314,6 +356,10 @@ EOF
 main() {
   local code="" system
   URL="" OWN=no
+  if [ "${1:-}" = --update ]; then
+    update
+    return
+  fi
   while [ $# -gt 0 ]; do
     case "$1" in
       --own-user) OWN=yes ;;

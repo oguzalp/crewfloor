@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -22,6 +23,16 @@ export async function bundleFiles(from = root) {
   };
   for (const folder of FOLDERS) await walk(folder);
   return files;
+}
+
+/** Names a build by the content of its files, so a deploy that leaves the runner alone changes nothing. */
+export async function bundleVersion(from = root) {
+  const hash = createHash('sha256');
+  for (const name of await bundleFiles(from)) {
+    const content = await fs.readFile(path.join(from, name));
+    hash.update(`${name}\0${content.length}\0`).update(content);
+  }
+  return hash.digest('hex').slice(0, 16);
 }
 
 async function pack() {
@@ -51,5 +62,14 @@ export function runnerBundle() {
     throw e;
   });
   return packed;
+}
+
+let version: Promise<string> | undefined;
+export function runnerVersion() {
+  version ??= bundleVersion().catch((e: unknown) => {
+    version = undefined;
+    throw e;
+  });
+  return version;
 }
 export const installScript = () => fs.readFile(path.join(root, 'apps/runner/install.sh'), 'utf8');

@@ -37,6 +37,7 @@ import { discoverMcp } from './mcp.js';
 import { installedPlugins, pluginReport } from './plugins.js';
 import { projectFilesReport } from './project-files.js';
 import { createRunRegistry } from './run-registry.js';
+import { updateDue } from './self-update.js';
 import { checkMcp } from './mcp-health.js';
 import { testConnection } from './connection-test.js';
 import { convertManifest } from './github-app-setup.js';
@@ -696,6 +697,7 @@ let isDefault = false;
 async function loop() {
   while (!stopped) {
     try {
+      let latest: unknown;
       if (paused) {
         await sleep(500);
         continue;
@@ -709,7 +711,11 @@ async function loop() {
         errors.push(redact(`Events not delivered, retrying: ${e.message}`));
         if (errors.length > 10) errors.shift();
       });
-      ({ credentialRefs, isDefault = false } = await api('heartbeat', {
+      ({
+        credentialRefs,
+        isDefault = false,
+        runnerVersion: latest,
+      } = await api('heartbeat', {
         protocolVersion: 1,
         providers,
         connections: connectionStatus(credentialRefs),
@@ -723,6 +729,11 @@ async function loop() {
         backups: await listBackups(root),
         ...(maintenance ? { maintenance } : {}),
       }));
+      // Before new commands are taken: they wait in the control plane until the new version asks.
+      if (updateDue(latest, !executing.size && !runs.size(), process.uptime() * 1000)) {
+        console.log('Restarting to update to the version of the control plane');
+        return stop();
+      }
       const commands = await api('commands');
       // Claim every launch first, so a cancel in the same batch defers instead of orphaning it.
       for (const c of commands) if (c.type === 'launch') runs.claim(c.runId);
@@ -776,16 +787,16 @@ async function loop() {
     await sleep(2000);
   }
 }
-for (const signal of ['SIGINT', 'SIGTERM'])
-  process.on(signal, async () => {
-    if (stopped) return;
-    stopped = true;
-    runs.abortAll();
-    const deadline = Date.now() + 5000;
-    while (runs.size() && Date.now() < deadline) await sleep(100);
-    await flush().catch(() => {});
-    await fs.unlink(pidFile).catch(() => {});
-    process.exit(0);
-  });
+async function stop() {
+  if (stopped) return;
+  stopped = true;
+  runs.abortAll();
+  const deadline = Date.now() + 5000;
+  while (runs.size() && Date.now() < deadline) await sleep(100);
+  await flush().catch(() => {});
+  await fs.unlink(pidFile).catch(() => {});
+  process.exit(0);
+}
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, stop);
 console.log('Host runner ready; credentials stay on this machine');
 await loop();

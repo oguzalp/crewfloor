@@ -65,6 +65,7 @@ import { extensionRoutes } from './extensions.js';
 import { doctorRoutes } from './doctor-routes.js';
 import { externalSessionRoutes } from './external-session-routes.js';
 import { assertRebindable, runnerRoutes } from './runner-routes.js';
+import { runnerVersion } from './runner-bundle.js';
 import { publicRunnerRoutes, runnerBundleRoutes } from './runner-setup.js';
 import { assertLiveRunner, commandForRunner } from './runners.js';
 import { mcpRoute } from './mcp/route.js';
@@ -587,7 +588,13 @@ app.post('/api/v1/runner/heartbeat', async (req, res) => {
       .insert(s.settings)
       .values({ key: 'runner', value })
       .onConflictDoUpdate({ target: s.settings.key, set: { value } });
-  res.json({ ok: true, credentialRefs: await hostRefs(), isDefault: runner.isDefault });
+  res.json({
+    ok: true,
+    credentialRefs: await hostRefs(),
+    isDefault: runner.isDefault,
+    // #269: a runner that install.sh set up updates itself to it. Never a reason to fail a heartbeat.
+    runnerVersion: await runnerVersion().catch(() => null),
+  });
 });
 app.get('/api/v1/runner/commands', async (req, res) => {
   res.json(
