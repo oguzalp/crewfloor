@@ -4,4 +4,6 @@
  * EXTENSION_API_VERSION.
  */
 export { exec } from './workspace.js';
+/** For a command that makes a project's folder: where it goes, checked against PROJECT_ROOTS. */
+export { folderExists, projectTarget } from './new-project.js';
 export type { RunnerExtension, RunnerExtensionContext } from './extensions.js';

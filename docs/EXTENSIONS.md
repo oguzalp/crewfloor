@@ -41,6 +41,7 @@ Ask only the database: every queued run waits for the answer, so no network call
 - `scan` runs at start and about every 10 minutes, on every runner.
 - `commands` answer `sendRunnerCommand('<id>', '<name>', payload)` from the API part. The payload is stored, so no secrets. A command is never run twice, also not after a crash.
 - `report(path, body)` posts to the API part's `runnerRoutes`, under `/api/v1/runner/extensions/<id>/<path>`. Only runners can call these; `callingRunner(req)` says which one. A path has letters, digits, `-` and `_`.
+- `projectTarget(folder)` checks a new project's folder against `PROJECT_ROOTS` and says whether it is there already; `folderExists(target)` is the error for that.
 - `exec` runs a program without a shell. An error thrown shows in the runner's errors with the extension's name.
 
 **Screens.** `web.tsx` starts with `'use client'` and exports a `WebExtension`: the manifest, a `lucide-react` icon and up to two components.
@@ -48,7 +49,7 @@ Ask only the database: every queued run waits for the answer, so no network call
 - `settings` is its page at `/settings/ext-<id>`, listed under **Extensions**. The page exists also without it.
 - `projectSettings` is a section in every project's settings; it gets the `project`.
 
-`@crewfloor/web/extension` has the app's own buttons, fields and dialogs, and `useWorkspace()`: `request(path, body, method)` calls the API and `act(work, message)` runs a change and shows its error or message. Tailwind reads `extensions/`, so any class works. An extension with screens needs `react`, `lucide-react` and, for the type check, `@types/react` as dependencies of its own.
+`@crewfloor/web/extension` has the app's own buttons, fields and dialogs, the team import (`ImportTeamDialog`), and `useWorkspace()`: `request(path, body, method)` calls the API and `act(work, message)` runs a change and shows its error or message. Tailwind reads `extensions/`, so any class works. An extension with screens needs `react`, `lucide-react` and, for the type check, `@types/react` as dependencies of its own.
 
 **Team.** `team` is the content of a [team file](ARCHITECTURE.md) as **Export team** makes it. The extension's page offers to import it, through the same preview. After a new version of the extension, **Update skills** there takes the newer text for the skills you tick: agents stay as they are, the replaced text stays in the skill's versions, and a skill of the same name that did not come with the team is left alone. Keep the team's `name` the same between versions, because imported skills are recognised by it. `/extensions/<id>/team` is taken by this.
 

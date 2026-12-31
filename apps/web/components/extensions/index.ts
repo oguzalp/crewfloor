@@ -6,6 +6,7 @@ export type { WebExtension } from './installed';
 export { useWorkspace } from '../shell/workspace';
 export { Field, PanelHeading } from '../shell/common';
 export { FormDialog } from '../shell/form-dialog';
+export { ImportTeamDialog } from '../teams/import-team-dialog';
 export { Badge } from '../ui/badge';
 export { Button } from '../ui/button';
 export { CopyButton } from '../ui/copy-button';
