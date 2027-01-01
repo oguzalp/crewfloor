@@ -380,6 +380,7 @@ async function execute(command: any) {
             { api: cfg.api, runId: input.id, runToken: input.platformToken ?? '' },
             fetch,
           ),
+          workspace?.cwd,
         );
         const context = withPermissions(
           input.permissions,

@@ -1,3 +1,6 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { PlatformError } from '../apps/runner/src/platform-client';
 import { imageCollector } from '../apps/runner/src/run-images';
@@ -78,6 +81,35 @@ describe('pictures in tool results (#284)', () => {
       (await collect({ id: 'd', phase: 'completed', contentItems: [url] })).images,
     ).toHaveLength(1);
     expect(upload).toHaveBeenCalledTimes(3);
+  });
+
+  it('reads a screenshot that the tool saved in the folder of the run, and nothing else', async () => {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'run-images-'));
+    try {
+      await fs.writeFile(path.join(folder, 'form.png'), PNG);
+      await fs.writeFile(path.join(folder, 'notes.png'), 'a secret');
+      const upload = vi.fn(async () => ({ id: ID }));
+      const collect = imageCollector(upload, folder);
+      const take = async (name: string, filename: string, more: object = {}) => {
+        await collect({ id: 's', phase: 'started', name, input: { filename } });
+        const text = `- [Screenshot of viewport](./${filename})`;
+        return (await collect({ id: 's', phase: 'completed', result: text, ...more })).images;
+      };
+      const tool = 'mcp__playwright__browser_take_screenshot';
+      expect(await take(tool, 'form.png')).toEqual([{ id: ID, name: 'form.png' }]);
+      expect(await take(tool, 'notes.png')).toMatchObject([
+        { problem: 'it is not a PNG, JPEG, GIF or WebP' },
+      ]);
+      for (const outside of ['../../etc/passwd', 'missing.png'])
+        expect(await take(tool, outside)).toMatchObject([
+          { problem: "its file could not be read from the run's folder" },
+        ]);
+      expect(await take(tool, 'form.png', { isError: true })).toEqual([]);
+      expect(await take('Read', 'form.png')).toEqual([]);
+      expect(upload).toHaveBeenCalledTimes(1);
+    } finally {
+      await fs.rm(folder, { recursive: true });
+    }
   });
 
   it('names a picture it does not store and never fails', async () => {
