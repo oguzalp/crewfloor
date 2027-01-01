@@ -9,6 +9,8 @@ const postgres = createRequire(path.resolve('apps/api/package.json'))('postgres'
 
 // #276: a merge step without a token is named before the start; review comments have a switch.
 test('warns that the merge step has no token and switches review comments', async ({ page }) => {
+  // The dev server compiles three pages on the first visit.
+  test.setTimeout(90000);
   const suffix = Date.now().toString(36);
   const sql = postgres(process.env.DATABASE_URL!, { max: 1, onnotice: () => {} });
   const [project, workflow, task] = Array.from({ length: 3 }, () => randomUUID());
