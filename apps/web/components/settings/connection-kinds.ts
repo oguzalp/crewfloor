@@ -2,8 +2,8 @@
 export const connectionKinds: Record<string, string> = {
   anthropic_key: 'Anthropic API key',
   openrouter_key: 'OpenRouter API key',
-  claude_local_login: 'Claude Code: your own CLI on this machine only',
-  codex_local_login: 'Codex: your own CLI on this machine only',
+  claude_local_login: 'Claude Code: your own sign-in on the runner host',
+  codex_local_login: 'Codex: your own sign-in on the runner host',
   github_token: 'GitHub token (Issues read/write)',
   github_app: 'GitHub App (private key; per-repository tokens)',
   gitlab_token: 'GitLab access token (api scope: merge requests)',

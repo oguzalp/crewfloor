@@ -153,7 +153,7 @@ async function startBranch(
   const { launch, carry } = await resolveLaunch(
     tx,
     launchSchema.parse({ projectId: step.project_id, taskId: task.id, agentId, prompt }),
-    { readOnly: true },
+    { readOnly: true, startedBy: inst.started_by },
   );
   const input = {
     ...launch,
@@ -172,9 +172,10 @@ async function startBranch(
     ...(owesReport(transition) && launch.provider === 'claude' ? { stepReport: true } : {}),
     ...(inst.worktree ? { worktree: inst.worktree } : {}),
   };
-  const [run] = await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,agent_id,reason)
+  const [run] =
+    await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,agent_id,reason,started_by)
     VALUES(${launch.projectId},${task.id},${launch.provider!},${launch.prompt},${tx.json(input)},
-      ${agentId},${confirm}) RETURNING id`;
+      ${agentId},${confirm},${inst.started_by}) RETURNING id`;
   return run.id as string;
 }
 

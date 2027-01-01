@@ -15,6 +15,7 @@ import {
 import { db, sql } from './db.js';
 import { NotFoundError } from './agents.js';
 import { ConflictError } from './errors.js';
+import type { Starter } from './own-sign-in.js';
 import { recordedHandoff, stepReport } from './run-result.js';
 import { holdForDeliverables } from './deliverable-hold.js';
 import { mergeFeedback } from './merge-feedback.js';
@@ -65,12 +66,13 @@ export async function createInstance(
   tx: TransactionSql,
   workflowId: string,
   taskId: string,
+  startedBy: Starter,
   id: string | null = null,
 ) {
   const [row] = await tx<
     { id: string }[]
-  >`INSERT INTO workflow_instances(id,workflow_id,task_id,current_step_id,status)
-    SELECT coalesce(${id}::uuid, gen_random_uuid()), ${workflowId}, ${taskId}, id, 'running'
+  >`INSERT INTO workflow_instances(id,workflow_id,task_id,started_by,current_step_id,status)
+    SELECT coalesce(${id}::uuid, gen_random_uuid()), ${workflowId}, ${taskId}, ${startedBy}::uuid, id, 'running'
     FROM workflow_steps
     WHERE workflow_id = ${workflowId} ORDER BY position LIMIT 1
     ON CONFLICT DO NOTHING RETURNING id`;
@@ -223,11 +225,11 @@ export async function workflowTick() {
   await sql.begin(async (tx) => {
     await lockWorkflows(tx);
     const killSwitch = await loadKillSwitch(tx);
-    const due = await tx<{ workflowId: string; taskId: string }[]>`
-      SELECT w.id AS "workflowId", t.id AS "taskId" FROM workflows w JOIN tasks t ON ${triggerMatch(tx)}
+    const due = await tx<{ workflowId: string; taskId: string; startedBy: Starter }[]>`
+      SELECT w.id AS "workflowId", t.id AS "taskId", w.switched_on_by AS "startedBy" FROM workflows w JOIN tasks t ON ${triggerMatch(tx)}
       WHERE w.enabled ORDER BY t.created_at, w.created_at LIMIT 50`;
-    for (const { workflowId, taskId } of due) {
-      const id = await createInstance(tx, workflowId, taskId);
+    for (const { workflowId, taskId, startedBy } of due) {
+      const id = await createInstance(tx, workflowId, taskId, startedBy);
       if (id) await startGuarded(tx, id, killSwitch);
     }
     for (const finished of await finishedSteps(tx)) {
@@ -284,6 +286,7 @@ export async function startInstanceIn(
   tx: TransactionSql,
   workflowId: string,
   taskId: string,
+  startedBy: Starter = null,
   instanceId: string | null = null,
 ) {
   const [workflow] = await tx`SELECT enabled FROM workflows WHERE id=${workflowId}`;
@@ -292,7 +295,7 @@ export async function startInstanceIn(
   const [task] = await tx`SELECT id, archived_at FROM tasks WHERE id=${taskId}`;
   if (!task) throw new NotFoundError('Task not found');
   if (task.archived_at) throw new ConflictError('This task is archived; restore it first');
-  const id = await createInstance(tx, workflowId, taskId, instanceId);
+  const id = await createInstance(tx, workflowId, taskId, startedBy, instanceId);
   if (!id)
     throw new ConflictError('This task is already in an open workflow; wait for it or cancel it');
   await startStep(tx, id, await loadKillSwitch(tx));
@@ -302,10 +305,10 @@ export async function startInstanceIn(
 }
 
 /** Manual start (API, #133): same path as the trigger, but an error refuses the start instead. */
-export async function startInstance(workflowId: string, taskId: string) {
+export async function startInstance(workflowId: string, taskId: string, startedBy: Starter = null) {
   return sql.begin(async (tx) => {
     await lockWorkflows(tx);
-    return startInstanceIn(tx, workflowId, taskId);
+    return startInstanceIn(tx, workflowId, taskId, startedBy);
   });
 }
 

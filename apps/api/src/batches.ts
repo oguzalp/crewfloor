@@ -12,6 +12,7 @@ import {
 import { sql } from './db.js';
 import { NotFoundError } from './agents.js';
 import { ConflictError } from './errors.js';
+import type { Starter } from './own-sign-in.js';
 import { assertGoalRuns } from './goals.js';
 import { lockWorkflows } from './workflow-steps.js';
 import { singleAgentWorkflow } from './single-agent-workflow.js';
@@ -136,7 +137,7 @@ async function selectTasks(tx: TransactionSql, input: Selection, known = new Set
  * already-run tasks, orders the rest by dependencies, then priority, and refuses a cycle. `start` starts it.
  * A rolling batch (#65) may start empty: it waits for matching tasks.
  */
-export async function createBatch(raw: unknown) {
+export async function createBatch(raw: unknown, startedBy: Starter = null) {
   const parsed = batchCreateSchema.parse(raw);
   const { id, parallelism } = await sql.begin(async (tx) => {
     const { agentId, ...input } = parsed;
@@ -144,7 +145,7 @@ export async function createBatch(raw: unknown) {
       input.workflowId ?? (await singleAgentWorkflow(tx, input.projectId, agentId!));
     return createBatchIn(tx, { ...input, workflowId });
   });
-  const batch = parsed.start ? await moveBatch(id, 'start') : await getBatch(id);
+  const batch = parsed.start ? await moveBatch(id, 'start', startedBy) : await getBatch(id);
   return { ...batch, parallelism };
 }
 
@@ -327,9 +328,10 @@ const moves: Record<BatchAction, { from: string[]; to: string }> = {
   cancel: { from: ['draft', 'running', 'paused'], to: 'cancelled' },
 };
 
-async function applyMove(tx: TransactionSql, id: string, action: BatchAction) {
+async function applyMove(tx: TransactionSql, id: string, action: BatchAction, by: Starter) {
   if (action === 'start') {
-    const [batch] = await tx`UPDATE batches SET status='running', started_at=now() WHERE id=${id}
+    const [batch] = await tx`UPDATE batches SET status='running', started_at=now(), started_by=${by}
+      WHERE id=${id}
       RETURNING project_id, filter`;
     const { goalId } = batchFilterSchema.parse(batch.filter);
     if (goalId) {
@@ -349,7 +351,8 @@ async function applyMove(tx: TransactionSql, id: string, action: BatchAction) {
     return batchEvent(tx, id, 'batch_paused', `paused:${randomUUID()}`, { reason: 'user' });
   }
   if (action === 'resume') {
-    await tx`UPDATE batches SET status='running', pause_reason=NULL, escalations=0 WHERE id=${id}`;
+    await tx`UPDATE batches SET status='running', pause_reason=NULL, escalations=0,
+      started_by=coalesce(${by}, started_by) WHERE id=${id}`;
     return settleInbox(tx, id, 'allow');
   }
   // Running instances finish; the kill switch stops them.
@@ -360,14 +363,19 @@ async function applyMove(tx: TransactionSql, id: string, action: BatchAction) {
 }
 
 /** Start, pause, resume or cancel. Repeating the move is a no-op; a start or resume advances at once. */
-export async function moveBatch(id: string, action: BatchAction) {
-  await sql.begin((tx) => moveBatchIn(tx, id, action));
+export async function moveBatch(id: string, action: BatchAction, startedBy: Starter = null) {
+  await sql.begin((tx) => moveBatchIn(tx, id, action, startedBy));
   if (moves[action].to === 'running') await advanceBatch(id);
   return getBatch(id);
 }
 
 /** `moveBatch()` inside the caller's transaction (#156); after a start the caller advances it. */
-export async function moveBatchIn(tx: TransactionSql, id: string, action: BatchAction) {
+export async function moveBatchIn(
+  tx: TransactionSql,
+  id: string,
+  action: BatchAction,
+  startedBy: Starter = null,
+) {
   const { from, to } = moves[action];
   await lockWorkflows(tx);
   const [batch] = await tx`SELECT status FROM batches WHERE id=${id} FOR UPDATE`;
@@ -375,7 +383,7 @@ export async function moveBatchIn(tx: TransactionSql, id: string, action: BatchA
   if (batch.status === to) return;
   if (!from.includes(batch.status))
     throw new ConflictError(`A ${batch.status} batch cannot ${action}`);
-  await applyMove(tx, id, action);
+  await applyMove(tx, id, action, startedBy);
 }
 
 /** A `batch` inbox item: allow resumes the paused batch, deny cancels it. */

@@ -4,6 +4,7 @@ import { NotFoundError } from './agents.js';
 import { ceoChatInput } from './ceo-context.js';
 import { getConversationRow, parentSkillsSchema } from './conversations.js';
 import { db, sql } from './db.js';
+import type { Starter } from './own-sign-in.js';
 import { enqueueRun } from './service.js';
 import { continueInWorkflow, workflowToContinue } from './workflows.js';
 import * as s from './schema.js';
@@ -13,6 +14,7 @@ export async function continueRun(
   id: string,
   typed: string,
   key: string,
+  startedBy: Starter = null,
   // #188: the approved plan's run drops `planFirst`; any other continue keeps planning.
   over: { planFirst?: undefined } = {},
 ) {
@@ -44,6 +46,7 @@ export async function continueRun(
           }
         : {}),
     },
+    startedBy,
   );
   // #188: another round of planning ends in a new card.
   if (next.id !== id && !('planFirst' in over))

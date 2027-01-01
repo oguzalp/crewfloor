@@ -3,6 +3,7 @@ import { and, desc, eq, gt, inArray, isNull, ne, not, sql as dsql, type SQL } fr
 import { db, sql, type Tx } from './db.js';
 import { assertProjectActive } from './project-archive.js';
 import { resolveLaunch } from './launch-agent.js';
+import { paidBy, signInRefusal, type Starter } from './own-sign-in.js';
 export { scheduleTick, setScheduleEnabled } from './schedules.js';
 import { ConflictError, ForbiddenError } from './errors.js';
 import { askExtensions, withAdditions } from './extension-runs.js';
@@ -59,6 +60,7 @@ export async function enqueueRun(
   raw: unknown,
   id: string = randomUUID(),
   extra: Record<string, unknown> = {},
+  startedBy: Starter = null,
 ) {
   const input = launchSchema.parse(raw);
   if (input.planFirst && !input.taskId) throw new Error('Plan first needs a task');
@@ -69,7 +71,9 @@ export async function enqueueRun(
     const [accepted] = await db.select({ id: s.runs.id }).from(s.runs).where(eq(s.runs.id, id));
     if (!accepted) assertProjectActive(project);
   }
-  const { launch, agentId, carry } = await sql.begin((tx) => resolveLaunch(tx, input));
+  const { launch, agentId, carry } = await sql.begin((tx) =>
+    resolveLaunch(tx, input, { startedBy }),
+  );
   await refuseMissingCredential(
     'connection' in carry ? carry.connection : undefined,
     id,
@@ -86,6 +90,7 @@ export async function enqueueRun(
       // Chat runs (#122): set by a conversation message or a run-page continue of a chat run.
       conversationId: typeof extra.conversationId === 'string' ? extra.conversationId : null,
       status: 'queued',
+      startedBy,
       input: {
         ...launch,
         ...carry,
@@ -755,6 +760,7 @@ export async function dispatch(now = new Date()) {
         run: s.runs,
         path: s.projects.path,
         runnerId: s.projects.runnerId,
+        runner: { name: s.runners.name, signInOwnerId: s.runners.signInOwnerId },
         setupCommand: s.projects.setupCommand,
         fetchBase: s.projects.fetchBase,
         runInPlace: s.projects.runInPlace,
@@ -777,6 +783,7 @@ export async function dispatch(now = new Date()) {
       })
       .from(s.runs)
       .innerJoin(s.projects, eq(s.projects.id, s.runs.projectId))
+      .innerJoin(s.runners, eq(s.runners.id, s.projects.runnerId))
       .leftJoin(s.agents, eq(s.agents.id, s.runs.agentId))
       .leftJoin(s.tasks, eq(s.tasks.id, s.runs.taskId))
       .leftJoin(s.goals, eq(s.goals.id, s.tasks.goalId))
@@ -812,6 +819,7 @@ export async function dispatch(now = new Date()) {
       run,
       path,
       runnerId,
+      runner,
       setupCommand,
       fetchBase,
       runInPlace,
@@ -844,6 +852,14 @@ export async function dispatch(now = new Date()) {
         continue;
       }
       const { id, projectId, taskId, agentId, provider } = run;
+      // #272: the project's runner or its sign-in's owner may have changed since the run was queued.
+      const { connection } = run.input as { connection?: { kind?: string } | null };
+      const unpaid =
+        agentId && signInRefusal(paidBy(connection?.kind, provider), runner, run.startedBy);
+      if (unpaid) {
+        refused.push({ runId: id, error: unpaid });
+        continue;
+      }
       const start = await askExtensions(tx, { id, projectId, taskId, agentId, provider, runnerId });
       if (!('add' in start)) {
         extensionRuns.push(id);
@@ -931,7 +947,7 @@ export async function dispatch(now = new Date()) {
     await ingest({
       id: randomUUID(),
       runId,
-      sourceId: `extension:${runId}`,
+      sourceId: `refused:${runId}`,
       sequence: 0,
       type: 'status',
       data: { status: 'failed', error },

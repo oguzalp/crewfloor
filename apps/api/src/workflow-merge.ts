@@ -175,9 +175,10 @@ export async function startMerge(
       work && host === 'github' ? await feedbackRequest(tx, inst.id, project.review_bots) : null,
   };
   const input = { merge, workflowInstanceId: inst.id, stepId: step.id };
-  const [run] = await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,status,reason)
+  const [run] =
+    await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,status,reason,started_by)
     VALUES(${step.project_id},${task.id},'claude',${`Merge pull request #${number}`},${tx.json(input)},
-      'queued',${auto ? null : 'confirm'}) RETURNING id`;
+      'queued',${auto ? null : 'confirm'},${inst.started_by}) RETURNING id`;
   if (auto) await queueMerge(tx, run.id, merge, trustHead);
   else
     await askInbox(tx, run.id, {

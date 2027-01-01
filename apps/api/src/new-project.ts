@@ -13,6 +13,7 @@ import { NotFoundError } from './agents.js';
 import { startProjectCeo } from './ceo-start.js';
 import { ConflictError } from './errors.js';
 import { queueClone } from './clone-project.js';
+import type { Starter } from './own-sign-in.js';
 import { projectRunner } from './runners.js';
 import * as s from './schema.js';
 
@@ -20,7 +21,7 @@ import * as s from './schema.js';
  * #158: the project, its first goal and the command that makes its folder, all or nothing. The
  * project stays `creating`, and refuses runs, until the runner answers.
  */
-export async function createNewProject(raw: unknown) {
+export async function createNewProject(raw: unknown, createdBy: Starter = null) {
   const input = newProjectSchema.parse(raw);
   return db.transaction(async (tx) => {
     const runner = await projectRunner(tx, input.runnerId);
@@ -35,6 +36,7 @@ export async function createNewProject(raw: unknown) {
         name: input.name,
         path,
         runnerId: runner.id,
+        createdBy,
         folderStatus: 'creating',
         runInPlace: true,
       })
@@ -102,7 +104,7 @@ export const newProjectRoutes = Router();
 const uuid = (raw: unknown) => z.guid().parse(raw);
 
 newProjectRoutes.post('/projects/new', async (req, res) => {
-  res.status(201).json(await createNewProject(req.body));
+  res.status(201).json(await createNewProject(req.body, req.user?.id));
 });
 newProjectRoutes.post('/projects/:id/create-folder', async (req, res) => {
   res.status(202).json(await retryProjectFolder(uuid(req.params.id)));

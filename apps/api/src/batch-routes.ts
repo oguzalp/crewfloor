@@ -17,7 +17,7 @@ batchRoutes.get('/batches', async (_req, res) => {
 });
 // Returns the preview (ordered items, skipped items, parallelism); `start: true` starts at once.
 batchRoutes.post('/batches', async (req, res) => {
-  res.status(201).json(await createBatch(req.body));
+  res.status(201).json(await createBatch(req.body, req.user?.id));
 });
 batchRoutes.get('/batches/:id', async (req, res) => {
   res.json(await getBatch(uuid(req.params.id)));
@@ -32,5 +32,5 @@ batchRoutes.delete('/batches/:id', async (req, res) => {
 });
 batchRoutes.post('/batches/:id/:action', async (req, res) => {
   const action = z.enum(['start', 'pause', 'resume', 'cancel']).parse(req.params.action);
-  res.json(await moveBatch(uuid(req.params.id), action));
+  res.json(await moveBatch(uuid(req.params.id), action, req.user?.id));
 });

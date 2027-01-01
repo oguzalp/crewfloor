@@ -286,7 +286,10 @@ app.use('/api/v1', extensionRoutes());
 app.post('/api/v1/projects', async (req, res) => {
   const input = projectSchema.parse(req.body);
   if (input.runnerId) await assertLiveRunner(input.runnerId);
-  const [row] = await db.insert(s.projects).values(input).returning();
+  const [row] = await db
+    .insert(s.projects)
+    .values({ ...input, createdBy: req.user?.id })
+    .returning();
   res.status(201).json(row);
 });
 app.patch('/api/v1/projects/:id', async (req, res) => {
@@ -306,7 +309,7 @@ app.post('/api/v1/tasks', async (req, res) => {
 });
 app.post('/api/v1/runs', async (req, res) => {
   const key = z.guid().parse(req.headers['idempotency-key']);
-  res.status(201).json(await enqueueRun(req.body, key));
+  res.status(201).json(await enqueueRun(req.body, key, {}, req.user?.id));
 });
 app.get('/api/v1/runs/:id', async (req, res) => {
   const id = z.guid().parse(req.params.id);
@@ -340,17 +343,17 @@ app.post('/api/v1/runs/:id/cancel', async (req, res) => {
 app.post('/api/v1/runs/:id/continue', async (req, res) => {
   const typed = z.string().trim().min(1).max(60000).parse(req.body.prompt);
   const key = z.guid().parse(req.headers['idempotency-key']);
-  const next = await continueRun(z.guid().parse(req.params.id), typed, key);
+  const next = await continueRun(z.guid().parse(req.params.id), typed, key, req.user?.id);
   res.status(201).json(next);
 });
 // #177: notes on the run's diff, sent to its agent in one go.
 app.post('/api/v1/runs/:id/review', async (req, res) => {
   const key = z.guid().parse(req.headers['idempotency-key']);
-  res.json(await sendReview(z.guid().parse(req.params.id), req.body, key));
+  res.json(await sendReview(z.guid().parse(req.params.id), req.body, key, req.user?.id));
 });
 app.post('/api/v1/runs/:id/retry', async (req, res) => {
   const key = z.guid().parse(req.headers['idempotency-key']);
-  res.status(201).json(await retryRun(z.guid().parse(req.params.id), key));
+  res.status(201).json(await retryRun(z.guid().parse(req.params.id), key, req.user?.id));
 });
 app.post('/api/v1/approvals/:id', async (req, res) => {
   const id = z.guid().parse(req.params.id);

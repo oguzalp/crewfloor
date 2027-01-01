@@ -19,8 +19,8 @@ export function useRuntimeLabel() {
 const connectionNotes: Record<string, string> = {
   anthropic_key: 'Uses this Anthropic API key, resolved on the runner host at run start.',
   openrouter_key: 'OpenRouter with the Claude Agent SDK supports Anthropic models only.',
-  claude_local_login: 'Your own Claude Code CLI on this machine only; costs are estimates.',
-  codex_local_login: 'Your own Codex CLI on this machine only; costs are estimates.',
+  claude_local_login: 'Your own Claude Code sign-in on the runner host; costs are estimates.',
+  codex_local_login: 'Your own Codex sign-in on the runner host; costs are estimates.',
 };
 const acpNotes: Record<string, string> = {
   openrouter_key: 'Passed to the agent as OPENROUTER_API_KEY; name models openrouter/<model id>.',
@@ -34,7 +34,7 @@ const noteFor = (runtime: Runtime, kind: string | undefined) =>
         "No connection: the agent's own sign-in and config on the runner host.")
       : kind
         ? connectionNotes[kind]
-        : 'No connection: runs on the installed CLI with your own sign-in, on this machine only.';
+        : 'No connection: runs on the installed CLI with your own sign-in on the runner host.';
 
 export function RuntimeSection({ form, set, errors }: SectionProps) {
   const { snapshot } = useWorkspace();

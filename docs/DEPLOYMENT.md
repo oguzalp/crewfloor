@@ -25,7 +25,7 @@ Runner (a teammate's machine) ──HTTPS──▶ /api/v1/runner/*   (outbound 
 
 ## What the hosted stack does differently
 
-- `CREWFLOOR_HOSTED=true` (set by the compose file). Every run needs an agent with an **API-key connection**: a local sign-in or an agentless launch is refused, so teammates never spend the runner owner's own CLI login. **Settings → Back up now / Restore…** answer 409: back up with your database provider instead ([Backups](#backups)).
+- `CREWFLOOR_HOSTED=true` (set by the compose file). Every run needs an agent, and somebody who pays: an **API-key connection**, or the Claude Code or Codex sign-in on the project's runner **for the runs its owner starts** ([your own sign-in](#your-own-claude-or-chatgpt-plan)). A launch without an agent is refused. So nobody spends another person's plan. **Settings → Back up now / Restore…** answer 409: back up with your database provider instead ([Backups](#backups)).
 - No `RUNNER_TOKEN`: the control plane holds no runner credential. Runners register in **Settings → Runners**, each with its own token.
 - Only Caddy is reachable. **Never publish the API's port**: it trusts a forwarded client address from any private-network peer, so a client that reaches it directly could pick its own address and dodge the sign-in rate limits.
 - Caddy sends `Strict-Transport-Security`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin` and `X-Content-Type-Options: nosniff`, and keeps no access log, because invite tokens sit in request paths. Session cookies are `Secure` because `WEB_ORIGIN` is `https://$DOMAIN`.
@@ -141,11 +141,26 @@ Compose pulls `ghcr.io/oguzalp/crewfloor-{api,worker,web}:$CREWFLOOR_VERSION`. W
 2. **Add a runner:** **Settings → Runners → Add runner**. Run the command it shows on the machine that should run agents; the dialog says when it is online ([details](USER_GUIDE.md#run-agents-on-other-machines)). You can also choose **Set up** on **This machine**, the runner that every installation starts with: it is the default already. The runner refuses a plain-HTTP address.
 3. **Make it default** in the runner's row. The default runner does host-level work: tracker sync, connection tests, pasted keys.
 4. **Revoke This machine** if you did not set it up. On a hosted stack it has no token of its own and never comes online.
-5. **Connections:** give each agent an API-key connection. Its variable (for example `ANTHROPIC_API_KEY`) must be set in the `.env` of every runner that runs that agent's projects.
+5. **Connections:** give each agent an API-key connection. Its variable (for example `ANTHROPIC_API_KEY`) must be set in the `.env` of every runner that runs that agent's projects. Without a key, use [your own plan](#your-own-claude-or-chatgpt-plan).
 
 Then connect a project on that runner and start a task: the run happens on the runner's machine.
 
 **Runner tokens ([ADR 0002](adr/0002-runner-token-same-os-user.md), #14).** Agents run as the runner's operating-system user. Crewfloor denies agents' file tools and plain shell commands on the runner's `.env` and key file, but that guard is best effort: an agent with shell access can still read the runner's token. Real per-run isolation is #124. On a domain, a leaked token works from anywhere until it is revoked. Run each runner as a dedicated OS user or on its own VM. Do not make a machine that runs untrusted agents the default runner. Revoke a runner on any suspicion: its next request is refused.
+
+## Your own Claude or ChatGPT plan
+
+Each person can use their own plan instead of an API key, on a runner of their own (#272):
+
+1. On the runner's machine, as the runner's user (`sudo -iu crewfloor` after the Linux command), sign in with `claude` or `codex login`. Crewfloor never sees, stores or passes on that sign-in.
+2. In **Settings → Runners**, open the runner's menu, choose **Edit** and set **Claude Code and Codex sign-ins on this machine** to **Mine: for runs that I start**. Only you can switch on your own; an admin can switch it off.
+3. Give the agent a Claude Code or Codex sign-in connection, or none.
+
+A run may use the sign-ins only when the person who started it is the person they belong to. That covers the browser, chat, and your API tokens. Every step of a workflow belongs to the person who started the workflow, whoever answers its cards. What a schedule or a workflow's trigger starts belongs to the person who last switched it on; one from before this version has nobody, so switch it off and on once. A plan of the CEO belongs to the person who confirms it. Anyone else gets a refusal that says so. It is checked when a run is created and again when it starts.
+
+- **Teams:** a seat in a Claude Team or ChatGPT Business plan is a person's own plan too. One sign-in for the whole team is not possible; use an API key for shared work.
+- **One project, one runner:** a project's runs go to its runner, so its sign-in serves one person. Teammates need an API-key connection there.
+- A new setup command made by another person switches the sign-in off, because the runner may then be on another machine.
+- Plans have usage limits, and the providers' terms apply to you: see [Claude Code](https://code.claude.com/docs/en/legal-and-compliance) and [Codex](https://learn.chatgpt.com/docs/auth). OpenAI recommends an API key for automation.
 
 ## Backups
 

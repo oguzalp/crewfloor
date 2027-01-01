@@ -3,6 +3,7 @@ import { NotFoundError } from './agents.js';
 import { continueRun } from './continue-run.js';
 import { sql } from './db.js';
 import { ConflictError } from './errors.js';
+import type { Starter } from './own-sign-in.js';
 import { runToContinue } from './run-to-continue.js';
 import { postComment } from './task-comments.js';
 import { CONTINUABLE_REASONS } from './workflows.js';
@@ -30,6 +31,7 @@ export async function sendReview(
   id: string,
   raw: unknown,
   key: string,
+  startedBy: Starter = null,
 ): Promise<{ sentTo: ChangesSentTo; runId?: string; reason?: string }> {
   const review = reviewSchema.parse(raw);
   const [run] = await sql`SELECT task_id AS "taskId", session_id AS "sessionId", status
@@ -57,7 +59,7 @@ export async function sendReview(
       runToContinue(tx, { taskId: run.taskId, runId: id }, CONTINUABLE_REASONS),
     );
     if ('runId' in to) {
-      const next = await continueRun(to.runId, reviewPrompt(text), key);
+      const next = await continueRun(to.runId, reviewPrompt(text), key, startedBy);
       return { sentTo: 'run', runId: next.id };
     }
     const raced = await sent();

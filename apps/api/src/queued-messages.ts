@@ -7,6 +7,7 @@ import { continueRun } from './continue-run.js';
 import { sendMessage } from './conversations.js';
 import { sql } from './db.js';
 import { ConflictError } from './errors.js';
+import type { Starter } from './own-sign-in.js';
 import { runToContinue } from './run-to-continue.js';
 import { CONTINUABLE_REASONS } from './workflows.js';
 
@@ -18,7 +19,13 @@ type RunState = {
   merge: boolean;
   branch: boolean;
 };
-type Message = { id: string; prompt: string; model: string | null; effort: string | null };
+type Message = {
+  id: string;
+  prompt: string;
+  model: string | null;
+  effort: string | null;
+  sentBy: string | null;
+};
 
 /** Why a working run takes no message, or null. An ended run takes a follow-up instead. */
 function blocked(run: RunState) {
@@ -52,7 +59,7 @@ export async function runMessages(id: string) {
 }
 
 /** Keeps the message on a run that still works, in place of the one that waited there. */
-export async function queueMessage(runId: string, raw: unknown) {
+export async function queueMessage(runId: string, raw: unknown, sentBy: Starter = null) {
   const input = conversationMessageSchema.parse(raw);
   return sql.begin(async (tx) => {
     // The lock makes the run's end wait: a message is either there when it ends or refused.
@@ -61,10 +68,12 @@ export async function queueMessage(runId: string, raw: unknown) {
       throw new ConflictError('The run has ended meanwhile; send the message as a follow-up');
     const reason = blocked(run);
     if (reason) throw new ConflictError(reason);
-    const [row] = await tx<QueuedMessage[]>`INSERT INTO queued_messages(run_id,prompt,model,effort)
-      VALUES(${runId},${input.prompt},${input.model ?? null},${input.effort ?? null})
+    const [row] = await tx<
+      QueuedMessage[]
+    >`INSERT INTO queued_messages(run_id,prompt,model,effort,sent_by)
+      VALUES(${runId},${input.prompt},${input.model ?? null},${input.effort ?? null},${sentBy})
       ON CONFLICT (run_id) DO UPDATE SET prompt=excluded.prompt, model=excluded.model,
-        effort=excluded.effort, updated_at=now()
+        effort=excluded.effort, sent_by=excluded.sent_by, updated_at=now()
       RETURNING run_id AS "runId", id, prompt, error`;
     return row;
   });
@@ -87,6 +96,7 @@ async function start(runId: string, m: Message) {
       run.conversationId,
       { prompt, ...(model && { model }), ...(effort && { effort }) },
       m.id,
+      m.sentBy,
     );
     return;
   }
@@ -94,7 +104,7 @@ async function start(runId: string, m: Message) {
     runToContinue(tx, { taskId: run.taskId, runId }, CONTINUABLE_REASONS),
   );
   if (!('runId' in to)) throw new ConflictError(to.reason);
-  await continueRun(to.runId, m.prompt, m.id);
+  await continueRun(to.runId, m.prompt, m.id, m.sentBy);
 }
 
 /**
@@ -103,7 +113,8 @@ async function start(runId: string, m: Message) {
  */
 async function send(runId: string, wait: boolean) {
   return sql.begin(async (tx) => {
-    const [m] = await tx<Message[]>`SELECT id, prompt, model, effort FROM queued_messages
+    const [m] = await tx<Message[]>`SELECT id, prompt, model, effort, sent_by AS "sentBy"
+      FROM queued_messages
       WHERE run_id=${runId} FOR UPDATE ${wait ? tx`` : tx`SKIP LOCKED`}`;
     if (!m) return null;
     try {
@@ -147,7 +158,7 @@ export async function queuedMessageTick() {
 const id = (raw: unknown) => z.guid().parse(raw);
 export const queuedMessageRoutes = Router();
 queuedMessageRoutes.put('/runs/:id/message', async (req, res) => {
-  res.json(await queueMessage(id(req.params.id), req.body));
+  res.json(await queueMessage(id(req.params.id), req.body, req.user?.id));
 });
 queuedMessageRoutes.delete('/runs/:id/message', async (req, res) => {
   await removeMessage(id(req.params.id));

@@ -44,7 +44,7 @@ async function resolveAgent(agent: Agent, workspace: Workspace, runs: DoctorRun[
   // Only the agent fields of a launch are read when resolving an agent.
   const input = { projectId: '', prompt: '', model: '', baseRef: 'HEAD', skillIds: [] };
   const { launch, carry } = await sql.begin('read only', (tx) =>
-    resolveLaunch(tx, { ...input, agentId: agent.id }),
+    resolveLaunch(tx, { ...input, agentId: agent.id }, { inspect: true }),
   );
   if (!('mcpServers' in carry)) throw new Error('Agent not found');
   const doctorAgent: DoctorAgent = {

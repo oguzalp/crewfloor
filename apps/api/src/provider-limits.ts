@@ -1,4 +1,4 @@
-import { eq, gt, inArray, sql as dsql } from 'drizzle-orm';
+import { and, eq, gt, inArray, sql as dsql } from 'drizzle-orm';
 import { db, type Tx } from './db.js';
 import * as s from './schema.js';
 
@@ -6,7 +6,7 @@ import * as s from './schema.js';
  * #100: provider plan limits (Claude's 5-hour window, Codex usage limits). A limit belongs to a
  * sign-in, not to a run: every run on the same sign-in or connection shares it. Local sign-ins
  * (and runs without an agent, which use the host's sign-in) share one key per provider; key-based
- * connections get their own.
+ * connections get their own. Another machine than the default runner has a sign-in of its own (#272).
  */
 const LOCAL_KINDS = ['claude_local_login', 'codex_local_login'];
 // When the provider gives no reset time, work waits this long and tries again.
@@ -17,12 +17,14 @@ type Owner = {
   connectionId: string | null;
   kind: string | null;
   name: string | null;
+  // Set for a runner that is not the default.
+  runner?: { id: string; name: string } | null;
 };
 export function limitKey(o: Owner) {
   if (!o.connectionId || LOCAL_KINDS.includes(o.kind ?? ''))
     return {
-      key: `${o.provider}:local`,
-      label: `${o.provider === 'codex' ? 'Codex' : 'Claude'} sign-in on the runner host`,
+      key: `${o.provider}:local${o.runner ? `:${o.runner.id}` : ''}`,
+      label: `${o.provider === 'codex' ? 'Codex' : 'Claude'} sign-in on ${o.runner ? `runner "${o.runner.name}"` : 'the runner host'}`,
     };
   return { key: `connection:${o.connectionId}`, label: o.name ?? 'Connection' };
 }
@@ -35,8 +37,11 @@ const owners = (tx: Tx) =>
       connectionId: s.connections.id,
       kind: s.connections.kind,
       name: s.connections.name,
+      runner: { id: s.runners.id, name: s.runners.name },
     })
     .from(s.runs)
+    .innerJoin(s.projects, eq(s.projects.id, s.runs.projectId))
+    .leftJoin(s.runners, and(eq(s.runners.id, s.projects.runnerId), eq(s.runners.isDefault, false)))
     .leftJoin(s.agents, eq(s.agents.id, s.runs.agentId))
     .leftJoin(s.connections, eq(s.connections.id, s.agents.connectionId));
 

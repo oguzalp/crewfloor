@@ -9,6 +9,8 @@ import { loadKillSwitch, lockWorkflows, pickAgent } from '../../workflow-steps.j
 import { reusedRequest } from './tasks.js';
 
 type StartTask = ExternalToolArgs<'start_task'>;
+/** What a token starts counts as started by the person it belongs to (#272). */
+type Caller = { userId: string | null };
 
 const runAgent = async (runId: string) =>
   (await db.select({ agentId: s.runs.agentId }).from(s.runs).where(eq(s.runs.id, runId)))[0];
@@ -51,7 +53,10 @@ async function launchFor(a: StartTask) {
  * enqueueRun() with `request_id` as run id and idempotency key. A repeat looks up the first run
  * before pickAgent(), so it cannot pick another agent; enqueueRun() refuses other arguments.
  */
-export async function startTask(a: StartTask): Promise<{ run_id: string; status: string }> {
+export async function startTask(
+  a: StartTask,
+  token: Caller,
+): Promise<{ run_id: string; status: string }> {
   const existing = await runAgent(a.request_id);
   const { task, projectId } = await launchFor(a);
   const agentId = existing
@@ -59,24 +64,25 @@ export async function startTask(a: StartTask): Promise<{ run_id: string; status:
     : await chooseAgent(a.agent_or_role, projectId);
   const prompt = a.prompt ?? `${task.title}\n\n${task.description}`.trim();
   try {
-    const run = await enqueueRun({ projectId, taskId: task.id, prompt, agentId }, a.request_id);
+    const launch = { projectId, taskId: task.id, prompt, agentId };
+    const run = await enqueueRun(launch, a.request_id, {}, token.userId);
     return { run_id: run.id, status: run.status };
   } catch (e) {
     // A concurrent first call won the insert: answer as a repeat of it.
     if (existing || !(await runAgent(a.request_id))) throw e;
-    return startTask(a);
+    return startTask(a, token);
   }
 }
 
 /** POST /workflows/:id/instances with `request_id` as the instance id. */
-export async function startWorkflow(a: ExternalToolArgs<'start_workflow'>) {
+export async function startWorkflow(a: ExternalToolArgs<'start_workflow'>, token: Caller) {
   return sql.begin(async (tx) => {
     await lockWorkflows(tx);
     const [first] = await tx`SELECT workflow_id, task_id FROM workflow_instances
       WHERE id = ${a.request_id}`;
     if (first && (first.workflow_id !== a.workflow_id || first.task_id !== a.task_id))
       throw reusedRequest();
-    if (!first) await startInstanceIn(tx, a.workflow_id, a.task_id, a.request_id);
+    if (!first) await startInstanceIn(tx, a.workflow_id, a.task_id, token.userId, a.request_id);
     const [row] = await tx`SELECT id AS instance_id, status, reason, current_run_id AS run_id
       FROM workflow_instances WHERE id = ${a.request_id}`;
     return row;

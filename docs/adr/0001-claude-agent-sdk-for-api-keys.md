@@ -20,7 +20,7 @@ For API keys the Claude Agent SDK is the supported programmatic interface. It ta
 
 ## Policy note
 
-Crewfloor never offers a Claude.ai sign-in and never handles Claude.ai credentials. The "local sign-in" option means the user's own `claude` CLI, already signed in by the user, running on the user's own machine. Crewfloor only starts that CLI; it does not read, copy or forward its login.
+Crewfloor never offers a Claude.ai sign-in and never handles Claude.ai credentials. The "local sign-in" option means the user's own `claude` CLI, already signed in by the user, running on the user's own machine. Crewfloor only starts that CLI; it does not read, copy or forward its login. On a hosted control plane that login serves only runs started by the person it belongs to (#272).
 
 ## Consequences
 

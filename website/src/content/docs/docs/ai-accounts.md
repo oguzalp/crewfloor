@@ -11,6 +11,8 @@ If Claude Code or Codex already works in your terminal, there is nothing to conn
 
 Check **Settings → Runtimes** to see whether Crewfloor found the tool. Whether you are signed in only shows when an agent starts.
 
+When Crewfloor runs on a server for a team, each person signs in on the computer of their own runner. Then open **Settings → Runners**, select **Edit** on that runner and choose **Mine: for runs that I start**. Your plan then pays for the runs you start, and nobody else can use it.
+
 A Claude sign-in ends after a while. For agents that work while you are away, [create one that lasts longer](../troubleshooting/#claude-or-codex-cant-sign-in).
 
 ## Use an Anthropic key

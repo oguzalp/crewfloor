@@ -47,7 +47,7 @@ export async function mcpRoute(req: express.Request, res: express.Response) {
   }
   // A viewer's token keeps only `read`, whatever scopes it was created with (#66).
   const scopes = row.role === 'viewer' ? row.scopes.filter((x) => x === 'read') : row.scopes;
-  const token: McpToken = { id: row.id, name: row.name, scopes };
+  const token: McpToken = { id: row.id, name: row.name, scopes, userId: row.userId };
   if (req.method === 'POST') await auditRefused(token, req.body);
   const response = await handler.fetch(toWebRequest(req), {
     authInfo: { token: row.prefix, clientId: row.id, scopes, extra: { token } },

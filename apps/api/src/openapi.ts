@@ -65,6 +65,7 @@ import {
   projectSchema,
   questionAnswersSchema,
   runnerCreateSchema,
+  runnerUpdateSchema,
   saveTemplateSchema,
   scheduleSchema,
   scheduleWebhookInputSchema,
@@ -750,7 +751,11 @@ const sections: Section[] = [
         summary: 'Register a runner; shows its token once',
         body: runnerCreateSchema,
       },
-      'PATCH /runners/{id}': { summary: 'Rename a runner', body: runnerCreateSchema },
+      'PATCH /runners/{id}': {
+        summary:
+          'Rename a runner, or switch your own Claude Code and Codex sign-ins there on or off',
+        body: runnerUpdateSchema,
+      },
       'POST /runners/{id}/setup-code': {
         summary: "Make a runner's setup code; works once, for 15 minutes",
       },

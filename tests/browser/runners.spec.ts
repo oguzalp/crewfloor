@@ -88,3 +88,37 @@ test('platform tools ask for the run token, not a login (#266)', async ({ reques
   expect(refused.status()).toBe(401);
   expect((await refused.json()).error).toBe('Invalid run token');
 });
+
+test('a hosted Crewfloor lets you switch on your own CLI sign-ins (#272)', async ({ page }) => {
+  const sent: object[] = [];
+  let signIn272 = 'off';
+  // The e2e stack is not hosted, so this answers as a hosted API would.
+  await page.route(/\/api\/v1\/runners(\/[\w-]+)?$/, async (route) => {
+    if (route.request().method() === 'PATCH') {
+      const body = route.request().postDataJSON();
+      sent.push(body);
+      signIn272 = body.signIn;
+      return route.fulfill({ json: { ok: true } });
+    }
+    const response = await route.fetch();
+    const rows = await response.json();
+    await route.fulfill({
+      response,
+      json: Array.isArray(rows)
+        ? rows.map((r: object) => ({ ...r, signIn: signIn272, signInOwner: null }))
+        : rows,
+    });
+  });
+  await page.goto('/settings/runners');
+  await signIn(page);
+  const row = page.getByTestId('runner-row').filter({ hasText: 'This machine' });
+  await expect(row).toContainText('Off', { timeout: 60000 });
+  await row.getByRole('button', { name: /^Actions for/ }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  const form = page.getByRole('dialog');
+  await form.getByRole('combobox', { name: /sign-ins on this machine/ }).click();
+  await page.getByRole('option', { name: 'Mine: for runs that I start' }).click();
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(row).toContainText('Yours');
+  expect(sent).toMatchObject([{ signIn: 'mine' }]);
+});

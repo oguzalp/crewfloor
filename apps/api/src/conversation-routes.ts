@@ -74,7 +74,7 @@ const key = (headers: Record<string, unknown>) => uuid.parse(headers['idempotenc
 
 export const conversationRoutes = Router();
 conversationRoutes.post('/conversations', async (req, res) => {
-  res.status(201).json(await startConversation(req.body, key(req.headers)));
+  res.status(201).json(await startConversation(req.body, key(req.headers), req.user?.id));
 });
 conversationRoutes.get('/conversations', async (req, res) => {
   res.json(await listConversations(req.query));
@@ -86,5 +86,6 @@ conversationRoutes.patch('/conversations/:id', async (req, res) => {
   res.json(await updateConversation(uuid.parse(req.params.id), req.body));
 });
 conversationRoutes.post('/conversations/:id/messages', async (req, res) => {
-  res.status(201).json(await sendMessage(uuid.parse(req.params.id), req.body, key(req.headers)));
+  const id = uuid.parse(req.params.id);
+  res.status(201).json(await sendMessage(id, req.body, key(req.headers), req.user?.id));
 });

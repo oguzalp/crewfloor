@@ -53,8 +53,9 @@ scheduleRoutes.post('/schedules', async (req, res) => {
   }[data.kind]();
   const result = await sql.begin(async (tx) => {
     const [row] = await tx<{ id: string }[]>`
-      INSERT INTO schedules(name,enabled,data,agent_id,confirm,next_at)
-      VALUES(${data.name},${data.enabled},${tx.json(data as never)},${data.launch.agentId ?? null},${data.confirm},${nextAt})
+      INSERT INTO schedules(name,enabled,data,agent_id,confirm,next_at,switched_on_by)
+      VALUES(${data.name},${data.enabled},${tx.json(data as never)},${data.launch.agentId ?? null},${data.confirm},${nextAt},
+        ${data.enabled ? (req.user?.id ?? null) : null})
       RETURNING id`;
     // Without CREWFLOOR_SECRET_KEY this is a 409, and the schedule is not made either.
     return { id: row.id, ...(webhook ? await saveWebhook(tx, row.id, webhook) : {}) };
@@ -66,7 +67,11 @@ scheduleRoutes.post('/schedules', async (req, res) => {
   res.status(201).json({ ...row, ...result });
 });
 scheduleRoutes.patch('/schedules/:id', async (req, res) => {
-  await setScheduleEnabled(z.guid().parse(req.params.id), z.boolean().parse(req.body.enabled));
+  await setScheduleEnabled(
+    z.guid().parse(req.params.id),
+    z.boolean().parse(req.body.enabled),
+    req.user?.id,
+  );
   res.json({ ok: true });
 });
 scheduleRoutes.delete('/schedules/:id', async (req, res) => {
