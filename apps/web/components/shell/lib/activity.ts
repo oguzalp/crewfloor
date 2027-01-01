@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../../lib/format-date';
 import { categoryNames, label, short, usd } from './format';
 import type { EventRow } from './event-stream';
 
@@ -107,7 +108,7 @@ export function describeEvent(event: EventRow, runs: RunLike[]): Activity | null
     case 'schedule_skipped':
       return {
         ...base,
-        text: `Skipped ${data.name} at ${new Date(data.occurrence).toLocaleString()}`,
+        text: `Skipped ${data.name} at ${formatDateTime(data.occurrence)}`,
         tags: ['schedule'],
       };
     case 'handoff': {

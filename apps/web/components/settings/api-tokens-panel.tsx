@@ -1,4 +1,5 @@
 'use client';
+import { formatDate } from '../../lib/format-date';
 import { useCallback, useEffect, useState } from 'react';
 import { KeySquare, Plus } from 'lucide-react';
 import type { ApiToken, CreatedApiToken } from '@crewfloor/shared';
@@ -9,7 +10,7 @@ import { useWorkspace } from '../shell/workspace';
 import { CreateTokenDialog, ShownOnceDialog } from './api-token-dialog';
 import { tokenStatus } from './api-tokens';
 
-const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : 'Never');
+const day = (iso: string | null) => (iso ? formatDate(iso) : 'Never');
 
 /** Personal tokens for the REST API (#83) and the `/mcp` endpoint (#177). */
 export function ApiTokensPanel() {

@@ -1,4 +1,5 @@
 'use client';
+import { formatDateTime } from '../../lib/format-date';
 import { useEffect, useState } from 'react';
 import { Button } from '../ui/button';
 import { SelectField } from '../ui/select-field';
@@ -9,7 +10,7 @@ import { TaskLink } from '../tasks/task-link';
 import { finishedLabel, loopsUsed, type FinishedTask } from './instance-model';
 import { FINISHED_PAGE, useFinished, type FinishedFilter } from './use-finished';
 
-const exact = (at: string) => new Date(at).toLocaleString();
+const exact = (at: string) => formatDateTime(at);
 
 /** #239: the tasks that finished a workflow, one row per task, found by name, result or time. */
 export function FinishedTasks(props: {

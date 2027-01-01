@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../lib/format-date';
 import type { ModelPriceAction, MyModel } from '@crewfloor/shared';
 import { relative } from '../shell/lib/format';
 import { Button } from '../ui/button';
@@ -49,7 +50,7 @@ export function MyModelRow({
             {m.priceCheckedAt && (
               <small
                 className="whitespace-nowrap text-muted"
-                title={new Date(m.priceCheckedAt).toLocaleString()}
+                title={formatDateTime(m.priceCheckedAt)}
               >
                 Checked {relative(m.priceCheckedAt).toLowerCase()}
               </small>

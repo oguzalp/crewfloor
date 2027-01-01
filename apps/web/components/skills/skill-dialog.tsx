@@ -1,4 +1,5 @@
 'use client';
+import { formatDateTime } from '../../lib/format-date';
 import { useState } from 'react';
 import Link from 'next/link';
 import { Button } from '../ui/button';
@@ -100,7 +101,7 @@ export function SkillDialog({ skill, onClose }: { skill: Row | null; onClose: ()
           return (
             <div className="revision-row items-center" key={r.id}>
               <span>
-                v{r.revision} · {new Date(r.createdAt).toLocaleString()}
+                v{r.revision} · {formatDateTime(r.createdAt)}
                 {k === 0 && ' · current'}
               </span>
               <span className="flex gap-2">

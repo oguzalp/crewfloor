@@ -8,7 +8,7 @@ import { SelectField } from '../ui/select-field';
 import { Skeleton } from '../ui/skeleton';
 import { Field, PanelHeading } from '../shell/common';
 import { FormDialog } from '../shell/form-dialog';
-import { relative } from '../shell/lib/format';
+import { formatDate, relative } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
 import { CopyButton } from '../ui/copy-button';
 import { useAuthUser } from './use-auth-user';
@@ -132,7 +132,7 @@ export function MembersPanel() {
                   <tr key={i.id} data-testid="invite-row">
                     <td>{i.role}</td>
                     <td className="nowrap">{relative(i.createdAt)}</td>
-                    <td className="nowrap">{new Date(i.expiresAt).toLocaleDateString()}</td>
+                    <td className="nowrap">{formatDate(i.expiresAt)}</td>
                     <td>
                       <button
                         className="text-button"

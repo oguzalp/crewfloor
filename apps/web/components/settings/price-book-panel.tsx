@@ -1,4 +1,5 @@
 'use client';
+import { formatDateTime } from '../../lib/format-date';
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, Receipt } from 'lucide-react';
 import { Skeleton } from '../ui/skeleton';
@@ -94,7 +95,7 @@ export function PriceBookPanel({
                   <td className="nowrap">
                     {r.modelId} {current.has(r.id) && <span className="badge ready">current</span>}
                   </td>
-                  <td className="nowrap">{new Date(r.validFrom).toLocaleString()}</td>
+                  <td className="nowrap">{formatDateTime(r.validFrom)}</td>
                   {rates.map(([key]) => (
                     <td key={key} className="font-mono">
                       {usd(r[key])}

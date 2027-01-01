@@ -63,3 +63,4 @@ export function connectionState(
 /** Department colour token by name (tokens.css `--dept-*`), grey for unknown departments. */
 export const departmentColor = (name: string) =>
   `var(--dept-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}, var(--dept-shared))`;
+export { formatDate } from '../../../lib/format-date';

@@ -1,4 +1,5 @@
 'use client';
+import { formatDateTime } from '../../lib/format-date';
 import { useState } from 'react';
 import type { ScheduleWebhook } from '@crewfloor/shared';
 import { Button } from '../ui/button';
@@ -46,7 +47,7 @@ export function WebhookAddress({
       <PublicAddress />
       {schedule.webhookRefused && (
         <p className="error-text" role="status">
-          Refused a message {new Date(schedule.webhookRefusedAt).toLocaleString()}:{' '}
+          Refused a message {formatDateTime(schedule.webhookRefusedAt)}:{' '}
           {refusalText(schedule.webhookRefused)}.
         </p>
       )}

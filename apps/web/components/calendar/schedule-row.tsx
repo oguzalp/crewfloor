@@ -1,4 +1,5 @@
 'use client';
+import { formatDateTime } from '../../lib/format-date';
 import { Clock3, Webhook, X } from 'lucide-react';
 import { Button } from '../ui/button';
 import { StatusBadge } from '../shell/common';
@@ -48,7 +49,7 @@ export function ScheduleRow({
           <span>
             {!s.enabled
               ? 'Paused / finished'
-              : held || (s.nextAt ? new Date(s.nextAt).toLocaleString() : 'When a message arrives')}
+              : held || (s.nextAt ? formatDateTime(s.nextAt) : 'When a message arrives')}
           </span>
         )}
       </div>
