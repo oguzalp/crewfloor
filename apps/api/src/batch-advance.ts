@@ -24,6 +24,7 @@ type Batch = {
   id: string;
   name: string;
   workflow_id: string;
+  started_by: string | null;
   status: BatchStatus;
   max_parallel: number;
   max_escalations: number;
@@ -151,7 +152,7 @@ export async function pauseBatch(tx: TransactionSql, batchId: string, reason: Ba
  * is adopted; a task held by another workflow is skipped. The next advance mirrors the instance.
  */
 async function startItem(tx: TransactionSql, batch: Batch, taskId: string, killSwitch: KillSwitch) {
-  let instanceId = await createInstance(tx, batch.workflow_id, taskId);
+  let instanceId = await createInstance(tx, batch.workflow_id, taskId, batch.started_by);
   if (instanceId) await startGuarded(tx, instanceId, killSwitch);
   else {
     const [existing] = await tx<{ id: string }[]>`

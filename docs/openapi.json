@@ -16881,7 +16881,7 @@
         "tags": [
           "Runners and observation"
         ],
-        "summary": "Rename a runner",
+        "summary": "Rename a runner, or switch your own Claude Code and Codex sign-ins there on or off",
         "operationId": "patchRunnersId",
         "x-required-role": "admin",
         "x-token-scope": "never",
@@ -16911,11 +16911,15 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 80
+                  },
+                  "signIn": {
+                    "type": "string",
+                    "enum": [
+                      "mine",
+                      "off"
+                    ]
                   }
                 },
-                "required": [
-                  "name"
-                ],
                 "additionalProperties": false
               }
             }

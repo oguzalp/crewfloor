@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { and, count, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
-import { runnerCreateSchema, type CreatedRunner, type Runner } from '@crewfloor/shared';
+import {
+  runnerCreateSchema,
+  runnerUpdateSchema,
+  type CreatedRunner,
+  type Runner,
+} from '@crewfloor/shared';
+import { config } from './config.js';
 import { db } from './db.js';
 import { NotFoundError } from './agents.js';
 import { ConflictError } from './errors.js';
@@ -15,7 +21,20 @@ const activeStatuses = ['dispatching', 'running', 'waiting_approval'];
 type RunnerRow = typeof s.runners.$inferSelect;
 const runnerId = (raw: string) => z.guid().parse(raw);
 
-function view(row: RunnerRow, report: Record<string, unknown> | undefined, projectCount: number) {
+type Viewer = { userId: string; owner?: string | null };
+/** #272: only a hosted control plane asks whose sign-in it is. */
+function signIn(row: RunnerRow, { userId, owner }: Viewer): Pick<Runner, 'signIn' | 'signInOwner'> {
+  if (!config.hosted) return { signIn: null, signInOwner: null };
+  if (!row.signInOwnerId) return { signIn: 'off', signInOwner: null };
+  return { signIn: row.signInOwnerId === userId ? 'mine' : 'other', signInOwner: owner ?? null };
+}
+
+function view(
+  row: RunnerRow,
+  report: Record<string, unknown> | undefined,
+  projectCount: number,
+  viewer: Viewer,
+) {
   const health = (row.health ?? {}) as {
     providers?: Record<string, unknown>;
     protocolVersion?: number;
@@ -36,6 +55,7 @@ function view(row: RunnerRow, report: Record<string, unknown> | undefined, proje
     projectRoots: health.projectRoots ?? [],
     canSetUp: canSetUp(row),
     setupPending: !!row.setupExpiresAt && row.setupExpiresAt > new Date(),
+    ...signIn(row, viewer),
   };
   return runner;
 }
@@ -43,9 +63,13 @@ function view(row: RunnerRow, report: Record<string, unknown> | undefined, proje
 /** #67: admin-only writes (roles.ts). A token is returned once, at create; never a hash. */
 export const runnerRoutes = Router();
 
-runnerRoutes.get('/runners', async (_req, res) => {
+runnerRoutes.get('/runners', async (req, res) => {
   const [rows, reports, counts] = await Promise.all([
-    db.select().from(s.runners).orderBy(s.runners.createdAt),
+    db
+      .select({ runner: s.runners, owner: s.users.username })
+      .from(s.runners)
+      .leftJoin(s.users, eq(s.users.id, s.runners.signInOwnerId))
+      .orderBy(s.runners.createdAt),
     runnerReports(),
     db
       .select({ runnerId: s.projects.runnerId, n: count() })
@@ -53,7 +77,12 @@ runnerRoutes.get('/runners', async (_req, res) => {
       .groupBy(s.projects.runnerId),
   ]);
   const projects = new Map(counts.map((c) => [c.runnerId, c.n]));
-  res.json(rows.map((r) => view(r, reports.get(r.id), projects.get(r.id) ?? 0)));
+  const userId = req.user!.id;
+  res.json(
+    rows.map(({ runner: r, owner }) =>
+      view(r, reports.get(r.id), projects.get(r.id) ?? 0, { userId, owner }),
+    ),
+  );
 });
 
 runnerRoutes.post('/runners', async (req, res) => {
@@ -63,24 +92,43 @@ runnerRoutes.post('/runners', async (req, res) => {
     .insert(s.runners)
     .values({ workspaceId: req.user!.workspaceId, name, tokenHash: hash, prefix })
     .returning();
-  const created: CreatedRunner = { runner: view(row, undefined, 0), token };
+  const created: CreatedRunner = {
+    runner: view(row, undefined, 0, { userId: req.user!.id }),
+    token,
+  };
   res.status(201).json(created);
 });
 
+/** #272: a person switches on only their own sign-in; anyone who may edit a runner can switch it off. */
+async function updateRunner(
+  id: string,
+  { name, signIn }: z.infer<typeof runnerUpdateSchema>,
+  userId: string,
+) {
+  await db.transaction(async (tx) => {
+    const [row] = await tx.select().from(s.runners).where(eq(s.runners.id, id)).for('update');
+    if (!row) throw new NotFoundError('Runner not found');
+    if (signIn === 'mine' && row.signInOwnerId && row.signInOwnerId !== userId)
+      throw new ConflictError("This runner uses another person's sign-ins; switch them off first");
+    await tx
+      .update(s.runners)
+      .set({
+        name: name ?? row.name,
+        ...(signIn && { signInOwnerId: signIn === 'mine' ? userId : null }),
+      })
+      .where(eq(s.runners.id, id));
+  });
+}
+
 runnerRoutes.patch('/runners/:id', async (req, res) => {
-  const { name } = runnerCreateSchema.parse(req.body);
-  const [row] = await db
-    .update(s.runners)
-    .set({ name })
-    .where(eq(s.runners.id, runnerId(req.params.id)))
-    .returning({ id: s.runners.id });
-  if (!row) throw new NotFoundError('Runner not found');
+  const input = runnerUpdateSchema.parse(req.body);
+  await updateRunner(runnerId(req.params.id), input, req.user!.id);
   res.json({ ok: true });
 });
 
 /** #269: the code of a setup command, shown once. */
 runnerRoutes.post('/runners/:id/setup-code', async (req, res) => {
-  res.status(201).json(await createSetupCode(runnerId(req.params.id)));
+  res.status(201).json(await createSetupCode(runnerId(req.params.id), req.user!.id));
 });
 
 runnerRoutes.post('/runners/:id/default', async (req, res) => {

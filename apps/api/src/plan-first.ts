@@ -51,9 +51,12 @@ type Row = {
   run_id: string;
   task_id: string;
   agent_id: string | null;
+  started_by: string | null;
 };
 const lockCard = async (tx: TransactionSql, id: string) => {
-  const [row] = await tx<Row[]>`SELECT a.request, a.decision, a.run_id, r.task_id, r.agent_id
+  const [row] = await tx<
+    Row[]
+  >`SELECT a.request, a.decision, a.run_id, r.task_id, r.agent_id, r.started_by
     FROM approvals a JOIN runs r ON r.id = a.run_id WHERE a.id=${id} FOR UPDATE OF a`;
   if (!row) throw new NotFoundError('Approval not found');
   return { ...row, plan: planApprovalSchema.parse(row.request) };
@@ -102,5 +105,6 @@ async function startApproved(id: string, row: Row, plan: PlanApproval) {
     runToContinue(t, { taskId: row.task_id, runId: row.run_id }, []),
   );
   if (!('runId' in to)) throw new ConflictError(`${to.reason}; the plan waits`);
-  await continueRun(to.runId, approvedPrompt(plan), id, { planFirst: undefined });
+  // Approving is not starting: the work stays with the person who asked for the plan (#272).
+  await continueRun(to.runId, approvedPrompt(plan), id, row.started_by, { planFirst: undefined });
 }

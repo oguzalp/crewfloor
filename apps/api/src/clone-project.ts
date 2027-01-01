@@ -8,6 +8,7 @@ import {
 import { eq } from 'drizzle-orm';
 import { db, type Tx } from './db.js';
 import { assertCodeHostConnection } from './code-host.js';
+import type { Starter } from './own-sign-in.js';
 import { projectRunner } from './runners.js';
 import * as s from './schema.js';
 
@@ -55,7 +56,7 @@ export async function queueClone(tx: Tx, project: Project) {
  * #7: the project and the command that clones its repository, all or nothing. As for a new project
  * (#158) it stays `creating`, and refuses runs, until the runner answers.
  */
-export async function cloneProject(raw: unknown) {
+export async function cloneProject(raw: unknown, createdBy: Starter = null) {
   const input = cloneProjectSchema.parse(raw);
   if (input.codeHostConnectionId) await assertCodeHostConnection(input.codeHostConnectionId);
   return db.transaction(async (tx) => {
@@ -71,6 +72,7 @@ export async function cloneProject(raw: unknown) {
         name: input.name ?? input.url.repo.slice(0, 100),
         path,
         runnerId: runner.id,
+        createdBy,
         folderStatus: 'creating',
         cloneUrl: input.url.url,
         cloneBranch: input.branch ?? null,
@@ -86,5 +88,5 @@ export async function cloneProject(raw: unknown) {
 
 export const cloneProjectRoutes = Router();
 cloneProjectRoutes.post('/projects/clone', async (req, res) => {
-  res.status(201).json(await cloneProject(req.body));
+  res.status(201).json(await cloneProject(req.body, req.user?.id));
 });

@@ -8,6 +8,7 @@ import {
   revokePrompt,
   runnerChoices,
   runnerSetup,
+  signInLabel,
 } from '../apps/web/components/settings/runners';
 import { settingsSection } from '../apps/web/components/settings/settings-sections';
 
@@ -26,7 +27,15 @@ const runner = (over: Partial<Runner>): Runner => ({
   projectRoots: [],
   canSetUp: false,
   setupPending: false,
+  signIn: null,
+  signInOwner: null,
   ...over,
+});
+
+it('says whose CLI sign-ins a runner has (#272)', () => {
+  expect(signInLabel(runner({ signIn: 'off' }))).toBe('Off');
+  expect(signInLabel(runner({ signIn: 'mine', signInOwner: 'oguz' }))).toBe('Yours');
+  expect(signInLabel(runner({ signIn: 'other', signInOwner: 'ada' }))).toBe('ada');
 });
 
 describe('runners panel (#67)', () => {

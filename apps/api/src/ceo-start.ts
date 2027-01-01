@@ -6,9 +6,16 @@ import { sql } from './db.js';
 import { NotFoundError } from './agents.js';
 import { ensureCeo } from './ceo.js';
 import { ConflictError } from './errors.js';
+import type { Starter } from './own-sign-in.js';
 import { enqueueRun } from './service.js';
 
-type Start = { projectId: string; goalId: string; message: string; answers: CeoQuestion[] };
+type Start = {
+  projectId: string;
+  goalId: string;
+  message: string;
+  answers: CeoQuestion[];
+  startedBy: Starter;
+};
 
 const answerLines = (answers: CeoQuestion[]) =>
   answers.map((q) => `- ${q.question}\n  Answer: ${q.answer || 'no preference, you decide'}`);
@@ -54,6 +61,7 @@ async function queueStart(start: Start, runId: string) {
     { projectId: start.projectId, agentId, prompt: await startPrompt(start) },
     runId,
     { ceoMessage: start.message, ceoGoalId: start.goalId, ceoAnswers: start.answers },
+    start.startedBy,
   );
   return run.id;
 }
@@ -65,13 +73,15 @@ const why = (e: unknown) => redact(e instanceof Error ? e.message : String(e)).s
  * card with the reason instead of an error, because nobody waits for this call.
  */
 export async function startProjectCeo(projectId: string) {
-  const [goal] = await sql`SELECT id, title, description FROM goals
-    WHERE project_id=${projectId} AND status='active' ORDER BY created_at LIMIT 1`;
+  const [goal] = await sql`SELECT g.id, g.title, g.description, p.created_by AS "startedBy"
+    FROM goals g JOIN projects p ON p.id = g.project_id
+    WHERE g.project_id=${projectId} AND g.status='active' ORDER BY g.created_at LIMIT 1`;
   if (!goal) return;
   const message = goal.description || goal.title;
   try {
     // The goal's id as the run's: a repeated start queues nothing twice.
-    await queueStart({ projectId, goalId: goal.id, message, answers: [] }, goal.id);
+    const { startedBy } = goal;
+    await queueStart({ projectId, goalId: goal.id, message, answers: [], startedBy }, goal.id);
   } catch (e) {
     await sql`INSERT INTO ceo_plans(source,project_id,message,tasks,status,reason,goal_id)
       VALUES('ceo',${projectId},${message},'[]','blocked',${why(e)},${goal.id})`;
@@ -81,7 +91,7 @@ export async function startProjectCeo(projectId: string) {
 const planRow = async (id: string) => (await sql`SELECT * FROM ceo_plans WHERE id=${id}`)[0];
 
 /** The answers start one more CEO run, once; if it cannot start, the questions stay open. */
-export async function answerQuestions(id: string, raw: unknown) {
+export async function answerQuestions(id: string, raw: unknown, startedBy: Starter = null) {
   const { answers } = answerQuestionsSchema.parse(raw);
   await sql.begin(async (tx) => {
     const [plan] = await tx`SELECT * FROM ceo_plans WHERE id=${id} FOR UPDATE`;
@@ -99,6 +109,7 @@ export async function answerQuestions(id: string, raw: unknown) {
         goalId: plan.goal_id,
         message: plan.message,
         answers: answered,
+        startedBy,
       },
       randomUUID(),
     );
@@ -109,7 +120,7 @@ export async function answerQuestions(id: string, raw: unknown) {
 }
 
 /** Try again on a blocked card: a new CEO run takes its place, or the card shows the new reason. */
-export async function retryStart(id: string) {
+export async function retryStart(id: string, startedBy: Starter = null) {
   await sql.begin(async (tx) => {
     const [plan] = await tx`SELECT * FROM ceo_plans WHERE id=${id} FOR UPDATE`;
     if (!plan) throw new NotFoundError('Plan not found');
@@ -122,6 +133,7 @@ export async function retryStart(id: string) {
           goalId: plan.goal_id,
           message: plan.message,
           answers: plan.questions as CeoQuestion[],
+          startedBy,
         },
         randomUUID(),
       );
@@ -136,8 +148,8 @@ export async function retryStart(id: string) {
 export const ceoStartRoutes = Router();
 const uuid = (v: unknown) => z.guid().parse(v);
 ceoStartRoutes.post('/ceo/plans/:id/answer', async (req, res) => {
-  res.json(await answerQuestions(uuid(req.params.id), req.body));
+  res.json(await answerQuestions(uuid(req.params.id), req.body, req.user?.id));
 });
 ceoStartRoutes.post('/ceo/plans/:id/retry', async (req, res) => {
-  res.json(await retryStart(uuid(req.params.id)));
+  res.json(await retryStart(uuid(req.params.id), req.user?.id));
 });

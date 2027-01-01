@@ -22,19 +22,8 @@ import {
   type RunPlugin,
 } from '@crewfloor/shared';
 import { configHash } from './config-hash.js';
-import { config } from './config.js';
 import { ConflictError } from './errors.js';
-
-/**
- * Hosted (#69), every run needs an API-key connection: a local sign-in or a connection-less launch
- * would spend the runner owner's own CLI account for every teammate. Every run path resolves here.
- */
-function refuseUnkeyedWhenHosted(connectionKind: string | undefined) {
-  if (config.hosted && (!connectionKind || connectionKind.endsWith('_local_login')))
-    throw new Error(
-      "Hosted Crewfloor needs an API-key connection; pick one in the agent's settings",
-    );
-}
+import { paidBy, projectSignInRefusal, type Starter } from './own-sign-in.js';
 
 /** The content each skill runs with: the pinned revision, else the current one. Throws if any is missing. */
 export async function snapshotSkills(
@@ -133,17 +122,25 @@ async function runPermissions(
  * Without either, the launch is returned unchanged with empty instructions, as before agents.
  */
 // #139: `readOnly` (a parallel step's branch) denies writing whatever the agent allows.
+// #272: without `startedBy` a run on a person's own sign-in is refused on hosted; `inspect` only
+// looks at what the agent would load and starts nothing.
 export async function resolveLaunch(
   tx: TransactionSql,
   input: Launch,
-  opts: { readOnly?: boolean } = {},
+  opts: { readOnly?: boolean; startedBy?: Starter; inspect?: true } = {},
 ) {
+  const checkSignIn = async (kind?: string) => {
+    const refusal = opts.inspect
+      ? null
+      : await projectSignInRefusal(tx, input.projectId, kind, opts.startedBy ?? null);
+    if (refusal) throw new Error(refusal);
+  };
   if (!input.agentId && !input.presetId) {
     if (input.planFirst) throw new Error('Plan first needs an agent');
     // Without an agent there are no permissions to narrow.
     if (input.outsideText) throw new Error('A run with text from a webhook needs an agent');
     if (!input.provider) throw new Error('Choose a provider or an agent');
-    refuseUnkeyedWhenHosted(undefined);
+    await checkSignIn();
     if (input.provider === 'openrouter')
       throw new Error('OpenRouter runs need an agent with an OpenRouter connection');
     if (input.provider === 'acp')
@@ -222,10 +219,10 @@ export async function resolveLaunch(
     ? await tx`SELECT name,kind,credential_ref,base_url,encode(sealed_secret,'base64') AS sealed,key_id
       FROM connections WHERE id=${agent.connection_id}`
     : [];
-  refuseUnkeyedWhenHosted(connection?.kind);
   // Preset launches keep the launch form's provider and skill choices, as they did before agents.
   const viaPreset = !input.agentId;
   const provider = viaPreset && input.provider ? input.provider : (agent.runtime as Provider);
+  await checkSignIn(paidBy(connection?.kind, provider));
   const launch: Launch = {
     ...input,
     provider,

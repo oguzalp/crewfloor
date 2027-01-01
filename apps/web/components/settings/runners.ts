@@ -1,5 +1,13 @@
 import type { Runner } from '@crewfloor/shared';
 
+/** #272: whose Claude Code and Codex sign-ins a runner has; only a hosted Crewfloor asks. */
+export const signInLabel = (r: Pick<Runner, 'signIn' | 'signInOwner'>) =>
+  r.signIn === 'mine'
+    ? 'Yours'
+    : r.signIn === 'other'
+      ? (r.signInOwner ?? 'Another person')
+      : 'Off';
+
 /** Runners a project can be bound to: the API refuses a revoked one. */
 export const liveRunners = (runners: Runner[]) => runners.filter((r) => !r.revokedAt);
 

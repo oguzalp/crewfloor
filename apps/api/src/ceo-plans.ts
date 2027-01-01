@@ -18,6 +18,7 @@ import { sql } from './db.js';
 import { NotFoundError } from './agents.js';
 import { ConflictError, ForbiddenError } from './errors.js';
 import { resolveLaunch } from './launch-agent.js';
+import type { Starter } from './own-sign-in.js';
 import { targetAgent } from './platform-assign.js';
 import type { PlatformRun } from './platform-token.js';
 import { advanceBatch } from './batch-advance.js';
@@ -85,7 +86,12 @@ const withProject = (tasks: PlanTask[], projectId: string): Resolved[] =>
  * step with `taskId` starts that existing task instead (#136), unless something already works on
  * it; a step with `after` waits on those steps' tasks through the workflow's dependency wait.
  */
-async function createTasks(tx: TransactionSql, tasks: Resolved[], goal: PlanGoalLink) {
+async function createTasks(
+  tx: TransactionSql,
+  tasks: Resolved[],
+  goal: PlanGoalLink,
+  startedBy: Starter,
+) {
   const created: Created[] = [];
   for (const t of tasks) {
     const taskId = t.taskId ?? (await insertTask(tx, t, goal));
@@ -100,7 +106,7 @@ async function createTasks(tx: TransactionSql, tasks: Resolved[], goal: PlanGoal
       continue;
     }
     if (t.workflowId) {
-      const inst = await startInstanceIn(tx, t.workflowId, taskId);
+      const inst = await startInstanceIn(tx, t.workflowId, taskId, startedBy);
       created.push({
         taskId,
         runId: inst.currentRunId,
@@ -109,7 +115,7 @@ async function createTasks(tx: TransactionSql, tasks: Resolved[], goal: PlanGoal
       });
       continue;
     }
-    created.push({ taskId, runId: await queueRun(tx, t, taskId) });
+    created.push({ taskId, runId: await queueRun(tx, t, taskId, startedBy) });
   }
   return created;
 }
@@ -133,7 +139,7 @@ async function busyReason(tx: TransactionSql, taskId: string) {
   return run ? 'already has a run' : null;
 }
 
-async function queueRun(tx: TransactionSql, t: Resolved, taskId: string) {
+async function queueRun(tx: TransactionSql, t: Resolved, taskId: string, startedBy: Starter) {
   const agentId = await targetAgent(tx, t.agentOrRole!, t.projectId);
   const prompt = t.taskId
     ? `${t.title}\n\nRead the full brief with read_task before you start.${t.brief ? `\n\n${t.brief}` : ''}`
@@ -143,12 +149,13 @@ async function queueRun(tx: TransactionSql, t: Resolved, taskId: string) {
   const { launch, carry } = await resolveLaunch(
     tx,
     launchSchema.parse({ projectId: t.projectId, taskId, agentId, prompt }),
+    { startedBy },
   );
   const input = { ...launch, ...carry, plannedBy: 'ceo' };
   // clock_timestamp(): now() is the same for the whole plan, and runs start in this order (#158).
   const [run] =
-    await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,agent_id,created_at)
-    VALUES(${launch.projectId},${taskId},${launch.provider!},${launch.prompt},${tx.json(input)},${agentId},clock_timestamp()) RETURNING id`;
+    await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,agent_id,started_by,created_at)
+    VALUES(${launch.projectId},${taskId},${launch.provider!},${launch.prompt},${tx.json(input)},${agentId},${startedBy},clock_timestamp()) RETURNING id`;
   return run.id as string;
 }
 
@@ -198,6 +205,8 @@ type NewPlan = {
   // #158
   goalId?: string | null;
   hires?: PlanHire[];
+  // #272: who wrote to the CEO; a plan that needs no confirmation starts as theirs.
+  startedBy?: Starter;
 };
 
 /**
@@ -224,7 +233,7 @@ export async function storePlan(plan: NewPlan) {
       ON CONFLICT (run_id) DO NOTHING RETURNING id, project_id, goal_id, hires`;
     if (!row) throw new ConflictError('This run already proposed a plan');
     await replaceWaiting(tx, row.id);
-    if (decision.auto) await confirmIn(tx, row as ConfirmRow, tasks);
+    if (decision.auto) await confirmIn(tx, row as ConfirmRow, tasks, plan.startedBy ?? null);
     return (await tx`SELECT * FROM ceo_plans WHERE id=${row.id}`)[0];
   });
 }
@@ -244,10 +253,11 @@ async function confirmIn(
   tx: TransactionSql,
   plan: ConfirmRow,
   chosen: Resolved[],
+  startedBy: Starter,
   kept?: { key: string; name: string }[],
 ) {
   const { hires, tasks } = await hireIn(tx, plan.hires, kept, chosen);
-  const created = await createTasks(tx, tasks as Resolved[], plan);
+  const created = await createTasks(tx, tasks as Resolved[], plan, startedBy);
   await tx`UPDATE ceo_plans SET status='confirmed', tasks=${tx.json(tasks)}, created=${tx.json(created)},
     hires=${tx.json(hires)}, resolved_at=now() WHERE id=${plan.id}`;
 }
@@ -306,6 +316,7 @@ export async function proposePlan(run: PlatformRun, raw: unknown) {
     : await storePlan({
         ...common,
         source: 'ceo',
+        startedBy: run.startedBy,
         goalId: input.ceoGoalId,
         ...planHires(
           body.hires,
@@ -331,9 +342,9 @@ async function lockedPlan(tx: TransactionSql, id: string) {
 
 /**
  * Confirm card: the edited task list (default: the proposed one) becomes tasks, once; a goal plan
- * starts its batch, once (#156).
+ * starts its batch, once (#156). Who confirms may have edited it, so the work is theirs (#272).
  */
-export async function confirmPlan(id: string, raw: unknown) {
+export async function confirmPlan(id: string, raw: unknown, startedBy: Starter = null) {
   const { tasks, goal, hires } = confirmPlanSchema.parse(raw ?? {});
   let batchId: string | null = null;
   const confirmed = await sql.begin(async (tx) => {
@@ -342,10 +353,16 @@ export async function confirmPlan(id: string, raw: unknown) {
     if (plan.status !== 'proposed') throw new ConflictError(`The plan is already ${plan.status}`);
     if ((plan.questions as unknown[]).length) throw new ConflictError('Answer the questions first');
     if (plan.goal)
-      batchId = await confirmGoalIn(tx, plan as Parameters<typeof confirmGoalIn>[1], goal ?? {});
+      batchId = await confirmGoalIn(
+        tx,
+        plan as Parameters<typeof confirmGoalIn>[1],
+        goal ?? {},
+        startedBy,
+      );
     else {
       const chosen = withProject(tasks ?? (plan.tasks as PlanTask[]), plan.project_id);
-      await confirmIn(tx, plan as unknown as ConfirmRow, await withTaskInfo(tx, chosen), hires);
+      const shown = await withTaskInfo(tx, chosen);
+      await confirmIn(tx, plan as unknown as ConfirmRow, shown, startedBy, hires);
     }
     return (await tx`SELECT * FROM ceo_plans WHERE id=${id}`)[0];
   });

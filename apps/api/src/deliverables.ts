@@ -67,6 +67,7 @@ export async function decideDeliverable(id: string, raw: unknown, userId: string
   const sent = await sendChanges(
     { taskId: row.taskId, runId: row.runId, name: row.name, version: row.version },
     body.note,
+    userId,
   );
   return { state: 'changes_requested' as const, ...sent };
 }

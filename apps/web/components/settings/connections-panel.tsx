@@ -14,7 +14,7 @@ type Row = Record<string, any>;
 
 // [badge colour class, text] per connectionState().
 const badges = {
-  local: ['', 'your own CLI on this machine only'],
+  local: ['', 'your own sign-in on the runner host'],
   configured: ['ready', 'configured'],
   missing: ['failed', 'missing'],
   rekey: ['failed', 're-enter key'],

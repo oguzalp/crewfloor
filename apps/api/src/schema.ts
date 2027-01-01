@@ -43,6 +43,7 @@ export const projects = pgTable('projects', {
   id: id(),
   name: text('name').notNull(),
   path: text('path').notNull(),
+  createdBy: uuid('created_by').references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
   // #67: unique with path; the database defaults it to the default runner (0046).
   runnerId: uuid('runner_id')
     .notNull()
@@ -141,6 +142,8 @@ export const runs = pgTable('runs', {
   provider: text('provider').notNull(),
   prompt: text('prompt').notNull(),
   status: text('status').notNull().default('queued'),
+  // #272: the person whose start this is; their own sign-in may pay for it.
+  startedBy: uuid('started_by').references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
   input: jsonb('input').notNull(),
   sessionId: text('session_id'),
   worktree: text('worktree'),
@@ -182,6 +185,7 @@ export const queuedMessages = pgTable('queued_messages', {
   prompt: text('prompt').notNull(),
   model: text('model'),
   effort: text('effort'),
+  sentBy: uuid('sent_by').references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
   // Why it was not sent when the run completed.
   error: text('error'),
   createdAt: created(),
@@ -336,6 +340,10 @@ export const schedules = pgTable('schedules', {
   webhookSecret: bytes('webhook_secret'),
   webhookRefused: text('webhook_refused').$type<'bad_signature' | 'stale' | 'no_secret'>(),
   webhookRefusedAt: timestamp('webhook_refused_at', { withTimezone: true }),
+  // #272: its runs count as started by the person who last switched it on.
+  switchedOnBy: uuid('switched_on_by').references((): AnyPgColumn => users.id, {
+    onDelete: 'set null',
+  }),
 });
 // #192: verified messages; `field_values` holds the chosen fields only while the message waits.
 export const scheduleDeliveries = pgTable(
@@ -865,6 +873,10 @@ export const workflows = pgTable('workflows', {
     .references(() => projects.id),
   trigger: jsonb('trigger'),
   enabled: boolean('enabled').notNull().default(false),
+  // #272: what its trigger starts counts as started by the person who last switched it on.
+  switchedOnBy: uuid('switched_on_by').references((): AnyPgColumn => users.id, {
+    onDelete: 'set null',
+  }),
   loopLimit: integer('loop_limit').notNull().default(3),
   // #215: NULL = worked out from the steps and the loop limit.
   maxDepth: integer('max_depth'),
@@ -920,6 +932,7 @@ export const workflowInstances = pgTable(
     reason: text('reason'),
     error: text('error'),
     worktree: text('worktree'),
+    startedBy: uuid('started_by').references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
     loops: jsonb('loops').notNull().default({}),
     depth: integer('depth').notNull().default(0),
     // #66: while waiting for checks, when the merge is tried again and when waiting stops.
@@ -1069,6 +1082,10 @@ export const runners = pgTable('runners', {
   // #269: a code that the runner's machine trades once for its token.
   setupCodeHash: text('setup_code_hash').unique(),
   setupExpiresAt: timestamp('setup_expires_at', { withTimezone: true }),
+  // #272: whose Claude Code and Codex sign-ins this machine has; on hosted they pay for their runs only.
+  signInOwnerId: uuid('sign_in_owner_id').references((): AnyPgColumn => users.id, {
+    onDelete: 'set null',
+  }),
   isDefault: boolean('is_default').notNull().default(false),
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
   health: jsonb('health'),

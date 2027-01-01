@@ -13,6 +13,7 @@ import { db, sql } from './db.js';
 import { NotFoundError } from './agents.js';
 import { ceoChatInput } from './ceo-context.js';
 import { ConflictError } from './errors.js';
+import type { Starter } from './own-sign-in.js';
 import { enqueueRun } from './service.js';
 import * as s from './schema.js';
 
@@ -63,7 +64,7 @@ async function replayed(key: string, prompt: string, conversationId?: string) {
 }
 
 /** Creates a conversation (titled by its prompt) and its first run. */
-export async function startConversation(raw: unknown, key: string) {
+export async function startConversation(raw: unknown, key: string, startedBy: Starter = null) {
   const input = startConversationSchema.parse(raw);
   const replay = await replayed(key, input.prompt);
   if (replay)
@@ -79,10 +80,11 @@ export async function startConversation(raw: unknown, key: string) {
     .returning();
   const drop = () => db.delete(s.conversations).where(eq(s.conversations.id, conversation.id));
   try {
-    const run = await enqueueRun(launchFor(conversation, input), key, {
+    const extra = {
       ...(await ceoChatInput(conversation, input.prompt, runtime)),
       conversationId: conversation.id,
-    });
+    };
+    const run = await enqueueRun(launchFor(conversation, input), key, extra, startedBy);
     if (run.conversationId === conversation.id) return { conversation, run };
     // A concurrent request with the same key won the run insert: answer with its conversation.
     await drop();
@@ -122,7 +124,12 @@ async function continuation(conversationId: string, runtime: Runtime) {
 }
 
 /** A message is a run that continues the conversation's latest run. */
-export async function sendMessage(conversationId: string, raw: unknown, key: string) {
+export async function sendMessage(
+  conversationId: string,
+  raw: unknown,
+  key: string,
+  startedBy: Starter = null,
+) {
   const input = conversationMessageSchema.parse(raw);
   const replay = await replayed(key, input.prompt, conversationId);
   if (replay) return replay;
@@ -133,7 +140,8 @@ export async function sendMessage(conversationId: string, raw: unknown, key: str
   // Send while a run is active. Upgrade to a conversation lock if another client appears.
   const extra = await continuation(conversationId, runtime);
   const ceo = await ceoChatInput(conversation, input.prompt, runtime);
-  return enqueueRun(launchFor(conversation, input), key, { ...extra, ...ceo, conversationId });
+  const carried = { ...extra, ...ceo, conversationId };
+  return enqueueRun(launchFor(conversation, input), key, carried, startedBy);
 }
 
 export async function getConversationRow(id: string) {

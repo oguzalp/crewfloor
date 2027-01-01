@@ -29,6 +29,7 @@ import { db } from './db.js';
 import { FALLBACK_WAIT_MS } from './provider-limits.js';
 import { resolveLaunch } from './launch-agent.js';
 import { mergeFeedback } from './merge-feedback.js';
+import { paidBy, projectSignInRefusal } from './own-sign-in.js';
 import { handoffFor } from './run-result.js';
 import { startMerge, type MergeStep } from './workflow-merge.js';
 import { startParallel, type ParallelStep } from './workflow-parallel.js';
@@ -40,6 +41,8 @@ export type Instance = {
   current_step_id: string;
   current_run_id: string | null;
   worktree: string | null;
+  // #272: every run of the instance counts as started by this person, whoever answers its cards.
+  started_by: string | null;
   status: string;
   reason: string | null;
   depth: number;
@@ -279,6 +282,7 @@ export async function startStep(
   const { launch, agentId, carry } = await resolveLaunch(
     tx,
     launchSchema.parse({ projectId: step.project_id, taskId: task.id, agentId: agent.id, prompt }),
+    { startedBy: inst.started_by },
   );
   const input = {
     ...launch,
@@ -298,7 +302,7 @@ export async function startStep(
   };
   const confirm = step.approval_before || review ? 'confirm' : null;
   const [run] =
-    await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,agent_id,reason) VALUES(${launch.projectId},${task.id},${launch.provider!},${launch.prompt},${tx.json(input)},${agentId},${confirm}) RETURNING id`;
+    await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,agent_id,reason,started_by) VALUES(${launch.projectId},${task.id},${launch.provider!},${launch.prompt},${tx.json(input)},${agentId},${confirm},${inst.started_by}) RETURNING id`;
   if (confirm)
     await askInbox(tx, run.id, {
       action: 'start_step',
@@ -503,9 +507,18 @@ export async function messageForStep(
   f: { id: string; runId: string; currentStepId: string },
   transition: Transition | null,
 ) {
-  const [m] = await tx`SELECT id, prompt FROM queued_messages WHERE run_id=${f.runId}
+  const [m] = await tx`SELECT id, prompt, sent_by FROM queued_messages WHERE run_id=${f.runId}
     AND error IS NULL FOR UPDATE`;
   if (!m) return null;
+  const [run] = await tx`SELECT project_id, provider, input->'connection'->>'kind' AS kind
+    FROM runs WHERE id=${f.runId}`;
+  // #272: the workflow goes on without a message whose sender may not use the agent's sign-in.
+  const pays = paidBy(run.kind ?? undefined, run.provider);
+  const refusal = await projectSignInRefusal(tx, run.project_id, pays, m.sent_by);
+  if (refusal) {
+    await tx`UPDATE queued_messages SET error=${refusal} WHERE run_id=${f.runId}`;
+    return null;
+  }
   const line = transition && owesReport(transition) ? reportLine(transition) : null;
   const created = await followUpRun(tx, {
     id: m.id,
@@ -515,6 +528,7 @@ export async function messageForStep(
     prompt: line ? `${m.prompt}\n\n${line}` : m.prompt,
     // The person's message starts the count of reminders again.
     extra: { nudge: 0 },
+    sentBy: m.sent_by,
     reason: 'message',
     lane: null,
   });
@@ -532,6 +546,8 @@ type FollowUp = {
   stepId: string;
   prompt: string;
   extra: Record<string, unknown>;
+  // The person whose message it is; left out, it goes on as the run before it.
+  sentBy?: string | null;
   reason: string;
   lane: string | null;
 };
@@ -548,9 +564,11 @@ async function followUpRun(tx: TransactionSql, f: FollowUp) {
     ...((run.worktree ?? input.worktree) ? { worktree: run.worktree ?? input.worktree } : {}),
     ...f.extra,
   };
-  const [created] = await tx`INSERT INTO runs(id,project_id,task_id,provider,prompt,input,agent_id)
+  const [created] =
+    await tx`INSERT INTO runs(id,project_id,task_id,provider,prompt,input,agent_id,started_by)
     SELECT coalesce(${f.id ?? null}::uuid, gen_random_uuid()), project_id, task_id, provider,
-      ${f.prompt}, ${tx.json(next)}, agent_id FROM runs WHERE id=${f.runId} RETURNING id`;
+      ${f.prompt}, ${tx.json(next)}, agent_id,
+      ${f.sentBy === undefined ? tx`started_by` : tx`${f.sentBy}::uuid`} FROM runs WHERE id=${f.runId} RETURNING id`;
   await tx`INSERT INTO handoffs(instance_id,from_run_id,to_step_id,to_run_id,reason,parallel_branch)
     VALUES(${f.instanceId},${f.runId},${f.stepId},${created.id},${f.reason},${f.lane})`;
   return created.id as string;

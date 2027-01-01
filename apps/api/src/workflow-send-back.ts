@@ -21,9 +21,10 @@ export async function sendBack(tx: TransactionSql, instanceId: string, starting:
     throw new ConflictError('This step has no way back; edit the workflow to add one');
   let runId = run.id as string;
   if (!starting) {
-    const [next] = await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,status)
+    const [next] =
+      await tx`INSERT INTO runs(project_id,task_id,provider,prompt,input,status,started_by)
       VALUES(${run.project_id},${inst.task_id},'claude',${`Send back pull request #${merge.number}`},
-        ${tx.json(run.input)},'queued') RETURNING id`;
+        ${tx.json(run.input)},'queued',${inst.started_by}) RETURNING id`;
     runId = next.id;
     await recordHandoff(tx, inst, { id: step.id, name: step.name }, runId, null, 'fixed');
     await tx`UPDATE workflow_instances SET status='running', reason=NULL, error=NULL, retry_at=NULL,

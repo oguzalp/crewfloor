@@ -6,6 +6,7 @@ import * as s from './schema.js';
 import { NotFoundError } from './agents.js';
 import { ConflictError } from './errors.js';
 import { sendMessage } from './conversations.js';
+import type { Starter } from './own-sign-in.js';
 import { enqueueRun } from './service.js';
 
 const stepInput = z.object({ workflowInstanceId: z.guid() }).passthrough();
@@ -18,7 +19,7 @@ const chatInput = z
  * its conversation and continues the conversation's session. A workflow step run is refused: the
  * workflow owns its retries (the inbox item, or Run again), and a loose copy would not advance it.
  */
-export async function retryRun(id: string, key: string) {
+export async function retryRun(id: string, key: string, startedBy: Starter = null) {
   const [run] = await db.select().from(s.runs).where(eq(s.runs.id, id));
   if (!run) throw new NotFoundError('Run not found');
   if (!terminal(run.status)) throw new Error('Only a finished run can be retried');
@@ -32,7 +33,8 @@ export async function retryRun(id: string, key: string) {
       run.conversationId,
       { prompt: run.prompt, ...(model ? { model } : {}), ...(effort ? { effort } : {}) },
       key,
+      startedBy,
     );
   }
-  return enqueueRun(run.input, key);
+  return enqueueRun(run.input, key, {}, startedBy);
 }

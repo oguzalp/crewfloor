@@ -13,6 +13,7 @@ import {
 } from '@crewfloor/shared';
 import { db, sql } from './db.js';
 import { resolveLaunch } from './launch-agent.js';
+import type { Starter } from './own-sign-in.js';
 import {
   askToRun,
   expireConfirmations,
@@ -24,13 +25,17 @@ import { promptWithMessage } from './schedule-webhooks.js';
 import * as s from './schema.js';
 
 // `data` is the stored scheduleSchema body; legacy rows predate some fields, so it is read loosely.
-type StoredSchedule = ScheduleRow & { data: Record<string, any>; webhook: unknown };
+type StoredSchedule = ScheduleRow & {
+  data: Record<string, any>;
+  webhook: unknown;
+  switched_on_by: string | null;
+};
 type DueSchedule = StoredSchedule & { next_at: Date };
 /** What starts it: an occurrence of the clock, or a message with its chosen fields (#192). */
 type Cause = { at: Date; expiresAt: Date | null; values?: MessageValue[] | null };
 
 /** Pause or enable a schedule; either clears the reason Crewfloor turned it off (#15). */
-export async function setScheduleEnabled(id: string, enabled: boolean) {
+export async function setScheduleEnabled(id: string, enabled: boolean, by: Starter = null) {
   const [old] = await db.select().from(s.schedules).where(eq(s.schedules.id, id));
   if (!old) throw new Error('Schedule not found');
   const data = old.data as { kind?: string; cron?: string; timezone?: string };
@@ -38,6 +43,7 @@ export async function setScheduleEnabled(id: string, enabled: boolean) {
     .update(s.schedules)
     .set({
       enabled,
+      switchedOnBy: enabled ? by : null,
       disabledReason: null,
       ...(enabled && data.kind === 'cron' ? { nextAt: nextCron(data.cron!, data.timezone!) } : {}),
     })
@@ -80,12 +86,13 @@ async function startSchedule(
   const resolved = await Promise.resolve()
     .then(() => {
       const stored = launchSchema.parse(data.launch);
-      return resolveLaunch(tx, {
+      const launch = {
         ...stored,
         prompt: promptWithMessage(stored.prompt, cause.values ?? null),
         // #192: outside text limits what the run does without asking, unless an admin lifted that.
         ...(cause.values?.length && !own ? { outsideText: true as const } : {}),
-      });
+      };
+      return resolveLaunch(tx, launch, { startedBy: row.switched_on_by });
     })
     .catch((error: unknown) => {
       if (error instanceof Error && error.message) failure = error.message;
@@ -104,7 +111,7 @@ async function startSchedule(
     : launch.taskId || null;
   const input = { ...launch, taskId, ...carry };
   const [run] =
-    await tx`INSERT INTO runs(project_id,task_id,schedule_id,provider,prompt,input,agent_id,reason) VALUES(${launch.projectId},${taskId},${row.id},${launch.provider!},${launch.prompt},${tx.json(input)},${agentId},${row.confirm ? 'confirm' : null}) RETURNING id`;
+    await tx`INSERT INTO runs(project_id,task_id,schedule_id,provider,prompt,input,agent_id,reason,started_by) VALUES(${launch.projectId},${taskId},${row.id},${launch.provider!},${launch.prompt},${tx.json(input)},${agentId},${row.confirm ? 'confirm' : null},${row.switched_on_by}) RETURNING id`;
   if (row.confirm)
     await askToRun(tx, row, run.id, cause.at, cause.expiresAt, cause.values !== undefined);
   return { runId: run.id as string };

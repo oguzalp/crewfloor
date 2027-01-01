@@ -6,6 +6,7 @@ import { db, type Tx } from './db.js';
 import * as s from './schema.js';
 import { NotFoundError } from './agents.js';
 import { ConflictError } from './errors.js';
+import type { Starter } from './own-sign-in.js';
 import { assertProjectActive } from './project-archive.js';
 import {
   finishedByWorkflow,
@@ -136,18 +137,21 @@ async function openInstances(tx: Tx, workflowId: string) {
     .limit(1);
 }
 
-export async function insertWorkflow(tx: Tx, raw: unknown) {
+export async function insertWorkflow(tx: Tx, raw: unknown, savedBy: Starter = null) {
   const { steps, ...fields } = workflowSchema.parse(raw);
   await assertReferences(tx, { ...fields, steps });
-  const [row] = await tx.insert(s.workflows).values(fields).returning({ id: s.workflows.id });
+  const [row] = await tx
+    .insert(s.workflows)
+    .values({ ...fields, switchedOnBy: fields.enabled ? savedBy : null })
+    .returning({ id: s.workflows.id });
   await saveSteps(tx, row.id, steps);
   return row.id;
 }
-export const createWorkflow = async (raw: unknown) =>
-  getWorkflow(await db.transaction((tx) => insertWorkflow(tx, raw)));
+export const createWorkflow = async (raw: unknown, savedBy: Starter = null) =>
+  getWorkflow(await db.transaction((tx) => insertWorkflow(tx, raw, savedBy)));
 
 /** Full replace; refused while an instance is open so a running task never sees its steps change. */
-export async function updateWorkflow(id: string, raw: unknown) {
+export async function updateWorkflow(id: string, raw: unknown, savedBy: Starter = null) {
   const { steps, ...fields } = workflowSchema.parse(raw);
   await db.transaction(async (tx) => {
     const [row] = await tx.select().from(s.workflows).where(eq(s.workflows.id, id)).for('update');
@@ -160,7 +164,7 @@ export async function updateWorkflow(id: string, raw: unknown) {
     await tx
       .update(s.workflows)
       // #222: once a person edits it, it is an ordinary workflow of the project.
-      .set({ ...fields, singleAgentId: null, updatedAt: new Date() })
+      .set({ ...fields, singleAgentId: null, switchedOnBy: savedBy, updatedAt: new Date() })
       .where(eq(s.workflows.id, id));
     await saveSteps(tx, id, steps);
   });
@@ -188,7 +192,7 @@ export async function deleteWorkflow(id: string) {
   });
 }
 
-async function setEnabled(id: string, enabled: boolean) {
+async function setEnabled(id: string, enabled: boolean, by: Starter = null) {
   if (enabled) {
     const [project] = await db
       .select({ archivedAt: s.projects.archivedAt, folderStatus: s.projects.folderStatus })
@@ -199,7 +203,7 @@ async function setEnabled(id: string, enabled: boolean) {
   }
   const [row] = await db
     .update(s.workflows)
-    .set({ enabled, updatedAt: new Date() })
+    .set({ enabled, switchedOnBy: enabled ? by : null, updatedAt: new Date() })
     .where(and(eq(s.workflows.id, id), enabled ? isNull(s.workflows.archivedAt) : undefined))
     .returning({ id: s.workflows.id });
   if (row) return;
@@ -241,14 +245,14 @@ workflowRoutes.get('/workflows', async (_req, res) => {
   );
 });
 workflowRoutes.post('/workflows', async (req, res) => {
-  res.status(201).json(await createWorkflow(req.body));
+  res.status(201).json(await createWorkflow(req.body, req.user?.id));
 });
 workflowRoutes.get('/workflows/:id', async (req, res) => {
   const id = uuid(req.params.id);
   res.json({ ...(await getWorkflow(id)), finished: (await finishedByWorkflow(id))(id) });
 });
 workflowRoutes.put('/workflows/:id', async (req, res) => {
-  res.json(await updateWorkflow(uuid(req.params.id), req.body));
+  res.json(await updateWorkflow(uuid(req.params.id), req.body, req.user?.id));
 });
 workflowRoutes.delete('/workflows/:id', async (req, res) => {
   await deleteWorkflow(uuid(req.params.id));
@@ -265,7 +269,7 @@ workflowRoutes.post('/workflows/:id/unarchive', async (req, res) => {
 // `matching` = tasks the trigger picks up now, existing ones included (decision 5).
 workflowRoutes.post('/workflows/:id/enable', async (req, res) => {
   const id = uuid(req.params.id);
-  await setEnabled(id, true);
+  await setEnabled(id, true, req.user?.id);
   res.json({ ok: true, matching: await countMatching(id) });
 });
 workflowRoutes.post('/workflows/:id/disable', async (req, res) => {
@@ -287,7 +291,7 @@ workflowRoutes.get('/workflows/:id/finished', async (req, res) => {
 });
 workflowRoutes.post('/workflows/:id/instances', async (req, res) => {
   const { taskId } = z.object({ taskId: z.guid() }).parse(req.body);
-  res.status(201).json(await startInstance(uuid(req.params.id), taskId));
+  res.status(201).json(await startInstance(uuid(req.params.id), taskId, req.user?.id));
 });
 // The step run is cancelled after the instance, so its end can never advance the workflow.
 workflowRoutes.post('/workflows/:id/instances/:iid/cancel', async (req, res) => {

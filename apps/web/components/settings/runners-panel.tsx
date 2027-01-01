@@ -4,12 +4,13 @@ import { Plus } from 'lucide-react';
 import type { CreatedRunner, Runner, RunnerSetupCode } from '@crewfloor/shared';
 import { Skeleton } from '../ui/skeleton';
 import { Field, PanelHeading } from '../shell/common';
+import { SelectField } from '../ui/select-field';
 import { FormDialog } from '../shell/form-dialog';
 import { relative } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
 import { RunnerMenu, type RunnerAction } from './runner-menu';
 import { RunnerSetupDialog, type RunnerSetup } from './runner-setup';
-import { deletePrompt, revokedNotice, revokePrompt } from './runners';
+import { deletePrompt, revokedNotice, revokePrompt, signInLabel } from './runners';
 import { useRunners } from './use-runners';
 
 const status = (r: Runner) => (r.revokedAt ? 'revoked' : r.online ? 'online' : 'offline');
@@ -21,6 +22,7 @@ export function RunnersPanel() {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Runner | null>(null);
   const [setup, setSetup] = useState<RunnerSetup | null>(null);
+  const hosted = !!runners?.some((r) => r.signIn);
   const setupCode = (r: Runner): Promise<RunnerSetupCode> =>
     request(`/runners/${r.id}/setup-code`, undefined, 'POST');
   const setUp = (r: Runner) =>
@@ -70,6 +72,7 @@ export function RunnersPanel() {
                 <th>Last seen</th>
                 <th>Projects</th>
                 <th>Providers</th>
+                {hosted && <th>CLI sign-ins</th>}
                 <th>
                   <span className="sr-only">Actions</span>
                 </th>
@@ -91,6 +94,7 @@ export function RunnersPanel() {
                   <td className="nowrap">{r.lastSeenAt ? relative(r.lastSeenAt) : 'Never'}</td>
                   <td>{r.projectCount}</td>
                   <td className="font-mono">{Object.keys(r.providers).join(', ') || '—'}</td>
+                  {hosted && <td className="nowrap">{signInLabel(r)}</td>}
                   <td className="nowrap text-right">
                     <div className="flex items-center justify-end gap-3">
                       {r.canSetUp && !r.online && (
@@ -136,7 +140,9 @@ export function RunnersPanel() {
         description="The name shows wherever a project's runner is named."
         onSubmit={async (form) => {
           const name = String(form.get('name') ?? '').trim();
-          await request(`/runners/${editing!.id}`, { name }, 'PATCH');
+          const signIn = form.get('signIn');
+          const change = signIn === 'mine' || signIn === 'off' ? { name, signIn } : { name };
+          await request(`/runners/${editing!.id}`, change, 'PATCH');
           await load();
         }}
       >
@@ -149,6 +155,21 @@ export function RunnersPanel() {
             defaultValue={editing?.name}
           />
         </Field>
+        {editing?.signIn && (
+          <Field
+            label="Claude Code and Codex sign-ins on this machine"
+            hint="Your own plan pays, for your runs only: nobody else can start runs with it. Sign in once on the machine, as the runner's user, with claude or codex login."
+          >
+            <SelectField name="signIn" defaultValue={editing.signIn}>
+              <option value="off">Not used: agents need an API key</option>
+              {editing.signIn === 'other' ? (
+                <option value="other">In use by {signInLabel(editing)}, for their runs</option>
+              ) : (
+                <option value="mine">Mine: for runs that I start</option>
+              )}
+            </SelectField>
+          </Field>
+        )}
       </FormDialog>
       {setup && (
         <RunnerSetupDialog

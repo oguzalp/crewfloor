@@ -69,10 +69,10 @@ describe.skipIf(!mcpTestsEnabled)('hosted control plane', () => {
     }
   });
 
-  it('refuses a local sign-in launch and creates no run', async () => {
+  it('refuses a local sign-in that nobody switched on, and creates no run (#272)', async () => {
     const { res, created } = await launch({ agentId: agents.local });
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toBe(refusal);
+    expect((await res.json()).error).toMatch(/Claude Code sign-in .* is not switched on/);
     expect(created).toBe(false);
   });
 
@@ -97,7 +97,7 @@ describe.skipIf(!mcpTestsEnabled)('hosted control plane', () => {
     try {
       await expect(
         sql.begin((tx: any) => resolveLaunch(tx, { ...input, agentId: agents.local })),
-      ).rejects.toThrow(refusal);
+      ).rejects.toThrow('is not switched on');
       await expect(
         sql.begin((tx: any) => resolveLaunch(tx, { ...input, agentId: agents.key })),
       ).resolves.toBeTruthy();

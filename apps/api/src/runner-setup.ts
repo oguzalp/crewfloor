@@ -25,7 +25,10 @@ export const canSetUp = (row: { tokenHash: string | null; revokedAt: Date | null
   !row.revokedAt && (!!row.tokenHash || !config.runnerToken);
 
 /** A new code for a runner; an earlier one stops working. Its token stays until the code is used. */
-export async function createSetupCode(id: string): Promise<RunnerSetupCode> {
+export async function createSetupCode(
+  id: string,
+  userId: string | null = null,
+): Promise<RunnerSetupCode> {
   const [row] = await db.select().from(s.runners).where(eq(s.runners.id, id));
   if (!row) throw new NotFoundError('Runner not found');
   if (row.revokedAt) throw new ConflictError('This runner is revoked; add a new one');
@@ -35,7 +38,12 @@ export async function createSetupCode(id: string): Promise<RunnerSetupCode> {
   const expiresAt = new Date(Date.now() + CODE_MS);
   await db
     .update(s.runners)
-    .set({ setupCodeHash: hashToken(code), setupExpiresAt: expiresAt })
+    .set({
+      setupCodeHash: hashToken(code),
+      setupExpiresAt: expiresAt,
+      // #272: another person may put it on a machine with their own sign-in.
+      ...(row.signInOwnerId !== userId ? { signInOwnerId: null } : {}),
+    })
     .where(eq(s.runners.id, id));
   return { code, expiresAt: expiresAt.toISOString() };
 }

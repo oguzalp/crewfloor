@@ -3,6 +3,7 @@ import { batchCreateSchema, planGoalSchema, type PlanGoal } from '@crewfloor/sha
 import { sql } from './db.js';
 import { NotFoundError } from './agents.js';
 import { ConflictError } from './errors.js';
+import type { Starter } from './own-sign-in.js';
 import { replaceWaiting } from './ceo-plans.js';
 import { createBatchIn, moveBatchIn, previewBatch } from './batches.js';
 
@@ -96,7 +97,12 @@ export async function previewGoalPlan(id: string, workflowId: string) {
  * Confirming: creates and starts the goal's batch and settles the plan, all in `tx`. The caller
  * advances the returned batch after the commit; if that fails, the worker does within a minute.
  */
-export async function confirmGoalIn(tx: TransactionSql, plan: GoalPlan, edits: Partial<PlanGoal>) {
+export async function confirmGoalIn(
+  tx: TransactionSql,
+  plan: GoalPlan,
+  edits: Partial<PlanGoal>,
+  startedBy: Starter,
+) {
   const goal: StoredGoal = {
     ...plan.goal,
     ...planGoalSchema.parse({
@@ -106,7 +112,7 @@ export async function confirmGoalIn(tx: TransactionSql, plan: GoalPlan, edits: P
     }),
   };
   const { id } = await createBatchIn(tx, batchInput(plan, goal));
-  await moveBatchIn(tx, id, 'start');
+  await moveBatchIn(tx, id, 'start', startedBy);
   await tx`UPDATE ceo_plans SET status='confirmed', goal=${tx.json(goal)}, batch_id=${id},
     resolved_at=now() WHERE id=${plan.id}`;
   return id;

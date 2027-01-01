@@ -27,7 +27,7 @@ import {
 export const MCP_SERVER_TESTED_VERSION = '2.4.0';
 export { CALLS_PER_MINUTE, takeCall } from '../request-limits.js';
 
-export type McpToken = Pick<ApiTokenRow, 'id' | 'name' | 'scopes'>;
+export type McpToken = Pick<ApiTokenRow, 'id' | 'name' | 'scopes' | 'userId'>;
 type Handler = (args: never, token: McpToken) => Promise<unknown>;
 
 const DATA_NOTE =

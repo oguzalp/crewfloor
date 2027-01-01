@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { redact, type ChangesSentTo } from '@crewfloor/shared';
 import { continueRun } from './continue-run.js';
 import { sql } from './db.js';
+import type { Starter } from './own-sign-in.js';
 import { postComment } from './task-comments.js';
 import { runToContinue } from './run-to-continue.js';
 
@@ -17,12 +18,12 @@ const changesPrompt = (d: Target, note: string) =>
  * When that session cannot take it now, the note becomes a comment on the task and `reason` says
  * why; a run without a task keeps it on the file only.
  */
-export async function sendChanges(d: Target, note: string): Promise<Sent> {
+export async function sendChanges(d: Target, note: string, startedBy: Starter): Promise<Sent> {
   let reason: string;
   try {
     const to = await sql.begin((tx) => runToContinue(tx, d, ['deliverables']));
     if ('runId' in to) {
-      const next = await continueRun(to.runId, changesPrompt(d, note), randomUUID());
+      const next = await continueRun(to.runId, changesPrompt(d, note), randomUUID(), startedBy);
       return { sentTo: 'run', runId: next.id };
     }
     reason = to.reason;

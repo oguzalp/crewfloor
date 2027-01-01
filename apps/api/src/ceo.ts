@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { ceoMessageSchema, matchMention, runtimeDefaults } from '@crewfloor/shared';
 import { sql } from './db.js';
+import type { Starter } from './own-sign-in.js';
 import { createAgent } from './agents.js';
 import { ceoContext } from './ceo-context.js';
 import { previewGoalPlan } from './ceo-goals.js';
@@ -55,7 +56,7 @@ async function defaultProject(projectId?: string) {
 }
 
 /** `@Name do X` creates one task for that agent; any other message starts a CEO run that proposes a plan. */
-export async function sendMessage(raw: unknown) {
+export async function sendMessage(raw: unknown, startedBy: Starter = null) {
   const { message, projectId: chosen } = ceoMessageSchema.parse(raw);
   const projectId = await defaultProject(chosen);
   const agents = await sql<
@@ -64,6 +65,7 @@ export async function sendMessage(raw: unknown) {
   const mention = matchMention(message, agents);
   if (mention) {
     const plan = await storePlan({
+      startedBy,
       runId: null,
       source: 'direct',
       projectId,
@@ -81,16 +83,21 @@ export async function sendMessage(raw: unknown) {
   }
   const agentId = await ensureCeo();
   const prompt = `${await ceoContext(message, projectId)}\n\nUser message:\n${message}`;
-  const run = await enqueueRun({ projectId, agentId, prompt }, randomUUID(), {
-    ceoMessage: message,
-  });
+  const run = await enqueueRun(
+    { projectId, agentId, prompt },
+    randomUUID(),
+    {
+      ceoMessage: message,
+    },
+    startedBy,
+  );
   return { runId: run.id };
 }
 
 export const ceoRoutes = Router();
 const id = (v: unknown) => z.guid().parse(v);
 ceoRoutes.post('/ceo/messages', async (req, res) => {
-  res.status(202).json(await sendMessage(req.body));
+  res.status(202).json(await sendMessage(req.body, req.user?.id));
 });
 ceoRoutes.get('/ceo/plans', async (_req, res) => {
   res.json(await listPlans());
@@ -99,7 +106,7 @@ ceoRoutes.get('/ceo/plans/:id/goal-preview', async (req, res) => {
   res.json(await previewGoalPlan(id(req.params.id), id(req.query.workflowId)));
 });
 ceoRoutes.post('/ceo/plans/:id/confirm', async (req, res) => {
-  res.json(await confirmPlan(id(req.params.id), req.body));
+  res.json(await confirmPlan(id(req.params.id), req.body, req.user?.id));
 });
 ceoRoutes.post('/ceo/plans/:id/dismiss', async (req, res) => {
   res.json(await dismissPlan(id(req.params.id)));
