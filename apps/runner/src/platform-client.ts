@@ -2,7 +2,9 @@
 import {
   DELIVERABLE_HEADER,
   PLATFORM_TOKEN_HEADER,
+  RUN_IMAGE_HEADER,
   type DeliverableUpload,
+  type RunImageUpload,
 } from '@crewfloor/shared';
 
 const POLL_MS = 3000;
@@ -67,6 +69,22 @@ export function deliverableUploader(env: PlatformEnv, request: typeof fetch) {
       },
       bytes,
       120_000,
+    );
+}
+
+/** #284: one picture from a tool result; short, because the run waits for it. */
+export function runImageUploader(env: PlatformEnv, request: typeof fetch) {
+  return (meta: RunImageUpload, bytes: Uint8Array<ArrayBuffer>) =>
+    post(
+      env,
+      request,
+      'run_image',
+      {
+        'Content-Type': 'application/octet-stream',
+        [RUN_IMAGE_HEADER]: encodeURIComponent(JSON.stringify(meta)),
+      },
+      bytes,
+      15_000,
     );
 }
 

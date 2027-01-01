@@ -43,6 +43,8 @@ import { discoverSkills, readDiscoveredSkill, installHooks } from './observe.js'
 import { discoverMcp } from './mcp.js';
 import { installedPlugins, pluginReport } from './plugins.js';
 import { projectFilesReport } from './project-files.js';
+import { runImageUploader } from './platform-client.js';
+import { imageCollector } from './run-images.js';
 import { createRunRegistry } from './run-registry.js';
 import { updateDue } from './self-update.js';
 import { checkMcp } from './mcp-health.js';
@@ -186,6 +188,17 @@ async function emit(
     data: bounded,
     at: new Date().toISOString(),
   });
+}
+/** #284: a tool event with its pictures stored apart; over the size limit it keeps its call's id. */
+async function emitTool(
+  runId: string,
+  event: Record<string, unknown>,
+  collect: ReturnType<typeof imageCollector>,
+) {
+  const { data, images } = await collect(event);
+  const bounded = boundEventData('tool', data);
+  const call = typeof data.id === 'string' ? { id: data.id } : {};
+  await emit(runId, 'tool', data, { ...bounded, ...call, ...(images.length ? { images } : {}) });
 }
 type RunWorkspace = Awaited<ReturnType<typeof prepareWorkspace>>;
 /** #225: the changes so far. The API keeps only the newest one of a run. */
@@ -362,6 +375,12 @@ async function execute(command: any) {
         const denials = denialBudget(
           input.unattended ? (input.maxDenials ?? DEFAULT_MAX_DENIALS) : null,
         );
+        const collectImages = imageCollector(
+          runImageUploader(
+            { api: cfg.api, runId: input.id, runToken: input.platformToken ?? '' },
+            fetch,
+          ),
+        );
         const context = withPermissions(
           input.permissions,
           {
@@ -371,7 +390,8 @@ async function execute(command: any) {
             emit: async (type, data) => {
               // Codex reports a diff of its own turn; the folder's diff has the whole run.
               const own = type === 'artifact' && data.kind === 'diff';
-              if (!own || !live) await emit(input.id, type, data);
+              if (type === 'tool') await emitTool(input.id, data, collectImages);
+              else if (!own || !live) await emit(input.id, type, data);
               if (own || (type === 'tool' && data.phase === 'completed')) live?.touch();
             },
             approve: async (request) => (await ask(request)).yes,
