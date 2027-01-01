@@ -42,6 +42,7 @@ import { openrouterAdapter } from './openrouter.js';
 import { discoverSkills, readDiscoveredSkill, installHooks } from './observe.js';
 import { discoverMcp } from './mcp.js';
 import { installedPlugins, pluginReport } from './plugins.js';
+import { pluginUpdates, runPluginJob } from './plugin-jobs.js';
 import { projectFilesReport } from './project-files.js';
 import { runImageUploader } from './platform-client.js';
 import { imageCollector } from './run-images.js';
@@ -144,6 +145,7 @@ let observationInFlight = false;
 let lastObservation = 0;
 // Installed plugins (#144) and CLAUDE.md sizes (#145d) are reported on start and every 10 minutes.
 let lastPluginScan = 0;
+let lastUpdateCheck = 0;
 const errors: string[] = [];
 let sequence = 0;
 const sourceId = `runner:${randomUUID()}`;
@@ -478,7 +480,11 @@ async function execute(command: any) {
     } else if (command.type === 'discover-skills') await api('catalog', await discoverSkills());
     else if (command.type === 'discover-mcp')
       await api('mcp-catalog', await discoverMcp(cfg.roots));
-    else if (command.type === 'discover-plugins') await api('plugins', await pluginReport());
+    else if (command.type === 'discover-plugins') {
+      await api('plugins', await pluginReport());
+      await api('plugins', await pluginUpdates());
+    } else if (command.type === 'plugin.job')
+      await api(`plugin-jobs/${command.id}`, await runPluginJob(command.payload));
     else if (command.type === 'check-mcp') {
       const { id, server, signIn } = mcpCheckCommandSchema.parse(command.payload);
       const result = signIn ? await checkMcpApp(server, signIn) : await checkMcp(server);
@@ -793,8 +799,12 @@ async function loop() {
         lastPluginScan = Date.now();
         // A failed report is retried at the next scan; the API keeps the last one meanwhile.
         // Host plugins are the default runner's; every runner measures its own projects (#55).
+        const checkUpdates = isDefault && Date.now() - lastUpdateCheck > 86_400_000;
+        if (checkUpdates) lastUpdateCheck = Date.now();
         const scans = [
           ...(isDefault ? [() => pluginReport().then((report) => api('plugins', report))] : []),
+          // #4: once a day, only to show that a newer version exists.
+          ...(checkUpdates ? [() => pluginUpdates().then((report) => api('plugins', report))] : []),
           () =>
             api('projects')
               .then((projects) => projectFilesReport(projects))

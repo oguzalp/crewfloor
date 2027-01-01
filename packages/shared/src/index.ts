@@ -36,6 +36,7 @@ export * from './kill-switch';
 export * from './mcp';
 export * from './mcp-apps';
 export * from './plugins';
+export * from './plugin-jobs';
 export * from './permissions';
 export * from './usage';
 export * from './usage-series';

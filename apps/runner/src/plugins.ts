@@ -98,8 +98,8 @@ async function markdownNames(paths: string[]) {
   return names;
 }
 
-/** Keys of a config that is inline or in files; `wrapper` unwraps `{ hooks: … }`-style files. */
-async function configKeys(dir: string, value: unknown, defaultFile: string, wrapper: string) {
+/** A manifest config that is inline or in files, the default file first. */
+export async function pluginConfigs(dir: string, value: unknown, defaultFile: string) {
   const configs = [await readJson(path.join(dir, defaultFile))];
   if (typeof value === 'string' || Array.isArray(value)) {
     for (const p of strings(value)) {
@@ -108,7 +108,12 @@ async function configKeys(dir: string, value: unknown, defaultFile: string, wrap
       configs.push(file ? await readJson(file) : { [p]: {} });
     }
   } else configs.push(value);
-  return configs.flatMap((c) => {
+  return configs;
+}
+
+/** Keys of such a config; `wrapper` unwraps `{ hooks: … }`-style files. */
+async function configKeys(dir: string, value: unknown, defaultFile: string, wrapper: string) {
+  return (await pluginConfigs(dir, value, defaultFile)).flatMap((c) => {
     const config = record(c);
     return Object.keys(wrapper in config ? record(config[wrapper]) : config);
   });

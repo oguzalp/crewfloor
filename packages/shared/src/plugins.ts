@@ -37,6 +37,8 @@ export type HostPlugin = z.infer<typeof hostPluginSchema>;
 export const pluginReportSchema = z.object({
   plugins: z.array(hostPluginSchema).max(500).nullable(),
   errors: z.array(z.string().max(1000)).max(50),
+  // #4: newest version per `name@list`, from the last update check; absent when none was made.
+  latest: z.record(z.string().max(310), z.string().max(100)).optional(),
 });
 export type PluginReport = z.infer<typeof pluginReportSchema>;
 
