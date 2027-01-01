@@ -11,9 +11,20 @@ A pull request is a proposed change to code that someone looks at before it goes
 2. Open **Settings → Projects**, open the project's **Settings** and pick the connection under **Code host connection**.
 3. Open the agent that writes the code, select **Edit**, and set **Push branch** under **Permissions** to **Allow** or **Ask**. It is blocked at first.
 
+## Let Crewfloor open one
+
+In a workflow, Crewfloor can open the pull request by itself. The agent only saves its work as commits.
+
+1. Open the workflow and add a step after the one that writes the code.
+2. Under **Runs on**, choose **Open the pull request (no agent)**.
+
+If the work comes back for changes later, Crewfloor updates the same pull request. It works with GitHub, GitLab and Bitbucket.
+
+With this step, the agent needs no **Push branch** permission.
+
 ## Let an agent open one
 
-Say so in the task or in the step of the workflow, for example:
+You can also leave it to the agent. Say so in the task or in the step of the workflow, for example:
 
 > Push your branch and open a pull request. End your answer with its full link.
 

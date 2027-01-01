@@ -96,27 +96,29 @@ const HOST_OF: Record<string, string> = {
 };
 
 /**
- * #276: why a merge step of this project cannot work, or null. `connection` is the project's code
+ * #276: why a step that opens or merges a pull request of this project cannot work, or null. `connection` is the project's code
  * host connection; `githubSources` the `owner/repo` of GitHub task sources with their own one.
  */
 export function mergeProblem(
   remote: ProjectRemote | undefined,
   connection: { kind: string; baseUrl: string | null } | null,
   githubSources: readonly string[] = [],
+  // #279: the first step that needs the host: the one that merges, or the one that opens.
+  step: 'merge' | 'open' = 'merge',
 ): string | null {
+  const stops = `The step that ${step === 'open' ? 'opens' : 'merges'} the pull request will stop`;
   // Not measured yet: nothing to claim.
   if (!remote) return null;
-  if (!remote.server)
-    return 'The merge step will stop: this project has no Git remote named origin, so there is no pull request to merge.';
+  if (!remote.server) return `${stops}: this project has no Git remote named origin.`;
   const kind = connection ? HOST_OF[connection.kind] : undefined;
   const gitlab = kind === 'gitlab' && new URL(gitlabBase(connection!.baseUrl) ?? GITLAB_COM);
   if (gitlab && gitlab.hostname === remote.server) return null;
   if (!remote.host)
-    return `The merge step will stop: this project's origin is on ${remote.server}. For a self-managed GitLab, pick its connection as the project's code host connection.`;
+    return `${stops}: this project's origin is on ${remote.server}. For a self-managed GitLab, pick its connection as the project's code host connection.`;
   if (kind === remote.host && kind !== 'gitlab') return null;
   // The gate refuses a GitLab connection of another server instead of using the host's token.
   if (remote.hostToken && !gitlab) return null;
   if (remote.host === 'github' && remote.path && githubSources.includes(remote.path)) return null;
   const label = CODE_HOST_LABEL[remote.host];
-  return `The merge step will stop: there is no ${label} token for this project. Pick a ${label} connection as its code host connection, or add a token on the runner.`;
+  return `${stops}: there is no ${label} token for this project. Pick a ${label} connection as its code host connection, or add a token on the runner.`;
 }

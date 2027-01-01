@@ -15,6 +15,9 @@ export type ChangeRequest = {
  */
 export type CheckSummary = { missing: string[]; bad: string[]; pending: string[] };
 
+/** #279: a change request to open. */
+export type NewChange = { branch: string; base: string; title: string; body: string };
+
 /** The adapter's merge call saw the head move after the gate read it (GitHub 409). */
 export class HeadMovedError extends Error {}
 
@@ -34,6 +37,12 @@ export interface CodeHost {
   merge(number: number, method: MergeCommand['method'], sha: string): Promise<string>;
   /** #276: posts one plain comment on the change request. */
   comment(number: number, body: string): Promise<void>;
+  /** #279: the branch a new change request goes into. */
+  defaultBranch(): Promise<string>;
+  /** #279: the open change request from `branch` of this same repository, or null. */
+  openFrom(branch: string): Promise<number | null>;
+  /** #279: opens a change request from `branch` into `base`; returns its number. */
+  open(change: NewChange): Promise<number>;
   /** The link of the merged change request that reverted `number`, or null. */
   findRevert(number: number): Promise<string | null>;
   /**

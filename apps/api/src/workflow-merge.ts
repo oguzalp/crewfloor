@@ -48,7 +48,8 @@ export async function queueFeedback(tx: TransactionSql, runId: string, merge: Me
  * from a GitHub source takes its repository's link (#49); any other task (#69) takes the latest
  * pull/merge request link of any code host (#74), and the runner checks it is the project's `origin`. The link is looked for in
  * the previous step first, then in the instance's earlier step runs, newest first: a reviewer
- * that names the pull request only as "#412" leaves it in the Developer's run.
+ * that names the pull request only as "#412" leaves it in the Developer's run. #279: a pull
+ * request a step of Crewfloor opened comes before all of them.
  */
 async function mergeTarget(
   tx: TransactionSql,
@@ -67,10 +68,12 @@ async function mergeTarget(
       number: Number(done.number),
       checkRemote: done.checkRemote === true,
     };
-  const earlier = await tx<{ id: string }[]>`SELECT id FROM runs
-    WHERE input->>'workflowInstanceId' = ${instanceId} AND id <> ${runId}
-    ORDER BY created_at DESC, id DESC`;
-  const runs = [runId, ...earlier.map((r) => r.id)];
+  const earlier = await tx<{ id: string; opened: boolean }[]>`SELECT id,
+      input ? 'openPull' AND status = 'completed' AS opened FROM runs
+    WHERE input->>'workflowInstanceId' = ${instanceId} ORDER BY created_at DESC, id DESC`;
+  // #279: the pull request Crewfloor opened wins over any link an agent wrote about.
+  const opened = earlier.filter((r) => r.opened).map((r) => r.id);
+  const runs = [...new Set([...opened, runId, ...earlier.map((r) => r.id)])];
   const first = async (find: (id: string) => Promise<string | null>) => {
     for (const id of runs) {
       const url = await find(id);

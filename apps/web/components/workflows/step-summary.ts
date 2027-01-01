@@ -9,6 +9,7 @@ export function stepSubtitle(
   agents: Row[],
   project?: Row,
 ) {
+  if (step.targetKind === 'open_pr') return 'by Crewfloor, no agent';
   if (step.targetKind === 'merge_gate') return mergeSummary(project);
   if (step.targetKind === 'branch') return `Label: ${step.transition.on_label?.label ?? ''}`;
   if (step.targetKind === 'parallel')

@@ -21,6 +21,8 @@ const combinedSchema = z.object({
   state: z.enum(['success', 'pending', 'failure', 'error']),
   total_count: z.number(),
 });
+const repoSchema = z.object({ default_branch: z.string() }).passthrough();
+const numberSchema = z.object({ number: z.number() }).passthrough();
 const mergedSchema = z.object({ sha: z.string() }).passthrough();
 const timelineSchema = z.array(
   z
@@ -117,6 +119,19 @@ export function githubHost(
     },
     async comment(number, body) {
       await call('POST', `/repos/${repo}/issues/${number}/comments`, { body });
+    },
+    async defaultBranch() {
+      return (await get(`/repos/${repo}`, repoSchema, 'repository')).default_branch;
+    },
+    async openFrom(branch) {
+      const head = encodeURIComponent(`${owner}:${branch}`);
+      const path = `/repos/${repo}/pulls?state=open&head=${head}`;
+      return (await get(path, z.array(numberSchema), 'pull requests'))[0]?.number ?? null;
+    },
+    async open({ branch, base, title, body }) {
+      const change = { title, body, head: branch, base };
+      const { json } = await call('POST', `/repos/${repo}/pulls`, change);
+      return parseReply('GitHub', numberSchema, json, 'new pull request').number;
     },
     /**
      * A revert is a cross-reference from a merged same-repo pull request titled `Revert…` or whose

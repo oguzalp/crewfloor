@@ -25,6 +25,22 @@ const statusesSchema = z.object({
   ),
 });
 const listSchema = z.object({ values: z.array(pullSchema) });
+const repoSchema = z
+  .object({ mainbranch: z.object({ name: z.string() }).passthrough() })
+  .passthrough();
+const sourceSchema = z.object({
+  values: z.array(
+    z
+      .object({
+        id: z.number(),
+        source: z
+          .object({ repository: z.object({ full_name: z.string() }).passthrough().nullish() })
+          .passthrough(),
+      })
+      .passthrough(),
+  ),
+});
+const openedSchema = z.object({ id: z.number() }).passthrough();
 const taskSchema = z
   .object({ task_status: z.string(), merge_result: pullSchema.optional() })
   .passthrough();
@@ -154,6 +170,27 @@ export function bitbucketHost(
     },
     async comment(number, body) {
       await call('POST', `${repo}/pullrequests/${number}/comments`, { content: { raw: body } });
+    },
+    async defaultBranch() {
+      const { json } = await call('GET', repo);
+      return parseReply('Bitbucket', repoSchema, json, 'repository').mainbranch.name;
+    },
+    async openFrom(branch) {
+      const q = `state="OPEN" AND source.branch.name=${JSON.stringify(branch)}`;
+      const { json } = await call('GET', `${repo}/pullrequests?q=${encodeURIComponent(q)}`);
+      const { values } = parseReply('Bitbucket', sourceSchema, json, 'pull requests');
+      // A fork's branch can have the same name.
+      const own = `${workspace}/${slug}`.toLowerCase();
+      return values.find((p) => p.source.repository?.full_name.toLowerCase() === own)?.id ?? null;
+    },
+    async open({ branch, base, title, body }) {
+      const { json } = await call('POST', `${repo}/pullrequests`, {
+        title,
+        description: body,
+        source: { branch: { name: branch } },
+        destination: { branch: { name: base } },
+      });
+      return parseReply('Bitbucket', openedSchema, json, 'new pull request').id;
     },
     /** The earliest merged pull request since this one, titled `Revert "<title>"` or naming `#n`. */
     async findRevert(number) {

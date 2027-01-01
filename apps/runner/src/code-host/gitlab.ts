@@ -14,6 +14,10 @@ const mrSchema = z
     merged_at: z.string().nullable().optional(),
   })
   .passthrough();
+const projectSchema = z.object({ default_branch: z.string() }).passthrough();
+const openedSchema = z
+  .object({ iid: z.number(), source_project_id: z.number(), target_project_id: z.number() })
+  .passthrough();
 const statusesSchema = z.array(
   z
     .object({ name: z.string(), status: z.string(), allow_failure: z.boolean().optional() })
@@ -138,6 +142,22 @@ export function gitlabHost(
     },
     async comment(number, body) {
       await call('POST', `${project}/merge_requests/${number}/notes`, { body });
+    },
+    async defaultBranch() {
+      const { json } = await call('GET', project);
+      return parseReply('GitLab', projectSchema, json, 'project').default_branch;
+    },
+    async openFrom(branch) {
+      const query = `state=opened&source_branch=${encodeURIComponent(branch)}`;
+      const { json } = await call('GET', `${project}/merge_requests?${query}`);
+      const found = parseReply('GitLab', z.array(openedSchema), json, 'merge requests');
+      // A fork's branch can have the same name.
+      return found.find((m) => m.source_project_id === m.target_project_id)?.iid ?? null;
+    },
+    async open({ branch, base, title, body }) {
+      const change = { source_branch: branch, target_branch: base, title, description: body };
+      const { json } = await call('POST', `${project}/merge_requests`, change);
+      return parseReply('GitLab', openedSchema, json, 'new merge request').iid;
     },
     /**
      * A revert is a merged merge request of the same project, merged after this one, titled

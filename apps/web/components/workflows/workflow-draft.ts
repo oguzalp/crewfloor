@@ -28,12 +28,16 @@ export function freshName(steps: DraftStep[], base = 'Step') {
   return `${base} ${n}`;
 }
 
+/** What the steps of Crewfloor's own store as their target, which nothing reads. */
+export const NO_AGENT_TARGET = { open_pr: 'open', merge_gate: 'merge' } as const;
+
 let created = 0;
 /** A new step of one kind, unconnected, with the defaults the list editor uses. */
 export function newDraftStep(kind: StepKind, steps: DraftStep[], agents: Row[]): DraftStep {
   const base = newStep(steps.length + 1);
   const shared = { ...base, key: `new-${++created}`, name: freshName(steps), targetKind: kind };
-  if (kind === 'merge_gate') return { ...shared, target: 'merge', promptTemplate: '' };
+  if (kind === 'merge_gate' || kind === 'open_pr')
+    return { ...shared, target: NO_AGENT_TARGET[kind], promptTemplate: '' };
   if (kind === 'parallel') return { ...shared, ...parallelDefaults() };
   if (kind === 'branch')
     return {

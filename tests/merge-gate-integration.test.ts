@@ -226,6 +226,9 @@ describe.skipIf(!enabled)('Merge gate on PostgreSQL (#49)', () => {
       const problem = await mergeProblems();
       const merge = { targetKind: 'merge_gate' };
       expect(problem({ projectId, steps: [merge] })).toContain('no Bitbucket token');
+      expect(problem({ projectId, steps: [merge] })).toContain('merges the pull request');
+      const open = { targetKind: 'open_pr' };
+      expect(problem({ projectId, steps: [open, merge] })).toContain('opens the pull request');
       expect(problem({ projectId, steps: [] })).toBeNull();
       expect(problem({ projectId: randomUUID(), steps: [merge] })).toBeNull();
     } finally {

@@ -17,6 +17,7 @@ type RunState = {
   conversationId: string | null;
   taskId: string | null;
   merge: boolean;
+  openPull: boolean;
   branch: boolean;
 };
 type Message = {
@@ -30,6 +31,7 @@ type Message = {
 /** Why a working run takes no message, or null. An ended run takes a follow-up instead. */
 function blocked(run: RunState) {
   if (run.merge) return 'A merge step takes no messages';
+  if (run.openPull) return 'A step that opens a pull request takes no messages';
   if (run.branch) return 'An agent in a parallel step takes no messages';
   // Without a session or a conversation there is nothing the message could continue.
   if (run.provider === 'openrouter' && !run.conversationId)
@@ -40,7 +42,7 @@ function blocked(run: RunState) {
 async function runState(tx: TransactionSql | typeof sql, id: string, lock = false) {
   const [run] = await tx<RunState[]>`SELECT r.status, r.provider,
       r.conversation_id AS "conversationId", r.task_id AS "taskId",
-      coalesce(r.input->'merge', 'null') <> 'null' AS merge,
+      coalesce(r.input->'merge', 'null') <> 'null' AS merge, r.input ? 'openPull' AS "openPull",
       EXISTS (SELECT 1 FROM workflow_branch_runs b WHERE b.run_id = r.id) AS branch
     FROM runs r WHERE r.id=${id} ${lock ? tx`FOR UPDATE OF r` : tx``}`;
   if (!run) throw new NotFoundError('Run not found');

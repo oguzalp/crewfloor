@@ -51,6 +51,7 @@ export * from './workflows';
 export * from './merge-feedback';
 export * from './code-host';
 export * from './review-comment';
+export * from './open-pull';
 export * from './github-app-setup';
 export * from './oauth';
 export * from './unattended';

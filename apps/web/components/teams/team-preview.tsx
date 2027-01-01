@@ -183,7 +183,9 @@ export function TeamPreview(props: Props) {
                           text={
                             step.targetKind === 'merge_gate'
                               ? 'Merges the pull request under the project’s merge policy'
-                              : step.promptTemplate || 'Chooses the next step by a label'
+                              : step.targetKind === 'open_pr'
+                                ? 'Pushes the branch and opens its pull request'
+                                : step.promptTemplate || 'Chooses the next step by a label'
                           }
                         />,
                       ],

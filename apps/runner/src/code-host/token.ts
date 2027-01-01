@@ -15,6 +15,13 @@ export const REVERT_PERMISSIONS: AppPermissions = {
 /** #276: a comment needs no more than the pull request itself. */
 export const COMMENT_PERMISSIONS: AppPermissions = { pull_requests: 'write', metadata: 'read' };
 
+/** #279: pushing a branch and opening its pull request. */
+export const OPEN_PERMISSIONS: AppPermissions = {
+  contents: 'write',
+  pull_requests: 'write',
+  metadata: 'read',
+};
+
 const exec = promisify(execFile);
 
 /**

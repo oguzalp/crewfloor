@@ -296,6 +296,20 @@ async function untrackedDiff(cwd: string, file: string) {
   };
 }
 
+/** #279: files whose changes are in no commit yet, without Crewfloor's own skill copies. */
+export async function uncommittedFiles(cwd: string) {
+  const lists = await Promise.all(
+    [
+      ['diff', '--name-only', '-z', 'HEAD', '--'],
+      ['ls-files', '--others', '--exclude-standard', '-z'],
+    ].map((args) => gitOutput(cwd, args, 1024 * 1024)),
+  );
+  const files: string[] = [];
+  for (const file of lists.flatMap((x) => x.text.split('\0')).filter(Boolean))
+    if (!(await isOwnCopy(cwd, file))) files.push(file);
+  return files;
+}
+
 /** Everything that changed in `cwd` since the commit `from`, untracked files included, without Crewfloor's skills. */
 async function changes(cwd: string, from: string) {
   // The user's own Git config must not change the format the app reads (#177).

@@ -32,6 +32,7 @@ import { mergeFeedback } from './merge-feedback.js';
 import { paidBy, projectSignInRefusal } from './own-sign-in.js';
 import { handoffFor } from './run-result.js';
 import { startMerge, type MergeStep } from './workflow-merge.js';
+import { startOpenPull } from './workflow-open-pull.js';
 import { startParallel, type ParallelStep } from './workflow-parallel.js';
 
 export type Instance = {
@@ -243,6 +244,8 @@ export async function startStep(
     return takeBranch(tx, inst, step as unknown as BranchStep, killSwitch, human);
   if (step.target_kind === 'parallel')
     return startParallel(tx, inst, task as ParallelTask, step as ParallelStep, killSwitch, review);
+  if (step.target_kind === 'open_pr')
+    return startOpenPull(tx, inst, task as ParallelTask, step as MergeStep, review);
   if (step.target_kind === 'merge_gate')
     return startMerge(
       tx,
@@ -418,6 +421,8 @@ export async function recordHandoff(
   branched: Branched | null = null,
   // #139: a parallel step's branch, and the run it starts after (else the instance's current run).
   lane: { name: string; fromRunId: string | null } | null = null,
+  // #279: without an agent the step opens the pull request, else it merges it.
+  opensPull = false,
 ) {
   const fromRunId = lane ? lane.fromRunId : inst.current_run_id;
   const [from] = fromRunId
@@ -428,9 +433,10 @@ export async function recordHandoff(
   const reason = from ? 'next' : 'start';
   const [handoff] =
     await tx`INSERT INTO handoffs(instance_id,from_run_id,to_step_id,to_run_id,reason,parallel_branch) VALUES(${inst.id},${fromRunId},${step.id},${runId},${reason},${lane?.name ?? null}) RETURNING id`;
+  const gateName = opensPull ? 'Open pull request' : 'Merge gate';
   const [toAgent] = agentId
     ? await tx`SELECT name FROM agents WHERE id=${agentId}`
-    : [{ name: 'Merge gate' }];
+    : [{ name: gateName }];
   const returned = fromRunId ? await mergeFeedback(db, fromRunId) : null;
   const data = {
     instanceId: inst.id,
