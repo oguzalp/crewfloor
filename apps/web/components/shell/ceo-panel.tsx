@@ -1,4 +1,5 @@
 'use client';
+import { formatDate } from '../../lib/format-date';
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, MessagesSquare } from 'lucide-react';
 import { CeoPlanCard } from './ceo-plan-card';
@@ -35,7 +36,7 @@ export function CeoPanel() {
       {plans.length ? (
         groupByDay(plans).map(({ day, plans: dayPlans }) => (
           <section key={day} aria-label={day} className="flex flex-col gap-3 p-3">
-            <h3 className="text-xs text-faint">{new Date(`${day}T00:00`).toLocaleDateString()}</h3>
+            <h3 className="text-xs text-faint">{formatDate(`${day}T00:00`)}</h3>
             {dayPlans.map((plan) => (
               <CeoPlanCard key={plan.id} plan={plan} onChange={load} />
             ))}

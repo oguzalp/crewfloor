@@ -1,3 +1,4 @@
+import { formatTime } from '../../lib/format-date';
 import type { ExternalSessionEvent } from '@crewfloor/shared';
 import { Wrench } from 'lucide-react';
 import { RequestPreviewView } from '../shell/request-preview-view';
@@ -25,7 +26,7 @@ export function ToolChip({
         {summary && summary !== toolName && <code>{summary}</code>}
         {!result && <span className="subtle">no result yet</span>}
         {result?.data?.isError === true && <span className="subtle">failed</span>}
-        {at && <time>{new Date(at).toLocaleTimeString()}</time>}
+        {at && <time>{formatTime(at)}</time>}
       </summary>
       {preview && (preview.body || preview.kind !== 'text') && (
         <RequestPreviewView preview={preview} />

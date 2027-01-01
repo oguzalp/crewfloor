@@ -1,4 +1,5 @@
 'use client';
+import { formatTime } from '../../lib/format-date';
 import { useState } from 'react';
 import { cn } from '../ui/utils';
 import { label } from '../shell/lib/format';
@@ -30,7 +31,7 @@ export function TechnicalLog({ events }: { events: Row[] }) {
                       ? label(e.data.status)
                       : e.data.name || e.data.title || e.data.type || e.type}
                   </span>
-                  <time>{new Date(e.at).toLocaleTimeString()}</time>
+                  <time>{formatTime(e.at)}</time>
                 </summary>
                 <pre>{JSON.stringify(e.data, null, 2)}</pre>
               </details>

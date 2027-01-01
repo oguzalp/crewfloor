@@ -1,11 +1,10 @@
+import { formatTime } from '../../lib/format-date';
 import type { ExternalSessionEvent } from '@crewfloor/shared';
 import { Markdown } from '../ui/markdown';
 import type { TimelineItem } from './session-timeline-model';
 import { ToolChip } from './tool-chip';
 
-const time = (event: ExternalSessionEvent) => (
-  <time>{new Date(event.at).toLocaleTimeString()}</time>
-);
+const time = (event: ExternalSessionEvent) => <time>{formatTime(event.at)}</time>;
 
 function Entry({ item }: { item: TimelineItem }) {
   if (item.type === 'trimmed')

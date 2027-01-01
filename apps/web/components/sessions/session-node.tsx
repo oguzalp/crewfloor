@@ -1,4 +1,5 @@
 'use client';
+import { formatTime } from '../../lib/format-date';
 import Link from 'next/link';
 import { ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
 import { ProviderIcon, StatusBadge } from '../shell/common';
@@ -86,7 +87,7 @@ export function SessionNode({
               .map((entry) => (
                 <li key={entry.id}>
                   <div>
-                    <time>{new Date(entry.at).toLocaleTimeString()}</time> {entry.activity}
+                    <time>{formatTime(entry.at)}</time> {entry.activity}
                   </div>
                   {entry.message && <p className="assistant-message">{entry.message}</p>}
                 </li>

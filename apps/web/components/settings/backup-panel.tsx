@@ -1,4 +1,5 @@
 'use client';
+import { formatDateTime } from '../../lib/format-date';
 import { useEffect, useRef, useState } from 'react';
 import type { BackupEntry, MaintenanceResult } from '@crewfloor/shared';
 import { Button } from '../ui/button';
@@ -8,7 +9,7 @@ import { useWorkspace } from '../shell/workspace';
 import { SelectField } from '../ui/select-field';
 
 const megabytes = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MB`;
-const when = (iso: string) => new Date(iso).toLocaleString();
+const when = (iso: string) => formatDateTime(iso);
 
 /**
  * Waits for the API to go down and come back, then reloads. If the runner refused the restore

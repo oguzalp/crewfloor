@@ -1,4 +1,5 @@
 'use client';
+import { formatDateTime } from '../../lib/format-date';
 import type { KeyboardEvent } from 'react';
 import Link from 'next/link';
 import { ShieldCheck } from 'lucide-react';
@@ -159,9 +160,9 @@ function RoutineCard({ approval: a, decide, disabled }: Card) {
       </div>
       <p className="py-1 text-xs text-muted">
         {r.byMessage
-          ? `A message arrived ${new Date(r.occurrence).toLocaleString()}. Expires ${new Date(r.expiresAt).toLocaleString()}.`
+          ? `A message arrived ${formatDateTime(r.occurrence)}. Expires ${formatDateTime(r.expiresAt)}.`
           : r.expiresAt
-            ? `Expires at the next occurrence, ${new Date(r.expiresAt).toLocaleString()}.`
+            ? `Expires at the next occurrence, ${formatDateTime(r.expiresAt)}.`
             : 'Expires at the next occurrence.'}
       </p>
       <RunLine runId={a.runId} />

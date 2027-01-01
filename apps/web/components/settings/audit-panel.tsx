@@ -1,4 +1,5 @@
 'use client';
+import { formatDateTime } from '../../lib/format-date';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollText } from 'lucide-react';
 import type { AuditEntry } from '@crewfloor/shared';
@@ -51,7 +52,7 @@ export function AuditPanel() {
             <tbody>
               {entries.map((e) => (
                 <tr key={e.id} data-testid="audit-row">
-                  <td className="nowrap">{new Date(e.createdAt).toLocaleString()}</td>
+                  <td className="nowrap">{formatDateTime(e.createdAt)}</td>
                   <td>
                     {e.username}
                     {e.apiToken && (

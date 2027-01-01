@@ -1,4 +1,5 @@
 'use client';
+import { formatDateTime } from '../../lib/format-date';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { ScheduleDelivery } from '@crewfloor/shared';
@@ -33,7 +34,7 @@ export function WebhookMessages({ schedule }: { schedule: { id: string } }) {
         {rows?.map((d) => (
           <li key={d.id} className="flex items-baseline gap-2">
             <time className="shrink-0 text-xs text-muted" dateTime={d.receivedAt}>
-              {new Date(d.receivedAt).toLocaleString()}
+              {formatDateTime(d.receivedAt)}
             </time>
             <span>
               {d.runId ? (

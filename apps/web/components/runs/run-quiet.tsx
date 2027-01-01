@@ -1,3 +1,4 @@
+import { formatTime } from '../../lib/format-date';
 import { quietFor } from '@crewfloor/shared';
 import { isQuiet, lastActivity } from './quiet';
 
@@ -13,7 +14,7 @@ export function RunQuiet({ run, events }: { run: Row; events: Row[] }) {
         <strong>No activity for {quietFor(run.quietSince)}.</strong>{' '}
         {last && (
           <>
-            Last, {last.text} at {new Date(last.at).toLocaleTimeString()}.{' '}
+            Last, {last.text} at {formatTime(last.at)}.{' '}
           </>
         )}
         A long command looks the same as a hang. The run goes on until you select Cancel run.
