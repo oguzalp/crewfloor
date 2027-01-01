@@ -3163,6 +3163,44 @@
         }
       }
     },
+    "/run-images/{id}/content": {
+      "get": {
+        "tags": [
+          "Tasks"
+        ],
+        "summary": "A picture from a run's tool results: PNG, JPEG, GIF or WebP",
+        "operationId": "getRunImagesIdContent",
+        "x-required-role": "viewer",
+        "x-token-scope": "read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/tasks/{id}/dependencies": {
       "get": {
         "tags": [
@@ -3703,7 +3741,7 @@
         "tags": [
           "Runs"
         ],
-        "summary": "A run with its last 1000 events, usage, decided approvals, reported tests and deliverables",
+        "summary": "A run with its last 1000 events, usage, decided approvals, reported tests, deliverables and pictures",
         "operationId": "getRunsId",
         "x-required-role": "viewer",
         "x-token-scope": "read",

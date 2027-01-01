@@ -58,6 +58,7 @@ export * from './unattended';
 export * from './batches';
 export * from './platform';
 export * from './deliverables';
+export * from './run-images';
 export * from './diff';
 export * from './ceo';
 export * from './ceo-tasks';

@@ -62,6 +62,7 @@ const expected: Record<string, Role | 'public'> = {
   'GET /tasks/:id/comments': 'viewer',
   'GET /tasks/:id/deliverables': 'viewer',
   'GET /deliverables/:id/content': 'viewer',
+  'GET /run-images/:id/content': 'viewer',
   'GET /tasks/:id/failed-pushes': 'viewer',
   'GET /workflows': 'viewer',
   'GET /workflows/:id': 'viewer',

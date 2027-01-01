@@ -177,6 +177,8 @@ export const runs = pgTable('runs', {
   // #189: the last sign of life of a quiet run, and when the worker noticed; NULL = not quiet.
   quietSince: timestamp('quiet_since', { withTimezone: true }),
   quietAt: timestamp('quiet_at', { withTimezone: true }),
+  // #284: when the retention time removed the run's pictures; NULL = it never had to.
+  imagesRemovedAt: timestamp('images_removed_at', { withTimezone: true }),
 });
 /** #224: a message that waits for its run to end; `id` becomes the follow-up run's id. */
 export const queuedMessages = pgTable('queued_messages', {
@@ -387,6 +389,21 @@ const sealedBytes = customType<{ data: string; driverData: Buffer }>({
   dataType: () => 'bytea',
   toDriver: (value) => Buffer.from(value, 'base64'),
   fromDriver: (value) => Buffer.from(value).toString('base64'),
+});
+// #284: pictures a run's tools returned. Lists never select `content`.
+export const runImages = pgTable('run_images', {
+  id: id(),
+  runId: uuid('run_id')
+    .notNull()
+    .references(() => runs.id, { onDelete: 'cascade' }),
+  toolCallId: text('tool_call_id').notNull(),
+  name: text('name'),
+  page: text('page'),
+  mime: text('mime').notNull(),
+  size: integer('size').notNull(),
+  sha256: text('sha256').notNull(),
+  content: bytes('content').notNull(),
+  createdAt: created(),
 });
 // #159: one row per version of a file an agent handed over. Lists never select `content`.
 export const deliverables = pgTable('deliverables', {

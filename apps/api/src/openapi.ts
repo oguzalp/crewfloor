@@ -299,6 +299,10 @@ const sections: Section[] = [
         summary: 'Approve the newest version of a deliverable, or request changes with a note',
         body: deliverableDecisionSchema,
       },
+      'GET /run-images/{id}/content': {
+        summary: "A picture from a run's tool results: PNG, JPEG, GIF or WebP",
+        file: true,
+      },
       'GET /tasks/{id}/dependencies': { summary: "A task's blocking tasks" },
       'PUT /tasks/{id}/dependencies': {
         summary: "Replace a local task's blocking tasks",
@@ -325,7 +329,7 @@ const sections: Section[] = [
       'POST /runs': { summary: 'Start a run', body: launchSchema, idempotent: true },
       'GET /runs/{id}': {
         summary:
-          'A run with its last 1000 events, usage, decided approvals, reported tests and deliverables',
+          'A run with its last 1000 events, usage, decided approvals, reported tests, deliverables and pictures',
       },
       'GET /runs/{id}/events': {
         summary: "A run's events before a cursor, 1000 at a time, oldest first",
