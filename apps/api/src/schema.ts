@@ -34,6 +34,8 @@ import {
   type NotificationFormat,
   type ScheduleWebhook,
   type WorkflowBranch,
+  type PluginJob,
+  type PluginResult,
 } from '@crewfloor/shared';
 const id = () => uuid('id').primaryKey().defaultRandom();
 const created = (name = 'created_at') =>
@@ -645,9 +647,20 @@ export const hostPlugins = pgTable(
     enabled: boolean('enabled').notNull().default(true),
     global: boolean('global').notNull().default(true),
     seenAt: created('seen_at'),
+    // #4: from the last update check; the web app offers an update when it differs from `version`.
+    latestVersion: text('latest_version'),
   },
   (t) => [unique().on(t.name, t.marketplace)],
 );
+/** #4: one `claude plugin …` step, asked for in the web app; its id is also the command's id. */
+export const pluginJobs = pgTable('plugin_jobs', {
+  id: uuid('id').primaryKey(),
+  job: jsonb('job').$type<PluginJob>().notNull(),
+  status: text('status').$type<'pending' | 'done' | 'failed'>().notNull().default('pending'),
+  result: jsonb('result').$type<PluginResult>(),
+  error: text('error'),
+  createdAt: created(),
+});
 const pluginRef = () =>
   uuid('plugin_id')
     .notNull()

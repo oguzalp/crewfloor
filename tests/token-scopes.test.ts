@@ -111,6 +111,8 @@ const expected: Record<string, ReturnType<typeof tokenScopeFor>> = {
   'PATCH /host-plugins/:id': 'never',
   'PUT /host-plugins/:id/access': 'never',
   'POST /host-plugins/discover': 'never',
+  'POST /host-plugins/jobs': 'never',
+  'GET /host-plugins/jobs/:id': 'read',
   'POST /skills': 'never',
   'PUT /skills/:id': 'never',
   'PUT /skills/:id/global': 'never',
