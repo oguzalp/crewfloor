@@ -46,6 +46,16 @@ A plugin is a ready-made bundle of skills and tools for Claude agents.
 
 When a newer version exists, the plugin's row shows **Update**. Nothing updates by itself. Claude Code must be installed on the machine where your agents work.
 
+## A browser for your agent
+
+An agent with a browser can open your app, click through it and show you screenshots.
+
+1. Open the agent, select **Edit** and go to **Browser**.
+2. Select **Its own browser**. If a yellow line says that the plugin or Chrome is missing, follow what it says.
+3. Save, then ask the agent to open a page and take a screenshot. The picture shows in the run.
+
+The browser is clean: it has none of your accounts, and every run gets a new one. With **Use the browser without asking** on, the agent looks and clicks on its own. It can open any site your machine can reach, so switch this off if you want to approve each step. With **Add proof to the task** on, it adds the screenshots that show its result to the task.
+
 ## Tools from other apps
 
 For Gmail, Google Drive, Google Calendar, Salesforce, Slack and monday.com, see [Give agents apps](../apps/).
