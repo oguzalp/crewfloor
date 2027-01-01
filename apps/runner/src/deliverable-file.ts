@@ -31,7 +31,8 @@ export async function readDeliverable(args: Args, env: Folder) {
   return { meta: meta.data, bytes: new Uint8Array(bytes) };
 }
 
-async function readInside(given: string, { folder, privateFiles = [] }: Folder) {
+/** Reads a file of the run's folder; see `readDeliverable` for what it refuses. */
+export async function readInside(given: string, { folder, privateFiles = [] }: Folder) {
   if (!folder) throw new Error('This run has no folder; give name and content instead of path');
   const root = await fs.realpath(folder);
   const real = await fs.realpath(path.resolve(root, given)).catch(() => {

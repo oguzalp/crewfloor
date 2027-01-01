@@ -11,6 +11,7 @@ import { RunChanges } from './run-changes';
 import { RunComposer } from './run-composer';
 import { RunConversation } from './run-conversation';
 import { RunFilesContext } from './run-files';
+import { RunImagesProvider } from './run-images';
 import { RunHeader } from './run-header';
 import { RunInfo } from './run-info';
 import { RunPane } from './run-pane';
@@ -84,7 +85,9 @@ function RunPage({
       <div className="run-main">
         <RunHeader run={run} />
         <RunFilesContext.Provider value={files}>
-          <RunConversation details={details} loadOlder={loadOlder} reload={reload} />
+          <RunImagesProvider images={details.images}>
+            <RunConversation details={details} loadOlder={loadOlder} reload={reload} />
+          </RunImagesProvider>
         </RunFilesContext.Provider>
         <RunComposer details={details} reload={reload} />
       </div>

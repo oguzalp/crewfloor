@@ -121,7 +121,15 @@ export function RunConversation({
             <DeliverableList items={deliverables} onDecided={reload} />
           </section>
         )}
-        {over && <RunResult run={run} events={events} usage={usage} tests={tests} />}
+        {over && (
+          <RunResult
+            run={run}
+            events={events}
+            usage={usage}
+            tests={tests}
+            images={details.images}
+          />
+        )}
         {later.map((r) => (
           <SessionRun key={r.id} run={r} />
         ))}

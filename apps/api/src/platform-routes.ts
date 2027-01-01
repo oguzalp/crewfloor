@@ -4,6 +4,8 @@ import {
   DELIVERABLE_HEADER,
   DELIVERABLE_MAX_BYTES,
   PLATFORM_TOKEN_HEADER,
+  RUN_IMAGE_HEADER,
+  RUN_IMAGE_MAX_BYTES,
 } from '@crewfloor/shared';
 import { suggestNote } from './agent-notes.js';
 import { NotFoundError } from './agents.js';
@@ -18,6 +20,7 @@ import {
 } from './platform.js';
 import { proposePlan } from './ceo-plans.js';
 import { assignTask } from './platform-assign.js';
+import { addRunImage } from './run-images.js';
 import { authorizeRun, type PlatformRun } from './platform-token.js';
 
 // Mounted before requireAuth (index.ts): the run token checked here is the whole credential.
@@ -38,21 +41,33 @@ const tools: Record<string, (run: PlatformRun, body: unknown) => Promise<unknown
 
 // #159: the file itself is the body, so it has its own size limit. The token and the announced
 // size are checked before the body is read.
-const beforeUpload: RequestHandler = async (req, res, next) => {
-  res.locals.run = await authorizeRun(
-    z.guid().parse(req.params.id),
-    req.get(PLATFORM_TOKEN_HEADER),
-  );
-  if (Number(req.get('content-length')) > DELIVERABLE_MAX_BYTES)
-    throw new Error('A deliverable can be at most 10 MB');
-  next();
-};
+const beforeUpload =
+  (max: number, what: string): RequestHandler =>
+  async (req, res, next) => {
+    res.locals.run = await authorizeRun(
+      z.guid().parse(req.params.id),
+      req.get(PLATFORM_TOKEN_HEADER),
+    );
+    if (Number(req.get('content-length')) > max)
+      throw new Error(`${what} can be at most ${max / 1024 / 1024} MB`);
+    next();
+  };
 platformRoutes.post(
   '/runner/runs/:id/platform/add_deliverable',
-  beforeUpload,
+  beforeUpload(DELIVERABLE_MAX_BYTES, 'A deliverable'),
   express.raw({ type: 'application/octet-stream', limit: DELIVERABLE_MAX_BYTES }),
   async (req, res) => {
     res.json(await addDeliverable(res.locals.run, req.get(DELIVERABLE_HEADER), req.body));
+  },
+);
+
+// #284: not a tool: the runner sends the pictures it took out of a tool's result.
+platformRoutes.post(
+  '/runner/runs/:id/platform/run_image',
+  beforeUpload(RUN_IMAGE_MAX_BYTES, 'A picture'),
+  express.raw({ type: 'application/octet-stream', limit: RUN_IMAGE_MAX_BYTES }),
+  async (req, res) => {
+    res.json(await addRunImage(res.locals.run, req.get(RUN_IMAGE_HEADER), req.body));
   },
 );
 

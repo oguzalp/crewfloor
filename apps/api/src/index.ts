@@ -50,6 +50,7 @@ import { conversationRoutes } from './conversation-routes.js';
 import { continueRun } from './continue-run.js';
 import { newestOfSession, sendReview } from './run-review.js';
 import { deliverableRoutes, runDeliverables } from './deliverables.js';
+import { listRunImages, runImageRoutes } from './run-images.js';
 import { taskRoutes } from './task-sources.js';
 import { trackerArchiveRoutes } from './task-source-archive.js';
 import { trackerQueryRoutes } from './tracker-queries.js';
@@ -261,6 +262,7 @@ app.use('/api/v1', maintenanceRoutes);
 app.use('/api/v1', taskArchiveRoutes);
 app.use('/api/v1', taskRoutes);
 app.use('/api/v1', deliverableRoutes);
+app.use('/api/v1', runImageRoutes);
 app.use('/api/v1', trackerArchiveRoutes);
 app.use('/api/v1', trackerQueryRoutes);
 app.use('/api/v1', goalRoutes);
@@ -323,6 +325,7 @@ app.get('/api/v1/runs/:id', async (req, res) => {
     approvals: await decidedApprovals(id),
     tests: await runTests(id),
     deliverables: await runDeliverables(id),
+    images: await listRunImages(id),
     // #177: null = this one; a later run of the session changed the files since.
     newerRunId: await newestOfSession(run.sessionId).then((n) => (n === id ? null : n)),
   });

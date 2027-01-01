@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import type { Deliverable, QueuedMessage, RunUsageSummary } from '@crewfloor/shared';
+import type { Deliverable, QueuedMessage, RunImage, RunUsageSummary } from '@crewfloor/shared';
 import { ended } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
 import { mergeEvents } from './conversation-model';
@@ -16,6 +16,7 @@ export type RunDetails = {
   approvals?: DecidedApproval[];
   tests?: RunTestSuite[];
   deliverables?: Deliverable[];
+  images?: RunImage[];
   newerRunId?: string | null;
   queuedMessage?: QueuedMessage | null;
   /** Why the run takes no message while it works. */

@@ -4,6 +4,7 @@ import { config, assertSecrets } from './config.js';
 import { migrate } from './migrate.js';
 import { dispatch } from './service.js';
 import { scheduleMessageTick, scheduleTick } from './schedules.js';
+import { pruneRunEvents } from './run-images.js';
 import { pruneScheduleDeliveries } from './schedule-webhooks.js';
 import { sql, closeDatabase } from './db.js';
 import { taskSourceTick } from './task-sources.js';
@@ -77,7 +78,7 @@ await boss.work('manager-tick', async () => {
   if (Date.now() - lastRetention > 3600000) {
     const [setting] = await sql`SELECT value FROM settings WHERE key='retention'`;
     const days = Number(setting?.value?.days || 30);
-    await sql`DELETE FROM events WHERE at < now() - make_interval(days => ${days}) AND (run_id IS NULL OR run_id IN (SELECT id FROM runs WHERE status IN ('completed','failed','cancelled','interrupted')))`;
+    await pruneRunEvents(days);
     await pruneSessionContent(days);
     await deleteExpiredSessions();
     await pruneDeliveries();

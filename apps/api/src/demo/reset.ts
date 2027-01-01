@@ -39,6 +39,7 @@ const timeColumns = [
   ['run_usage', 'run_id', ['updated_at']],
   ['run_tests', 'run_id', ['reported_at']],
   ['deliverables', 'run_id', ['created_at', 'decided_at']],
+  ['run_images', 'run_id', ['created_at']],
   ['approvals', 'run_id', ['created_at', 'resolved_at']],
   ['agent_notes', 'run_id', ['created_at', 'updated_at']],
 ] as const;
