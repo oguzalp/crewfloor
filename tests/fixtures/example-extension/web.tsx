@@ -61,4 +61,9 @@ export const exampleWebExtension: WebExtension = {
   icon: StickyNote,
   settings: Settings,
   projectSettings: ProjectNote,
+  usesProject: ({ id }, request) =>
+    request(`/extensions/example-notes/notes/${id}`).then(
+      () => true,
+      () => false,
+    ),
 };

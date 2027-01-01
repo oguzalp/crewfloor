@@ -104,7 +104,6 @@ export function ProjectSettingsDialog({
               A failure fails the run with its output.
             </span>
           </label>
-          <ExtensionProjectSettings project={p as { id: string; name: string; path: string }} />
           <h3 className="text-sm font-semibold">CEO plans</h3>
           <label className="flex items-center gap-2 text-sm">
             <input
@@ -153,6 +152,7 @@ export function ProjectSettingsDialog({
               Connect Claude hooks
             </Button>
           </div>
+          <ExtensionProjectSettings project={p as { id: string; name: string; path: string }} />
           <h3 className="text-sm font-semibold">Remove</h3>
           <p className="subtle text-sm">
             Archive keeps its runs, chats and workflows as history, switches its workflows and
