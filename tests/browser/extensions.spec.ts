@@ -53,7 +53,16 @@ test('an extension has a Settings page, a team and a project section', async ({ 
   await page.goto('/settings/projects');
   await page.getByRole('button', { name: `Settings for ${name}` }).click();
   const section = page.getByRole('region', { name: 'Example notes' });
+  const use = page.getByRole('button', { name: 'Use Example notes in this project' });
+  // A project that does not use the extension sees one button, not its settings.
+  await expect(use).toBeVisible();
+  await expect(section).toHaveCount(0);
+  await use.click();
   await section.getByLabel('Note').fill('Use the sandbox');
   await section.getByLabel('Note').blur();
   await expect(page.getByText('Note saved')).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: `Settings for ${name}` }).click();
+  await expect(section.getByLabel('Note')).toHaveValue('Use the sandbox');
+  await expect(use).toHaveCount(0);
 });

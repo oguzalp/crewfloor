@@ -47,7 +47,8 @@ Ask only the database: every queued run waits for the answer, so no network call
 **Screens.** `web.tsx` starts with `'use client'` and exports a `WebExtension`: the manifest, a `lucide-react` icon and up to two components.
 
 - `settings` is its page at `/settings/ext-<id>`, listed under **Extensions**. The page exists also without it.
-- `projectSettings` is a section in every project's settings; it gets the `project`.
+- `projectSettings` is a section in a project's settings; it gets the `project`.
+- `usesProject(project, request)` says whether a project uses the extension. Where it does not, the settings show one button, **Use <name> in this project**, which opens the section. Without it, every project shows the section.
 
 `@crewfloor/web/extension` has the app's own buttons, fields and dialogs, the team import (`ImportTeamDialog`), and `useWorkspace()`: `request(path, body, method)` calls the API and `act(work, message)` runs a change and shows its error or message. Tailwind reads `extensions/`, so any class works. An extension with screens needs `react`, `lucide-react` and, for the type check, `@types/react` as dependencies of its own.
 
