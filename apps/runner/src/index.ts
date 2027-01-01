@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { assertSecureApiUrl, connectionStatus, root, runnerConfig } from './config.js';
 import { runnerKey } from './runner-key.js';
 import { startRunCodeHost } from './run-code-host.js';
+import { browserReport, openBrowser } from './browser.js';
 import { checkMcpApp, openMcpApps } from './mcp-relay.js';
 import { startRunGithub, type RunGithub } from './run-github.js';
 import { liveDiff } from './live-diff.js';
@@ -295,6 +296,7 @@ async function execute(command: any) {
       let live: Awaited<ReturnType<typeof liveDiff>> | undefined;
       let codeHost: RunGithub | undefined;
       let apps: Awaited<ReturnType<typeof openMcpApps>> | undefined;
+      let browser: Awaited<ReturnType<typeof openBrowser>> | undefined;
       try {
         if (controller.signal.aborted) throw new Error('Cancelled before execution');
         // The OpenRouter loop has no file system or shell: no worktree, folder lock or diff.
@@ -404,6 +406,7 @@ async function execute(command: any) {
             },
           },
           input.commandRules,
+          input.browser,
         );
         const adapter = loop
           ? openrouterAdapter
@@ -416,6 +419,12 @@ async function execute(command: any) {
                 : claudeAdapter;
         // #174: the agent reaches its apps through this runner, which alone holds their tokens.
         apps = input.mcpServers && (await openMcpApps(input.mcpServers));
+        browser = await openBrowser(
+          input,
+          { plugins: plugins.usable, mcpServers: apps?.servers ?? input.mcpServers },
+          workspace?.cwd,
+        );
+        if (browser.missing) await emit(input.id, 'error', { message: browser.missing });
         const stoppedByDenials = () => denials.stopped && !controller.signal.aborted;
         if (workspace?.comparable)
           live = await liveDiff(workspace.diff, emitLiveDiff(input.id, workspace.cwd));
@@ -424,8 +433,9 @@ async function execute(command: any) {
             {
               ...input,
               path: workspace?.cwd ?? input.path,
-              plugins: plugins.usable,
-              ...(apps ? { mcpServers: apps.servers } : {}),
+              plugins: browser.plugins,
+              ...(browser.mcpServers ? { mcpServers: browser.mcpServers } : {}),
+              browser: browser.browser,
               // #17: an extension's variables, never over the run's own code host sign-in.
               ...(codeHost ? { runEnv: { ...input.runEnv, ...codeHost.env } } : {}),
             },
@@ -458,6 +468,7 @@ async function execute(command: any) {
         });
       } finally {
         apps?.close();
+        await browser?.close().catch(() => undefined);
         await codeHost?.close().catch(() => undefined);
         await workspace?.release();
         runs.finish(input.id);
@@ -774,7 +785,8 @@ async function loop() {
         runnerVersion: latest,
       } = await api('heartbeat', {
         protocolVersion: 1,
-        providers,
+        // Looked up each time: Chrome may be installed while the runner runs.
+        providers: { ...providers, browser: await browserReport() },
         connections: connectionStatus(credentialRefs),
         sealKey: { keyId, publicKey },
         oauthProviders: configuredOauth(),

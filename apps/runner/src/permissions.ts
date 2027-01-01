@@ -1,5 +1,11 @@
 import { credentialPaths } from './config.js';
-import { decide, UNATTENDED_DENIAL, type AdapterContext, type RunInput } from '@crewfloor/shared';
+import {
+  browserCallAllowed,
+  decide,
+  UNATTENDED_DENIAL,
+  type AdapterContext,
+  type RunInput,
+} from '@crewfloor/shared';
 
 /** #109: one refused action in a line: the tool and, for a shell call, its command. */
 export function describeAction(request: Record<string, unknown>) {
@@ -17,11 +23,13 @@ export function withPermissions(
   permissions: RunInput['permissions'],
   context: AdapterContext,
   rules?: RunInput['commandRules'],
+  browser?: RunInput['browser'],
 ): AdapterContext {
   return {
     ...context,
     approve: async (request) => {
       if (context.signal.aborted) return false;
+      if (browserCallAllowed(browser, request, permissions?.write === 'allow')) return true;
       const { decision, reason } = decide(permissions, request, rules, credentialPaths());
       // An unattended workflow never waits in the inbox: what would ask is refused, visibly.
       if (decision === 'ask' && context.unattended) {

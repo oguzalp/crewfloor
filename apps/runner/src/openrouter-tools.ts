@@ -5,7 +5,8 @@ import type { ResolvedMcpServer } from './config.js';
 import { mcpTransport } from './mcp-health.js';
 import { safeJson } from './tracker-http.js';
 
-const MCP_START_TIMEOUT_MS = 15_000;
+// The first start of an `npx` server downloads it.
+const MCP_START_TIMEOUT_MS = 60_000;
 const MAX_RESULT_CHARS = 100_000;
 
 export type ToolCall = { id: string; function: { name: string; arguments: string } };
@@ -80,10 +81,16 @@ export async function connectTools(resolved: ResolvedMcpServer[], signal: AbortS
 function resultText(result: Record<string, unknown>) {
   const blocks = Array.isArray(result.content) ? result.content : [];
   const text = blocks
-    .map((b: { type?: string; text?: string }) => (b.type === 'text' ? b.text : JSON.stringify(b)))
+    .map((b: { type?: string; text?: string }) =>
+      // #285: a picture would be megabytes of text to the model; the run shows it (`pictures`).
+      b.type === 'text' ? b.text : b.type === 'image' ? '[image]' : JSON.stringify(b),
+    )
     .join('\n');
   return (result.isError ? `Error: ${text}` : text).slice(0, MAX_RESULT_CHARS);
 }
+
+const pictures = (result: Record<string, unknown>) =>
+  Array.isArray(result.content) ? result.content.filter((b) => b?.type === 'image') : [];
 
 // The platform tools act only on this run and the API gates them, so they skip the approval.
 const PLATFORM_PREFIX = 'mcp__crewfloor__';
@@ -113,6 +120,7 @@ export async function runToolCall(
   });
   let result: string;
   let isError = true;
+  let images: unknown[] = [];
   if (!granted) {
     await denyMcpTool(context, name);
     result = 'Tool not granted';
@@ -133,8 +141,15 @@ export async function runToolCall(
         );
       });
     result = resultText(answer);
+    images = pictures(answer);
     isError = !!answer.isError;
   }
-  await context.emit('tool', { id: call.id, result, isError, phase: 'completed' });
+  await context.emit('tool', {
+    id: call.id,
+    result,
+    isError,
+    phase: 'completed',
+    ...(images.length ? { content: images } : {}),
+  });
   return { content: result, handedOff: !isError && name === `${PLATFORM_PREFIX}handoff` };
 }

@@ -1,4 +1,5 @@
 import {
+  browserCallAllowed,
   classifyRequest,
   decide,
   UNATTENDED_DENIAL,
@@ -34,7 +35,7 @@ const deny = (reason: string) => answer('deny', reason);
  * `mcpGranted` is null when the run keeps the user's own MCP servers (agentless launches).
  */
 export async function preToolUse(
-  input: Pick<RunInput, 'permissions' | 'unattended' | 'autoReview' | 'commandRules'>,
+  input: Pick<RunInput, 'permissions' | 'unattended' | 'autoReview' | 'commandRules' | 'browser'>,
   context: AdapterContext,
   hookInput: { tool_name?: unknown; tool_input?: unknown },
   mcpGranted: ((toolName: string) => boolean) | null,
@@ -47,6 +48,8 @@ export async function preToolUse(
     return deny('This MCP tool is not granted to the agent in Crewfloor');
   }
   const request = { toolName, input: (hookInput.tool_input ?? {}) as Record<string, unknown> };
+  if (browserCallAllowed(input.browser, request, input.permissions?.write === 'allow'))
+    return answer('allow', 'The agent may use its browser without asking');
   const { decision, reason } = decide(
     input.permissions,
     request,

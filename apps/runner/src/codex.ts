@@ -175,6 +175,20 @@ export function codexApprovalPolicy(input: Pick<RunInput, 'permissions' | 'comma
     ? 'untrusted'
     : 'on-request';
 }
+/**
+ * #285: Codex asks before an MCP tool call through an elicitation that it marks itself. Seen in
+ * 0.153.4; its tool name stands only in the message. Returned in the shape of a Claude request, so
+ * the same rules answer it. An elicitation that a server sends on its own is not one: null.
+ */
+export function codexToolRequest(method: string, params: any) {
+  if (method !== 'mcpServer/elicitation/request') return null;
+  if (params?._meta?.codex_approval_kind !== 'mcp_tool_call') return null;
+  const tool = /run tool "([^"]+)"/.exec(String(params.message))?.[1] ?? 'tool';
+  return {
+    toolName: `mcp__${params.serverName}__${tool}`,
+    input: params._meta.tool_params ?? {},
+  };
+}
 export const codexAdapter: AgentAdapter = {
   capabilities: {
     launch: true,
@@ -212,6 +226,11 @@ export const codexAdapter: AgentAdapter = {
       ) {
         const yes = await context.approve({ method, ...params });
         return { decision: yes ? 'accept' : 'decline' };
+      }
+      const toolCall = codexToolRequest(method, params);
+      if (toolCall) {
+        const yes = await context.approve(toolCall);
+        return { action: yes ? 'accept' : 'decline', content: yes ? {} : null, _meta: null };
       }
       throw new Error(
         `Unsupported interactive request: ${method}. Continue this task with a more explicit prompt.`,
