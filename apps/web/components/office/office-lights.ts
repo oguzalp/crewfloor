@@ -1,20 +1,28 @@
 import { useState } from 'react';
-import { BUDGET_TIME_ZONE } from '@crewfloor/shared';
 
 export type Lighting = 'day' | 'night';
 export type LightsMode = 'auto' | Lighting;
 
 const KEY = 'am-office-lights';
-const hourIn = new Intl.DateTimeFormat('en-GB', {
-  timeZone: BUDGET_TIME_ZONE,
-  hour: 'numeric',
-  hourCycle: 'h23',
-});
+const formatters = new Map<string, Intl.DateTimeFormat>();
 
-/** Day from 07:00 to 19:00 Europe/Berlin (the budget clock), night otherwise; Day and Night override it. */
-export function lightingAt(mode: LightsMode, now: number): Lighting {
+function hourIn(timeZone: string | undefined, now: number): number {
+  const key = timeZone ?? '';
+  let f = formatters.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-GB', { timeZone, hour: 'numeric', hourCycle: 'h23' });
+    formatters.set(key, f);
+  }
+  return Number(f.format(now));
+}
+
+/**
+ * Day from 07:00 to 19:00 on the visitor's own clock (the browser's time zone), night otherwise;
+ * Day and Night override it. `timeZone` is an IANA name; tests set it, the app leaves it out.
+ */
+export function lightingAt(mode: LightsMode, now: number, timeZone?: string): Lighting {
   if (mode !== 'auto') return mode;
-  const hour = Number(hourIn.format(now));
+  const hour = hourIn(timeZone, now);
   return hour >= 7 && hour < 19 ? 'day' : 'night';
 }
 

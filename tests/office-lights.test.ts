@@ -4,21 +4,41 @@ import * as THREE from '../apps/web/node_modules/three';
 import { lightingAt } from '../apps/web/components/office/office-lights';
 import { createLights } from '../apps/web/components/office/lights';
 
-describe('day and night on the Europe/Berlin clock', () => {
-  const at = (iso: string) => lightingAt('auto', Date.parse(iso));
+describe('day and night on the visitor clock', () => {
+  const at = (iso: string, tz: string) => lightingAt('auto', Date.parse(iso), tz);
 
-  it('winter (CET, UTC+1): day from 07:00 to 18:59', () => {
-    expect(at('2026-12-03T05:59:00Z')).toBe('night'); // 06:59
-    expect(at('2026-12-03T06:00:00Z')).toBe('day'); // 07:00
-    expect(at('2026-12-03T17:59:00Z')).toBe('day'); // 18:59
-    expect(at('2026-12-03T18:00:00Z')).toBe('night'); // 19:00
+  it('Europe/Berlin winter (UTC+1): day from 07:00 to 18:59', () => {
+    expect(at('2026-12-03T05:59:00Z', 'Europe/Berlin')).toBe('night');
+    expect(at('2026-12-03T06:00:00Z', 'Europe/Berlin')).toBe('day');
+    expect(at('2026-12-03T17:59:00Z', 'Europe/Berlin')).toBe('day');
+    expect(at('2026-12-03T18:00:00Z', 'Europe/Berlin')).toBe('night');
   });
 
-  it('summer (CEST, UTC+2): day from 07:00 to 18:59', () => {
-    expect(at('2026-07-01T04:59:00Z')).toBe('night'); // 06:59
-    expect(at('2026-07-01T05:00:00Z')).toBe('day'); // 07:00
-    expect(at('2026-07-01T16:59:00Z')).toBe('day'); // 18:59
-    expect(at('2026-07-01T17:00:00Z')).toBe('night'); // 19:00
+  it('Europe/Berlin summer (UTC+2): day from 07:00 to 18:59', () => {
+    expect(at('2026-07-01T04:59:00Z', 'Europe/Berlin')).toBe('night');
+    expect(at('2026-07-01T05:00:00Z', 'Europe/Berlin')).toBe('day');
+    expect(at('2026-07-01T16:59:00Z', 'Europe/Berlin')).toBe('day');
+    expect(at('2026-07-01T17:00:00Z', 'Europe/Berlin')).toBe('night');
+  });
+
+  it('America/New_York (UTC-5 in winter)', () => {
+    expect(at('2026-12-03T11:59:00Z', 'America/New_York')).toBe('night'); // 06:59
+    expect(at('2026-12-03T12:00:00Z', 'America/New_York')).toBe('day'); // 07:00
+    expect(at('2026-12-04T00:00:00Z', 'America/New_York')).toBe('night'); // 19:00
+  });
+
+  it('Asia/Tokyo (UTC+9)', () => {
+    expect(at('2026-12-02T21:59:00Z', 'Asia/Tokyo')).toBe('night'); // 06:59
+    expect(at('2026-12-02T22:00:00Z', 'Asia/Tokyo')).toBe('day'); // 07:00
+    expect(at('2026-12-03T10:00:00Z', 'Asia/Tokyo')).toBe('night'); // 19:00
+  });
+
+  it('follows the browser time zone when none is given', () => {
+    const now = Date.parse('2026-12-03T12:00:00Z');
+    const local = Number(
+      new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23' }).format(now),
+    );
+    expect(lightingAt('auto', now)).toBe(local >= 7 && local < 19 ? 'day' : 'night');
   });
 
   it('Day and Night override the clock', () => {
