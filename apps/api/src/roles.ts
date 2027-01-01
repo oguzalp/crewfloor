@@ -38,6 +38,8 @@ export function requiredRole(method: string, path: string): Role {
   if (/^\/oauth(\/|$)/.test(p)) return 'admin';
   // Reads too: where a workspace's messages go is an admin's business (#179).
   if (/^\/notification-channels(\/|$)/.test(p)) return 'admin';
+  // Reads too: a plugin step can name a private list and the commands of a plugin (#4).
+  if (/^\/host-plugins\/jobs(\/|$)/.test(p)) return 'admin';
   // Reads too: the member list and open invites are the owner's alone.
   if (/^\/(members|invites)(\/|$)/.test(p)) return 'owner';
   if (safeMethods.includes(method.toUpperCase())) return 'viewer';

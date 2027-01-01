@@ -6,6 +6,12 @@ Approved architecture: Docker web/API/worker/PostgreSQL plus a native Node host 
 
 Events and commands use durable IDs. Runtime status, observation freshness and task status are separate. Each Git run uses an isolated branch/worktree. Completed execution requests human task review.
 
+## Install plugins from the web app (#4) — 2027-01-01
+
+- Automated: `tests/plugin-jobs.test.ts` (a stand-in `claude`: search order, preview without installing, a changed plugin or command refused, update check, errors without secrets), `tests/plugin-jobs-integration.test.ts` (access of the chosen agents only, no old grants after a new install, late, repeated and wrong answers, offline runner), `tests/browser/plugin-install.spec.ts` (search, warning, install, update, remove).
+- With Claude Code 2.1.358 and no sign-in: `CLAUDE_PLUGIN_TEST=1` runs `tests/plugin-jobs-claude.test.ts`, which adds a list from a local Git repository, installs, updates and removes.
+- Not yet done: a paid run of an agent with a plugin installed this way.
+
 ## Apps over MCP: several Salesforce servers (#174) — 2026-12-26
 
 - Automated: `tests/mcp-apps.test.ts` (server addresses and sign-in pages with a My Domain, a server read from the URL Setup shows, one token for every server of its sign-in and for no other), `tests/mcp-apps-integration.test.ts` (one entry per server, a server added later to the same org, one sign-in and one new key for all of them, only the org's own sign-in page accepted, revoke with the last entry), `tests/browser/mcp-apps.spec.ts` (server list, pasted URL, added entries).

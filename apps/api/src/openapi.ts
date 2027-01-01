@@ -57,6 +57,7 @@ import {
   patchSchema,
   permissionDefaultsSchema,
   pluginAccessSchema,
+  pluginJobSchema,
   pluginSettingsSchema,
   priceInputSchema,
   projectMergeSchema,
@@ -697,6 +698,12 @@ const sections: Section[] = [
         body: obj({ key: z.string() }),
       },
       'POST /host-plugins/discover': { summary: 'Rescan host plugins', queued: true },
+      'POST /host-plugins/jobs': {
+        summary: 'Search, look at, install, update or remove a plugin on the runner',
+        body: pluginJobSchema,
+        queued: true,
+      },
+      'GET /host-plugins/jobs/{id}': { summary: 'The state and outcome of a plugin step' },
       'PATCH /host-plugins/{id}': { summary: 'Plugin settings', body: pluginSettingsSchema },
       'PUT /host-plugins/{id}/access': {
         summary: 'Which agents and departments load it',

@@ -1,5 +1,5 @@
 'use client';
-import { type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
@@ -32,6 +32,12 @@ export function FormDialog({
   children: ReactNode;
 }) {
   const { act, error, loading } = useWorkspace();
+  // Closed while a slow request ran: another dialog may be open by then, and it stays.
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    return () => void (shown.current = false);
+  }, []);
   return (
     <Dialog
       open={open}
@@ -51,7 +57,7 @@ export function FormDialog({
           const form = new FormData(e.currentTarget);
           void act(async () => {
             await onSubmit(form);
-            onClose();
+            if (shown.current) onClose();
           }, message);
         }}
       >

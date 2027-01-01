@@ -1547,8 +1547,11 @@ a.task-code {
     flex-basis: calc(100% - 40px);
   }
   .plugin-row-used {
-    flex: 1;
+    flex: 1 1 100%;
     max-width: none;
+  }
+  .plugin-row-used:empty {
+    display: none;
   }
 }
 .schedule-row {

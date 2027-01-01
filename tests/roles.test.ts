@@ -124,6 +124,8 @@ const expected: Record<string, Role | 'public'> = {
   'PATCH /host-plugins/:id': 'admin',
   'PUT /host-plugins/:id/access': 'admin',
   'POST /host-plugins/discover': 'admin',
+  'POST /host-plugins/jobs': 'admin',
+  'GET /host-plugins/jobs/:id': 'admin',
   'POST /skills': 'admin',
   'PUT /skills/:id': 'admin',
   'PUT /skills/:id/global': 'admin',

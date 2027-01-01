@@ -14914,6 +14914,282 @@
         }
       }
     },
+    "/host-plugins/jobs": {
+      "post": {
+        "tags": [
+          "MCP servers and plugins"
+        ],
+        "summary": "Search, look at, install, update or remove a plugin on the runner",
+        "operationId": "postHostPluginsJobs",
+        "x-required-role": "admin",
+        "x-token-scope": "never",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "op": {
+                        "type": "string",
+                        "const": "search"
+                      },
+                      "query": {
+                        "type": "string",
+                        "maxLength": 200
+                      }
+                    },
+                    "required": [
+                      "op",
+                      "query"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "op": {
+                        "type": "string",
+                        "const": "inspect"
+                      },
+                      "pluginId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,99}@[A-Za-z0-9][\\w.-]{0,199}$"
+                      }
+                    },
+                    "required": [
+                      "op",
+                      "pluginId"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "op": {
+                        "type": "string",
+                        "const": "update"
+                      },
+                      "pluginId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,99}@[A-Za-z0-9][\\w.-]{0,199}$"
+                      },
+                      "seen": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "digest": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            },
+                            "required": [
+                              "digest"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "commandSha256": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            },
+                            "required": [
+                              "commandSha256"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "op",
+                      "pluginId",
+                      "seen"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "op": {
+                        "type": "string",
+                        "const": "uninstall"
+                      },
+                      "pluginId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,99}@[A-Za-z0-9][\\w.-]{0,199}$"
+                      }
+                    },
+                    "required": [
+                      "op",
+                      "pluginId"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "op": {
+                        "type": "string",
+                        "const": "add-list"
+                      },
+                      "source": {
+                        "type": "string",
+                        "maxLength": 500
+                      }
+                    },
+                    "required": [
+                      "op",
+                      "source"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "op": {
+                        "type": "string",
+                        "const": "install"
+                      },
+                      "pluginId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,99}@[A-Za-z0-9][\\w.-]{0,199}$"
+                      },
+                      "seen": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "digest": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            },
+                            "required": [
+                              "digest"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "commandSha256": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            },
+                            "required": [
+                              "commandSha256"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "access": {
+                        "type": "object",
+                        "properties": {
+                          "agentIds": {
+                            "default": [],
+                            "maxItems": 500,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                            }
+                          },
+                          "departmentIds": {
+                            "default": [],
+                            "maxItems": 500,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                            }
+                          },
+                          "allAgents": {
+                            "default": false,
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "required": [
+                      "op",
+                      "pluginId",
+                      "seen",
+                      "access"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/host-plugins/jobs/{id}": {
+      "get": {
+        "tags": [
+          "MCP servers and plugins"
+        ],
+        "summary": "The state and outcome of a plugin step",
+        "operationId": "getHostPluginsJobsId",
+        "x-required-role": "admin",
+        "x-token-scope": "read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/host-plugins/{id}": {
       "patch": {
         "tags": [

@@ -37,7 +37,9 @@ test('add, check status, edit and remove a connection; runtimes show project roo
   const dialog = page.getByRole('dialog');
   // SelectField renders its options only while open (#189).
   await dialog.getByLabel('Kind').click();
-  await expect(page.getByRole('option', { name: /Codex: your own CLI/ })).toBeVisible();
+  await expect(
+    page.getByRole('option', { name: /Codex: your own sign-in on the runner host/ }),
+  ).toBeVisible();
   // Close it on the default kind; Escape would close the dialog too.
   await page.getByRole('option', { name: 'Anthropic API key' }).click();
   // Paste key is the default source (#219); this test covers the environment variable one.

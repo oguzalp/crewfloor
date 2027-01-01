@@ -479,6 +479,25 @@ Open the skill's card and turn on **Available to all agents**. The card then say
 
 To turn a global skill off for one agent, open the agent editor and deselect it under **Skills and MCP** (global skills are labelled **· all agents**). Other agents keep it.
 
+### Install, update and remove plugins
+
+Plugins are Claude Code plugins: bundles of skills, subagents, hooks and MCP servers. Claude agents can use them; other agents cannot. They are installed on the default runner's machine, which needs Claude Code. Only an admin can install, update or remove them.
+
+1. Open **Skills & Plugins → Plugins** and select **Install plugin**.
+2. Search by name or by what the plugin does, and select **Choose**. The search covers every plugin list that Claude Code on the runner machine knows.
+3. Read what it brings and runs. Nothing is installed yet. A yellow note means the plugin runs programs on the runner machine, with the same rights as the runner, so install it only if you trust its author.
+4. Choose the departments and agents that can use it, then select **Install**. A plugin without hooks and MCP servers can also be for **All agents**. New runs of the chosen agents have it; no other agent gets it.
+
+If the plugin changes between your look and the install, Crewfloor stops and asks you to look again. Some plugins are made by a command; you then see that command, and only that command runs when you install.
+
+**Another list.** If your plugin is not found, enter its Git repository under the results (`owner/repository` or an https address) and select **Add list**. A private repository works when Git on the runner machine can already read it.
+
+**Updates.** Once a day, and when you select **Scan plugins**, the runner checks for newer versions. Nothing updates by itself: the row shows **Update to …**, which opens the same page for the new version first. Who can use the plugin stays the same. A plugin that is made by a command gets no update notice.
+
+**Remove.** Names who uses the plugin first. Runs that are working keep it until they end. If you install it again, choose again who can use it.
+
+To check it works: install a plugin for one agent, start a run with that agent and ask which skills or tools it has.
+
 ### Create or revise a skill
 
 Select **Skills & Plugins → Create skill** and enter Markdown beginning with a name and description:

@@ -35,6 +35,17 @@ Agents use the newest version. If one agent should stay on an older one, open th
 
 Skills that a project keeps in its own `.claude/skills` or `.agents/skills` folder work there without importing them.
 
+## Plugins
+
+A plugin is a ready-made bundle of skills and tools for Claude agents.
+
+1. Open **Skills & Plugins**, then the **Plugins** tab, and select **Install plugin**.
+2. Search for what you need and select **Choose**.
+3. Read what the plugin brings and runs. If you see a yellow note, it runs programs on your machine: install it only if you trust its author.
+4. Choose which departments and agents may use it, and select **Install**.
+
+When a newer version exists, the plugin's row shows **Update**. Nothing updates by itself. Claude Code must be installed on the machine where your agents work.
+
 ## Tools from other apps
 
 For Gmail, Google Drive, Google Calendar, Salesforce, Slack and monday.com, see [Give agents apps](../apps/).
