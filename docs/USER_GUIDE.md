@@ -745,6 +745,20 @@ In the same dialog, **Required checks** takes check names separated by commas (f
 
 The runner refuses and the workflow waits with a "Merge failed" card when the pull request head is not the commit the reviewer worked on, when a check is not green, or when GitHub rejects the merge. **Try again** merges the pull request's current head (checks must still be green). To check it works: run a task to a passing review and watch the pull request merge once, then the task turn done.
 
+**Before you start:** when the merge step cannot work, the workflow's card and page and the task's **Start workflow** say so (#276): the project has no `origin` remote, or there is no token for its code host, neither a fitting **Code host connection** nor one on the runner. You can start anyway and add the connection while the agents work. The runner looks at each project about every ten minutes, so a remote or sign-in you just added takes that long to count; a connection you pick counts at once.
+
+#### Post review results on the pull request
+
+Crewfloor posts what a review step reports as one comment on the pull or merge request (#276), on GitHub, GitLab and Bitbucket Cloud. The agent needs no command permission for it and no instruction to do it.
+
+- **Which steps:** a step that reports a status and either sends failed work back to an earlier step or leads to the merge step. A `blocked` report stays in Crewfloor, because it asks you something.
+- **What is posted:** the step and its result (**passed** or **needs work**), the agent's name, its summary, warnings and open questions, and its reply, at most 30,000 characters. Known secrets are removed, `@names` notify nobody, and a line such as `/merge` runs nothing. Everyone who can read the pull request can read the comment.
+- **As whom:** with the token the merge step uses, so the comment shows that account.
+- **If it cannot be posted**, the run says why and the workflow goes on.
+- **Switch:** **Post review results on the pull request** in the project's settings (**Settings → Projects**). It is on for new projects and off for projects made before it existed. Leave it off when your agents already comment, or every review shows twice.
+
+To check it works: switch it on, run a task through a workflow with a review step, and look for the comment on the pull request.
+
 #### Send the pull request back to be fixed
 
 On GitHub, the merge step can send work back instead of stopping (#178). Open the merge step and set **If the pull request needs work**, for example to **Back to: Developer**. The default, **Stop and ask me**, keeps the card.

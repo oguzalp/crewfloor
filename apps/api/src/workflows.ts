@@ -34,6 +34,7 @@ import {
   startStep,
   waitForLimit,
 } from './workflow-steps.js';
+import { commentReview } from './workflow-comment.js';
 import { finishedGroups, groupRunIds, joinGroup } from './workflow-parallel.js';
 
 /**
@@ -120,10 +121,11 @@ const finishedSteps = (tx: TransactionSql) => tx<Finished[]>`
 /** Moves one instance on from its finished step run; failures wait for a human, never a replay. */
 async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) {
   const rows =
-    await tx`SELECT id, name, transition FROM workflow_steps WHERE workflow_id=${f.workflowId} ORDER BY position`;
+    await tx`SELECT id, name, target_kind, transition FROM workflow_steps WHERE workflow_id=${f.workflowId} ORDER BY position`;
   const steps = rows.map((x) => ({
     id: x.id as string,
     name: x.name as string,
+    targetKind: x.target_kind as string,
     transition: transitionSchema.parse(x.transition),
   }));
   const current = steps.find((x) => x.id === f.currentStepId)?.transition ?? null;
@@ -171,6 +173,7 @@ async function advance(tx: TransactionSql, f: Finished, killSwitch: KillSwitch) 
   // question nobody can answer) is asked to finish in the same session before anyone is bothered.
   if (f.unattended && f.status === 'completed' && !report && !handoff && current)
     if (owesReport(current) && (await nudgeStep(tx, f, current))) return;
+  if (outcome) await commentReview(tx, f, steps, outcome, [{ runId: f.runId, report }]);
   // #159: before the instance moves, so the step can still be continued with changes.
   if (await holdForDeliverables(tx, f.id, f.currentStepId, current, next, outcome)) return;
   switch (next.kind) {

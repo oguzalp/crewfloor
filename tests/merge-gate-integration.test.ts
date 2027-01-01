@@ -150,6 +150,89 @@ describe.skipIf(!enabled)('Merge gate on PostgreSQL (#49)', () => {
     expect((await sql`SELECT status FROM tasks WHERE id=${taskId}`)[0].status).toBe('done');
   });
 
+  const comments = (taskId: string) =>
+    sql`SELECT c.payload FROM commands c JOIN runs r ON r.id = c.run_id
+      WHERE r.task_id=${taskId} AND c.type='comment-pr'`;
+
+  it('#276: posts the review once, with the credential of the merge, and not when switched off', async () => {
+    const { taskId } = await start();
+    await review(taskId);
+    await workflows.workflowTick();
+    const posted = await comments(taskId);
+    expect(posted).toHaveLength(1);
+    const merge = (await commandsOf((await mergeRun(taskId)).id))[0].payload;
+    for (const key of ['host', 'owner', 'repo', 'number', 'connection', 'worktree', 'checkRemote'])
+      expect(posted[0].payload[key]).toEqual(merge[key]);
+    expect(posted[0].payload.body).toMatch(/^### Review: passed\n\n\*\*Rae .*Opened https:/s);
+
+    await sql`UPDATE projects SET review_comments=false WHERE id=${projectId}`;
+    try {
+      const quiet = await start();
+      await review(quiet.taskId, 'fail');
+      expect(await comments(quiet.taskId)).toHaveLength(0);
+    } finally {
+      await sql`UPDATE projects SET review_comments=true WHERE id=${projectId}`;
+    }
+  });
+
+  it('#276: a failed review is posted too; a connection for another server is a note, not a stop', async () => {
+    const failed = await start();
+    await review(failed.taskId, 'fail');
+    expect((await comments(failed.taskId))[0].payload.body).toContain('### Review: needs work');
+
+    const [local] = await sql`SELECT id FROM task_sources WHERE kind='local' LIMIT 1`;
+    const [c] = await sql`INSERT INTO connections(name,kind,credential_ref,base_url)
+      VALUES(${'GL ' + randomUUID()},'gitlab_token','GITLAB_TOKEN','https://git.acme.io') RETURNING id`;
+    await sql`UPDATE projects SET code_host_connection_id=${c.id} WHERE id=${projectId}`;
+    try {
+      const { taskId, instanceId } = await start();
+      await sql`UPDATE tasks SET source_id=${local.id} WHERE id=${taskId}`;
+      const [run] = await sql`SELECT id FROM runs WHERE task_id=${taskId}`;
+      await event(run.id, 'status', { status: 'running' }, 1);
+      const text = 'See https://gitlab.com/acme/app/-/merge_requests/4\nVERDICT: fail';
+      await event(run.id, 'message', { text }, 2);
+      await event(run.id, 'status', { status: 'completed', worktree: '/wt/merge' }, 3);
+      await sql`UPDATE runs SET updated_at=now() - interval '11 seconds' WHERE id=${run.id}`;
+      await workflows.workflowTick();
+      expect(await comments(taskId)).toHaveLength(0);
+      const [note] = await sql`SELECT data FROM events
+        WHERE run_id=${run.id} AND data->>'kind'='review_comment'`;
+      expect(note.data.text).toContain('Could not post this result');
+      expect(await instance(instanceId)).toMatchObject({ status: 'done' });
+    } finally {
+      await sql`UPDATE projects SET code_host_connection_id=NULL WHERE id=${projectId}`;
+      await sql`DELETE FROM connections WHERE id=${c.id}`;
+    }
+  });
+
+  it('#276: a workflow says before its start that the merge step has no token', async () => {
+    const { mergeProblems } = await import('../apps/api/src/merge-ready');
+    const report = {
+      projects: [],
+      errors: [],
+      remotes: [
+        {
+          projectId,
+          server: 'bitbucket.org',
+          host: 'bitbucket',
+          path: 'acme/app',
+          hostToken: false,
+        },
+      ],
+    };
+    await sql`INSERT INTO settings(key,value) VALUES('projectFiles',${sql.json(report)})
+      ON CONFLICT (key) DO UPDATE SET value=excluded.value`;
+    try {
+      const problem = await mergeProblems();
+      const merge = { targetKind: 'merge_gate' };
+      expect(problem({ projectId, steps: [merge] })).toContain('no Bitbucket token');
+      expect(problem({ projectId, steps: [] })).toBeNull();
+      expect(problem({ projectId: randomUUID(), steps: [merge] })).toBeNull();
+    } finally {
+      await sql`DELETE FROM settings WHERE key='projectFiles'`;
+    }
+  });
+
   it('human: the merge waits for an approval and goes to the runner on allow only', async () => {
     await setProject('human');
     const { taskId } = await start();

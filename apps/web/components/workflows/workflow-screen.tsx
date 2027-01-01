@@ -10,6 +10,7 @@ import { useWorkspace } from '../shell/workspace';
 import { FinishedTasks } from './finished-tasks';
 import type { WorkflowView } from './instance-model';
 import { InstancePicker } from './instance-picker';
+import { MergeProblem } from './merge-problem';
 import { OpenTasks } from './open-tasks';
 import { useChosenInstance } from './use-chosen-instance';
 import { useOpenInstances } from './use-open-instances';
@@ -137,6 +138,7 @@ export function WorkflowScreen({ id }: { id: string }) {
         />
       ) : (
         <>
+          {!workflow.archivedAt && <MergeProblem text={workflow.mergeProblem} />}
           <div className="flex flex-wrap items-center gap-3">
             <Segmented label="View" options={views} value={view} onChange={(v) => show(v)} />
             {view === 'diagram' && (

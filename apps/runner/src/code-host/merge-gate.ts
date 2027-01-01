@@ -5,6 +5,7 @@ import {
   CODE_HOST_LABEL,
   gitlabBase,
   remoteRepo,
+  type CommentCommand,
   type MergeCommand,
   type RevertCheckItem,
 } from '@crewfloor/shared';
@@ -48,7 +49,10 @@ async function assertReviewed(worktree: string | null, head: string) {
  * #69: a change request found by its link must be in the project's own repository: the
  * worktree's `origin`, same host and path. Throws a one-line reason before any host request.
  */
-async function assertProjectRemote(worktree: string | null, command: MergeCommand) {
+async function assertProjectRemote(
+  worktree: string | null,
+  command: Pick<MergeCommand, 'host' | 'baseUrl' | 'owner' | 'repo'>,
+) {
   let url = '';
   try {
     if (worktree) url = (await run('git', ['-C', worktree, 'remote', 'get-url', 'origin'])).stdout;
@@ -145,6 +149,16 @@ export const collectSentBack = (
     if (command.checkRemote) await assertProjectRemote(command.worktree, command);
     return codeHostFor(command, await token(), request, logsToken);
   }, command);
+
+/** #276: posts a review's result, on a change request of the project's own repository only. */
+export async function postComment(
+  command: CommentCommand,
+  token: () => Promise<string | undefined>,
+  request: typeof fetch = fetch,
+) {
+  if (command.checkRemote) await assertProjectRemote(command.worktree, command);
+  await codeHostFor(command, await token(), request).comment(command.number, command.body);
+}
 
 /** The merged change request that reverted this merge (#174), through its host's adapter. */
 export async function findRevert(

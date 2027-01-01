@@ -10,6 +10,7 @@ import { findProject } from '../shell/lib/snapshot';
 import { relative } from '../shell/lib/format';
 import { taskCode } from '../tasks/task-key';
 import { workflowHref, type InstanceRow } from './instance-model';
+import { MergeProblem } from './merge-problem';
 import { OpenTasks } from './open-tasks';
 import { StepStrip } from './step-strip';
 import { stepSubtitle } from './step-summary';
@@ -125,6 +126,11 @@ export function WorkflowCard(props: {
           )}
         </span>
       </div>
+      {w.mergeProblem && !w.archivedAt && (
+        <div className="px-4 pb-3 @2xl:pl-12">
+          <MergeProblem text={w.mergeProblem} />
+        </div>
+      )}
       {expanded && (
         <>
           <div className="px-4 pb-3 @2xl:pl-12">

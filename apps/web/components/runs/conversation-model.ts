@@ -14,6 +14,7 @@ const KIND_LABELS: Record<string, string> = {
   progress: 'Progress',
   comment: 'Commented on the task',
   handoff: 'Handed over',
+  review_comment: 'Pull request',
 };
 
 /**

@@ -7,6 +7,7 @@ import * as s from './schema.js';
 import { NotFoundError } from './agents.js';
 import { ConflictError } from './errors.js';
 import type { Starter } from './own-sign-in.js';
+import { mergeProblems } from './merge-ready.js';
 import { assertProjectActive } from './project-archive.js';
 import {
   finishedByWorkflow,
@@ -237,10 +238,13 @@ const uuid = (raw: string) => z.guid().parse(raw);
 
 workflowRoutes.get('/workflows', async (_req, res) => {
   const rows = await db.select({ id: s.workflows.id }).from(s.workflows).orderBy(s.workflows.name);
-  const finished = await finishedByWorkflow();
+  const [finished, problem] = await Promise.all([finishedByWorkflow(), mergeProblems()]);
   res.json(
     await Promise.all(
-      rows.map(async (x) => ({ ...(await getWorkflow(x.id)), finished: finished(x.id) })),
+      rows.map(async (x) => {
+        const workflow = await getWorkflow(x.id);
+        return { ...workflow, finished: finished(x.id), mergeProblem: problem(workflow) };
+      }),
     ),
   );
 });
@@ -249,7 +253,9 @@ workflowRoutes.post('/workflows', async (req, res) => {
 });
 workflowRoutes.get('/workflows/:id', async (req, res) => {
   const id = uuid(req.params.id);
-  res.json({ ...(await getWorkflow(id)), finished: (await finishedByWorkflow(id))(id) });
+  const workflow = await getWorkflow(id);
+  const [finished, problem] = await Promise.all([finishedByWorkflow(id), mergeProblems()]);
+  res.json({ ...workflow, finished: finished(id), mergeProblem: problem(workflow) });
 });
 workflowRoutes.put('/workflows/:id', async (req, res) => {
   res.json(await updateWorkflow(uuid(req.params.id), req.body, req.user?.id));

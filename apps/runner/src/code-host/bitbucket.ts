@@ -152,6 +152,9 @@ export function bitbucketHost(
         throw e;
       }
     },
+    async comment(number, body) {
+      await call('POST', `${repo}/pullrequests/${number}/comments`, { content: { raw: body } });
+    },
     /** The earliest merged pull request since this one, titled `Revert "<title>"` or naming `#n`. */
     async findRevert(number) {
       const original = await pr(number);

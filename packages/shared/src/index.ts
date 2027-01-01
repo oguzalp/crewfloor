@@ -50,6 +50,7 @@ export * from './goals';
 export * from './workflows';
 export * from './merge-feedback';
 export * from './code-host';
+export * from './review-comment';
 export * from './github-app-setup';
 export * from './oauth';
 export * from './unattended';
@@ -131,6 +132,8 @@ export const projectMergeSchema = z
     mergePolicy: mergePolicySchema,
     mergeMethod: mergeMethodSchema,
     requiredChecks: requiredChecksSchema,
+    // #276: Crewfloor posts what a review step reports on the pull request.
+    reviewComments: z.boolean(),
     // #178: bots whose review comments count when the merge step may send work back.
     reviewBots: reviewBotsSchema,
     // #66: 0 = refuse a merge while checks run, as before; at most a day.

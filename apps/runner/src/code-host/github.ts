@@ -115,6 +115,9 @@ export function githubHost(
         throw e;
       }
     },
+    async comment(number, body) {
+      await call('POST', `/repos/${repo}/issues/${number}/comments`, { body });
+    },
     /**
      * A revert is a cross-reference from a merged same-repo pull request titled `Revert…` or whose
      * body says `Reverts [o/r]#n` (GitHub's Revert button writes both). Earliest merge wins.

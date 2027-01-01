@@ -20,6 +20,8 @@ import { askInbox, escalate, recordHandoff, type Instance } from './workflow-ste
 
 export type MergeStep = { id: string; name: string; project_id: string; transition: unknown };
 type MergeRun = Omit<MergeCommand, 'runId' | 'trustHead'>;
+/** No step of the instance printed a pull request link (of the task's repository). */
+export class NoPullRequestError extends Error {}
 
 /** Hands the merge to the host runner, which holds the GitHub token (#49). */
 export async function queueMerge(
@@ -79,7 +81,7 @@ async function mergeTarget(
   if (github) {
     const url = await first((id) => pullRequestUrl(db, id, github.owner, github.repo));
     if (!url)
-      throw new Error(
+      throw new NoPullRequestError(
         `No pull request of ${github.owner}/${github.repo} was found in the workflow's steps`,
       );
     return {
@@ -92,8 +94,36 @@ async function mergeTarget(
   const gitlab = await gitlabBases(tx);
   const link = await first((id) => anyPullRequestUrl(db, id, gitlab));
   const parsed = link && parseChangeRequestUrl(link, gitlab);
-  if (!parsed) throw new Error("No pull request link was found in the workflow's steps");
+  if (!parsed)
+    throw new NoPullRequestError("No pull request link was found in the workflow's steps");
   return { ...parsed, checkRemote: true };
+}
+
+/** The pull request the instance works on and the credential for it, for the gate and comments. */
+export async function instancePull(
+  tx: TransactionSql,
+  runId: string,
+  instanceId: string,
+  taskId: string,
+  projectId: string,
+) {
+  const [source] = await tx`SELECT s.kind, s.config, s.connection_id FROM tasks t
+    JOIN task_sources s ON s.id = t.source_id WHERE t.id=${taskId}`;
+  const github =
+    source.kind === 'github' ? githubSourceConfigSchema.safeParse(source.config) : null;
+  const target = await mergeTarget(tx, runId, instanceId, github?.success ? github.data : null);
+  // A GitHub source merges with its own connection (#49); anything else with the project's (#75).
+  const [sourceConnection] =
+    github?.success && source.connection_id
+      ? await tx<
+          NonNullable<MergeRun['connection']>[]
+        >`SELECT name, kind, app_id AS "appId", credential_ref AS "credentialRef",
+        encode(sealed_secret,'base64') AS sealed, key_id AS "keyId"
+        FROM connections WHERE id=${source.connection_id}`
+      : [];
+  const connection: MergeRun['connection'] =
+    sourceConnection ?? (await codeHostCredential(tx, projectId, target));
+  return { target, connection };
 }
 
 /**
@@ -114,26 +144,13 @@ export async function startMerge(
 ) {
   if (!inst.current_run_id)
     throw new Error('A merge step needs a step before it that opens the pull request');
-  const [source] = await tx`SELECT s.kind, s.config, s.connection_id FROM tasks t
-    JOIN task_sources s ON s.id = t.source_id WHERE t.id=${task.id}`;
-  const github =
-    source.kind === 'github' ? githubSourceConfigSchema.safeParse(source.config) : null;
-  const target = await mergeTarget(
+  const { target, connection } = await instancePull(
     tx,
     inst.current_run_id,
     inst.id,
-    github?.success ? github.data : null,
+    task.id,
+    step.project_id,
   );
-  // A GitHub source merges with its own connection (#49); anything else with the project's (#75).
-  const [sourceConnection] =
-    github?.success && source.connection_id
-      ? await tx<
-          NonNullable<MergeRun['connection']>[]
-        >`SELECT name, kind, app_id AS "appId", credential_ref AS "credentialRef",
-        encode(sealed_secret,'base64') AS sealed, key_id AS "keyId"
-        FROM connections WHERE id=${source.connection_id}`
-      : [];
-  const connection = sourceConnection ?? (await codeHostCredential(tx, step.project_id, target));
   const [project] = await tx`SELECT merge_policy, merge_method, required_checks,
     review_bots, checks_timeout_minutes FROM projects WHERE id=${step.project_id}`;
   // #66: the instance waited for checks; a person's restart (human) starts a fresh wait instead.
