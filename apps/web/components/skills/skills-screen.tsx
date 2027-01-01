@@ -8,6 +8,7 @@ import { setShellPref, useShellPrefs, type ShellPrefs } from '../shell/lib/shell
 import { useWorkspace } from '../shell/workspace';
 import { HostPlugins } from './host-plugins';
 import type { HostPluginRow } from './plugin-format';
+import { PluginInstallDialog } from './plugin-install-dialog';
 import { SkillCatalog, type CatalogSkill } from './skill-catalog';
 import { SkillDialog } from './skill-dialog';
 import { matchingPlugins, matchingSkills } from './skill-search';
@@ -42,6 +43,7 @@ export function SkillsScreen() {
   const [query, setQuery] = useState('');
   // undefined: editor closed; null: a new skill.
   const [editing, setEditing] = useState<Row | null | undefined>(undefined);
+  const [installing, setInstalling] = useState(false);
   const catalog: CatalogSkill[] = snapshot.settings.skillCatalog ?? [];
   const installed = (snapshot.hostPlugins as HostPluginRow[]).filter((p) => p.installed);
 
@@ -57,15 +59,21 @@ export function SkillsScreen() {
     <div className="skills-page flex flex-col gap-4 p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-medium">Skills & Plugins</h1>
-        <Button
-          onClick={() => {
-            // The new skill's card appears in the library.
-            show('library');
-            setEditing(null);
-          }}
-        >
-          <Plus size={14} /> Create skill
-        </Button>
+        {view === 'plugins' ? (
+          <Button onClick={() => setInstalling(true)}>
+            <Plus size={14} /> Install plugin
+          </Button>
+        ) : (
+          <Button
+            onClick={() => {
+              // The new skill's card appears in the library.
+              show('library');
+              setEditing(null);
+            }}
+          >
+            <Plus size={14} /> Create skill
+          </Button>
+        )}
       </div>
       <div className="skills-bar">
         <Segmented
@@ -121,6 +129,7 @@ export function SkillsScreen() {
       ) : (
         <SkillCatalog skills={discovered} />
       )}
+      {installing && <PluginInstallDialog onClose={() => setInstalling(false)} />}
       {editing !== undefined && (
         <SkillDialog
           key={editing?.id || 'new'}

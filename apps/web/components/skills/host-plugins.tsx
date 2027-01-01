@@ -6,7 +6,9 @@ import { Button } from '../ui/button';
 import { Switch as UiSwitch } from '../ui/switch';
 import { useWorkspace } from '../shell/workspace';
 import { PluginAccessDialog } from './plugin-access-dialog';
-import { contentsSummary, usedBy, type HostPluginRow } from './plugin-format';
+import { PluginDetail } from './plugin-detail';
+import { PluginRemoveDialog } from './plugin-remove-dialog';
+import { contentsSummary, newVersion, usedBy, type HostPluginRow } from './plugin-format';
 
 export function Switch({
   label,
@@ -29,15 +31,87 @@ export function Switch({
   );
 }
 
+type RowDialog = 'access' | 'remove' | 'update';
+function PluginRow({
+  plugin: p,
+  onOpen,
+}: {
+  plugin: HostPluginRow;
+  onOpen: (dialog: RowDialog) => void;
+}) {
+  const { act, request, loading } = useWorkspace();
+  const update = newVersion(p);
+  const patch = (body: Record<string, boolean>, message: string) =>
+    void act(() => request(`/host-plugins/${p.id}`, body, 'PATCH'), message);
+  return (
+    <div data-testid="plugin-row" className="plugin-row">
+      <Puzzle size={16} className="shrink-0 text-muted" />
+      <div className="plugin-row-name">
+        <div className="flex flex-wrap items-center gap-x-2">
+          <span className="font-mono text-sm font-medium">{p.name}</span>
+          <small className="text-xs text-muted">
+            {p.marketplace}
+            {p.version ? ` · v${p.version}` : ''}
+          </small>
+          <Badge variant={p.heavy ? 'waiting' : 'idle'}>{p.heavy ? 'heavy' : 'light'}</Badge>
+        </div>
+        <small className="block truncate text-xs text-muted">{contentsSummary(p.contents)}</small>
+      </div>
+      <span className="plugin-row-used">
+        {/* The switch beside it already says All agents. */}
+        {!(p.enabled && p.global && !p.heavy) && usedBy(p)}
+      </span>
+      {update && (
+        <Button
+          size="sm"
+          aria-label={`Update ${p.name} to ${update}`}
+          onClick={() => onOpen('update')}
+        >
+          {/* Some lists use a long commit hash as the version. */}
+          {update.length > 12 ? 'Update' : `Update to ${update}`}
+        </Button>
+      )}
+      {!p.heavy && (
+        <Switch
+          label={`Available to all agents: ${p.name}`}
+          text="All agents"
+          checked={p.global}
+          disabled={loading || !p.enabled}
+          onChange={(global) =>
+            patch({ global }, `${p.name} ${global ? 'on' : 'off'} for all agents`)
+          }
+        />
+      )}
+      <Switch
+        label={`Enable ${p.name}`}
+        text={p.enabled ? 'On' : 'Off'}
+        checked={p.enabled}
+        disabled={loading}
+        onChange={(enabled) => patch({ enabled }, `${p.name} ${enabled ? 'enabled' : 'disabled'}`)}
+      />
+      <Button variant="outline" size="sm" onClick={() => onOpen('access')}>
+        Access
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        aria-label={`Remove ${p.name}`}
+        onClick={() => onOpen('remove')}
+      >
+        Remove
+      </Button>
+    </div>
+  );
+}
+
 /** Claude Code plugins the host runner found; light ones can be on for every agent (#144). */
 export function HostPlugins({ plugins }: { plugins: HostPluginRow[] }) {
-  const { snapshot, act, request, loading } = useWorkspace();
-  const [access, setAccess] = useState<HostPluginRow | null>(null);
+  const { snapshot } = useWorkspace();
+  const [open, setOpen] = useState<{ dialog: RowDialog; plugin: HostPluginRow } | null>(null);
+  const close = () => setOpen(null);
   const installed = snapshot.hostPlugins.some((p) => p.installed);
   const discovery = snapshot.settings.pluginDiscovery as
     { readable: boolean; errors: string[] } | undefined;
-  const patch = (p: HostPluginRow, body: Record<string, boolean>, message: string) =>
-    void act(() => request(`/host-plugins/${p.id}`, body, 'PATCH'), message);
   return (
     <section className="panel" aria-label="Host plugins">
       {discovery && !discovery.readable && (
@@ -54,56 +128,21 @@ export function HostPlugins({ plugins }: { plugins: HostPluginRow[] }) {
       )}
       {!installed && (
         <p className="px-4 py-3 text-sm text-faint">
-          No Claude Code plugins found. Install one with <code>claude plugin install</code> on the
-          runner host; Claude agents pick it up at the next scan.
+          No plugins yet. Select Install plugin to find one for your Claude agents.
         </p>
       )}
       {plugins.map((p) => (
-        <div key={p.id} data-testid="plugin-row" className="plugin-row">
-          <Puzzle size={16} className="shrink-0 text-muted" />
-          <div className="plugin-row-name">
-            <div className="flex flex-wrap items-center gap-x-2">
-              <span className="font-mono text-sm font-medium">{p.name}</span>
-              <small className="text-xs text-muted">
-                {p.marketplace}
-                {p.version ? ` · v${p.version}` : ''}
-              </small>
-              <Badge variant={p.heavy ? 'waiting' : 'idle'}>{p.heavy ? 'heavy' : 'light'}</Badge>
-            </div>
-            <small className="block truncate text-xs text-muted">
-              {contentsSummary(p.contents)}
-            </small>
-          </div>
-          <span className="plugin-row-used">
-            {/* The switch beside it already says All agents. */}
-            {!(p.enabled && p.global && !p.heavy) && usedBy(p)}
-          </span>
-          {!p.heavy && (
-            <Switch
-              label={`Available to all agents: ${p.name}`}
-              text="All agents"
-              checked={p.global}
-              disabled={loading || !p.enabled}
-              onChange={(global) =>
-                patch(p, { global }, `${p.name} ${global ? 'on' : 'off'} for all agents`)
-              }
-            />
-          )}
-          <Switch
-            label={`Enable ${p.name}`}
-            text={p.enabled ? 'On' : 'Off'}
-            checked={p.enabled}
-            disabled={loading}
-            onChange={(enabled) =>
-              patch(p, { enabled }, `${p.name} ${enabled ? 'enabled' : 'disabled'}`)
-            }
-          />
-          <Button variant="outline" size="sm" onClick={() => setAccess(p)}>
-            Access
-          </Button>
-        </div>
+        <PluginRow key={p.id} plugin={p} onOpen={(dialog) => setOpen({ dialog, plugin: p })} />
       ))}
-      {access && <PluginAccessDialog plugin={access} onClose={() => setAccess(null)} />}
+      {open?.dialog === 'access' && <PluginAccessDialog plugin={open.plugin} onClose={close} />}
+      {open?.dialog === 'remove' && <PluginRemoveDialog plugin={open.plugin} onClose={close} />}
+      {open?.dialog === 'update' && (
+        <PluginDetail
+          op="update"
+          pluginId={`${open.plugin.name}@${open.plugin.marketplace}`}
+          onClose={close}
+        />
+      )}
     </section>
   );
 }

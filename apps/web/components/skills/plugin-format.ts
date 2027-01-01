@@ -6,6 +6,7 @@ export type HostPluginRow = {
   name: string;
   marketplace: string;
   version: string | null;
+  latestVersion?: string | null;
   contents: PluginContents;
   heavy: boolean;
   installed: boolean;
@@ -74,3 +75,7 @@ export function usedBy(p: HostPluginRow) {
   if (p.global && !p.heavy) return 'All agents';
   return granted.length ? granted.join(', ') : 'No access yet';
 }
+
+/** The version an update would install, when the last check found another one than is installed. */
+export const newVersion = (p: HostPluginRow) =>
+  p.latestVersion && p.latestVersion !== p.version ? p.latestVersion : null;
