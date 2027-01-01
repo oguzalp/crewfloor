@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { agentBrowserSchema, noBrowser } from './browser';
 import { credentialCarrierSchema, keyIdSchema, sealedSecretSchema } from './sealed';
 import { jiraSourceConfigSchema } from './task-sources';
 import { gitlabBase } from './code-host';
@@ -305,6 +306,8 @@ export const agentFieldsSchema = z.object({
   commandRules: commandRulesSchema.default(emptyCommandRules),
   /** #191: the agent may suggest notes; off, it still gets the ones it has. */
   suggestNotes: z.boolean().default(true),
+  /** #285: the browser the agent's runs work with. */
+  browser: agentBrowserSchema.default(noBrowser),
 });
 /** Longest agent name; the org chart cards are sized for it. */
 export const agentNameMaxLength = 16;

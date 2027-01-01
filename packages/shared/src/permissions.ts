@@ -180,6 +180,12 @@ const prefixed = (mark: string, value: string) =>
     .map((line) => mark + line)
     .join('\n');
 
+/** One `name: value` line per input field, without the JSON around it. */
+const inputLines = (input: Record<string, unknown>) =>
+  Object.entries(input)
+    .map(([name, value]) => `${name}: ${typeof value === 'string' ? value : JSON.stringify(value)}`)
+    .join('\n');
+
 /** A readable summary of a provider permission request for the approval card. */
 export function requestPreview(request: Record<string, unknown>): RequestPreview {
   const input = (request.input ?? {}) as Record<string, unknown>;
@@ -218,7 +224,13 @@ export function requestPreview(request: Record<string, unknown>): RequestPreview
       return { kind: 'command', title, body: cap(acpCommand(request)), reason };
     return { kind: 'text', title, body: cap(JSON.stringify(input, null, 2)), reason };
   }
-  return { kind: 'text', title: text(request.toolName) || 'Request', body: '', reason };
+  return {
+    kind: 'text',
+    title: text(request.toolName) || 'Request',
+    // #285: what an MCP tool is asked to do, such as the code to run in a page.
+    body: text(request.toolName).startsWith('mcp__') ? cap(inputLines(input)) : '',
+    reason,
+  };
 }
 
 const neverRemembered: PermissionCategory[] = ['push', 'merge'];

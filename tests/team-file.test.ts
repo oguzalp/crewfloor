@@ -137,6 +137,16 @@ describe('planning an import (#190)', () => {
     expect(planTeam(read(team()), here()).agents[0]!.wider).toBe(false);
   });
 
+  it('brings a browser that asks, unless outside tools are free here (#285)', () => {
+    const file = team();
+    const browser = { mode: 'own', withoutAsking: true, proof: true };
+    const agents = [{ ...file.agents[0], browser }, ...file.agents.slice(1)];
+    const [lead] = planTeam(read(team({ agents })), here()).agents;
+    expect(lead!.browser).toEqual({ ...browser, withoutAsking: false });
+    expect(lead!.own.browser).toEqual(browser);
+    expect(lead!.wider).toBe(true);
+  });
+
   it('takes the file’s permissions when ticked, and keeps the never rules of this install', () => {
     const ctx = here({ commandRuleDefaults: { allow: ['ls:*'], deny: ['sudo:*'] } });
     const dev = planTeam(read(team()), ctx).agents[1]!;

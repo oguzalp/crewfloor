@@ -36,6 +36,8 @@ import {
   type WorkflowBranch,
   type PluginJob,
   type PluginResult,
+  type AgentBrowser,
+  noBrowser,
 } from '@crewfloor/shared';
 const id = () => uuid('id').primaryKey().defaultRandom();
 const created = (name = 'created_at') =>
@@ -514,6 +516,7 @@ export const agents = pgTable('agents', {
   extraDisabledTools: text('extra_disabled_tools').array().notNull().default([]),
   commandRules: jsonb('command_rules').notNull().default({ allow: [], deny: [] }),
   suggestNotes: boolean('suggest_notes').notNull().default(true),
+  browser: jsonb('browser').$type<AgentBrowser>().notNull().default(noBrowser),
   sourcePresetId: uuid('source_preset_id').unique(),
   archivedAt: timestamp('archived_at', { withTimezone: true }),
   createdAt: created(),

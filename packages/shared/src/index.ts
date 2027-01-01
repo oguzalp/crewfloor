@@ -20,10 +20,12 @@ import type {
 import type { McpServerInput } from './mcp';
 import type { McpSignIn } from './mcp-apps';
 import type { RunPlugin } from './plugins';
+import type { RunBrowser } from './browser';
 import type { HistoryMessage } from './conversations';
 import type { CredentialCarrier } from './sealed';
 export * from './agents';
 export * from './agent-notes';
+export * from './browser';
 export * from './models';
 export * from './sealed';
 export * from './agent-templates';
@@ -321,6 +323,8 @@ export interface RunInput extends Launch {
   mcpUnconfigured?: string[];
   // Host plugins the agent may use (#144); Claude runs only, absent for launches without an agent.
   plugins?: RunPlugin[];
+  // #285: the run has a browser of its own; absent when its agent has none.
+  browser?: RunBrowser | null;
   // Built-in tools left out of a Claude run: denied permissions plus the agent's extras (#144).
   disallowedTools?: string[];
   // #26: the agent's `Bash(<rule>)` allow rules for a Claude run; they skip the approval inbox.
@@ -372,6 +376,9 @@ export type RunMcpServer = Pick<
   // #174: an app's sealed sign-in. The runner swaps it for its relay's address and `relayToken`.
   signIn?: McpSignIn;
   relayToken?: string;
+  // #285: set by the runner: where the server starts, and whether each call comes to Crewfloor.
+  cwd?: string;
+  askEachCall?: boolean;
 };
 export interface AdapterContext {
   emit: (type: AgentEvent['type'], data: Record<string, unknown>) => Promise<void>;

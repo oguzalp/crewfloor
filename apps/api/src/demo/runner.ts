@@ -135,6 +135,7 @@ export class FakeRunner {
     const providers = {
       claude: { installed: true, ready: true, version: 'demo', authentication: 'Simulated' },
       codex: { installed: true, ready: true, version: 'demo', authentication: 'Simulated' },
+      browser: { ready: true, install: 'npx playwright install chrome' },
     };
     const reply = await this.call('heartbeat', {
       protocolVersion: 1,
