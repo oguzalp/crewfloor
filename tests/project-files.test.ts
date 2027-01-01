@@ -2,10 +2,12 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import {
   listProjectSkills,
   measureClaudeMd,
   projectFilesReport,
+  projectRemote,
 } from '../apps/runner/src/project-files';
 
 let root: string;
@@ -74,7 +76,37 @@ describe('CLAUDE.md measure (#145d)', () => {
     ]);
     expect(report.errors).toHaveLength(2);
     expect(report.errors[1]).toContain('outside PROJECT_ROOTS');
+    expect(report.remotes.map((x) => [x.projectId, x.server])).toEqual([
+      [id(3), null],
+      [id(4), null],
+    ]);
     expect(report.skills).toEqual([{ projectId: id(3), slugs: ['review-pr', 'traps'] }]);
+  });
+
+  it('reports where origin is without the sign-in in it, and asks for that host only (#276)', async () => {
+    const asked: string[] = [];
+    const remote = async (url: string) => {
+      const dir = at('projects/' + Buffer.from(url).toString('hex').slice(-40));
+      await fs.mkdir(dir);
+      execFileSync('git', ['init', '-q', dir]);
+      execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', url]);
+      return projectRemote(dir, roots(), async (host) => asked.push(host) > 0);
+    };
+    const known = { hostToken: true, path: 'acme/app' };
+    const secret = 'https://x-token:s3cret@github.com/Acme/App.git';
+    expect(await remote(secret)).toEqual({ ...known, server: 'github.com', host: 'github' });
+    expect(await remote('git@bitbucket.org:acme/app.git')).toEqual({
+      ...known,
+      server: 'bitbucket.org',
+      host: 'bitbucket',
+    });
+    expect(await remote('ssh://git@git.acme.io:2222/grp/app.git')).toEqual({
+      server: 'git.acme.io',
+      host: null,
+      path: null,
+      hostToken: false,
+    });
+    expect(asked).toEqual(['github', 'bitbucket']);
   });
 
   it('lists the skills a project ships, inside the project only (#25)', async () => {

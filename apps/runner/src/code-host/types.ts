@@ -32,6 +32,8 @@ export interface CodeHost {
   checks(sha: string, required: string[]): Promise<CheckSummary>;
   /** Merges `number` only if its head is still `sha`; returns the merge commit. */
   merge(number: number, method: MergeCommand['method'], sha: string): Promise<string>;
+  /** #276: posts one plain comment on the change request. */
+  comment(number: number, body: string): Promise<void>;
   /** The link of the merged change request that reverted `number`, or null. */
   findRevert(number: number): Promise<string | null>;
   /**

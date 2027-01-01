@@ -136,6 +136,9 @@ export function gitlabHost(
         throw e;
       }
     },
+    async comment(number, body) {
+      await call('POST', `${project}/merge_requests/${number}/notes`, { body });
+    },
     /**
      * A revert is a merged merge request of the same project, merged after this one, titled
      * `Revert "<title>"` (GitLab's Revert button) or saying `reverts merge request !n`.

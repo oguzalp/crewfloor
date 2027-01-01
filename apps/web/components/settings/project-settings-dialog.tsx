@@ -8,6 +8,7 @@ import { ChecksWaitField } from './checks-wait-field';
 import { CodeHostField } from './code-host-field';
 import { ProjectRunnerField } from './project-runner-field';
 import { ReviewBotsField } from './review-bots-field';
+import { ReviewCommentsField } from './review-comments-field';
 import { WorktreeFields } from './worktree-fields';
 
 type Row = Record<string, any>;
@@ -81,6 +82,7 @@ export function ProjectSettingsDialog({
           <ReviewBotsField project={p} save={save} />
           <ChecksWaitField project={p} save={save} />
           <CodeHostField project={p} save={save} />
+          <ReviewCommentsField project={p} save={save} />
           <h3 className="text-sm font-semibold">Runs</h3>
           <ProjectRunnerField project={p} save={save} />
           <WorktreeFields project={p} save={save} />

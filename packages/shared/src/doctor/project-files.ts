@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { projectRemoteSchema } from '../review-comment';
 import type { DoctorThresholds } from './thresholds';
 import type { DoctorFinding, DoctorSnapshot } from './types';
 
@@ -12,6 +13,8 @@ export const projectFilesReportSchema = z.object({
     .array(z.object({ projectId: z.guid(), slugs: z.array(z.string().min(1).max(100)).max(200) }))
     .max(1000)
     .default([]),
+  // #276: an older runner sends none.
+  remotes: z.array(projectRemoteSchema).max(1000).default([]),
 });
 export type ProjectFilesReport = z.infer<typeof projectFilesReportSchema>;
 

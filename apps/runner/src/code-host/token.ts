@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import type { MergeCommand } from '@crewfloor/shared';
+import type { CodeHostKind, MergeCommand } from '@crewfloor/shared';
 import { githubToken, type AppPermissions } from '../github-app.js';
 import { connectionSecret } from '../oauth.js';
 
@@ -11,6 +11,9 @@ export const REVERT_PERMISSIONS: AppPermissions = {
   issues: 'read',
   metadata: 'read',
 };
+
+/** #276: a comment needs no more than the pull request itself. */
+export const COMMENT_PERMISSIONS: AppPermissions = { pull_requests: 'write', metadata: 'read' };
 
 const exec = promisify(execFile);
 
@@ -29,6 +32,19 @@ async function ghToken() {
       'No GitHub sign-in on this host. Run "gh auth login" there, or pick a code host connection in Settings → Projects',
     );
   return token;
+}
+
+/** #276: whether this machine has a token of its own for a host's public site; never which. */
+export async function hasHostToken(host: CodeHostKind) {
+  if (host === 'gitlab') return !!process.env.GITLAB_TOKEN;
+  if (host === 'bitbucket') return !!process.env.BITBUCKET_TOKEN;
+  return (
+    !!process.env.GITHUB_TOKEN ||
+    ghToken().then(
+      () => true,
+      () => false,
+    )
+  );
 }
 
 /**

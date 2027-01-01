@@ -2274,6 +2274,9 @@
                       "maxLength": 100
                     }
                   },
+                  "reviewComments": {
+                    "type": "boolean"
+                  },
                   "reviewBots": {
                     "maxItems": 20,
                     "type": "array",

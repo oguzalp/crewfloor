@@ -34,6 +34,7 @@ import {
   type Instance,
   type ParallelTask,
 } from './workflow-steps.js';
+import { commentReview } from './workflow-comment.js';
 
 /** #139: a `parallel` step row as startStep() loads it (step columns plus workflow settings). */
 export type ParallelStep = {
@@ -248,10 +249,11 @@ export async function joinGroup(tx: TransactionSql, g: FinishedGroup, killSwitch
   if (worktree)
     await tx`UPDATE workflow_instances SET worktree=${worktree} WHERE id=${g.id} AND worktree IS NULL`;
   const steps = (
-    await tx`SELECT id, name, transition FROM workflow_steps WHERE workflow_id=${g.workflowId} ORDER BY position`
+    await tx`SELECT id, name, target_kind, transition FROM workflow_steps WHERE workflow_id=${g.workflowId} ORDER BY position`
   ).map((x) => ({
     id: x.id as string,
     name: x.name as string,
+    targetKind: x.target_kind as string,
     transition: transitionSchema.parse(x.transition),
   }));
   const current = steps.find((x) => x.id === g.currentStepId)!.transition;
@@ -270,6 +272,14 @@ export async function joinGroup(tx: TransactionSql, g: FinishedGroup, killSwitch
   await tx`UPDATE workflow_instances SET current_run_id=${ended[lead]!.runId} WHERE id=${g.id}`;
   const joined = joinReports(ended, reports, outcome);
   const next = nextStep(g, steps, { status: 'completed', reason: null, outcome });
+  if (outcome)
+    await commentReview(
+      tx,
+      g,
+      steps,
+      outcome,
+      ended.map((x, i) => ({ runId: x.runId, report: reports[i]!, branch: x.branch })),
+    );
   if (await holdForDeliverables(tx, g.id, g.currentStepId, current, next, outcome)) return;
   switch (next.kind) {
     case 'step':

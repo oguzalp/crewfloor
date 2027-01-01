@@ -26,8 +26,9 @@ export type WorkflowRow = {
   steps: StepRow[];
   /** #222: made by Run goal so that this agent alone does the tasks. */
   singleAgentId?: string | null;
-  /** #285: archived workflows are off and listed apart. */
+  // #285: archived workflows are off and listed apart.
   archivedAt?: string | null;
+  mergeProblem?: string | null; // #276
   /** #239: how many tasks finished it and the last one, with the list and one workflow's read. */
   finished?: {
     count: number;

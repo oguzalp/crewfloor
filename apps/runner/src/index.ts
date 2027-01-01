@@ -15,11 +15,17 @@ import { syncTaskSource } from './task-sources.js';
 import { runTrackerQuery } from './tracker-query.js';
 import {
   codeHostToken,
+  COMMENT_PERMISSIONS,
   LOGS_PERMISSIONS,
   MERGE_PERMISSIONS,
   REVERT_PERMISSIONS,
 } from './code-host/token.js';
-import { collectSentBack, findRevert, mergePullRequest } from './code-host/merge-gate.js';
+import {
+  collectSentBack,
+  findRevert,
+  mergePullRequest,
+  postComment,
+} from './code-host/merge-gate.js';
 import { NeedsWorkError } from './code-host/pull-work.js';
 import { prepareWorkspace, exec, githubRepo, validateProject } from './workspace.js';
 import { runSetupCommand } from './setup-command.js';
@@ -63,6 +69,7 @@ import { isTranscriptProvider, type TranscriptProvider } from './transcript-sour
 import {
   redact,
   changeRequestUrl,
+  commentCommandSchema,
   mergeCommandSchema,
   MERGE_FEEDBACK,
   type MergeFeedback,
@@ -536,6 +543,18 @@ async function execute(command: any) {
         if (e instanceof NeedsWorkError) await emitFeedback(merge.runId, e.feedback);
         await emit(merge.runId, 'status', { status: 'failed', error: redact(e.message) });
       }
+    } else if (command.type === 'comment-pr') {
+      // #276: best effort. The review is stored already, so a refusal is a note on its run.
+      const comment = commentCommandSchema.parse(command.payload);
+      const { host, owner, repo, number, baseUrl } = comment;
+      const url = changeRequestUrl(host, owner, repo, number, baseUrl);
+      const text = await postComment(comment, () =>
+        codeHostToken(comment, COMMENT_PERMISSIONS),
+      ).then(
+        () => `Posted this result on ${url}`,
+        (e: Error) => `Could not post this result on ${url}: ${e.message}`,
+      );
+      await emit(comment.runId, 'message', { kind: 'review_comment', text: redact(text) });
     } else if (command.type === 'pr-feedback') {
       // #178: a person sent the pull request back; this only reads, it never merges.
       const merge = mergeCommandSchema.parse(command.payload);
@@ -746,7 +765,7 @@ async function loop() {
           ...(isDefault ? [() => pluginReport().then((report) => api('plugins', report))] : []),
           () =>
             api('projects')
-              .then(projectFilesReport)
+              .then((projects) => projectFilesReport(projects))
               .then((report) => api('project-files', report)),
           ...scanExtensions(api),
         ];

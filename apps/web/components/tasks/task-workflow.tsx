@@ -4,6 +4,7 @@ import { Workflow } from 'lucide-react';
 import { Button } from '../ui/button';
 import { SelectField } from '../ui/select-field';
 import { useWorkspace } from '../shell/workspace';
+import { MergeProblem } from '../workflows/merge-problem';
 
 type Row = Record<string, any>;
 
@@ -57,6 +58,7 @@ export function TaskWorkflow({ task }: { task: Row }) {
           <Workflow size={12} /> Start workflow
         </Button>
       </div>
+      <MergeProblem text={workflows.find((w) => w.id === chosen)?.mergeProblem} />
     </section>
   );
 }

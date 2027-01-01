@@ -72,6 +72,7 @@ export function mergeProjectFiles(stored: unknown, report: ProjectFilesReport, o
     at: new Date().toISOString(),
     projects: keep(previous?.projects, report.projects),
     skills: keep(previous?.skills, report.skills),
+    remotes: keep(previous?.remotes, report.remotes),
     // shortcut: the last reporting runner's scan errors; key them by runner if two ever both fail.
     errors: report.errors.map(redact),
   };
