@@ -27,6 +27,7 @@ import {
   postComment,
 } from './code-host/merge-gate.js';
 import { NeedsWorkError } from './code-host/pull-work.js';
+import { openPullRequest } from './open-pull.js';
 import { prepareWorkspace, exec, githubRepo, validateProject } from './workspace.js';
 import { runSetupCommand } from './setup-command.js';
 import { cloneProject } from './clone-project.js';
@@ -70,6 +71,7 @@ import {
   redact,
   changeRequestUrl,
   commentCommandSchema,
+  openPullCommandSchema,
   mergeCommandSchema,
   MERGE_FEEDBACK,
   type MergeFeedback,
@@ -555,6 +557,15 @@ async function execute(command: any) {
         (e: Error) => `Could not post this result on ${url}: ${e.message}`,
       );
       await emit(comment.runId, 'message', { kind: 'review_comment', text: redact(text) });
+    } else if (command.type === 'open-pull') {
+      const open = openPullCommandSchema.parse(command.payload);
+      try {
+        // A message without a kind is the run's answer: later steps find the link in it.
+        await emit(open.runId, 'message', { text: redact(await openPullRequest(open)) });
+        await emit(open.runId, 'status', { status: 'completed' });
+      } catch (e: any) {
+        await emit(open.runId, 'status', { status: 'failed', error: redact(e.message) });
+      }
     } else if (command.type === 'pr-feedback') {
       // #178: a person sent the pull request back; this only reads, it never merges.
       const merge = mergeCommandSchema.parse(command.payload);

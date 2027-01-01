@@ -5,6 +5,7 @@ import { NotFoundError } from './agents.js';
 import { pendingDeliverables, recordResolved } from './deliverable-hold.js';
 import { ConflictError } from './errors.js';
 import { queueMerge } from './workflow-merge.js';
+import { queueOpenPull } from './workflow-open-pull.js';
 import { sendBack } from './workflow-send-back.js';
 import { groupRunIds } from './workflow-parallel.js';
 import { loadKillSwitch, lockWorkflows, setTaskStatus, startStep } from './workflow-steps.js';
@@ -51,6 +52,8 @@ export async function resolveWorkflowApproval(
     else if (decision === 'allow') {
       const [run] = await tx`SELECT input FROM runs WHERE id=${row.run_id}`;
       if (starting && run.input.merge) await queueMerge(tx, row.run_id, run.input.merge, true);
+      else if (starting && run.input.openPull)
+        await queueOpenPull(tx, row.run_id, run.input.openPull);
       else if (starting)
         // #139: one card starts every branch run of a parallel step.
         await tx`UPDATE runs SET reason=NULL, updated_at=now()

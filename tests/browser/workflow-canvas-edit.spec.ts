@@ -143,3 +143,46 @@ test('moves a step, deletes a route and returns to the auto layout (#133)', asyn
   saved = await api(page, 'GET', `/workflows/${workflow.id}`);
   expect(saved.steps.map((s: any) => s.canvas)).toEqual([null, null]);
 });
+
+test('adds the step that opens the pull request (#279)', async ({ page }) => {
+  const suffix = Date.now().toString(36);
+  await page.goto('/workflows');
+  await signIn(page);
+  await expect(page.getByRole('heading', { name: 'Workflows', exact: true })).toBeVisible();
+  const project = await api(page, 'POST', '/projects', {
+    name: `Open PR project ${suffix}`,
+    path: `${process.cwd()}/test-results/open-pr-${suffix}`,
+  });
+  const workflow = await api(page, 'POST', '/workflows', {
+    name: `Open PR ${suffix}`,
+    projectId: project.id,
+    steps: [
+      {
+        name: 'Develop',
+        targetKind: 'role',
+        target: `Nobody ${suffix}`,
+        promptTemplate: 'Canvas fixture; do not execute',
+        transition: { on_complete: { end: true } },
+      },
+    ],
+  });
+  await page.goto(`/workflows/${workflow.id}`);
+  await page.getByRole('button', { name: 'Edit on canvas' }).click();
+  const diagram = page.getByRole('figure', { name: 'Workflow diagram' });
+  await diagram.getByRole('button', { name: /^Step Develop,/ }).click();
+  await page.getByRole('button', { name: 'Add open pull request' }).click();
+  const panel = page.getByRole('complementary', { name: /^Edit step/ });
+  await panel.getByLabel('Step 2 name').fill('Open PR');
+  await expect(panel.getByText('The steps before it only commit.')).toBeVisible();
+  await expect(panel.getByLabel('Prompt template')).toHaveCount(0);
+  await expect(diagram.getByRole('button', { name: /^Step Open PR,/ })).toBeVisible();
+  if (process.env.SHOT_DIR)
+    await page.screenshot({ path: `${process.env.SHOT_DIR}/open-pr-step.png` });
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('button', { name: 'Edit on canvas' })).toBeVisible();
+  const saved = await api(page, 'GET', `/workflows/${workflow.id}`);
+  expect(saved.steps.map((s: any) => [s.targetKind, s.transition])).toEqual([
+    ['role', { on_complete: { step: 'Open PR' } }],
+    ['open_pr', { on_complete: { end: true } }],
+  ]);
+});

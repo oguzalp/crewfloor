@@ -76,14 +76,14 @@ export async function notificationItems(
         AND NOT EXISTS (SELECT 1 FROM ceo_plans c WHERE c.run_id = r.id
           AND c.status IN ('proposed', 'blocked'))`
       : db``;
-    // Merge steps have no agent: they end in a card or move on by themselves. A workflow that
+    // Steps that open or merge a pull request have no agent: they end in a card or move on by themselves. A workflow that
     // waits for checks or a provider limit tries again on its own.
     return db<(Row & { status: string })[]>`
       SELECT r.id, r.id AS run_id, r.updated_at AS at, r.status, g.name AS agent, t.title AS task
       FROM runs r LEFT JOIN agents g ON g.id = r.agent_id LEFT JOIN tasks t ON t.id = r.task_id
       WHERE r.status IN ${db(statuses)} AND r.updated_at > ${since} AND r.updated_at <= now()
         AND r.updated_at > now() - interval '1 day' AND r.archived_at IS NULL
-        AND NOT r.input ? 'merge'
+        AND NOT r.input ?| array['merge', 'openPull']
         AND NOT EXISTS (SELECT 1 FROM workflow_instances i WHERE i.current_run_id = r.id
           AND i.status = 'waiting' AND i.reason IN ('checks', 'provider_limit'))
         ${event === 'run_failed' ? carded : planned} ${only(event, db`r.id`)}`;

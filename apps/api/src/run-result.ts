@@ -92,7 +92,7 @@ export async function stepReport(
  * What the next step gets as `{{handoff}}`: a structured report (with the reply before it), else
  * the recorded hand-off, else the final answer.
  */
-export async function handoffFor(tx: Pick<Tx, 'execute'>, runId: string) {
+export async function handoffFor(tx: Pick<Tx, 'execute'>, runId: string): Promise<string> {
   // #139: a branch run of a parallel step hands on what every branch of that visit reported.
   const group = await tx.execute<{ branch: string; runId: string }>(dsql`
     SELECT b2.branch, b2.run_id AS "runId" FROM workflow_branch_runs b
@@ -105,11 +105,24 @@ export async function handoffFor(tx: Pick<Tx, 'execute'>, runId: string) {
   return joinHandoff(parts);
 }
 
+/** #279: the run whose work a step opened the pull request for, or null for any other run. */
+async function openPullSource(tx: Pick<Tx, 'execute'>, runId: string) {
+  const rows = await tx.execute<{ source: string | null }>(dsql`
+    SELECT input->'openPull'->>'sourceRunId' AS source FROM runs WHERE id = ${runId}`);
+  return rows[0]?.source ?? null;
+}
+
 /** One run's hand-off: its report and reply, its recorded hand-off, or its final answer. */
-async function runHandoff(tx: Pick<Tx, 'execute'>, runId: string) {
+async function runHandoff(tx: Pick<Tx, 'execute'>, runId: string): Promise<string> {
   // #178: a merge run hands on what its pull request needs.
   const feedback = await mergeFeedback(tx, runId);
   if (feedback) return feedbackText(feedback);
+  // #279: a step that opened the pull request adds its link to what it was handed.
+  const source = await openPullSource(tx, runId);
+  if (source)
+    return [await finalAnswer(tx, runId), await handoffFor(tx, source)]
+      .filter(Boolean)
+      .join('\n\n');
   const structured = await structuredReport(tx, runId);
   if (structured) {
     const answer = await finalAnswer(tx, runId);

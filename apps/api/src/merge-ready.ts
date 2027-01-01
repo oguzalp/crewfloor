@@ -10,8 +10,8 @@ import * as s from './schema.js';
 type Workflow = { projectId: string; steps: { targetKind: string }[] };
 
 /**
- * #276: why a workflow's merge step cannot work, known before anyone starts it: no remote, or no
- * token for its code host. Null without a merge step, or while the runner has not looked yet.
+ * #276: why a workflow's step that opens (#279) or merges the pull request cannot work, known
+ * before anyone starts it: no remote, or no token for its code host. Null without such a step, or while the runner has not looked yet.
  */
 export async function mergeProblems() {
   const [[row], projects, sources] = await Promise.all([
@@ -31,11 +31,12 @@ export async function mergeProblems() {
     return source ? [`${source.owner}/${source.repo}`.toLowerCase()] : [];
   });
   return (w: Workflow) =>
-    w.steps.some((x) => x.targetKind === 'merge_gate')
+    w.steps.some((x) => x.targetKind === 'merge_gate' || x.targetKind === 'open_pr')
       ? mergeProblem(
           remotes.find((x) => x.projectId === w.projectId),
           projects.find((x) => x.id === w.projectId) ?? null,
           repos,
+          w.steps.some((x) => x.targetKind === 'open_pr') ? 'open' : 'merge',
         )
       : null;
 }

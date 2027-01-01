@@ -1,5 +1,10 @@
 import { spawn } from 'node:child_process';
-import { connectionRepo, redact, type CredentialCarrier } from '@crewfloor/shared';
+import {
+  connectionRepo,
+  redact,
+  type CodeHostKind,
+  type CredentialCarrier,
+} from '@crewfloor/shared';
 import { codeHostToken } from './code-host/token.js';
 import { providerEnvironment } from './config.js';
 import { gitHost } from './run-code-host.js';
@@ -30,16 +35,26 @@ export async function gitAccess(
     { contents: 'read', metadata: 'read' },
     request,
   );
+  return tokenAccess(found.host, found.gitlab, url, secret!);
+}
+
+/** One Git command's sign-in with `secret`, which only that code host's server gets. */
+export async function tokenAccess(
+  host: CodeHostKind,
+  gitlab: string,
+  url: string,
+  secret: string,
+): Promise<Access> {
   const git =
-    found.host === 'github'
+    host === 'github'
       ? GITHUB
-      : found.host === 'gitlab'
-        ? gitHost(found.gitlab, url, 'oauth2')
+      : host === 'gitlab'
+        ? gitHost(gitlab, url, 'oauth2')
         : gitHost('https://bitbucket.org', url, 'x-token-auth');
   const folder = await tokenFolder(git.username);
   try {
     // A GitLab sign-in's token comes with `Bearer ` for the API; Git needs the bare token.
-    await folder.write(secret!.replace(/^Bearer /, ''));
+    await folder.write(secret.replace(/^Bearer /, ''));
   } catch (e) {
     await folder.remove();
     throw e;
@@ -107,6 +122,8 @@ export function explainGitError(message: string, connection?: string | null) {
   const has = (pattern: RegExp) => pattern.test(message);
   if (has(/Host key verification failed/i))
     return 'The runner host does not know this SSH server yet. Connect to it once with ssh in a terminal there, or use the https address';
+  if (has(/\[rejected\]/))
+    return 'The branch has commits on the code host that this folder does not have, and Crewfloor never overwrites them. Bring them into the folder, then try again';
   const branch = /Remote branch (\S+) not found/i.exec(message);
   if (branch) return `The repository has no branch or tag ${branch[1]}`;
   if (has(/could not resolve host|connection refused|failed to connect|connection timed out/i))

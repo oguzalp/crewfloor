@@ -24,7 +24,9 @@ export function slotsOf(step: Pick<WorkflowStep, 'targetKind' | 'transition'>): 
       : ['complete'];
   // #178: a merge step's way back for a pull request that needs work.
   if (step.targetKind === 'merge_gate') return [...main, 'work'];
-  return step.targetKind === 'parallel' ? main : [...main, 'handoff'];
+  return step.targetKind === 'parallel' || step.targetKind === 'open_pr'
+    ? main
+    : [...main, 'handoff'];
 }
 
 export function routeOf(t: Transition, slot: Slot): Target | undefined {

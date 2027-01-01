@@ -5111,6 +5111,7 @@
                           "enum": [
                             "agent",
                             "role",
+                            "open_pr",
                             "merge_gate",
                             "branch",
                             "parallel"
@@ -6106,6 +6107,7 @@
                           "enum": [
                             "agent",
                             "role",
+                            "open_pr",
                             "merge_gate",
                             "branch",
                             "parallel"

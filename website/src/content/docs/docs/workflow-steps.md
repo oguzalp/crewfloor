@@ -15,6 +15,7 @@ Choose it under **Runs on**.
 | **A fixed agent**                     | Always uses the same agent.                             |
 | **Run branches in parallel**          | Lets 2 to 5 agents work at the same time.               |
 | **Branch on a label (no agent)**      | Chooses the way by a label on the task.                 |
+| **Open the pull request (no agent)**  | [Opens the pull request](../pull-requests/).            |
 | **Merge the pull request (no agent)** | [Merges the work](../pull-requests/).                   |
 
 ## Where a task goes next

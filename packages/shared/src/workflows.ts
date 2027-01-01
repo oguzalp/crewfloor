@@ -160,8 +160,9 @@ export const workflowStepSchema = z.object({
   // `merge_gate` merges the task's pull request under the project's merge policy (#49); it runs
   // no agent, so its target and prompt are unused. `branch` (#27) runs nothing either: it goes to
   // `on_label.yes` or `.no` by the task's labels at the moment it is reached. `parallel` (#139)
-  // runs its `branches` at once and goes on when every branch has ended.
-  targetKind: z.enum(['agent', 'role', 'merge_gate', 'branch', 'parallel']),
+  // runs its `branches` at once and goes on when every branch has ended. `open_pr` (#279) pushes
+  // the branch of the steps before it and opens its pull request, without an agent.
+  targetKind: z.enum(['agent', 'role', 'open_pr', 'merge_gate', 'branch', 'parallel']),
   // An agent id for 'agent', a role name for 'role'.
   target: z.string().trim().min(1, 'Choose who runs this step').max(100),
   promptTemplate: z.string().trim().max(30000),
@@ -249,7 +250,11 @@ export const workflowSchema = z
           path: ['steps', i, 'branches'],
           message: 'Only a parallel step has branches',
         });
-      if (!['merge_gate', 'parallel'].includes(s.targetKind) && !branch && !s.promptTemplate)
+      if (
+        !['open_pr', 'merge_gate', 'parallel'].includes(s.targetKind) &&
+        !branch &&
+        !s.promptTemplate
+      )
         c.addIssue({
           code: 'custom',
           path: ['steps', i, 'promptTemplate'],
@@ -267,6 +272,15 @@ export const workflowSchema = z
           path: ['steps', i, 'targetKind'],
           message: 'A merge step asks by the merge policy and has no verdict',
         });
+      if (s.targetKind === 'open_pr') {
+        const { on_complete, ...other } = s.transition;
+        if (!on_complete || Object.values(other).some(Boolean) || s.approvalBefore)
+          c.addIssue({
+            code: 'custom',
+            path: ['steps', i, 'targetKind'],
+            message: 'A step that opens the pull request only completes',
+          });
+      }
       const work = s.transition.on_needs_work;
       if (work && (s.targetKind !== 'merge_gate' || targetName(work) === null))
         c.addIssue({

@@ -111,15 +111,15 @@ export function TransitionFields({
       },
     });
   };
+  // Crewfloor's own steps report nothing: they complete or stop.
+  const opensOrMerges = step.targetKind === 'merge_gate' || step.targetKind === 'open_pr';
   return (
     <div className="flex flex-col gap-3">
-      <div className={`grid gap-3 ${mode === 'status' ? 'grid-cols-4' : 'grid-cols-3'}`}>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3">
         <EditorField label="When the step ends">
           <SelectField value={mode} onChange={(e) => choose(e.target.value)}>
             <option value="complete">It completes</option>
-            {step.targetKind !== 'merge_gate' && (
-              <option value="status">It reports a status</option>
-            )}
+            {!opensOrMerges && <option value="status">It reports a status</option>}
             {mode === 'verdict' && <option value="verdict">It gives a verdict (older form)</option>}
           </SelectField>
         </EditorField>
@@ -177,9 +177,9 @@ export function TransitionFields({
           />
         )}
       </div>
-      {step.targetKind !== 'merge_gate' && <ReviewFields transition={t} set={set} />}
+      {!opensOrMerges && <ReviewFields transition={t} set={set} />}
       {mode === 'status' && t.on_outcome && <ReportFields transition={t} set={set} />}
-      {!['merge_gate', 'parallel'].includes(step.targetKind) && (
+      {!opensOrMerges && step.targetKind !== 'parallel' && (
         <TestsGateFields transition={t} set={set} />
       )}
     </div>
