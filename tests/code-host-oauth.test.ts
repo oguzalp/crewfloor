@@ -150,4 +150,39 @@ describe('#77 code hosts with an OAuth sign-in', () => {
     expect(calls.at(-2)!.form).toEqual({ grant_type: 'refresh_token', refresh_token: 'r-1' });
     expect(calls.at(-1)!.headers.get('authorization')).toBe('Bearer t-2');
   });
+
+  it("merges with the host's gh sign-in when it has no GITHUB_TOKEN, and only by default", async () => {
+    const bin = await fs.mkdtemp(path.join(os.tmpdir(), 'crewfloor-gh-'));
+    const gh = (script: string) =>
+      fs.writeFile(path.join(bin, 'gh'), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+    const connection = { name: 'Host GITHUB_TOKEN', credentialRef: 'GITHUB_TOKEN' };
+    const token = (over: object = {}) =>
+      codeHostToken(
+        {
+          host: 'github',
+          owner: 'acme',
+          repo: 'app',
+          connection: { ...connection, sealed: null, keyId: null, ...over } as CredentialCarrier,
+        },
+        {},
+      );
+    try {
+      vi.stubEnv('PATH', `${bin}:${process.env.PATH}`);
+      vi.stubEnv('GITHUB_TOKEN', '');
+      await gh('[ "$*" = "auth token --hostname github.com" ] && echo gh-sentinel');
+      expect(await token()).toBe('gh-sentinel');
+      // A connection that somebody added says so when its variable is missing.
+      await expect(token({ kind: 'github_token', name: 'Mine' })).rejects.toThrow(
+        'Connection "Mine" is not configured on this host',
+      );
+      await gh('echo secret-part >&2; exit 1');
+      const error = await token().catch((e: Error) => e.message);
+      expect(error).toContain('gh auth login');
+      expect(error).not.toContain('secret-part');
+      vi.stubEnv('GITHUB_TOKEN', 'env-sentinel');
+      expect(await token()).toBe('env-sentinel');
+    } finally {
+      await fs.rm(bin, { recursive: true, force: true });
+    }
+  });
 });
