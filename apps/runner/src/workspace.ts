@@ -102,6 +102,14 @@ async function recordCopy(target: string, content: string) {
   await fs.writeFile(file, JSON.stringify(hashes), { mode: 0o600 });
 }
 
+/** An unchanged skill copy of Crewfloor's own: no work of the run, so its diff leaves it out. */
+async function isOwnCopy(cwd: string, file: string) {
+  if (!/^\.(claude|agents)\/skills\/[^/]+\/SKILL\.md$/.test(file)) return false;
+  const target = path.join(cwd, file);
+  const now = await fs.readFile(target, 'utf8').catch(() => null);
+  return now !== null && (await ownCopies(target)).includes(sha256(now));
+}
+
 /** The commit a folder is at; null in a repository without one. */
 const headOf = (cwd: string) =>
   exec('git', ['-C', cwd, 'rev-parse', '--verify', '--quiet', 'HEAD^{commit}']).then(
@@ -288,7 +296,7 @@ async function untrackedDiff(cwd: string, file: string) {
   };
 }
 
-/** Everything that changed in `cwd` since the commit `from`, untracked files included. */
+/** Everything that changed in `cwd` since the commit `from`, untracked files included, without Crewfloor's skills. */
 async function changes(cwd: string, from: string) {
   // The user's own Git config must not change the format the app reads (#177).
   const diff = await gitOutput(
@@ -304,7 +312,9 @@ async function changes(cwd: string, from: string) {
     ['ls-files', '--others', '--exclude-standard', '-z'],
     1024 * 1024,
   );
-  const files = untracked.text.split('\0').filter(Boolean);
+  const files: string[] = [];
+  for (const file of untracked.text.split('\0').filter(Boolean))
+    if (!(await isOwnCopy(cwd, file))) files.push(file);
   let text = diff.text;
   let truncated = diff.cut || untracked.cut || files.length > UNTRACKED_MAX;
   if (diff.cut) text += '\n';

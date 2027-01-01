@@ -217,6 +217,38 @@ describe('workspace protection', () => {
       await run.release();
     }
   });
+  it("leaves Crewfloor's own skill copies out of the run's changes", async () => {
+    const repo = path.join(temp, 'git-skill-diff');
+    await fs.mkdir(repo);
+    const git = (...args: string[]) => exec('git', ['-C', repo, ...args]);
+    await git('init', '-b', 'main');
+    await git('config', 'user.email', 'fixture@example.invalid');
+    await git('config', 'user.name', 'Fixture');
+    await fs.writeFile(path.join(repo, 'README.md'), 'Fixture');
+    await git('add', '.');
+    await git('commit', '-m', 'Start');
+    const content = '---\nname: lint\ndescription: Lint\n---\nBody';
+    const run = await prepareWorkspace({
+      id: randomUUID(),
+      projectId: randomUUID(),
+      path: repo,
+      provider: 'claude',
+      prompt: 'fixture',
+      model: '',
+      baseRef: 'HEAD',
+      skillIds: [],
+      skills: [{ slug: 'lint', content }],
+    });
+    const skill = '.claude/skills/lint/SKILL.md';
+    await fs.writeFile(path.join(run.cwd, 'made.txt'), 'by the agent');
+    const diff = await run.diff();
+    expect(diff.files).toEqual(['made.txt']);
+    expect(diff.text).not.toContain('SKILL.md');
+    // Once the agent edits it, it is a change like any other.
+    await fs.appendFile(path.join(run.cwd, skill), ' edited');
+    expect((await run.diff()).files).toEqual([skill, 'made.txt']);
+    await run.release();
+  });
   it('keeps a skill the project ships and reports it instead of failing (#25)', async () => {
     const repo = path.join(temp, 'git25');
     await fs.mkdir(path.join(repo, '.claude/skills/review'), { recursive: true });
