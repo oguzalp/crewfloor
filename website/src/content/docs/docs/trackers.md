@@ -14,8 +14,8 @@ Each page shows how to create the key and what to choose: [GitHub](../connect-gi
 1. Open **Settings → Trackers** and select **Add tracker**.
 2. Pick the tracker and the connection, and give it a name.
 3. Pick the repository, team, project or database.
-4. Set a filter, for example only issues with the label `crewfloor`. Start narrow. GitHub needs at least one label or a milestone.
-5. Say what the tracker's statuses mean on your board.
+4. Set a filter, for example only issues with the label `crewfloor`. Start narrow. For GitHub you can also take **Every open issue**; on a public repository anyone can open one.
+5. Say what the tracker's statuses mean on your board. For GitHub, Crewfloor uses the issue's own status where your repository has one, and a label for blocked. Elsewhere it suggests labels for in progress and review too. Done closes the issue.
 6. Look at the preview, then select **Save**.
 
 The tasks appear on the **Tasks** board. Crewfloor checks for changes every 5 minutes. **Sync now** checks at once.

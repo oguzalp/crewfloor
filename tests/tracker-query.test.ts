@@ -40,6 +40,16 @@ describe('tracker discovery', () => {
     expect(miles.result.items).toEqual([{ id: '4', name: 'F3' }]);
   });
 
+  it('lists GitHub issue statuses only where GitHub shows them', async () => {
+    const states = async (rows: object[]) =>
+      (await discover('github', 'states', [['/issues', rows]], 'o/r')).result.items;
+    expect(await states([{ status: null }, { status: { name: 'Backlog' } }])).toEqual([
+      { id: 'In progress', name: 'In progress' },
+      { id: 'In review', name: 'In review' },
+    ]);
+    expect(await states([{ title: 'x' }, { status: null }])).toEqual([]);
+  });
+
   it('refuses a GitHub parent that would change the path', async () => {
     const { result, calls } = await discover('github', 'labels', [], 'o/..');
     expect(result.error).toMatch(/Use a repository/);

@@ -1,4 +1,4 @@
-import type { DiscoveredItem, TaskStatus, TrackerKind } from '@crewfloor/shared';
+import type { GithubMatch, TaskStatus, TrackerKind } from '@crewfloor/shared';
 
 type Row = Record<string, any>;
 
@@ -40,6 +40,8 @@ export type Draft = {
   /** GitHub `owner/repo`, Linear team key, Jira project key, Asana project id, Notion database id. */
   container: string;
   projectId: string;
+  /** GitHub: every open issue, or those with any or all of `labels`. */
+  match: GithubMatch;
   labels: string[];
   /** Linear (#24): issues with any of these labels or in these states are left out. */
   excludeLabels: string[];
@@ -59,6 +61,7 @@ export type Draft = {
 
 const emptyFilters = {
   projectId: '',
+  match: 'any_label' as GithubMatch,
   labels: [] as string[],
   excludeLabels: [] as string[],
   excludeStates: [] as string[],
@@ -72,6 +75,9 @@ const emptyFilters = {
   map: {} as Record<string, TaskStatus>,
 };
 
+/** GitHub and Linear mappings are pre-filled once the labels or states are listed. */
+const prefills = (kind: TrackerKind) => kind === 'github' || kind === 'linear';
+
 export function newDraft(kind: TrackerKind, name = ''): Draft {
   return {
     kind,
@@ -83,14 +89,14 @@ export function newDraft(kind: TrackerKind, name = ''): Draft {
     email: '',
     container: '',
     ...emptyFilters,
-    names: kind === 'linear' ? null : {},
+    names: prefills(kind) ? null : {},
   };
 }
 
 /** Another repository, team, project or database: its filters and mapping do not carry over. */
 export function withContainer(draft: Draft, container: string): Draft {
   if (container === draft.container) return draft;
-  return { ...draft, ...emptyFilters, names: draft.kind === 'linear' ? null : {}, container };
+  return { ...draft, ...emptyFilters, names: prefills(draft.kind) ? null : {}, container };
 }
 
 export function draftFromSource(source: Row): Draft {
@@ -112,6 +118,8 @@ export function draftFromSource(source: Row): Draft {
     email: c.email ?? '',
     container: container[source.kind] ?? '',
     projectId: c.projectId ?? '',
+    // Sources saved before `match` existed need all of their labels.
+    match: c.match ?? 'all_labels',
     labels: c.labels ?? [],
     excludeLabels: c.excludeLabels ?? [],
     excludeStates: c.excludeStates ?? [],
@@ -127,15 +135,26 @@ export function draftFromSource(source: Row): Draft {
   };
 }
 
-const named = (names: Names | null) =>
+export const named = (names: Names | null) =>
   Object.fromEntries(Object.entries(names ?? {}).filter(([, v]) => v));
+
+/** The filter labels in use: picks made before switching to every issue are kept but not sent. */
+export const filterLabels = (d: Draft) =>
+  d.kind === 'github' && d.match === 'every_issue' ? [] : d.labels;
 
 /** The config the API saves; preview sends exactly this, so it shows what a sync imports. */
 export function toConfig(d: Draft): Row {
   if (d.kind === 'github') {
     const [owner, repo] = d.container.split('/');
     const milestone = d.milestone ? Number(d.milestone) : null;
-    return { owner, repo, labels: d.labels, milestone, statusLabels: named(d.names) };
+    return {
+      owner,
+      repo,
+      match: d.match,
+      labels: filterLabels(d),
+      milestone,
+      statusLabels: named(d.names),
+    };
   }
   if (d.kind === 'linear')
     return {
@@ -169,28 +188,6 @@ export function toConfig(d: Draft): Row {
     filterValue: d.filterValue || null,
     statusMap: d.map,
   };
-}
-
-// JSONB does not keep key order, and every list here is a set.
-const stable = (value: unknown): unknown => {
-  if (Array.isArray(value)) return [...value].sort();
-  if (!value || typeof value !== 'object') return value;
-  return Object.entries(value)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([k, v]) => [k, stable(v)]);
-};
-/** False for an untouched filter, which is then left out of a save: a new one restarts the import. */
-export const configChanged = (source: Row, draft: Draft) =>
-  JSON.stringify(stable(toConfig(draft))) !==
-  JSON.stringify(stable(toConfig(draftFromSource(source))));
-
-/** Linear's `started` type covers progress, review and blocked, so the last two go by name. */
-export function linearNames(states: DiscoveredItem[]): Names {
-  const started = states.filter((x) => x.extra?.type === 'started').map((x) => x.id);
-  const review = started.find((x) => /review/i.test(x));
-  const blocked = started.find((x) => /block/i.test(x));
-  const progress = started.find((x) => x !== review && x !== blocked);
-  return named({ in_progress: progress, review, blocked });
 }
 
 const categories: Record<string, TaskStatus> = { indeterminate: 'in_progress', done: 'done' };

@@ -162,13 +162,26 @@ export const taskSourceSyncResultSchema = syncPageSchema.extend({
 });
 export type TaskSourceSyncResult = z.input<typeof taskSourceSyncResultSchema>;
 
+/** Most filter labels per tracker; the wizard names the limit before Preview would be refused. */
+export const LABEL_LIMITS = { github: 50, linear: 10, jira: 10 } as const;
+/** Most entries in Linear's leave-out lists and in Jira's status filter. */
+export const FILTER_LIMIT = 20;
+const atMost = (max: number, what: string) => [max, `Pick at most ${max} ${what}`] as const;
+
 const githubLabel = z.string().trim().min(1).max(50);
-/** One GitHub repository, narrowed by labels (all must match) and/or a milestone number. */
+/** Which issues a GitHub source takes; `every_issue` is said outright, never the absence of a filter. */
+export const githubMatchSchema = z.enum(['all_labels', 'any_label', 'every_issue']);
+export type GithubMatch = z.infer<typeof githubMatchSchema>;
+/** One GitHub repository, narrowed by labels (`match`) and/or a milestone number. */
 export const githubSourceConfigSchema = z
   .object({
     owner: z.string().regex(/^[A-Za-z0-9-]{1,39}$/, 'Use a GitHub owner such as octocat'),
     repo: z.string().regex(/^[A-Za-z0-9._-]{1,100}$/, 'Use a GitHub repository name'),
-    labels: z.array(githubLabel).max(10).default([]),
+    match: githubMatchSchema.default('all_labels'),
+    labels: z
+      .array(githubLabel)
+      .max(...atMost(LABEL_LIMITS.github, 'labels'))
+      .default([]),
     milestone: z.number().int().positive().nullable().default(null),
     statusLabels: z
       .object({
@@ -180,6 +193,8 @@ export const githubSourceConfigSchema = z
       .default({}),
   })
   .superRefine((x, c) => {
+    if (x.match === 'every_issue' && x.labels.length)
+      c.addIssue({ code: 'custom', message: 'Importing every issue takes no filter labels' });
     // Swapping such a label on a status change would drop the issue out of the import.
     for (const label of Object.values(x.statusLabels))
       if (label && x.labels.includes(label))
@@ -199,9 +214,18 @@ const linearStateName = z.string().trim().min(1).max(50);
 export const linearSourceConfigSchema = z.object({
   teamKey: z.string().regex(/^[A-Za-z0-9]{1,10}$/, 'Use a Linear team key such as ENG'),
   projectId: z.guid('Use the Linear project UUID'),
-  labels: z.array(z.string().trim().min(1).max(100)).max(10).default([]),
-  excludeLabels: z.array(z.string().trim().min(1).max(100)).max(20).default([]),
-  excludeStates: z.array(linearStateName).max(20).default([]),
+  labels: z
+    .array(z.string().trim().min(1).max(100))
+    .max(...atMost(LABEL_LIMITS.linear, 'labels'))
+    .default([]),
+  excludeLabels: z
+    .array(z.string().trim().min(1).max(100))
+    .max(...atMost(FILTER_LIMIT, 'labels to leave out'))
+    .default([]),
+  excludeStates: z
+    .array(linearStateName)
+    .max(...atMost(FILTER_LIMIT, 'states to leave out'))
+    .default([]),
   statusStates: z
     .object({
       in_progress: linearStateName.optional(),
@@ -238,9 +262,12 @@ export const jiraSourceConfigSchema = z.object({
   projectKey: z.string().regex(/^[A-Z][A-Z0-9_]{1,49}$/, 'Use a Jira project key such as ENG'),
   labels: z
     .array(z.string().regex(/^[^\s"\\]{1,100}$/, 'Jira labels have no spaces'))
-    .max(10)
+    .max(...atMost(LABEL_LIMITS.jira, 'labels'))
     .default([]),
-  statuses: z.array(jiraStatusName).max(20).default([]),
+  statuses: z
+    .array(jiraStatusName)
+    .max(...atMost(FILTER_LIMIT, 'statuses'))
+    .default([]),
   statusMap: z
     .record(jiraStatusName, taskStatusSchema)
     .refine((x) => Object.keys(x).length <= 50, 'Map at most 50 Jira statuses')
@@ -330,14 +357,15 @@ const sourceInput = z.discriminatedUnion('kind', [
   }),
 ]);
 export const taskSourceInputSchema = sourceInput.superRefine((x, c) => {
-  // Without a filter a GitHub `filter` source would import the whole repository.
+  // The whole repository is imported only when asked for by name (`every_issue`).
   if (
     x.kind === 'github' &&
     x.importMode !== 'pick' &&
+    x.config.match !== 'every_issue' &&
     !x.config.labels.length &&
     x.config.milestone === null
   )
-    c.addIssue({ code: 'custom', message: 'Pick a label or a milestone' });
+    c.addIssue({ code: 'custom', message: 'Pick a label or a milestone, or every issue' });
 });
 export const taskLinkImportSchema = z.object({ link: z.string().trim().min(1).max(1000) });
 export const taskSourceImportSchema = z.object({

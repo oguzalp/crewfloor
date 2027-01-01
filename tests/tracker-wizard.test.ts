@@ -1,18 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { taskSourceInputSchema, type TrackerKind } from '../packages/shared/src/index';
+import { configChanged } from '../apps/web/components/settings/tracker-wizard/config-changed';
 import {
-  configChanged,
   draftFromSource,
-  linearNames,
   newDraft,
   toConfig,
   withContainer,
 } from '../apps/web/components/settings/tracker-wizard/draft';
+import {
+  githubLabelChoices,
+  githubNames,
+  linearNames,
+} from '../apps/web/components/settings/tracker-wizard/names';
 import { stepProblem } from '../apps/web/components/settings/tracker-wizard/step-problem';
 
 const connectionId = '7f9c2b1e-1111-4222-8333-944455556666';
 const configs: Record<TrackerKind, Record<string, unknown>> = {
-  github: { owner: 'octo', repo: 'hello', labels: ['agent'], milestone: 3, statusLabels: {} },
+  github: {
+    owner: 'octo',
+    repo: 'hello',
+    match: 'any_label',
+    labels: ['agent'],
+    milestone: 3,
+    statusLabels: {},
+  },
   linear: {
     teamKey: 'ENG',
     projectId: connectionId,
@@ -78,8 +89,54 @@ describe('tracker wizard draft', () => {
     expect(stepProblem(0, jira)).toBe('Enter the account email.');
     expect(stepProblem(0, jira, true)).toBe('');
     expect(stepProblem(1, draft)).toContain('Pick');
-    expect(stepProblem(2, { ...draft, container: 'a/b' })).toBe('Pick a label or a milestone.');
+    expect(stepProblem(2, { ...draft, container: 'a/b' })).toContain('Pick a label');
+    const github = { ...draft, container: 'a/b' };
+    expect(stepProblem(2, { ...github, match: 'every_issue' })).toBe('');
+    const labels = Array.from({ length: 51 }, (_, i) => `l${i}`);
+    expect(stepProblem(2, { ...github, labels })).toBe('Pick at most 50 labels.');
+    expect(stepProblem(2, { ...github, labels: labels.slice(0, 50) })).toBe('');
+    expect(stepProblem(2, { ...github, labels, match: 'every_issue' })).toBe('');
+    expect(stepProblem(2, { ...newDraft('linear'), labels: labels.slice(0, 11) })).toBe(
+      'Pick at most 10 labels.',
+    );
     expect(stepProblem(2, { ...newDraft('notion'), filterProperty: 'Owner' })).toContain('value');
+  });
+
+  it('needs every issue to be asked for by name, and then sends no labels', () => {
+    const base = { kind: 'github', name: 'x', connectionId };
+    const draft = { ...newDraft('github', 'x'), container: 'octo/hello', labels: ['bug'] };
+    const config = toConfig({ ...draft, match: 'every_issue' });
+    expect(config).toMatchObject({ match: 'every_issue', labels: [] });
+    expect(taskSourceInputSchema.safeParse({ ...base, config }).success).toBe(true);
+    const unfiltered = { ...base, config: { owner: 'octo', repo: 'hello' } };
+    expect(taskSourceInputSchema.safeParse(unfiltered).success).toBe(false);
+    // A source saved before `match` keeps needing all of its labels.
+    const old = { kind: 'github', config: { owner: 'octo', repo: 'hello', labels: ['a', 'b'] } };
+    expect(toConfig(draftFromSource(old))).toMatchObject({ match: 'all_labels' });
+  });
+
+  it('pre-fills GitHub status labels from the repository, else with new ones', () => {
+    const labels = (...ids: string[]) => ids.map((id) => ({ id, name: id }));
+    const repo = labels('area:review', 'blocked', 'type:bug');
+    // GitHub's own statuses cover all but blocked.
+    expect(githubNames(repo, [], true)).toEqual({ blocked: 'blocked' });
+    expect(githubNames(repo, [], false)).toEqual({
+      in_progress: 'in progress',
+      review: 'in review',
+      blocked: 'blocked',
+    });
+    expect(githubNames(labels('status: In-Progress', 'needs-review'), [], false)).toMatchObject({
+      in_progress: 'status: In-Progress',
+      review: 'needs-review',
+    });
+    // A filter label is never a status label: swapping it would drop the issue from the import.
+    expect(githubNames(repo, ['blocked'], true)).not.toHaveProperty('blocked');
+    expect(githubLabelChoices(repo, ['type:bug']).map((x) => x.name)).toEqual([
+      'in progress (new label)',
+      'in review (new label)',
+      'area:review',
+      'blocked',
+    ]);
   });
 
   it('pre-fills Linear states from their types and names', () => {

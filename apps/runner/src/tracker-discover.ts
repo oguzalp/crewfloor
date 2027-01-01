@@ -51,10 +51,18 @@ function reader(query: Query, key: string, request: typeof fetch): Get {
   };
 }
 
+/** The in-between issue statuses, or none when GitHub shows no status here (it is in preview). */
+async function githubStates(query: Query, get: Get): Promise<Found> {
+  const schema = z.array(z.object({ status: z.unknown() }).partial());
+  const rows = await get(`${GITHUB}/repos/${query.parent}/issues?state=all&per_page=100`, schema);
+  return { items: rows.some((x) => x.status) ? [item('In progress'), item('In review')] : [] };
+}
+
 async function github(query: Query, get: Get): Promise<Found> {
   const repo = /^[A-Za-z0-9-]+\/(?!\.{1,2}$)[A-Za-z0-9._-]+$/;
   if (query.what !== 'repos' && !repo.test(query.parent!))
     throw new Error('Use a repository such as octocat/hello');
+  if (query.what === 'states') return githubStates(query, get);
   const schema = z.array(
     z.object({
       name: z.string().optional(),
