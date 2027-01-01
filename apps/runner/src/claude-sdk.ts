@@ -25,6 +25,7 @@ import {
   withRunEnv,
   type ResolvedMcpServer,
 } from './config.js';
+import { ownPluginBrowser } from './browser.js';
 import { pluginMcpServers } from './plugin-mcp.js';
 
 /** Pinned exactly in apps/runner/package.json; the SDK bundles its own Claude Code. */
@@ -78,7 +79,8 @@ export async function agentMcpServers(
   const servers = claudeMcpServers(granted);
   const plugins = await pluginMcpServers(input.plugins, new Set(Object.keys(servers)));
   for (const message of plugins.skipped) await context.emit('error', { message });
-  return { ...plugins.servers, ...servers };
+  const own = input.browser ? ownPluginBrowser(plugins.servers) : plugins.servers;
+  return { ...own, ...servers };
 }
 
 // ENABLE_TOOL_SEARCH values read in the pinned CLI and SDK: `auto`, truthy = always, falsy = never.

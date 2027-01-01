@@ -1,6 +1,7 @@
 import {
   agentTemplates,
   firstConnection,
+  noBrowser,
   permissionsFor,
   runtimeDefaults,
   templateAgent,
@@ -52,6 +53,7 @@ export function agentToForm(a: AgentInput): AgentForm {
     extraDisabledTools: a.extraDisabledTools,
     commandRules: a.commandRules ?? { allow: [], deny: [] },
     suggestNotes: a.suggestNotes,
+    browser: a.browser ?? noBrowser,
   };
 }
 

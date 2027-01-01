@@ -70,6 +70,49 @@ describe.skipIf(!enabled)('Lean defaults at run start on PostgreSQL (#144)', () 
     ).rejects.toThrow('Skill not found');
   });
 
+  it('gives an agent with a browser its plugin, its proof text and another hash (#285)', async () => {
+    const [plugin] = await sql`
+      INSERT INTO host_plugins(name,marketplace,version,path,contents,heavy,installed,enabled)
+      VALUES('playwright',${unique('list-')},'1','/p/playwright',${sql.json({})},true,true,true)
+      RETURNING id`;
+    try {
+      const agent = await agents.createAgent({
+        name: unique('Bw'),
+        runtime: 'claude',
+        instructions: 'Test it.',
+      });
+      const launched = (extra: object = {}) =>
+        sql.begin((tx: any) =>
+          launch.resolveLaunch(tx, { agentId: agent.id, skillIds: [], ...extra }),
+        );
+      const names = (carry: any) => carry.plugins.map((p: any) => p.name);
+      const off = (await launched()).carry;
+      expect(off.browser).toBeNull();
+      expect(names(off)).not.toContain('playwright');
+
+      await agents.updateAgent(agent.id, {
+        browser: { mode: 'own', withoutAsking: true, proof: true },
+        disabledPluginIds: [plugin.id],
+      });
+      expect((await agents.getAgent(agent.id)).browser.proof).toBe(true);
+      const on = (await launched()).carry;
+      expect(on.browser).toEqual({ withoutAsking: true });
+      expect(names(on)).toContain('playwright');
+      expect(on.instructions).toMatch(/^Test it\.\n\nProof: .*add_deliverable/);
+      expect(on.configHash).not.toBe(off.configHash);
+
+      // Text from outside asks before each step; a run that only plans has no browser at all.
+      const outside = (await launched({ outsideText: true, projectId: randomUUID() })).carry;
+      expect(outside.browser).toEqual({ withoutAsking: false });
+      const plan = (await launched({ planFirst: true })).carry;
+      expect(plan.browser).toBeNull();
+      expect(names(plan)).not.toContain('playwright');
+      expect(plan.instructions).toBe('Test it.');
+    } finally {
+      await sql`DELETE FROM host_plugins WHERE id=${plugin.id}`;
+    }
+  });
+
   it('trims denied tools, sets tool search with MCP grants and hashes the config', async () => {
     const server = (
       await sql`INSERT INTO mcp_servers(name,command) VALUES(${unique('srv')},'node') RETURNING id`

@@ -26,13 +26,14 @@
       "label": "QA",
       "department": "QA",
       "skillSlugs": ["testing-strategy"],
-      "mcpServers": ["playwright", "github"],
+      "mcpServers": ["github"],
       "fields": {
         "role": "QA Engineer",
         "runtime": "claude",
         "model": "sonnet",
         "effort": "medium",
         "instructions": "Run the change and try to break it. Never report success without evidence. End by reporting the step with the handoff tool: success when it works, failed with the findings when it does not.",
+        "browser": { "mode": "own", "withoutAsking": true, "proof": true },
         "subagents": [
           {
             "slug": "explorer",

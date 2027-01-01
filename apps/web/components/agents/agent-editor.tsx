@@ -18,6 +18,7 @@ import { IdentitySection } from './editor-identity';
 import { RuntimeSection } from './editor-runtime';
 import { InstructionsSection, SkillsMcpSection } from './editor-capabilities';
 import { PluginsSection } from './editor-plugins';
+import { BrowserSection } from './editor-browser';
 import { PermissionsSection } from './editor-permissions';
 import { BudgetSection, SubagentsSection } from './editor-subagents';
 import { KillSwitchControls } from './kill-switch-controls';
@@ -28,6 +29,7 @@ const sections = [
   ['agent-identity', 'Identity'],
   ['agent-runtime', 'Runtime and model'],
   ['agent-instructions', 'Instructions'],
+  ['agent-browser', 'Browser'],
   ['agent-permissions', 'Permissions'],
   ['agent-skills', 'Skills and MCP'],
   ['agent-plugins', 'Plugins'],
@@ -134,6 +136,7 @@ export function AgentEditor({ agent, onClose }: { agent: AgentRow | null; onClos
           />
           <RuntimeSection {...props} />
           <InstructionsSection {...props} />
+          <BrowserSection {...props} />
           <PermissionsSection {...props} />
           <SkillsMcpSection {...props} agentId={agent?.id ?? null} />
           <PluginsSection {...props} />

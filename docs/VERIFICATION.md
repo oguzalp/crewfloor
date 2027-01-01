@@ -6,6 +6,12 @@ Approved architecture: Docker web/API/worker/PostgreSQL plus a native Node host 
 
 Events and commands use durable IDs. Runtime status, observation freshness and task status are separate. Each Git run uses an isolated branch/worktree. Completed execution requests human task review.
 
+## An agent's own browser (#285) — 2027-01-01
+
+- Automated: `tests/browser.test.ts` (what may run without asking, server options, a missing browser named, Codex's question about a tool call), `tests/lean-defaults-integration.test.ts` (the setting on a launched run), `tests/browser/agent-browser.spec.ts` (editor and launch dialog). `BROWSER_TEST=1` adds a test with a real browser.
+- On Linux without a display, with a stand-in for the model: Claude Code 2.1.358 with the installed plugin (two runs at the same time), Codex 0.153.4 and OpenCode 1.19.6 called the browser. Opening a page and taking a screenshot needed no approval with Claude Code and Codex, free code did, and no browser process was left after a stop. OpenCode asks for a screenshot when the agent may not write files.
+- Not yet done: a run with a real model, the Claude Agent SDK with a browser, macOS and Windows.
+
 ## Install plugins from the web app (#4) — 2027-01-01
 
 - Automated: `tests/plugin-jobs.test.ts` (a stand-in `claude`: search order, preview without installing, a changed plugin or command refused, update check, errors without secrets), `tests/plugin-jobs-integration.test.ts` (access of the chosen agents only, no old grants after a new install, late, repeated and wrong answers, offline runner), `tests/browser/plugin-install.spec.ts` (search, warning, install, update, remove).

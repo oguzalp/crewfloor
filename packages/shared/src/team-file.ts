@@ -234,6 +234,11 @@ export function planTeam(file: TeamFile, ctx: TeamContext) {
     const deny = [...new Set([...rules.deny, ...agent.commandRules.deny])];
     const permissions = stricter(agent.permissions, defaults);
     const allow = agent.commandRules.allow.filter((x) => rules.allow.includes(x));
+    // #285: a file cannot make a browser act without asking where outside tools ask.
+    const browser = {
+      ...agent.browser,
+      withoutAsking: agent.browser.withoutAsking && defaults.external === 'allow',
+    };
     const model = modelAllowed(agent.runtime, agent.model);
     const effort = agent.effort === null || effortAllowed(agent.runtime, agent.effort);
     const missing: string[] = [];
@@ -255,14 +260,17 @@ export function planTeam(file: TeamFile, ctx: TeamContext) {
       /** Never more than this install's own defaults. */
       permissions,
       commandRules: { allow, deny },
+      browser,
       /** With the file's own permissions; this install's never rules always stay. */
       own: {
         permissions: agent.permissions,
         commandRules: { allow: agent.commandRules.allow, deny },
+        browser: agent.browser,
       },
       /** The file asks for more than the agent gets. */
       wider:
         allow.length < agent.commandRules.allow.length ||
+        (agent.browser.mode !== 'off' && browser.withoutAsking !== agent.browser.withoutAsking) ||
         Object.entries(agent.permissions).some(
           ([k, v]) => permissions[k as keyof Permissions] !== v,
         ),
@@ -372,6 +380,7 @@ export function plannedAgent(
     ),
     permissions: rights.permissions,
     commandRules: rights.commandRules,
+    browser: rights.browser,
     skillIds: ids.skills,
     mcpGrants: plan.mcpServers
       .filter((x) => x.id && granted('mcp', x.name))

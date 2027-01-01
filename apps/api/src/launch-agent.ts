@@ -20,6 +20,10 @@ import {
   type McpAppOptions,
   type RunMcpServer,
   type RunPlugin,
+  type RunBrowser,
+  type AgentBrowser,
+  BROWSER_PLUGIN,
+  BROWSER_PROOF_PROMPT,
 } from '@crewfloor/shared';
 import { configHash } from './config-hash.js';
 import { ConflictError } from './errors.js';
@@ -54,17 +58,24 @@ export async function snapshotSkills(
 
 /**
  * Effective host plugins: (light and available to all ∪ department ∪ agent grants) − the agent's
- * opt-outs, installed and enabled install-wide only. Claude Code keys plugins by name, so one
- * name loads once.
+ * opt-outs, installed and enabled install-wide only. An agent with its own browser (#285) also gets
+ * the plugin that drives it. Claude Code keys plugins by name, so one name loads once.
  */
-async function effectivePlugins(tx: TransactionSql, agentId: string, departmentId: string | null) {
+async function effectivePlugins(
+  tx: TransactionSql,
+  agentId: string,
+  departmentId: string | null,
+  browser: RunBrowser | null,
+) {
+  const driver = browser ? BROWSER_PLUGIN : null;
   return tx<RunPlugin[]>`
     SELECT DISTINCT ON (p.name) p.name, p.path, p.version FROM host_plugins p
     WHERE p.installed AND p.enabled
-      AND ((p.global AND NOT p.heavy)
-        OR p.id IN (SELECT plugin_id FROM agent_plugins WHERE agent_id=${agentId})
-        OR p.id IN (SELECT plugin_id FROM department_plugins WHERE department_id=${departmentId}))
-      AND p.id NOT IN (SELECT plugin_id FROM agent_disabled_plugins WHERE agent_id=${agentId})
+      AND (p.name=${driver}
+        OR (((p.global AND NOT p.heavy)
+            OR p.id IN (SELECT plugin_id FROM agent_plugins WHERE agent_id=${agentId})
+            OR p.id IN (SELECT plugin_id FROM department_plugins WHERE department_id=${departmentId}))
+          AND p.id NOT IN (SELECT plugin_id FROM agent_disabled_plugins WHERE agent_id=${agentId})))
     ORDER BY p.name, p.marketplace`;
 }
 
@@ -100,6 +111,21 @@ function checkedEffort(provider: Provider, effort: string | null | undefined) {
     throw new Error(`Effort "${effort}" is not available for ${provider}`);
   return effort;
 }
+
+/**
+ * #285: what the run gets of the agent's browser. A run that only plans has none; one with text
+ * from outside in its prompt asks before each step, as for every other outside tool.
+ */
+function runBrowser(input: Launch, own: AgentBrowser): RunBrowser | null {
+  if (own.mode === 'off' || input.planFirst) return null;
+  return { withoutAsking: own.withoutAsking && !input.outsideText };
+}
+
+/** The agent's instructions; an OpenRouter run has no folder to hand a screenshot over from. */
+const withProof = (instructions: string, own: AgentBrowser, provider: Provider) =>
+  own.proof && provider !== 'openrouter'
+    ? [instructions, BROWSER_PROOF_PROMPT].filter(Boolean).join('\n\n')
+    : instructions;
 
 /** The agent's permissions, narrowed for a run that plans, only reads or holds outside text. */
 async function runPermissions(
@@ -264,17 +290,23 @@ export async function resolveLaunch(
     : (agent.command_rules as CommandRules);
   // #26: Claude Code Bash rules; denied ones join the deny list, allowed ones skip the inbox.
   const rules = claude ? commandRuleTools(permissions, commandRules) : { allowed: [], denied: [] };
+  const browser = runBrowser(input, agent.browser as AgentBrowser);
   const lean = {
-    instructions: agent.instructions as string,
+    instructions: browser
+      ? withProof(agent.instructions, agent.browser, provider)
+      : (agent.instructions as string),
     skills: await snapshotSkills(tx, launch.skillIds, pins),
     // Codex plugins are out of scope (#144); OpenRouter has no plugin runtime.
-    plugins: claude ? [...(await effectivePlugins(tx, agent.id, agent.department_id))] : [],
+    plugins: claude
+      ? [...(await effectivePlugins(tx, agent.id, agent.department_id, browser))]
+      : [],
     // Only Claude runs take a tool deny list (--disallowedTools / disallowedTools).
     disallowedTools: claude
       ? [...trimmedTools(permissions, agent.extra_disabled_tools as string[]), ...rules.denied]
       : [],
     allowedTools: rules.allowed,
-    toolSearch: claude && mcpServers.length ? await toolSearchMode(tx) : null,
+    browser,
+    toolSearch: claude && (mcpServers.length || browser) ? await toolSearchMode(tx) : null,
   };
   return {
     launch,

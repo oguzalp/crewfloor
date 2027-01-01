@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { RunMcpServer, RunPlugin, ToolSearchMode } from '@crewfloor/shared';
+import type { RunBrowser, RunMcpServer, RunPlugin, ToolSearchMode } from '@crewfloor/shared';
 
 export type ConfigHashInput = {
   provider: string;
@@ -14,6 +14,8 @@ export type ConfigHashInput = {
   plugins: RunPlugin[];
   mcpServers: Pick<RunMcpServer, 'name' | 'tools'>[];
   subagents: unknown[];
+  /** #285: absent leaves the hash as it was before agents had a browser. */
+  browser?: RunBrowser | null;
 };
 
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -37,6 +39,7 @@ export function configHash(c: ConfigHashInput) {
       .map((m) => ({ name: m.name, tools: m.tools ? [...m.tools].sort(byText) : null }))
       .sort((a, b) => byText(a.name, b.name)),
     subagents: c.subagents,
+    ...(c.browser ? { browser: c.browser.withoutAsking } : {}),
   };
   return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
 }

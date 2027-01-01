@@ -5,7 +5,7 @@ import { redact, type McpHealthResult, type RunMcpServer } from '@crewfloor/shar
 
 /** One MCP client transport per registry server, built the same way for health checks and runs. */
 export function mcpTransport(
-  server: Pick<RunMcpServer, 'transport' | 'url' | 'command' | 'args'>,
+  server: Pick<RunMcpServer, 'transport' | 'url' | 'command' | 'args' | 'cwd'>,
   env: Record<string, string>,
   headers: Record<string, string>,
 ) {
@@ -16,6 +16,7 @@ export function mcpTransport(
         command: server.command!,
         args: server.args,
         env,
+        ...(server.cwd ? { cwd: server.cwd } : {}),
         stderr: 'ignore',
       });
 }

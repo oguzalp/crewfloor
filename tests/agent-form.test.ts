@@ -128,12 +128,16 @@ describe('templates and issues', () => {
     expect(form.mcpGrants).toEqual([{ serverId: github, tools: null }]);
     expect(missingMcp).toBe(0);
     expect(agentSchema.safeParse(fromForm(form)).success).toBe(true);
-    // The QA template names playwright and github; only github is in this registry.
     const qa = templateForm('qa', 'Quinn', ctx);
     expect(qa.form.skillIds).toEqual([skill]);
     expect(qa.missingSkills).toBe(0);
     expect(qa.form.mcpGrants).toEqual([{ serverId: github, tools: null }]);
-    expect(qa.missingMcp).toBe(1);
+    expect(qa.missingMcp).toBe(0);
+    // #285: QA starts with a browser and adds its screenshots to the task.
+    expect(qa.form.browser).toEqual({ mode: 'own', withoutAsking: true, proof: true });
+    expect(form.browser.mode).toBe('off');
+    // The content writer's servers are not in this registry.
+    expect(templateForm('content-writer', '', ctx).missingMcp).toBe(2);
     expect(templateForm('content-writer', '', ctx).form.departmentId).toBeNull();
   });
   it('maps issues by their first path segment, path-less ones to the alert', () => {

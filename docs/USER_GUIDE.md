@@ -279,7 +279,7 @@ A long run opens at its end. Scroll up, or select **Load the earlier part**, to 
 
 A run keeps at most 100 pictures and 50 MB, and a picture at most 5 MB. One that is over a limit, could not be saved or is not a PNG, JPEG, GIF or WebP is named in its place with the reason. They are stored as the tool returned them, so a page that shows a secret shows it in the screenshot too. The normal backup includes them.
 
-To check it works: open a finished run, select a tool line and then one of its calls, and look for the command's output. For screenshots, give an agent a browser MCP server, such as Playwright's, and ask it to open a page and take one.
+To check it works: open a finished run, select a tool line and then one of its calls, and look for the command's output. For screenshots, [give an agent a browser](#give-an-agent-a-browser) and ask it to open a page and take one.
 
 ### Understand run status
 
@@ -584,6 +584,23 @@ Select an app's name to rename it, change **Allow changes** (then **Reconnect**)
 - **not connected**: the sign-in was not finished. Open the app and select **Connect**.
 - **connect again**: the runner has a new key, so the stored sign-in cannot be read.
 - A run whose app sign-in has expired fails at the start and names the app. Select **Reconnect**, then retry.
+
+## Give an agent a browser
+
+With a browser, an agent can open web pages, test them and take screenshots, which show in its run. It works for every runtime.
+
+1. Open the agent and select **Edit**. Under **Browser**, select **Its own browser**.
+2. If a yellow line says something is missing, fix it there. Claude agents need the Playwright plugin: select **Install plugin**. Every agent needs Google Chrome on the runner machine: run the command shown there on that machine, and the line goes away within a minute.
+3. Save the agent.
+
+Each run gets a clean browser without a window and without your accounts, so it works on a server and several agents can test at the same time. The browser closes when the run ends or is stopped. A launch names anything that is still missing; the run then goes ahead without a browser and says so.
+
+- **Use the browser without asking** covers opening, clicking, typing, reading and screenshots. Running free code in a page and uploading files always follow the agent's permissions. So does saving a file outside Playwright's own folder (`.playwright-mcp`) by an agent that may not write files. The agent can open any site the runner machine reaches, internal ones too. Switch this off to approve each step as an outside tool.
+- **Add proof to the task** tells the agent to hand over the screenshots that show its result. You find them with the task's deliverables. It is on in the **QA** template. OpenRouter agents have no folder for files, so it does nothing for them.
+
+A run that plans first has no browser while it plans. A run that reads text from outside, such as an imported issue, asks before each browser step, whatever the switch says. To use another Chromium browser than Google Chrome, set `PLAYWRIGHT_MCP_EXECUTABLE_PATH` to its program in the runner's `.env` and restart the runner.
+
+To check it works: start a run with "Open http://localhost:3000 and take a screenshot", with the address of an app that runs on the runner machine. The screenshot shows below the tool line.
 
 ## Give agents MCP servers
 

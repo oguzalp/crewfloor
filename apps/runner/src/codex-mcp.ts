@@ -46,6 +46,13 @@ export async function codexMcpLaunch(servers: RunMcpServer[]) {
       }
       set(s.name, 'env_vars', toml(Object.keys(s.env)));
     }
+    if (s.cwd) set(s.name, 'cwd', toml(s.cwd));
+    // #285: Codex then asks before every call, and Crewfloor answers (`codexToolRequest`).
+    if (s.askEachCall) {
+      set(s.name, 'default_tools_approval_mode', toml('prompt'));
+      // Its first start downloads it.
+      set(s.name, 'startup_timeout_sec', '60');
+    }
     if (s.tools !== null) set(s.name, 'enabled_tools', toml(s.tools));
   }
   const granted = new Set(servers.map((s) => s.name));

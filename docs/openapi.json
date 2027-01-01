@@ -8769,6 +8769,33 @@
                   "suggestNotes": {
                     "default": true,
                     "type": "boolean"
+                  },
+                  "browser": {
+                    "default": {
+                      "mode": "off",
+                      "withoutAsking": true,
+                      "proof": false
+                    },
+                    "type": "object",
+                    "properties": {
+                      "mode": {
+                        "default": "off",
+                        "type": "string",
+                        "enum": [
+                          "off",
+                          "own"
+                        ]
+                      },
+                      "withoutAsking": {
+                        "default": true,
+                        "type": "boolean"
+                      },
+                      "proof": {
+                        "default": false,
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -9262,6 +9289,33 @@
                         "suggestNotes": {
                           "default": true,
                           "type": "boolean"
+                        },
+                        "browser": {
+                          "default": {
+                            "mode": "off",
+                            "withoutAsking": true,
+                            "proof": false
+                          },
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "default": "off",
+                              "type": "string",
+                              "enum": [
+                                "off",
+                                "own"
+                              ]
+                            },
+                            "withoutAsking": {
+                              "default": true,
+                              "type": "boolean"
+                            },
+                            "proof": {
+                              "default": false,
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -10058,6 +10112,28 @@
                   },
                   "suggestNotes": {
                     "type": "boolean"
+                  },
+                  "browser": {
+                    "type": "object",
+                    "properties": {
+                      "mode": {
+                        "default": "off",
+                        "type": "string",
+                        "enum": [
+                          "off",
+                          "own"
+                        ]
+                      },
+                      "withoutAsking": {
+                        "default": true,
+                        "type": "boolean"
+                      },
+                      "proof": {
+                        "default": false,
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 }
               }
