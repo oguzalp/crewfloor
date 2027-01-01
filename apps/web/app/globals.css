@@ -2582,6 +2582,76 @@ a.task-code {
   font-size: var(--text-xs);
   white-space: pre-wrap;
 }
+.run-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 46%), 1fr));
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+.run-images > p {
+  grid-column: 1 / -1;
+}
+.run-image {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-align: left;
+}
+.run-image:hover {
+  color: var(--text);
+}
+.run-image img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: top;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel2);
+}
+.run-image:hover img {
+  border-color: var(--accent);
+}
+.run-image span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.run-image-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: min(1040px, calc(100vw - 32px));
+  padding: var(--space-4) var(--space-5);
+}
+.run-image-viewer header,
+.run-image-viewer footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.run-image-viewer footer {
+  justify-content: center;
+}
+.run-image-viewer h2 {
+  font-size: var(--text-md);
+}
+.run-image-viewer > img {
+  min-height: 0;
+  max-width: 100%;
+  max-height: 74vh;
+  margin: 0 auto;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+.run-image-viewer [aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
 .run-answer-actions {
   display: flex;
   justify-content: flex-start;

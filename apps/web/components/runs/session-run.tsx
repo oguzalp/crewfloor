@@ -5,6 +5,8 @@ import { ended, label } from '../shell/lib/format';
 import { useWorkspace } from '../shell/workspace';
 import { Markdown } from '../ui/markdown';
 import { conversationItems, type Item } from './conversation-model';
+import type { RunImage } from '@crewfloor/shared';
+import { RunImagesProvider } from './run-images';
 import { RunItems } from './run-items';
 import { RunPrompt } from './run-prompt';
 
@@ -34,20 +36,27 @@ export function useSessionRuns(id: string, version: string) {
 /** Another message of the same session: the request and the answer, its steps on request. */
 export function SessionRun({ run }: { run: Row }) {
   const { act, request } = useWorkspace();
-  const [steps, setSteps] = useState<{ items: Item[]; root: string | null } | null>(null);
+  const [steps, setSteps] = useState<{
+    items: Item[];
+    root: string | null;
+    images: RunImage[];
+  } | null>(null);
   const show = () =>
     void act(async () => {
       const d = await request(`/runs/${run.id}`);
       setSteps({
         items: conversationItems(d.run, d.events, d.approvals, d.hasOlder),
         root: d.run.worktree,
+        images: d.images,
       });
     });
   return (
     <>
       <RunPrompt prompt={run.prompt} />
       {steps ? (
-        <RunItems items={steps.items} root={steps.root} />
+        <RunImagesProvider images={steps.images}>
+          <RunItems items={steps.items} root={steps.root} />
+        </RunImagesProvider>
       ) : run.reply ? (
         <Markdown text={run.reply} />
       ) : (

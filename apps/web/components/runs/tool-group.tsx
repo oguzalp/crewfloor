@@ -4,6 +4,7 @@ import { ChevronRight, FileDiff, Loader2, X } from 'lucide-react';
 import { RequestPreviewView } from '../shell/request-preview-view';
 import { cn } from '../ui/utils';
 import { changedFile, useRunFiles } from './run-files';
+import { RunImages } from './run-images';
 import type { ToolCall } from './tool-calls';
 import { groupLabel, shortTarget, took, verbs } from './tool-labels';
 
@@ -55,7 +56,9 @@ function Call({ call, root }: { call: ToolCall; root?: string | null }) {
         <div className="tool-body">
           {call.preview && !whole && <RequestPreviewView preview={call.preview} />}
           {call.notes && <pre>{call.notes}</pre>}
-          {call.state !== 'running' && <pre>{call.output.trim() || 'No output.'}</pre>}
+          {call.state !== 'running' && (call.output.trim() || !call.images.length) && (
+            <pre>{call.output.trim() || 'No output.'}</pre>
+          )}
         </div>
       )}
     </>
@@ -68,11 +71,13 @@ export function ToolGroup({ calls, root }: { calls: ToolCall[]; root?: string | 
   const failed = calls.some((c) => c.state === 'failed');
   const open = chosen ?? calls.some(opens);
   const last = calls.at(-1)!;
+  const images = calls.flatMap((c) => c.images);
   const time = took(calls[0].startedAt, last.endedAt);
   if (calls.length === 1)
     return (
       <div className="tool-group">
         <Call call={last} root={root} />
+        <RunImages images={images} />
       </div>
     );
   return (
@@ -97,6 +102,7 @@ export function ToolGroup({ calls, root }: { calls: ToolCall[]; root?: string | 
           ))}
         </ul>
       )}
+      <RunImages images={images} />
     </div>
   );
 }

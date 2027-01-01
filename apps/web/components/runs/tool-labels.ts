@@ -1,4 +1,5 @@
-import type { ToolCall, ToolKind } from './tool-calls';
+import type { ToolCall } from './tool-calls';
+import type { ToolKind } from './tool-kinds';
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const clip = (text: string, max = 80) => (text.length > max ? `${text.slice(0, max)}…` : text);
@@ -19,6 +20,7 @@ const phrases: Record<ToolKind, (calls: ToolCall[]) => string> = {
   edit: (c) => `edited ${plural(new Set(c.flatMap((x) => x.files)).size || c.length, 'file')}`,
   command: commands,
   web: (c) => `looked up ${plural(c.length, 'web page')}`,
+  browser: (c) => `used the browser ${c.length === 1 ? 'once' : `${c.length} times`}`,
   agent: (c) => `used ${plural(c.length, 'subagent')}`,
   other: (c) => `used ${plural(c.length, 'tool')}`,
 };
@@ -37,6 +39,7 @@ export const verbs: Record<ToolKind, string> = {
   edit: 'Edited',
   command: 'Ran',
   web: 'Looked up',
+  browser: 'Browser',
   agent: 'Subagent',
   other: 'Used',
 };
@@ -46,6 +49,7 @@ const doing: Record<ToolKind, string> = {
   edit: 'Editing',
   command: 'Running',
   web: 'Looking up',
+  browser: 'Using the browser:',
   agent: 'Waiting for the subagent',
   other: 'Using',
 };
