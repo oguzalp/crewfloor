@@ -70,11 +70,15 @@ test('add a GitHub source, then edit it in the same wizard', async ({ page }) =>
   await choose(dialog.getByLabel('Repository'), 'octo/hello');
   await next();
   await next();
-  await expect(dialog.getByRole('alert')).toHaveText('Pick a label or a milestone.');
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Pick a label or a milestone, or import every open issue.',
+  );
   await dialog.getByLabel('agent').check();
   await expect(dialog.getByRole('alert')).toBeHidden();
   await next();
-  await choose(dialog.getByLabel('In progress label'), 'doing');
+  // The repository's own label where it has one, else one GitHub creates on first use.
+  await expect(dialog.getByLabel('In progress label')).toHaveAttribute('data-value', 'doing');
+  await expect(dialog.getByLabel('Review label')).toContainText('in review (new label)');
   await next();
   await saveAfterPreview(page);
   await expect(row).toContainText('octo/hello');
@@ -92,6 +96,36 @@ test('add a GitHub source, then edit it in the same wizard', async ({ page }) =>
   const requested = page.waitForResponse((r) => r.url().endsWith('/sync-now'));
   await row.getByRole('button', { name: 'Sync now' }).click();
   expect((await requested).status()).toBe(202);
+});
+
+test('import every open issue of a GitHub repository', async ({ page }) => {
+  const previews: unknown[] = [];
+  // This repository has GitHub's own issue statuses, so only blocked needs a label.
+  const items = {
+    repos: named('octo/hello'),
+    labels: named('bug', 'blocked'),
+    states: named('In progress', 'In review'),
+  };
+  await fakeRunner(page, items, previews);
+  const { dialog, name, next } = await start(page, 'GitHub', 'github_token');
+  await next();
+  await choose(dialog.getByLabel('Repository'), 'octo/hello');
+  await next();
+  await choose(dialog.getByLabel('Issues to import'), 'every_issue');
+  await expect(dialog.getByLabel('bug')).toBeHidden();
+  await next();
+  await expect(dialog.getByLabel('Blocked label')).toHaveAttribute('data-value', 'blocked');
+  await expect(dialog.getByLabel('Review label')).toContainText("GitHub's own status");
+  await next();
+  await saveAfterPreview(page);
+  expect(await saved(page, name)).toEqual({
+    owner: 'octo',
+    repo: 'hello',
+    match: 'every_issue',
+    labels: [],
+    milestone: null,
+    statusLabels: { blocked: 'blocked' },
+  });
 });
 
 test('add a Linear source with states pre-filled from their types', async ({ page }) => {

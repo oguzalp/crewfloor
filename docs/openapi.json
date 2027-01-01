@@ -15099,9 +15099,18 @@
                             "type": "string",
                             "pattern": "^[A-Za-z0-9._-]{1,100}$"
                           },
+                          "match": {
+                            "default": "all_labels",
+                            "type": "string",
+                            "enum": [
+                              "all_labels",
+                              "any_label",
+                              "every_issue"
+                            ]
+                          },
                           "labels": {
                             "default": [],
-                            "maxItems": 10,
+                            "maxItems": 50,
                             "type": "array",
                             "items": {
                               "type": "string",
@@ -16197,9 +16206,18 @@
                             "type": "string",
                             "pattern": "^[A-Za-z0-9._-]{1,100}$"
                           },
+                          "match": {
+                            "default": "all_labels",
+                            "type": "string",
+                            "enum": [
+                              "all_labels",
+                              "any_label",
+                              "every_issue"
+                            ]
+                          },
                           "labels": {
                             "default": [],
-                            "maxItems": 10,
+                            "maxItems": 50,
                             "type": "array",
                             "items": {
                               "type": "string",

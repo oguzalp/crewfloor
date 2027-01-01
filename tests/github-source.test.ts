@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 /** A route table `METHOD path?query` → reply; every call is logged. */
-function fake(routes: Record<string, Route>) {
+function fake(routes: Record<string, Route>, overrides: object = {}) {
   const calls: string[] = [];
   const request = (async (url: string | URL | Request, init?: RequestInit) => {
     const u = new URL(String(url));
@@ -62,7 +62,7 @@ function fake(routes: Record<string, Route>) {
       headers: { date: DATE, ...reply.headers },
     });
   }) as typeof fetch;
-  return { calls, source: githubTaskSource(config, TOKEN, request) };
+  return { calls, source: githubTaskSource({ ...config, ...overrides }, TOKEN, request) };
 }
 
 describe('GitHub list', () => {
@@ -120,6 +120,25 @@ describe('GitHub list', () => {
     ]);
   });
 
+  it('matches any label here, and takes every issue without a label filter', async () => {
+    const body = fixture('issues-open-page1');
+    const issues = body.filter((x: any) => !x.pull_request);
+    const unlabelled = `${list('open')}&page=1`;
+    const any = fake({ [unlabelled]: { body } }, { match: 'any_label', milestone: null });
+    const found = await any.source.list(null);
+    const wanted = issues.filter((x: any) =>
+      x.labels.some((l: any) => ['bug', 'enhancement'].includes(l.name)),
+    );
+    expect(wanted.length).toBeGreaterThan(0);
+    expect(wanted.length).toBeLessThan(issues.length);
+    expect(found.tasks.map((x) => x.externalId)).toEqual(wanted.map((x: any) => String(x.number)));
+    // A page with few matches is still a full page: the pass goes on.
+    expect(found.done).toBe(false);
+    const every = { match: 'every_issue', labels: [], milestone: null };
+    const all = await fake({ [unlabelled]: { body } }, every).source.list(null);
+    expect(all.tasks).toHaveLength(issues.length);
+  });
+
   it('restarts the pass from a garbage cursor', async () => {
     const { source, calls } = fake({
       [`${list('open')}&page=1${filter}`]: { body: fixture('issues-open-page2') },
@@ -162,6 +181,64 @@ describe('GitHub updateStatus', () => {
     const applied = fake({ [`GET ${ISSUE}`]: issue('open', ['bug', 'needs-review']) });
     await applied.source.updateStatus('8659', 'review');
     expect(applied.calls).toEqual([`GET ${ISSUE}`]);
+  });
+});
+
+describe("GitHub's own issue status", () => {
+  const native = (name: string, category: string, labels: string[] = [], state = 'open') => ({
+    body: {
+      ...fixture('issue-8659'),
+      state,
+      status: { id: 9, name, category },
+      labels: labels.map((x) => ({ name: x })),
+    },
+  });
+  const blockedOnly = { statusLabels: { blocked: 'blocked' } };
+  const read = async (reply: Reply, overrides: object = blockedOnly) =>
+    (await fake({ [`GET ${ISSUE}`]: reply }, overrides).source.get('8659'))?.status;
+
+  it('reads it where no label is chosen, and survives a changed shape', async () => {
+    expect(await read(native('Backlog', 'backlog'))).toBe('new');
+    expect(await read(native('Todo', 'planned'))).toBe('new');
+    expect(await read(native('In progress', 'started'))).toBe('in_progress');
+    expect(await read(native('In review', 'started'))).toBe('review');
+    expect(await read(native('In progress', 'started', ['blocked']))).toBe('blocked');
+    expect(await read(native('Done', 'completed', [], 'closed'))).toBe('done');
+    // A chosen label decides alone.
+    expect(await read(native('In progress', 'started'), {})).toBe('new');
+    const odd = { body: { ...fixture('issue-8659'), labels: [], status: 'started' } };
+    expect(await read(odd)).toBe('new');
+  });
+
+  const write = async (reply: Reply, status: 'new' | 'in_progress' | 'review' | 'blocked') => {
+    const sent: unknown[] = [];
+    const log = (body: unknown) => (sent.push(body), { body: {} });
+    const { source } = fake(
+      {
+        [`GET ${ISSUE}`]: reply,
+        [`PATCH ${ISSUE}`]: log,
+        [`POST ${ISSUE}/labels`]: log,
+        [`DELETE ${ISSUE}/labels/blocked`]: { body: [] },
+      },
+      blockedOnly,
+    );
+    await source.updateStatus('8659', status);
+    return sent;
+  };
+
+  it('writes it once, with the state when the issue reopens, and a label for blocked', async () => {
+    const backlog = native('Backlog', 'backlog');
+    expect(await write(backlog, 'in_progress')).toEqual([{ status: 'In progress' }]);
+    expect(await write(native('In progress', 'started'), 'in_progress')).toEqual([]);
+    expect(await write(native('In progress', 'started'), 'review')).toEqual([
+      { status: 'In review' },
+    ]);
+    expect(await write(native('In progress', 'started'), 'new')).toEqual([{ status: 'Todo' }]);
+    expect(await write(backlog, 'new')).toEqual([]);
+    expect(await write(backlog, 'blocked')).toEqual([{ labels: ['blocked'] }]);
+    expect(await write(native('Done', 'completed', [], 'closed'), 'in_progress')).toEqual([
+      { state: 'open', status: 'In progress' },
+    ]);
   });
 });
 

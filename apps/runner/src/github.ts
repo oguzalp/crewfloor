@@ -40,6 +40,14 @@ const issueSchema = z
       .nullable()
       .optional(),
     pull_request: z.unknown().optional(),
+    // GitHub's own issue status, in public preview since 2026-11: absent where it is not enabled,
+    // and a changed shape must not stop the sync.
+    status: z
+      .object({ name: z.string(), category: z.string() })
+      .passthrough()
+      .nullable()
+      .optional()
+      .catch(undefined),
     comments: z.number().int().nonnegative().optional(),
   })
   .passthrough();
@@ -105,12 +113,34 @@ async function httpError(response: Response, method: string, path: string, repo:
   return new Error(`GitHub ${status} for ${method} ${path}: ${(message ?? text).slice(0, 200)}`);
 }
 
+const NATIVE = { in_progress: 'In progress', review: 'In review' } as const;
+/** What GitHub's own status means here; In review is a `started` status too, so it goes by name. */
+function nativeStatus({ status }: Issue) {
+  if (status?.category !== 'started') return null;
+  return status.name === NATIVE.review ? 'review' : 'in_progress';
+}
+
+/** The status GitHub must be given for `target`, or undefined when it needs none. */
+function nativeChange(
+  issue: Issue,
+  target: TaskStatus,
+  labels: Partial<Record<TaskStatus, string>>,
+) {
+  if (!issue.status) return undefined;
+  if (target === 'new')
+    return ['backlog', 'planned'].includes(issue.status.category) ? undefined : 'Todo';
+  if ((target !== 'in_progress' && target !== 'review') || labels[target]) return undefined;
+  return nativeStatus(issue) === target ? undefined : NATIVE[target];
+}
+
+/** A status with a label goes by that label, any other by GitHub's own status. */
 function statusOf(issue: Issue, labels: Partial<Record<TaskStatus, string>>): TaskStatus {
   if (issue.state === 'closed') return 'done';
   const names = new Set(issue.labels.map((x) => x.name));
   for (const status of ['blocked', 'review', 'in_progress'] as const)
     if (labels[status] && names.has(labels[status])) return status;
-  return 'new';
+  const native = nativeStatus(issue);
+  return native && !labels[native] ? native : 'new';
 }
 
 export function githubCall(token: string, repo: string, request: typeof fetch) {
@@ -174,6 +204,15 @@ export function githubTaskSource(
     const { json } = await call('GET', issuePath(externalId), undefined, true);
     return json === null ? null : parseReply('GitHub', issueSchema, json, 'issue');
   };
+
+  // GitHub's own label filter means "all of them", so "any of them" is checked here. Label names
+  // ignore case there, so they do here too.
+  const anyOf =
+    config.match === 'any_label' && config.labels.length
+      ? new Set(config.labels.map((x) => x.toLowerCase()))
+      : null;
+  const matches = (issue: Issue) =>
+    !anyOf || issue.labels.some((x) => anyOf.has(x.name.toLowerCase()));
 
   const inRepo = (issue: Issue) =>
     issue.html_url.toLowerCase().startsWith(`https://github.com/${repo}/issues/`.toLowerCase());
@@ -268,7 +307,7 @@ export function githubTaskSource(
         per_page: String(PAGE),
         page: String(cursor.page),
       });
-      if (config.labels.length) query.set('labels', config.labels.join(','));
+      if (config.labels.length && !anyOf) query.set('labels', config.labels.join(','));
       if (config.milestone !== null) query.set('milestone', String(config.milestone));
       if (cursor.since) query.set('since', cursor.since);
       const path = `/repos/${repo}/issues?${query.toString().replace(/\+/g, '%20')}`;
@@ -279,7 +318,7 @@ export function githubTaskSource(
         cursor.page === 1
           ? (Number.isNaN(date.getTime()) ? new Date() : date).toISOString()
           : cursor.passStart;
-      const tasks = items.filter((x) => x.pull_request === undefined).map(toTask);
+      const tasks = items.filter((x) => x.pull_request === undefined && matches(x)).map(toTask);
       // A full page may have more behind it; a short one ends the pass. The next pass re-reads
       // everything updated since this one started, so issues that moved mid-pass are not lost.
       if (items.length === PAGE)
@@ -301,12 +340,13 @@ export function githubTaskSource(
       const issue = await readIssue(externalId);
       if (!issue) throw new Error(`GitHub issue ${repo}#${externalId} was not found`);
       const state = status === 'done' ? 'closed' : 'open';
-      if (issue.state !== state)
-        await call(
-          'PATCH',
-          issuePath(externalId),
-          state === 'closed' ? { state, state_reason: 'completed' } : { state },
-        );
+      const native = nativeChange(issue, status, statusLabels);
+      if (issue.state !== state || native)
+        await call('PATCH', issuePath(externalId), {
+          ...(issue.state !== state && { state }),
+          ...(issue.state !== state && state === 'closed' && { state_reason: 'completed' }),
+          ...(native && { status: native }),
+        });
       const target = statusLabels[status];
       const current = new Set(issue.labels.map((x) => x.name));
       for (const label of Object.values(statusLabels))

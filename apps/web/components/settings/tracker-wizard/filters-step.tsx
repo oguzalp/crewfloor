@@ -1,10 +1,17 @@
 'use client';
 import { useState } from 'react';
+import type { GithubMatch } from '@crewfloor/shared';
 import { Field } from '../../shell/common';
 import type { StepProps } from './connect-step';
 import type { Draft } from './draft';
 import { CheckList, Pick } from './fields';
 import { useDiscover } from './use-runner-query';
+
+const matches: { id: GithubMatch; name: string }[] = [
+  { id: 'any_label', name: 'Issues with any of the labels I pick' },
+  { id: 'all_labels', name: 'Issues with all of the labels I pick' },
+  { id: 'every_issue', name: 'Every open issue' },
+];
 
 type FilterProps = StepProps & { set: (patch: Partial<Draft>) => void };
 
@@ -13,13 +20,26 @@ function GithubFilters({ draft, set }: FilterProps) {
   const milestones = useDiscover(draft, 'milestones', draft.container);
   return (
     <>
-      <CheckList
-        label="Labels (an issue needs all of them)"
-        values={draft.labels}
-        items={labels.items}
-        query={labels}
-        onChange={(v) => set({ labels: v })}
+      <Pick
+        label="Issues to import"
+        value={draft.match}
+        items={matches}
+        hint={
+          draft.match === 'every_issue'
+            ? 'On a public repository anyone can open an issue, and each one becomes a task here.'
+            : undefined
+        }
+        onChange={(match) => set({ match: match as GithubMatch })}
       />
+      {draft.match !== 'every_issue' && (
+        <CheckList
+          label="Labels"
+          values={draft.labels}
+          items={labels.items}
+          query={labels}
+          onChange={(v) => set({ labels: v })}
+        />
+      )}
       <Pick
         label="Milestone"
         none="Any milestone"

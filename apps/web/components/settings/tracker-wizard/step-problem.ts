@@ -1,4 +1,17 @@
-import type { Draft } from './draft';
+import { FILTER_LIMIT, LABEL_LIMITS } from '@crewfloor/shared';
+import { filterLabels, type Draft } from './draft';
+
+/** The first list with more entries than the API takes, or ''. */
+function tooMany(d: Draft): string {
+  const max = LABEL_LIMITS[d.kind as keyof typeof LABEL_LIMITS];
+  if (max && filterLabels(d).length > max) return `Pick at most ${max} labels.`;
+  if (d.excludeLabels.length > FILTER_LIMIT)
+    return `Pick at most ${FILTER_LIMIT} labels to leave out.`;
+  if (d.excludeStates.length > FILTER_LIMIT)
+    return `Pick at most ${FILTER_LIMIT} states to leave out.`;
+  if (d.statuses.length > FILTER_LIMIT) return `Pick at most ${FILTER_LIMIT} statuses.`;
+  return '';
+}
 
 /** Why the step cannot be left yet, or '' when it can. `oauth`: the picked connection is a sign-in. */
 export function stepProblem(step: number, d: Draft, oauth = false): string {
@@ -13,10 +26,12 @@ export function stepProblem(step: number, d: Draft, oauth = false): string {
   if (step === 1 && (!d.container || (d.kind === 'linear' && !d.projectId)))
     return 'Pick what to import from.';
   if (step === 2) {
-    if (d.kind === 'github' && d.importMode === 'filter' && !d.labels.length && !d.milestone)
-      return 'Pick a label or a milestone.';
+    const narrowed = d.match === 'every_issue' || d.labels.length || d.milestone;
+    if (d.kind === 'github' && d.importMode === 'filter' && !narrowed)
+      return 'Pick a label or a milestone, or import every open issue.';
     if (d.kind === 'notion' && !d.filterProperty !== !d.filterValue)
       return 'Pick the filter value too.';
+    return tooMany(d);
   }
   return '';
 }

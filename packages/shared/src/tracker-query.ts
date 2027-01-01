@@ -4,7 +4,7 @@ import { jiraSourceConfigSchema, taskStatusSchema } from './task-sources';
 
 /** What each tracker can list for the Add tracker wizard; the first entry needs no `parent`. */
 export const trackerLists = {
-  github: ['repos', 'labels', 'milestones'],
+  github: ['repos', 'labels', 'milestones', 'states'],
   linear: ['teams', 'projects', 'states', 'labels'],
   jira: ['projects', 'statuses'],
   asana: ['projects', 'sections', 'tags'],
