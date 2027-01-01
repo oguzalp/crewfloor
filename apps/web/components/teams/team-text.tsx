@@ -1,4 +1,4 @@
-import type { CommandRules, Permissions } from '@crewfloor/shared';
+import type { AgentBrowser, CommandRules, Permissions } from '@crewfloor/shared';
 import { permissionLabels } from '../shell/lib/format';
 
 /** Someone else's text, exactly as it is in the file: never rendered as Markdown. */
@@ -87,3 +87,14 @@ export function Tick({
 /** `list` with `item` added or taken out. */
 export const toggled = <T,>(list: T[], item: T, on: boolean) =>
   on ? [...list, item] : list.filter((x) => x !== item);
+
+/** #285: says so when an imported agent would have a browser. */
+export function TeamBrowser({ browser }: { browser: AgentBrowser }) {
+  if (browser.mode === 'off') return null;
+  return (
+    <div className="text-sm">
+      Has its own browser on the runner machine and{' '}
+      {browser.withoutAsking ? 'uses it without asking' : 'asks before each step in it'}.
+    </div>
+  );
+}

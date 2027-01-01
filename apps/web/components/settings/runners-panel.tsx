@@ -93,7 +93,11 @@ export function RunnersPanel() {
                   </td>
                   <td className="nowrap">{r.lastSeenAt ? relative(r.lastSeenAt) : 'Never'}</td>
                   <td>{r.projectCount}</td>
-                  <td className="font-mono">{Object.keys(r.providers).join(', ') || '—'}</td>
+                  <td className="font-mono">
+                    {Object.keys(r.providers)
+                      .filter((x) => x !== 'browser')
+                      .join(', ') || '—'}
+                  </td>
                   {hosted && <td className="nowrap">{signInLabel(r)}</td>}
                   <td className="nowrap text-right">
                     <div className="flex items-center justify-end gap-3">

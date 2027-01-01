@@ -10,6 +10,7 @@ import { SelectField } from '../ui/select-field';
 import { projectAgents } from '../shell/lib/project-scope';
 import { FormProjectField, useProjectChoice } from '../shell/project-field';
 import { LaunchModel } from './launch-model';
+import { BrowserProblems } from '../agents/browser-status';
 
 /** Launch form fields shared by the Launch and schedule dialogs; read with `launchFromForm`. */
 export function LaunchFields({
@@ -76,6 +77,7 @@ export function LaunchFields({
         )}
         <LaunchModel key={agent?.id ?? provider} agent={agent} provider={provider} />
       </div>
+      {agent && <BrowserProblems key={agent.id} agent={agent} />}
       <Field label="What should the agent do?">
         <MarkdownEditor
           name="prompt"

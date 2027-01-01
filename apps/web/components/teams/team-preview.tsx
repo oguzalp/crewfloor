@@ -1,6 +1,6 @@
 import { skillNeedsChoice, type TeamPlan } from '@crewfloor/shared';
 import { nameOutcome, skillOutcome, type Choices } from './import-choices';
-import { TeamRights, TeamText, Tick, toggled } from './team-text';
+import { TeamBrowser, TeamRights, TeamText, Tick, toggled } from './team-text';
 
 type Props = { plan: TeamPlan; choices: Choices; onChange: (next: Choices) => void };
 
@@ -34,12 +34,10 @@ function AgentItem({ item, choices, onChange }: Props & { item: TeamPlan['agents
   const own = choices.ownPermissions.includes(agent.name);
   const rights = own ? item.own : item;
   const grant = (kind: 'mcp' | 'plugin', name: string) => {
-    const on = choices.grants.some(
-      (x) => x.agent === agent.name && x.kind === kind && x.name === name,
-    );
-    const rest = choices.grants.filter(
-      (x) => !(x.agent === agent.name && x.kind === kind && x.name === name),
-    );
+    const same = (x: Choices['grants'][number]) =>
+      x.agent === agent.name && x.kind === kind && x.name === name;
+    const on = choices.grants.some(same);
+    const rest = choices.grants.filter((x) => !same(x));
     return (
       <Tick
         key={`${kind}-${name}`}
@@ -87,6 +85,7 @@ function AgentItem({ item, choices, onChange }: Props & { item: TeamPlan['agents
         rules={rights.commandRules}
         file={{ permissions: agent.permissions, rules: agent.commandRules }}
       />
+      <TeamBrowser browser={rights.browser} />
       {item.wider && (
         <Tick
           checked={own}

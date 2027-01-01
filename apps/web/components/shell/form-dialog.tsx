@@ -54,6 +54,8 @@ export function FormDialog({
         className="dialog-form"
         onSubmit={(e) => {
           e.preventDefault();
+          // A dialog opened inside another form must not send that one too (React bubbles it).
+          e.stopPropagation();
           const form = new FormData(e.currentTarget);
           void act(async () => {
             await onSubmit(form);
