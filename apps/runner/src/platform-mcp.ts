@@ -6,6 +6,13 @@ import { z } from 'zod';
 import { redact } from '@crewfloor/shared';
 import { readDeliverable } from './deliverable-file.js';
 import {
+  cannotInstall,
+  installPlan,
+  installProgram,
+  installQuestion,
+  onPath,
+} from './install-program.js';
+import {
   deliverableUploader,
   platformCaller,
   untilDecided,
@@ -299,11 +306,48 @@ function registerWaiting(server: McpServer, call: Call, wait: Wait) {
   );
 }
 
+type Install = typeof installProgram;
+
+/** Installs on this machine, and only after a person allowed it in the inbox. */
+function registerInstall(
+  server: McpServer,
+  call: Call,
+  wait: Wait,
+  at: { folder: string; toolsDir: string },
+  install: Install,
+) {
+  server.registerTool(
+    'install_program',
+    {
+      description:
+        'Install a program that a command needs and this machine does not have ("command not found"), such as java, mvn, python3 or pnpm. The user is asked first and this call waits for the answer. Use it instead of installing with a shell command or asking the user to install it. Not for packages of the project itself',
+      inputSchema: { program: z.string().describe('The command that was not found, e.g. "mvn"') },
+    },
+    guarded(async ({ program }) => {
+      if (await onPath(program)) return `${program} is already installed.`;
+      const plan = await installPlan(program, at.folder);
+      if (!plan) throw new Error(cannotInstall(program));
+      const body = { approvalId: randomUUID(), question: installQuestion(plan, at.toolsDir) };
+      const reply = await untilDecided(
+        () => call('request_approval', body),
+        (r) => r.decision != null,
+        wait,
+      );
+      if (reply.decision !== 'allow')
+        throw new Error(
+          `The user did not allow installing ${program}. Do not install it another way.`,
+        );
+      await install(plan, at.toolsDir);
+      return `Installed ${program}. Run your command again.`;
+    }),
+  );
+}
+
 type Wait = (ms: number) => Promise<unknown>;
 
 export function createPlatformServer(
   env: PlatformEnv,
-  deps: { request?: typeof fetch; wait?: Wait } = {},
+  deps: { request?: typeof fetch; wait?: Wait; install?: Install } = {},
 ) {
   const server = new McpServer({ name: 'crewfloor', version: MCP_SDK_TESTED_VERSION });
   const call = platformCaller(env, deps.request ?? fetch);
@@ -311,7 +355,11 @@ export function createPlatformServer(
   registerDeliverables(server, env, deps.request ?? fetch);
   registerPlanning(server, call);
   if (env.suggestNotes) registerNotes(server, call);
-  registerWaiting(server, call, deps.wait ?? ((ms) => new Promise((r) => setTimeout(r, ms))));
+  const wait = deps.wait ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+  registerWaiting(server, call, wait);
+  const { folder, toolsDir } = env;
+  if (folder && toolsDir)
+    registerInstall(server, call, wait, { folder, toolsDir }, deps.install ?? installProgram);
   return server;
 }
 
@@ -320,6 +368,7 @@ const envSchema = z.object({
   CREWFLOOR_RUN_ID: z.guid(),
   CREWFLOOR_RUN_TOKEN: z.string().min(1),
   CREWFLOOR_RUN_FOLDER: z.string().min(1).optional(),
+  CREWFLOOR_TOOLS_DIR: z.string().min(1).optional(),
   CREWFLOOR_SUGGEST_NOTES: z.string().optional(),
   CREWFLOOR_PRIVATE_FILES: z
     .string()
@@ -334,6 +383,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     runId: e.CREWFLOOR_RUN_ID,
     runToken: e.CREWFLOOR_RUN_TOKEN,
     ...(e.CREWFLOOR_RUN_FOLDER ? { folder: e.CREWFLOOR_RUN_FOLDER } : {}),
+    ...(e.CREWFLOOR_TOOLS_DIR ? { toolsDir: e.CREWFLOOR_TOOLS_DIR } : {}),
     suggestNotes: e.CREWFLOOR_SUGGEST_NOTES === '1',
     privateFiles: e.CREWFLOOR_PRIVATE_FILES,
   };

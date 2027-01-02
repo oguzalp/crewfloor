@@ -4,6 +4,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { CredentialCarrier, RunInput, RunMcpServer } from '@crewfloor/shared';
+import { binFolder } from './install-program.js';
 import { openSecret, runnerKey, type RunnerKey } from './runner-key.js';
 export const root = path.resolve(import.meta.dirname, '../../..');
 dotenv.config({ path: path.join(root, '.env'), quiet: true });
@@ -18,6 +19,8 @@ export const runnerConfig = {
       os.homedir(),
     ),
   ),
+  /** Programs that a person allowed Crewfloor to install, for every run on this machine. */
+  tools: path.join(os.homedir(), '.crewfloor', 'tools'),
   roots: (process.env.PROJECT_ROOTS || '~/Projects')
     .split(',')
     .map((x) => path.resolve(x.trim().replace(/^~/, os.homedir()))),
@@ -25,6 +28,10 @@ export const runnerConfig = {
   claude: process.env.CLAUDE_BIN || 'claude',
   opencode: process.env.OPENCODE_BIN || 'opencode',
 };
+// Last, so a program that the machine has itself wins. Every run and setup command inherits it.
+process.env.PATH = [process.env.PATH, binFolder(runnerConfig.tools)]
+  .filter(Boolean)
+  .join(path.delimiter);
 /**
  * #14: files that hold this runner's credentials, which decide() keeps from every agent. Paths
  * under the home folder are listed in their `~/` form too, as a shell command may write them.
@@ -205,7 +212,7 @@ export function platformMcpServer(input: RunInput): ResolvedMcpServer | undefine
       // #159: where `add_deliverable` may read, and this runner's own files it never may.
       // An OpenRouter agent has no file access, so it only hands over text.
       ...(input.path && input.provider !== 'openrouter'
-        ? { CREWFLOOR_RUN_FOLDER: input.path }
+        ? { CREWFLOOR_RUN_FOLDER: input.path, CREWFLOOR_TOOLS_DIR: runnerConfig.tools }
         : {}),
       ...(input.suggestNotes ? { CREWFLOOR_SUGGEST_NOTES: '1' } : {}),
       CREWFLOOR_PRIVATE_FILES: JSON.stringify(credentialPaths().filter((f) => !f.startsWith('~'))),
