@@ -32,6 +32,11 @@ export const browserReportSchema = z.object({
 });
 export type BrowserReport = z.infer<typeof browserReportSchema>;
 
+/** Follows the instructions of every agent with a browser; elsewhere the files end up in its diff. */
+export const BROWSER_FILES_PROMPT =
+  `Browser files: save screenshots and other files of the browser in ${BROWSER_FILES}/, which Git ` +
+  `ignores, unless the task asks for them in the project.`;
+
 /** Follows the agent's instructions when Add proof to the task is on. */
 export const BROWSER_PROOF_PROMPT =
   `Proof: when your work has a result that a browser can show, take a screenshot of it at the end. ` +
