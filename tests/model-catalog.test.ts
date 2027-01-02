@@ -65,6 +65,9 @@ describe('model sources (#103)', () => {
     expect(modelSource('openrouter', 'openrouter_key')).toBe('openrouter');
     expect(modelSource('openrouter', null)).toBe('openrouter');
     expect(modelSource('openrouter', 'anthropic_key')).toBeNull();
+    expect(modelSource('acp', 'openrouter_key')).toBe('acp_openrouter');
+    expect(modelSource('acp', 'anthropic_key')).toBe('acp_anthropic');
+    expect(modelSource('acp', null)).toBe('acp_local');
     expect(modelCatalogKey('codex', null)).toBe('codex:local');
   });
 
@@ -238,6 +241,40 @@ describe('runner model lists', () => {
     expect(openrouterBase(null)).toBe('https://openrouter.ai/api');
     expect(openrouterBase('https://openrouter.ai/api/v1/')).toBe('https://openrouter.ai/api');
     expect(openrouterBase('https://proxy.example/api')).toBe('https://proxy.example/api');
+  });
+
+  it("names a provider's models as OpenCode does", async () => {
+    const openrouter = await listModels(command('acp_openrouter', 'openrouter_key'), {
+      request: replies({ body: { data: [{ id: 'deepseek/v4', pricing: { prompt: '0.000001' } }] } })
+        .request,
+    });
+    expect(openrouter.models).toMatchObject([{ id: 'openrouter/deepseek/v4', inputPrice: 1 }]);
+    const anthropic = await listModels(command('acp_anthropic'), {
+      request: replies({ body: { data: [{ id: 'claude-x' }], has_more: false } }).request,
+    });
+    expect(anthropic.models.map((m) => m.id)).toEqual(['anthropic/claude-x']);
+  });
+
+  it("asks OpenCode for its own sign-in's models without leaving a service behind", async () => {
+    const local = { key: 'acp:local', source: 'acp_local' as const, connection: null };
+    const asked: string[][] = [];
+    const opencode = (version: string) => async (args: string[]) => {
+      asked.push(args);
+      return args[0] === '--version'
+        ? version
+        : 'A notice\nopencode/big-pickle\nopenrouter/a/b:free\n';
+    };
+    const two = await listModels(local, { opencode: opencode('opencode v2.7.0') });
+    expect(two.models.map((m) => m.id)).toEqual(['opencode/big-pickle', 'openrouter/a/b:free']);
+    await listModels(local, { opencode: opencode('1.19.6') });
+    expect(asked.filter((a) => a[0] === 'models')).toEqual([
+      ['models', '--standalone'],
+      ['models'],
+    ]);
+    const missing = await listModels(local, {
+      opencode: async () => Promise.reject(Object.assign(new Error('spawn'), { code: 'ENOENT' })),
+    });
+    expect(missing.error).toMatch(/first run offers to install it/);
   });
 
   it('drops duplicate ids', async () => {

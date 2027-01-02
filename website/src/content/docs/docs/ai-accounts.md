@@ -38,9 +38,8 @@ Agents on this runtime can write, research and use the [tools you give them](../
 
 [OpenCode](https://opencode.ai/) is a coding agent that works with almost any model, and it can work with files.
 
-1. Install OpenCode on the computer that runs your agents.
-2. In the agent, choose the **ACP agent** runtime and pick OpenCode.
-3. Choose a connection. With OpenRouter, write the model as `openrouter/` and its name, for example `openrouter/deepseek/deepseek-v4`. With **None**, OpenCode uses its own sign-in.
+1. In the agent, choose the **ACP agent** runtime and pick OpenCode.
+2. Choose a connection. With OpenRouter, write the model as `openrouter/` and its name, for example `openrouter/deepseek/deepseek-v4`. With **None**, OpenCode uses its own sign-in.
 
 It can't do steps of a workflow that [runs without you](../workflows/#let-it-run-without-you) yet, and it doesn't get your skills.
 

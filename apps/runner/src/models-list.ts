@@ -9,6 +9,7 @@ import {
 import { openrouterBase, resolveSecret } from './config.js';
 import { claudeLocalModels, type SupportedModels } from './claude-models.js';
 import { CodexRPC } from './codex.js';
+import { opencodeModelIds, type OpencodeCommand } from './opencode-models.js';
 import { parseReply, safeJson, send } from './tracker-http.js';
 
 const ANTHROPIC_API = 'https://api.anthropic.com';
@@ -204,7 +205,12 @@ export async function codexModels(client: () => CodexClient = () => new CodexRPC
  */
 export async function listModels(
   command: ModelsListCommand,
-  deps: { request?: typeof fetch; codex?: () => CodexClient; claude?: SupportedModels } = {},
+  deps: {
+    request?: typeof fetch;
+    codex?: () => CodexClient;
+    claude?: SupportedModels;
+    opencode?: OpencodeCommand;
+  } = {},
 ): Promise<Omit<ModelsListResult, 'commandId'>> {
   const request = deps.request ?? fetch;
   let key: string | undefined;
@@ -212,6 +218,8 @@ export async function listModels(
     let models: CatalogModel[];
     if (command.source === 'codex') models = await codexModels(deps.codex);
     else if (command.source === 'claude_local') models = await claudeLocalModels(deps.claude);
+    else if (command.source === 'acp_local')
+      models = (await opencodeModelIds(deps.opencode)).map((id) => model({ id }));
     else if (command.source === 'models_dev') models = await modelsDevPrices(request);
     else if (command.source === 'openrouter' && !command.connection)
       models = await openrouterModels(null, null, false, request);
@@ -219,7 +227,7 @@ export async function listModels(
       if (!command.connection) throw new Error('This model list needs a connection');
       key = resolveSecret(command.connection);
       models =
-        command.source === 'anthropic'
+        command.source === 'anthropic' || command.source === 'acp_anthropic'
           ? await anthropicModels(key, request)
           : await openrouterModels(
               command.connection,
@@ -228,6 +236,11 @@ export async function listModels(
               request,
             );
     }
+    // OpenCode's ids are the provider's with its name in front.
+    const prefix = { acp_openrouter: 'openrouter/', acp_anthropic: 'anthropic/' }[
+      command.source as string
+    ];
+    if (prefix) models = models.map((m) => model({ ...m, id: prefix + m.id }));
     const seen = new Set<string>();
     const unique = models.filter((m) => !seen.has(m.id) && seen.add(m.id));
     if (!unique.length) throw new Error('The provider listed no models');
