@@ -32,7 +32,7 @@ export function ProvidersPanel() {
       // #114: optional; only ACP agents need it.
       detail: opencode?.version
         ? opencode.version
-        : 'Optional, not found on the host. Install with: brew install opencode',
+        : 'Optional, not found on the host. Crewfloor offers to install it when an agent needs it',
       ready: opencode?.ready,
     },
   ];

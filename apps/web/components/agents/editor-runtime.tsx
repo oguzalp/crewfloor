@@ -23,8 +23,9 @@ const connectionNotes: Record<string, string> = {
   codex_local_login: 'Your own Codex sign-in on the runner host; costs are estimates.',
 };
 const acpNotes: Record<string, string> = {
-  openrouter_key: 'Passed to the agent as OPENROUTER_API_KEY; name models openrouter/<model id>.',
-  anthropic_key: 'Passed to the agent as ANTHROPIC_API_KEY; name models anthropic/<model id>.',
+  openrouter_key:
+    'Passed to the agent as OPENROUTER_API_KEY; models are named openrouter/<model id>.',
+  anthropic_key: 'Passed to the agent as ANTHROPIC_API_KEY; models are named anthropic/<model id>.',
 };
 const noteFor = (runtime: Runtime, kind: string | undefined) =>
   runtime === 'openrouter'

@@ -30,6 +30,8 @@ import {
 import { NeedsWorkError } from './code-host/pull-work.js';
 import { openPullRequest } from './open-pull.js';
 import { prepareWorkspace, exec, githubRepo, validateProject } from './workspace.js';
+import { ensureAgentProgram } from './agent-program.js';
+import { withInstallPrompt } from './install-prompt.js';
 import { setupPending, setUpProject } from './project-setup.js';
 import { cloneProject } from './clone-project.js';
 import { freshBase } from './fresh-base.js';
@@ -376,6 +378,8 @@ async function execute(command: any) {
             setupOutput: output.slice(-2000),
           });
         }
+        if (await ensureAgentProgram(input, { approve: approveInstall, note }))
+          await refreshOptional();
         for (const name of input.mcpUnconfigured ?? [])
           await emit(input.id, 'error', { message: `MCP server ${name} is not configured` });
         // Uninstalled since the last scan: the run goes ahead without it, as with MCP placeholders.
@@ -442,6 +446,7 @@ async function execute(command: any) {
             {
               ...input,
               path: workspace?.cwd ?? input.path,
+              instructions: withInstallPrompt(input),
               plugins: browser.plugins,
               ...(browser.mcpServers ? { mcpServers: browser.mcpServers } : {}),
               browser: browser.browser,
@@ -723,16 +728,20 @@ async function transcriptFollowUp() {
   if (full.length) await queueTranscript(await followUpTranscripts(Date.now(), full));
 }
 await reconcile();
-const codexVersion = await exec(cfg.codex, ['--version'])
-  .then((r) => r.stdout.trim())
-  .catch(() => null);
+const findCodex = () =>
+  exec(cfg.codex, ['--version'])
+    .then((r) => r.stdout.trim())
+    .catch(() => null);
+const codexVersion = await findCodex();
 const claudeVersion = await exec(cfg.claude, ['--version'])
   .then((r) => r.stdout.trim())
   .catch(() => null);
 // #114: optional; only ACP agents need it, so a missing binary never blocks other runtimes.
-const opencodeVersion = await exec(cfg.opencode, ['--version'])
-  .then((r) => r.stdout.trim().split('\n')[0].slice(0, 100))
-  .catch(() => null);
+const findOpencode = () =>
+  exec(cfg.opencode, ['--version'])
+    .then((r) => r.stdout.trim().split('\n')[0].slice(0, 100))
+    .catch(() => null);
+const opencodeVersion = await findOpencode();
 const providers = {
   opencode: {
     installed: !!opencodeVersion,
@@ -767,6 +776,16 @@ const providers = {
   deepseek: { ready: false, planned: true },
 };
 let stopped = false;
+/** Settings › Runtimes shows a program that a run just installed without a restart of the runner. */
+async function refreshOptional() {
+  const [codex, opencode] = await Promise.all([findCodex(), findOpencode()]);
+  Object.assign(providers.codex, { installed: !!codex, version: codex, ready: !!codex });
+  Object.assign(providers.opencode, {
+    installed: !!opencode,
+    version: opencode,
+    ready: !!opencode,
+  });
+}
 // The API names the connection refs it knows in each heartbeat reply; the next beat reports them.
 let credentialRefs: unknown = [];
 // #67: only the default runner reports host-level scans; the heartbeat reply says which it is.

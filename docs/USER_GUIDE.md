@@ -81,7 +81,7 @@ pnpm start:local
 
 Open [http://127.0.0.1:4311](http://127.0.0.1:4311). The first time, the setup screen asks for the setup token (`crewfloor start` prints it and opens the page with it filled in; in a clone it is `APP_TOKEN` in `.env`), a username and a password of at least 12 characters; after that you sign in with your username and password. An installation upgraded from a version that signed in with `APP_TOKEN` shows the setup screen once; your data stays as it was. Sessions end after 7 days without use and at the latest after 30 days. In **Settings → Account** you change your password and sign out other browsers; **Sign out** is in the top bar. The **host runner** is the background process that accesses your project folders and runs the providers. Look for **Host runner connected** on the radio icon at the bottom of the left rail (hover it).
 
-In **Settings → Runtimes**, check that the runner is online and which runtimes it found: Claude Code CLI and Codex CLI (installed and tested versions), the pinned Claude Agent SDK version, OpenCode for ACP agents (optional: when it is missing, the row shows the install command), and the project roots the runner accepts. Codex and Claude Code sign-in is checked when a run starts; a ready indicator alone does not verify login.
+In **Settings → Runtimes**, check that the runner is online and which runtimes it found: Claude Code CLI and Codex CLI (installed and tested versions), the pinned Claude Agent SDK version, OpenCode for ACP agents (optional: when it is missing, the first run that needs it offers to install it), and the project roots the runner accepts. Codex and Claude Code sign-in is checked when a run starts; a ready indicator alone does not verify login.
 
 In **Settings → Connections**, add the connections your agents use. For an API key or token, choose a **Key source**:
 
@@ -179,6 +179,7 @@ A new worktree has no installed dependencies or build output. To prepare it, ope
 - The card names the program, its version and where it comes from. The version is the one in your project's `packageManager` field, `.tool-versions`, `.nvmrc` or `.<tool>-version` file, otherwise the newest.
 - Programs go in `~/.crewfloor/tools` of the runner's user, without administrator rights, and every run on that machine can use them. A program that the machine has itself goes first. Each program has one version there: the last one installed. Delete the folder to remove them all.
 - `pnpm`, `yarn` and `sf` come from npm. Everything else comes through [mise](https://mise.jdx.dev), which Crewfloor downloads from npm with the first such program.
+- OpenCode, and Codex for an agent with an OpenAI API key, are offered the same way when a run needs them. Claude Code, and Codex with your own sign-in, are not: they need a sign-in on that machine, so install them there.
 - Programs that need an administrator, such as Docker or a C compiler, cannot be installed this way. The run then fails and says what to install.
 
 To retire a project, open it in **Settings → Projects** and select **Archive project**: its runs, chats and workflows stay as history, its workflows and schedules are switched off, it leaves every project picker and new runs in it are refused. It is refused while a run or a workflow is still active there. **Show archived** lists archived projects with **Restore** (workflows and schedules stay off). **Delete** works only for a project that was never used.
@@ -405,6 +406,8 @@ Where the list comes from:
 | Claude, OpenRouter key                   | OpenRouter's Anthropic models                                                                  |
 | Codex                                    | The Codex CLI's model list for your sign-in; the default is marked **Default**                 |
 | OpenRouter, with or without a connection | OpenRouter's public model list, with context size and price per million tokens                 |
+| OpenCode, OpenRouter or Anthropic key    | That provider's list, with `openrouter/` or `anthropic/` in front of each model                |
+| OpenCode, **None**                       | OpenCode's own list for its sign-in and config on the runner machine                           |
 
 The footer of the picker says which list you see:
 
@@ -645,7 +648,7 @@ For work that needs no files or shell (marketing, sales, support) or a non-Claud
 
 ## ACP agents (OpenCode)
 
-To run a coding agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com) (ACP), choose the **ACP agent** runtime in the agent editor and pick the agent. OpenCode is the first one. Install it on the runner host first (`opencode` on the `PATH`, or set `OPENCODE_BIN`). The run starts `opencode acp` in the run's own worktree, like a Codex or Claude run, so it has files, a shell and a diff.
+To run a coding agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com) (ACP), choose the **ACP agent** runtime in the agent editor and pick the agent. OpenCode is the first one. When the runner's machine does not have it, the first run asks in **Approvals** whether to install it (version 2, from npm, in `~/.crewfloor/tools`). You can also install it yourself (`opencode` on the `PATH`, or set `OPENCODE_BIN`). The run starts `opencode acp` in the run's own worktree, like a Codex or Claude run, so it has files, a shell and a diff.
 
 - **Connection.** An OpenRouter connection reaches OpenCode as `OPENROUTER_API_KEY`; name the model `openrouter/<model id>`, for example `openrouter/deepseek/deepseek-v4`. An Anthropic connection becomes `ANTHROPIC_API_KEY` (`anthropic/<model id>`). With **None**, OpenCode uses its own sign-in and config on the runner host. An empty model uses OpenCode's default.
 - **Permissions.** Crewfloor gives OpenCode run-only settings that outrank the repository's `opencode.json`: every tool call asks first, and the categories the agent denies are denied inside OpenCode too. Crewfloor answers each request from the agent's permissions: an allowed action goes ahead, an **Ask** waits in the approval inbox, and pushing to the default branch is always refused. Crewfloor never answers "always allow", so nothing outlives the run.
