@@ -30,7 +30,7 @@ import {
 import { NeedsWorkError } from './code-host/pull-work.js';
 import { openPullRequest } from './open-pull.js';
 import { prepareWorkspace, exec, githubRepo, validateProject } from './workspace.js';
-import { runSetupCommand } from './setup-command.js';
+import { setupPending, setUpProject } from './project-setup.js';
 import { cloneProject } from './clone-project.js';
 import { freshBase } from './fresh-base.js';
 import { createProjectFolder } from './new-project.js';
@@ -332,28 +332,6 @@ async function execute(command: any) {
           await emit(input.id, 'error', {
             message: `Skill ${slug}: the project has its own copy, which this run uses instead of the library's`,
           });
-        // #28: only in a new worktree; a continuation already has what the first run set up.
-        if (workspace && input.setupCommand && !input.worktree) {
-          await emit(input.id, 'status', { status: 'running', setup: input.setupCommand });
-          const output = await runSetupCommand(
-            input.setupCommand,
-            workspace.cwd,
-            controller.signal,
-          );
-          await emit(input.id, 'status', {
-            status: 'running',
-            setup: input.setupCommand,
-            setupOutput: output.slice(-2000),
-          });
-        }
-        for (const name of input.mcpUnconfigured ?? [])
-          await emit(input.id, 'error', { message: `MCP server ${name} is not configured` });
-        // Uninstalled since the last scan: the run goes ahead without it, as with MCP placeholders.
-        const plugins = await installedPlugins(input.plugins);
-        for (const name of plugins.missing)
-          await emit(input.id, 'error', {
-            message: `Plugin ${name} is not installed on this host`,
-          });
         // One inbox item per request; an answered question also carries the user's answers (#42).
         const ask = async (request: Record<string, unknown>): Promise<Decision> => {
           if (controller.signal.aborted) return { yes: false };
@@ -375,6 +353,37 @@ async function execute(command: any) {
           if (!controller.signal.aborted) await emit(input.id, 'status', { status: 'running' });
           return result;
         };
+        const approveInstall = async (question: string) =>
+          (await ask({ kind: 'question', title: question, question })).yes;
+        const note = (message: string) =>
+          emit(input.id, 'message', { kind: 'progress', text: message });
+        // #28: in a new worktree; a continuation has what the first run set up, unless that failed.
+        // Read-only branches share their folder (#139), so they never set it up side by side.
+        const setUp =
+          !input.worktree || (!input.readOnly && workspace && (await setupPending(workspace.cwd)));
+        if (workspace && input.setupCommand && setUp) {
+          await emit(input.id, 'status', { status: 'running', setup: input.setupCommand });
+          const output = await setUpProject({
+            command: input.setupCommand,
+            cwd: workspace.cwd,
+            signal: controller.signal,
+            approve: approveInstall,
+            note,
+          });
+          await emit(input.id, 'status', {
+            status: 'running',
+            setup: input.setupCommand,
+            setupOutput: output.slice(-2000),
+          });
+        }
+        for (const name of input.mcpUnconfigured ?? [])
+          await emit(input.id, 'error', { message: `MCP server ${name} is not configured` });
+        // Uninstalled since the last scan: the run goes ahead without it, as with MCP placeholders.
+        const plugins = await installedPlugins(input.plugins);
+        for (const name of plugins.missing)
+          await emit(input.id, 'error', {
+            message: `Plugin ${name} is not installed on this host`,
+          });
         // #109: an unattended step stops as `blocked` after too many refused actions.
         const denials = denialBudget(
           input.unattended ? (input.maxDenials ?? DEFAULT_MAX_DENIALS) : null,

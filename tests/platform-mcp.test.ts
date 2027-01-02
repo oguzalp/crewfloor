@@ -36,10 +36,14 @@ function fakeApi(replies: Reply[]) {
   return { request, calls };
 }
 
-async function connect(replies: Reply[], more: { suggestNotes?: boolean } = {}) {
+async function connect(
+  replies: Reply[],
+  more: { suggestNotes?: boolean; folder?: string; toolsDir?: string } = {},
+  install = vi.fn(async () => {}),
+) {
   const api = fakeApi(replies);
   const wait = vi.fn(async () => {});
-  const server = createPlatformServer({ ...env, ...more }, { request: api.request, wait });
+  const server = createPlatformServer({ ...env, ...more }, { request: api.request, wait, install });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await server.connect(a);
   const client = new Client({ name: 'test', version: '1' });
@@ -48,7 +52,7 @@ async function connect(replies: Reply[], more: { suggestNotes?: boolean } = {}) 
     const r = (await client.callTool({ name, arguments: args })) as any;
     return { text: r.content[0].text as string, isError: !!r.isError };
   };
-  return { ...api, wait, client, call };
+  return { ...api, wait, install, client, call };
 }
 
 describe('platform MCP server tools (fake API)', () => {
@@ -66,6 +70,37 @@ describe('platform MCP server tools (fake API)', () => {
       'report_tests',
       'request_approval',
     ]);
+  });
+
+  const here = { folder: '/work', toolsDir: '/tools' };
+  it('installs a missing program only after the user allowed it', async () => {
+    const t = await connect([{ body: { decision: null } }, { body: { decision: 'allow' } }], here);
+    expect((await t.client.listTools()).tools.map((x) => x.name)).toContain('install_program');
+    const reply = await t.call('install_program', { program: 'not-here-mvn' });
+    expect(reply).toEqual({
+      text: 'Installed not-here-mvn. Run your command again.',
+      isError: false,
+    });
+    expect(t.calls).toHaveLength(2);
+    expect(t.calls[0].url).toMatch(/request_approval$/);
+    expect(t.calls[0].body.question).toMatch(/^Install not-here-mvn on the runner's machine\?/);
+    expect(t.calls[1].body).toEqual(t.calls[0].body);
+    expect(t.install).toHaveBeenCalledWith(
+      { program: 'not-here-mvn', tool: 'not-here-mvn', version: 'latest' },
+      '/tools',
+    );
+  });
+  it('installs nothing without a yes, and asks nothing for a program it cannot install', async () => {
+    const t = await connect([{ body: { decision: 'deny' } }], here);
+    const no = await t.call('install_program', { program: 'not-here-mvn' });
+    expect(no.isError).toBe(true);
+    expect(no.text).toMatch(/did not allow/);
+    expect((await t.call('install_program', { program: 'a; rm -rf /' })).isError).toBe(true);
+    expect((await t.call('install_program', { program: 'sh' })).text).toBe(
+      'sh is already installed.',
+    );
+    expect(t.calls).toHaveLength(1);
+    expect(t.install).not.toHaveBeenCalled();
   });
 
   it('offers suggest_note only when the agent may suggest notes (#191)', async () => {

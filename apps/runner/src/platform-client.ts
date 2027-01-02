@@ -15,6 +15,8 @@ export type PlatformEnv = {
   runToken: string;
   /** #159: the run's folder; absent for an agent that works without one. */
   folder?: string;
+  /** Where `install_program` puts programs; absent for an agent without a folder. */
+  toolsDir?: string;
   /** #159: files that hold the runner's own credentials. */
   privateFiles?: string[];
   /** #191: offer `suggest_note`. */

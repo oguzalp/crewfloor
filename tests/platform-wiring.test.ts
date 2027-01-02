@@ -37,6 +37,7 @@ const platformEnv = {
   CREWFLOOR_RUN_ID: RUN,
   CREWFLOOR_RUN_TOKEN: RUN_TOKEN,
   CREWFLOOR_RUN_FOLDER: expect.any(String),
+  CREWFLOOR_TOOLS_DIR: runnerConfig.tools,
   CREWFLOOR_PRIVATE_FILES: expect.any(String),
 };
 const leaks = (env: NodeJS.ProcessEnv, args: string[] = []) =>

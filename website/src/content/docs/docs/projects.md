@@ -26,7 +26,7 @@ Choose **Existing folder** and enter its full path. Adding a folder does not cha
 **In a Git project,** each run gets its own copy of the code, called a worktree. Your own files stay as they are. Two things follow from this:
 
 - The copy starts from your last commit. Changes you have not committed are not in it.
-- The copy has no installed packages. If your project needs a command first, such as `npm install`, open the project's settings and enter it as the **Setup command**.
+- The copy has no installed packages. If your project needs a command first, such as `npm install`, open the project's settings and enter it as the **Setup command**. If the computer lacks a program for it, Crewfloor asks you and then installs it.
 
 **In any other folder,** agents work directly on your files, and only one agent can write at a time. The same is true for projects you started with **New project**.
 
