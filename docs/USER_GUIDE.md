@@ -603,6 +603,7 @@ With a browser, an agent can open web pages, test them and take screenshots, whi
 Each run gets a clean browser without a window and without your accounts, so it works on a server and several agents can test at the same time. The browser closes when the run ends or is stopped. A launch names anything that is still missing; the run then goes ahead without a browser and says so.
 
 - **Use the browser without asking** covers opening, clicking, typing, reading and screenshots. Running free code in a page and uploading files always follow the agent's permissions. So does saving a file outside Playwright's own folder (`.playwright-mcp`) by an agent that may not write files. The agent can open any site the runner machine reaches, internal ones too. Switch this off to approve each step as an outside tool.
+- The agent is asked to save screenshots in `.playwright-mcp`, which Git ignores, so they stay out of its changes.
 - **Add proof to the task** tells the agent to hand over the screenshots that show its result. You find them with the task's deliverables. It is on in the **QA** template. OpenRouter agents have no folder for files, so it does nothing for them.
 
 A run that plans first has no browser while it plans. A run that reads text from outside, such as an imported issue, asks before each browser step, whatever the switch says. To use another Chromium browser than Google Chrome, set `PLAYWRIGHT_MCP_EXECUTABLE_PATH` to its program in the runner's `.env` and restart the runner.
