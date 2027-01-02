@@ -112,6 +112,26 @@ describe('pictures in tool results (#284)', () => {
     }
   });
 
+  it('shows a picture once when the agent looks at its own screenshot', async () => {
+    const { upload, collect } = start();
+    const call = async (id: string, name: string) => {
+      await collect({ id, phase: 'started', name, input: { file_path: 'form.png' } });
+      return collect({ id, phase: 'completed', result: [claudeImage] });
+    };
+    const shot = 'mcp__playwright__browser_take_screenshot';
+    expect((await call('a', shot)).images).toHaveLength(1);
+    const read = await call('b', 'Read');
+    expect(read).toEqual({ data: { id: 'b', phase: 'completed', result: [] }, images: [] });
+    // A second screenshot of an unchanged page is still a result of its own.
+    expect((await call('c', shot)).images).toHaveLength(1);
+    expect(upload).toHaveBeenCalledTimes(2);
+    // A file the run has not shown yet is a picture like any other.
+    const other = start();
+    await other.collect({ id: 'd', phase: 'started', name: 'Read', input: { file_path: 'a.png' } });
+    const first = await other.collect({ id: 'd', phase: 'completed', result: [claudeImage] });
+    expect(first.images).toHaveLength(1);
+  });
+
   it('names a picture it does not store and never fails', async () => {
     const problem = async (data: string, upload?: any) => {
       const { collect, upload: used } = start(upload);
