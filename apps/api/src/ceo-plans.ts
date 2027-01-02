@@ -139,13 +139,15 @@ async function busyReason(tx: TransactionSql, taskId: string) {
   return run ? 'already has a run' : null;
 }
 
+/** Title and brief, without saying the title twice: a message's task is titled by its first line. */
+const taskPrompt = (title: string, brief?: string | null) =>
+  brief?.startsWith(title) ? brief : [title, brief].filter(Boolean).join('\n\n');
+
 async function queueRun(tx: TransactionSql, t: Resolved, taskId: string, startedBy: Starter) {
   const agentId = await targetAgent(tx, t.agentOrRole!, t.projectId);
   const prompt = t.taskId
     ? `${t.title}\n\nRead the full brief with read_task before you start.${t.brief ? `\n\n${t.brief}` : ''}`
-    : t.brief
-      ? `${t.title}\n\n${t.brief}`
-      : t.title;
+    : taskPrompt(t.title, t.brief);
   const { launch, carry } = await resolveLaunch(
     tx,
     launchSchema.parse({ projectId: t.projectId, taskId, agentId, prompt }),

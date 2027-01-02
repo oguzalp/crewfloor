@@ -173,6 +173,10 @@ describe.skipIf(!enabled)('CEO plans on PostgreSQL (#51a)', () => {
     expect((await sql`SELECT description FROM tasks WHERE title=${work}`)[0].description).toBe(
       text,
     );
+    // The agent reads the first line once, not as a title and again in the brief.
+    const [run] =
+      await sql`SELECT prompt FROM runs WHERE task_id=(SELECT id FROM tasks WHERE title=${work})`;
+    expect(run.prompt).toBe(text);
     expect((await sql`SELECT count(*)::int AS n FROM runs WHERE agent_id=${ceoId}`)[0].n).toBe(
       before,
     );
