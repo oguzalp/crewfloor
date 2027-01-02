@@ -23,6 +23,7 @@ import {
   type RunBrowser,
   type AgentBrowser,
   BROWSER_PLUGIN,
+  BROWSER_FILES_PROMPT,
   BROWSER_PROOF_PROMPT,
 } from '@crewfloor/shared';
 import { configHash } from './config-hash.js';
@@ -121,11 +122,13 @@ function runBrowser(input: Launch, own: AgentBrowser): RunBrowser | null {
   return { withoutAsking: own.withoutAsking && !input.outsideText };
 }
 
-/** The agent's instructions; an OpenRouter run has no folder to hand a screenshot over from. */
-const withProof = (instructions: string, own: AgentBrowser, provider: Provider) =>
-  own.proof && provider !== 'openrouter'
-    ? [instructions, BROWSER_PROOF_PROMPT].filter(Boolean).join('\n\n')
-    : instructions;
+/** What an agent with a browser is told; an OpenRouter run has no folder to save a file in. */
+const withBrowserRules = (instructions: string, own: AgentBrowser, provider: Provider) =>
+  provider === 'openrouter'
+    ? instructions
+    : [instructions, BROWSER_FILES_PROMPT, own.proof && BROWSER_PROOF_PROMPT]
+        .filter(Boolean)
+        .join('\n\n');
 
 /** The agent's permissions, narrowed for a run that plans, only reads or holds outside text. */
 async function runPermissions(
@@ -293,7 +296,7 @@ export async function resolveLaunch(
   const browser = runBrowser(input, agent.browser as AgentBrowser);
   const lean = {
     instructions: browser
-      ? withProof(agent.instructions, agent.browser, provider)
+      ? withBrowserRules(agent.instructions, agent.browser, provider)
       : (agent.instructions as string),
     skills: await snapshotSkills(tx, launch.skillIds, pins),
     // Codex plugins are out of scope (#144); OpenRouter has no plugin runtime.

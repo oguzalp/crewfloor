@@ -98,7 +98,9 @@ describe.skipIf(!enabled)('Lean defaults at run start on PostgreSQL (#144)', () 
       const on = (await launched()).carry;
       expect(on.browser).toEqual({ withoutAsking: true });
       expect(names(on)).toContain('playwright');
-      expect(on.instructions).toMatch(/^Test it\.\n\nProof: .*add_deliverable/);
+      expect(on.instructions).toMatch(
+        /^Test it\.\n\nBrowser files: .*\n\nProof: .*add_deliverable/,
+      );
       expect(on.configHash).not.toBe(off.configHash);
 
       // Text from outside asks before each step; a run that only plans has no browser at all.
